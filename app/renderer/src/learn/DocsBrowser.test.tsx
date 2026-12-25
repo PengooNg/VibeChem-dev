@@ -177,6 +177,44 @@ describe("docs history", () => {
   });
 });
 
+describe("docs search and focus", () => {
+  it("has its search on every page; typing goes to the index and keeps the focus", async () => {
+    render(panel("preprocess.snv"));
+    await screen.findByRole("heading", { level: 2, name: "SNV" });
+    const box = screen.getByRole("searchbox");
+    act(() => {
+      box.focus();
+    });
+    await search("jackknife");
+    expect(page()).toBe("empty");
+    expect(button("Jackknife selection")).toBeDefined();
+    expect(document.activeElement).toBe(box);
+    fireEvent.click(button("Back"));
+    await waitFor(() => expect(page()).toBe("preprocess.snv")); // one step, whatever was typed
+  });
+
+  it("leaves the focus on Back until there is nothing to go back to, and tells the host", async () => {
+    const onSelect = vi.fn();
+    render(panel(null, onSelect));
+    await screen.findByRole("searchbox");
+    fireEvent.click(button("SNV"));
+    await screen.findByRole("heading", { level: 2, name: "SNV" });
+    fireEvent.click(button("All pages"));
+    onSelect.mockClear();
+    act(() => {
+      button("Back").focus();
+    });
+    fireEvent.click(button("Back"));
+    await waitFor(() => expect(page()).toBe("preprocess.snv"));
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith("preprocess.snv");
+    expect(document.activeElement).toBe(button("Back"));
+    fireEvent.click(button("Back"));
+    expect(button("Back").disabled).toBe(true);
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement).not.toBe(button("Back"));
+  });
+});
+
 describe("family overview pages", () => {
   it("compares the methods and links to their pages", async () => {
     render(panel(null));

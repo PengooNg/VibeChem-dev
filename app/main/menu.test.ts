@@ -15,6 +15,7 @@ import {
   menuTemplate,
   pageMenu,
   type PageMenuItem,
+  unsavedProjectBox,
 } from "./menu";
 
 const noop = () => undefined;
@@ -44,6 +45,15 @@ const click = (
 ) => {
   (item?.click as unknown as Click)(menuItem, undefined, event);
 };
+
+describe("unsavedProjectBox", () => {
+  it("offers Save, Discard and Cancel in this order, which main/index.ts reads", () => {
+    const { buttons, message, detail } = unsavedProjectBox("en");
+    expect(buttons).toEqual(["Save project…", "Discard", "Cancel"]);
+    expect(message).toBe("Save the untitled project?");
+    expect(detail).toContain("lost");
+  });
+});
 
 describe("menuTemplate", () => {
   it.each(["en", "ja", "vi", "zh"] as const)(

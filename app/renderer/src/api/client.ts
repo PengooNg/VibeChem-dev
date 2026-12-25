@@ -102,6 +102,14 @@ declare global {
          */
         adoptScratch(scratchPath: string, targetFolder: string): Promise<string>;
         cleanupScratch(scratchPath: string): Promise<void>;
+        /** Asks what to do with an unsaved, untitled project; `null`: not asked (tests). */
+        confirmUnsaved?(): Promise<"save" | "discard" | "cancel" | null>;
+        /** Whether closing the window would lose an untitled project. */
+        setUnsavedScratch?(unsaved: boolean): Promise<void>;
+        /** `save` runs before a closing window goes; it answers whether the project is saved. */
+        onSaveBeforeClose?(save: () => Promise<boolean>): () => void;
+        /** Shows the folder of a project in the file manager. */
+        showInFolder?(projectPath: string): Promise<void>;
       };
       /** File dialog for data file(s) to import: their paths, or null when cancelled. */
       pickDataFile(
@@ -148,6 +156,8 @@ declare global {
       ): Promise<{ complete: boolean }>;
       /** Persist user-changed engine settings for replay on restart (R79). */
       saveSettings?(patch: Record<string, unknown>): Promise<void>;
+      /** The settings kept on this machine (main/settings.ts), already checked. */
+      readSettings?(): Promise<Record<string, unknown>>;
       /** Calls `listener` for each command picked in the native menu; returns the unsubscribe. */
       onMenuCommand?(listener: (command: unknown) => void): () => void;
       /** Calls `listener` with the menu to draw, now and after every change (Windows, Linux). */

@@ -9,6 +9,7 @@
 // offers that (plan_phase7.md §2.3). A new tab starts blank or from a template
 // (`POST …/pipelines` with a `template_id`, DATA_MODEL.md §2.6); starting from a template while
 // the shown tab is still the untouched start canvas replaces that blank tab.
+import { toast } from "sonner";
 import { create } from "zustand";
 
 import { type EngineConnection, getEngineConnection, request } from "@/api/client";
@@ -16,7 +17,7 @@ import i18n from "@/i18n";
 
 import { currentDocument, flush, markSaved, useProject, validate } from "./project";
 import { endBatch, type PipelineFile, usePills, usePipeline } from "./pipeline";
-import type { JobRun } from "./run";
+import { type JobRun, markCancelling, useRun } from "./run";
 
 export interface Tab {
   pipeline_id: string;
@@ -320,6 +321,23 @@ async function trashFile(id: string, displayName?: string): Promise<boolean> {
   return await trash(path, id, displayName);
 }
 
+/** Stop what still runs in pipeline `id`, which is about to go; Auto-run stays as it is. */
+async function stopRuns(c: EngineConnection, project_id: string, id: string): Promise<void> {
+  const active = Object.values(useRun.getState().jobs).filter(
+    (j) => j.pipelineId === id && (j.status === "queued" || j.status === "running"),
+  );
+  for (const { runId } of active) {
+    markCancelling(runId);
+    try {
+      await request(c, "delete", "/api/v1/projects/{project_id}/runs/{run_id}", {
+        path: { project_id, run_id: runId },
+      });
+    } catch (error) {
+      console.error("[tabs] run not stopped", error); // it may just have ended
+    }
+  }
+}
+
 /** Remove pipeline `id` from the project (the caller has confirmed). The last pipeline stays. */
 export const remove = (id: string) =>
   guarded(async () => {
@@ -331,7 +349,8 @@ export const remove = (id: string) =>
     }
     const { c, project_id } = await connection();
     const tab = useTabs.getState().all.find((t) => t.pipeline_id === id);
-    await trashFile(id, tab?.name);
+    const trashed = await trashFile(id, tab?.name);
+    await stopRuns(c, project_id, id);
     await request(c, "delete", "/api/v1/projects/{project_id}/pipelines/{pipeline_id}", {
       path: { project_id, pipeline_id: id },
     });
@@ -340,6 +359,11 @@ export const remove = (id: string) =>
       all: s.all.filter((t) => t.pipeline_id !== id),
       open: s.open.filter((x) => x !== id),
     }));
+    if (trashed && tab !== undefined) {
+      toast.success(
+        i18n.t("tabs.trashed", { name: tab.name, defaultValue: "Moved {{name}} to trash" }),
+      );
+    }
   });
 
 /** Closing a tab removes its pipeline; there is no hidden list of closed ones. */

@@ -3,14 +3,17 @@
 // or focus; a plain bar under reduced motion (plan_phase7.md §3.4).
 import "@/i18n";
 
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { HintPopup } from "./HintPopup";
 import { bindHints, showHint, useHints } from "./hintsState";
 
 const motion = vi.hoisted(() => ({ reduced: false }));
-vi.mock("motion/react", () => ({ useReducedMotion: () => motion.reduced }));
+vi.mock("motion/react", () => ({
+  useReducedMotion: () => motion.reduced,
+  MotionGlobalConfig: {}, // settings/appSettings.ts sets it
+}));
 
 const TEXT = "To connect two blocks, drag from the dot of one to the other.";
 
@@ -36,13 +39,16 @@ const ignored = () => useHints.getState().ignoredCount["drag_from_port"] ?? 0;
 
 describe("HintPopup", () => {
   it("shows the sentence and goes after 8 s, counted as ignored", () => {
-    expect(screen.queryByText(TEXT)).toBeNull();
+    expect(screen.queryAllByText(TEXT)).toHaveLength(0);
     open();
-    expect(screen.getByRole("status").textContent).toContain(TEXT);
+    // What is announced is the sentence alone, without the button.
+    expect(screen.getByRole("status").textContent).toBe(TEXT);
+    expect(within(screen.getByRole("status")).queryByRole("button")).toBeNull();
+    expect(popup().textContent).toBe(TEXT);
     wait(7999);
-    expect(screen.queryByText(TEXT)).not.toBeNull();
+    expect(screen.queryAllByText(TEXT)).not.toHaveLength(0);
     wait(1);
-    expect(screen.queryByText(TEXT)).toBeNull();
+    expect(screen.queryAllByText(TEXT)).toHaveLength(0);
     expect(ignored()).toBe(1);
   });
 

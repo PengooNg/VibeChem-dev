@@ -192,6 +192,8 @@ export function MenuBar() {
     if (!hasMenuBar()) return;
     /** Alt went down and nothing else has happened since. */
     let alone = false;
+    /** An arrow was pressed with this Alt, so letting go of it does nothing. */
+    let moved = false;
     const inUse = () => opened.current !== null || isInMenuBar(document.activeElement);
     const toggle = () => {
       if (inUse()) latest.current.leave();
@@ -209,10 +211,14 @@ export function MenuBar() {
       if (document.querySelector('[aria-modal="true"]') !== null) return;
       if (key === "Alt") {
         alone = true;
+        moved = false;
         setMarked(true);
       } else if (key === "F10" && !altKey) {
         event.preventDefault();
         toggle();
+      } else if (altKey && key.startsWith("Arrow")) {
+        moved = true; // Alt+arrow moves a tab or a page of the documentation: not a menu key
+        if (!inUse()) setMarked(false);
       } else if (altKey) {
         const at = latest.current.letters.findIndex(({ letter }) => letter === key.toLowerCase());
         if (at < 0) return;
@@ -222,6 +228,7 @@ export function MenuBar() {
     };
     const onUp = (event: KeyboardEvent) => {
       if (event.key !== "Alt") return;
+      if (moved) event.preventDefault();
       if (alone) {
         event.preventDefault();
         toggle();

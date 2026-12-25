@@ -47,6 +47,27 @@ contextBridge.exposeInMainWorld("vibechem", {
       ipcRenderer.invoke("project:adopt-scratch", scratchPath, targetFolder),
     cleanupScratch: (scratchPath: string): Promise<unknown> =>
       ipcRenderer.invoke("project:cleanup-scratch", scratchPath),
+    /** Asks about an unsaved, untitled project: "save", "discard" or "cancel"; null: not asked. */
+    confirmUnsaved: (): Promise<unknown> => ipcRenderer.invoke("project:confirmUnsaved"),
+    /** Whether closing the window would lose an untitled project. */
+    setUnsavedScratch: (unsaved: boolean): Promise<unknown> =>
+      ipcRenderer.invoke("project:setUnsavedScratch", unsaved),
+    /** `save` runs when the user saves from the box of a closing window; true: saved, close it. */
+    onSaveBeforeClose: (save: () => Promise<boolean>): (() => void) => {
+      const handler = (): void => {
+        save().then(
+          (saved) => ipcRenderer.invoke("project:savedBeforeClose", saved),
+          () => ipcRenderer.invoke("project:savedBeforeClose", false),
+        );
+      };
+      ipcRenderer.on("project:save-before-close", handler);
+      return () => {
+        ipcRenderer.removeListener("project:save-before-close", handler);
+      };
+    },
+    /** Shows the folder of a project in the file manager. */
+    showInFolder: (projectPath: string): Promise<unknown> =>
+      ipcRenderer.invoke("project:showInFolder", projectPath),
   },
   /** Path of a file the user dropped on the window (for the local engine); "" when it has none. */
   pathForFile: (file: File): string => webUtils.getPathForFile(file),
@@ -96,6 +117,8 @@ contextBridge.exposeInMainWorld("vibechem", {
     ) as Promise<boolean>,
   /** Keeps changed computing settings for the next engine start (R79). */
   saveSettings: (values: unknown): Promise<unknown> => ipcRenderer.invoke("settings:save", values),
+  /** The settings kept on this machine, those of the app and of the engine. */
+  readSettings: (): Promise<unknown> => ipcRenderer.invoke("settings:read"),
   /** Whether the update check is on, and the newer version it found (checks if a day passed). */
   updateStatus: (): Promise<unknown> => ipcRenderer.invoke("update:status"),
   /** Turns the daily update check on or off. */
@@ -164,6 +187,8 @@ contextBridge.exposeInMainWorld("vibechem", {
     update: (id: string, patch: unknown): Promise<unknown> =>
       ipcRenderer.invoke("profiles:update", id, patch),
     remove: (id: string): Promise<unknown> => ipcRenderer.invoke("profiles:delete", id),
+    rename: (id: string, name: string): Promise<unknown> =>
+      ipcRenderer.invoke("profiles:rename", id, name),
     exportProfile: (id: string): Promise<unknown> => ipcRenderer.invoke("profiles:export", id),
     importProfile: (): Promise<unknown> => ipcRenderer.invoke("profiles:import"),
   },

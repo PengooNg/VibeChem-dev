@@ -3,7 +3,7 @@
 import { existsSync } from "node:fs";
 import { access, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { availableParallelism, release, tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import {
@@ -61,6 +61,7 @@ import {
   type NativeEdit,
   type PageMenuItem,
   pageMenu,
+  unsavedProjectBox,
 } from "./menu";
 import { createPopoutManager, POPOUT_KINDS, type PopoutKind } from "./popout";
 import { createProfilesStore, readProfileFile } from "./profiles";
@@ -86,6 +87,16 @@ if (!primary) app.quit();
 
 /** The window with the canvas; the pop-out windows live and die with it. */
 let mainWindow: BrowserWindow | null = null;
+
+/** The page has an untitled project with work in it: the window asks before it closes. */
+let unsavedScratch = false;
+/** A quit is under way, so closing the window goes on with it. */
+let quitting = false;
+app.on("before-quit", () => {
+  quitting = true;
+});
+/** What the page answers after "Save" in the box of a closing window: whether it is saved. */
+let onSavedBeforeClose: ((saved: boolean) => void) | null = null;
 
 /** Set once the app is ready. */
 let reports: ReportPrinter | null = null;
@@ -299,6 +310,66 @@ const TITLE_BAR = {
   trafficLightPosition: { x: 12, y: 9 }, // macOS: centred in the 32 px bar
 } as const;
 
+type UnsavedChoice = "save" | "discard" | "cancel";
+
+/** Asks what to do with the unsaved, untitled project. */
+async function askUnsaved(window: BrowserWindow | null): Promise<UnsavedChoice> {
+  const options = {
+    type: "warning" as const,
+    ...unsavedProjectBox(menu.language),
+    defaultId: 0,
+    cancelId: 2,
+    noLink: true,
+  };
+  const { response } = await (window === null
+    ? dialog.showMessageBox(options)
+    : dialog.showMessageBox(window, options));
+  return (["save", "discard"] as const)[response] ?? "cancel";
+}
+
+/**
+ * Keeps a window with an unsaved, untitled project open until the user has saved or discarded it.
+ * A discarded one stays on disk until a later start removes it: the engine still has it open.
+ */
+function guardClose(window: BrowserWindow): void {
+  let asking = false;
+  window.on("close", (event) => {
+    // Tests end the app without anyone to answer; a crashed page can save nothing.
+    if (!unsavedScratch || process.env["VIBECHEM_E2E"] === "1") return;
+    if (window.webContents.isCrashed()) return;
+    event.preventDefault();
+    const quit = quitting;
+    quitting = false; // the prevented close has ended the quit
+    if (asking) return;
+    asking = true;
+    const ask = async (): Promise<boolean> => {
+      const choice = await askUnsaved(window);
+      if (choice !== "save") return choice === "discard";
+      return new Promise((resolve) => {
+        onSavedBeforeClose = resolve;
+        window.webContents.once("render-process-gone", () => {
+          resolve(false);
+        });
+        window.webContents.send("project:save-before-close");
+      });
+    };
+    ask()
+      .then((leave) => {
+        if (!leave || window.isDestroyed()) return;
+        unsavedScratch = false;
+        if (quit) app.quit();
+        else window.close();
+      })
+      .catch((error: unknown) => {
+        console.error("[project] could not ask about the unsaved project", error);
+      })
+      .finally(() => {
+        asking = false;
+        onSavedBeforeClose = null;
+      });
+  });
+}
+
 function createWindow(): void {
   const icon = windowIconPath();
   const window = new BrowserWindow({
@@ -315,6 +386,7 @@ function createWindow(): void {
     webPreferences: { ...WEB_PREFERENCES, preload: PRELOAD },
   });
   mainWindow = window;
+  guardClose(window);
   if (process.platform === "linux") window.setMenuBarVisibility(false);
   if (recoverySession !== null) {
     attachWindowCrashRecovery(window, { session: recoverySession });
@@ -328,6 +400,7 @@ function createWindow(): void {
   });
   window.on("closed", () => {
     mainWindow = null;
+    unsavedScratch = false;
     popouts.closeAll(); // they show what the main window holds
     // A print still under way has a hidden window, which would keep the app running.
     void reports?.discard();
@@ -681,6 +754,10 @@ void app.whenReady().then(() => {
     if (!trusted(event)) throw new Error("settings:save refused for an untrusted page");
     settings.save(values);
   });
+  ipcMain.handle("settings:read", (event) => {
+    if (!trusted(event)) throw new Error("settings:read refused for an untrusted page");
+    return settings.read();
+  });
   // The update check (ARCHITECTURE.md §3.9): the only request that leaves this computer.
   const updates = createUpdateCheck({
     file: join(app.getPath("userData"), "update-check.json"),
@@ -727,6 +804,24 @@ void app.whenReady().then(() => {
   handle("project:cleanup-scratch", (_event, path) =>
     cleanupScratchProject(path as string, userData),
   );
+  // `null`: not asked, because a test has no one to answer the native box.
+  handle("project:confirmUnsaved", (event) =>
+    process.env["VIBECHEM_E2E"] === "1"
+      ? null
+      : askUnsaved(BrowserWindow.fromWebContents(event.sender)),
+  );
+  handle("project:setUnsavedScratch", (event, unsaved) => {
+    if (event.sender === mainWindow?.webContents) unsavedScratch = unsaved === true;
+  });
+  handle("project:savedBeforeClose", (_event, saved) => {
+    onSavedBeforeClose?.(saved === true);
+  });
+  handle("project:showInFolder", (_event, path) => {
+    if (typeof path !== "string" || !isAbsolute(path) || !existsSync(join(path, "project.json"))) {
+      throw new Error("project:showInFolder: not a project folder");
+    }
+    shell.showItemInFolder(path);
+  });
   void cleanupStaleScratches(userData, [recoverySession?.recovery()?.lastProjectPath ?? null]);
 
   // Named sets of defaults (plan_phase7.md §3.3). profiles.ts checks every value from the page.
@@ -750,6 +845,24 @@ void app.whenReady().then(() => {
   });
   handle("profiles:delete", (_event, id) => {
     profiles.deleteProfile(id as string);
+    return profileList();
+  });
+  // The store cannot rename: a copy under the new name takes the place of the profile. The copy is
+  // written before the old one goes, so a failure on the way loses nothing.
+  handle("profiles:rename", (_event, id, name) => {
+    const activeId = profiles.getActiveProfile()?.id ?? null;
+    const { profile } = profiles.exportProfile(id as string);
+    const wanted = String(name).trim();
+    if (wanted === profile.name) return profileList();
+    let copy = profiles.createProfile(wanted, profile.settings);
+    profiles.deleteProfile(id as string);
+    if (copy.name !== wanted) {
+      // "ann" was taken by the "Ann" that is gone now.
+      const second = profiles.createProfile(wanted, profile.settings);
+      profiles.deleteProfile(copy.id);
+      copy = second;
+    }
+    profiles.switchProfile(activeId === id ? copy.id : activeId);
     return profileList();
   });
   handle("profiles:export", async (event, id) => {

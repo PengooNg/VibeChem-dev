@@ -125,6 +125,16 @@ describe("isEditableElement", () => {
   });
 });
 
+describe("block settings", () => {
+  it("open in the Block panel while no canvas is there to do it", () => {
+    usePipeline.getState().add("preprocess.snv");
+    const id = usePipeline.getState().nodes[0]?.id;
+    usePipeline.setState((s) => ({ nodes: s.nodes.map((n) => ({ ...n, selected: true })) }));
+    expect(dispatchCommand("block.open_settings")).toBe(true);
+    expect(usePanel.getState()).toMatchObject({ open: true, nodeId: id });
+  });
+});
+
 describe("undo and redo (U02)", () => {
   it("the menu command undoes and redoes the canvas when no text field has the focus", () => {
     const nativeEdit = vi.fn(() => Promise.resolve());

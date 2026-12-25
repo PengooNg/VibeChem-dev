@@ -97,6 +97,28 @@ export function setPref<K extends keyof Prefs>(name: K, value: Prefs[K]): void {
   keepOnThisMachine({ [name]: value });
 }
 
+/**
+ * Takes the preferences kept in `settings.json`, which outlives this window's storage. One the user
+ * changes while the file is read keeps the new value.
+ */
+export async function hydratePrefs(): Promise<void> {
+  const before = useAppPrefs.getState();
+  try {
+    const saved = await window.vibechem?.readSettings?.();
+    if (saved === undefined) return;
+    const now = useAppPrefs.getState();
+    const kept = Object.entries(PREF_OPTIONS).filter(
+      ([name, options]) =>
+        (options as readonly unknown[]).includes(saved[name]) &&
+        now[name as keyof Prefs] === before[name as keyof Prefs],
+    );
+    useAppPrefs.setState(Object.fromEntries(kept.map(([name]) => [name, saved[name]])));
+    window.localStorage.setItem(PREFS_KEY, JSON.stringify(useAppPrefs.getState()));
+  } catch (error) {
+    console.error("[settings] could not read the kept settings", error);
+  }
+}
+
 /** Text sizes scale with the root font size (`rem`); the default leaves the browser's. */
 const FONT_SIZE: Record<Prefs["font_size"], string> = {
   small: "87.5%",
@@ -189,13 +211,14 @@ export async function syncSettingsToEngine(queries?: QueryClient): Promise<void>
 }
 
 /**
- * The one wiring (App): sync when the engine is ready at start, again after every restart
+ * The one wiring (App): take the kept preferences at start; sync when the engine is ready at start, again after every restart
  * (`generation`, state/engineStatus.ts), and after each theme or tips change; computing settings
  * are kept as the user changes them.
  */
 export function useSettingsSync(): void {
   const queries = useQueryClient();
   const generation = useEngineStatus((s) => s.generation);
+  useEffect(() => void hydratePrefs(), []);
   useEffect(() => keepComputingSettings(queries), [queries]);
   useEffect(() => {
     const sync = (): void => void syncSettingsToEngine(queries);

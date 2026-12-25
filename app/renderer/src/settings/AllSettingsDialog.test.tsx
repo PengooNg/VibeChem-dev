@@ -107,7 +107,8 @@ describe("All settings", () => {
     ]);
   });
 
-  it("explains the hard settings with a ?, unless student tips are off", () => {
+  it("explains the hard settings with a ?, also when student tips are off", () => {
+    setShowStudentTips(false);
     open();
     const helped = () =>
       screen.queryAllByRole("button", { name: /^About / }).map((b) => b.ariaLabel);
@@ -118,11 +119,34 @@ describe("All settings", () => {
       "About Seed for random choices",
       "About Result cache limit",
     ]);
-    cleanup();
-    setShowStudentTips(false);
-    open();
-    expect(helped()).toEqual([]);
   });
+
+  it.each(["still there", "gone"])(
+    "gives the focus back to its opener when that is %s",
+    (state) => {
+      const opener = document.body.appendChild(document.createElement("button"));
+      opener.focus();
+      const returnFocus = vi.fn();
+      const dialog = (shown: boolean) => (
+        <QueryClientProvider client={queries}>
+          <AllSettingsDialog open={shown} onClose={() => undefined} returnFocus={returnFocus} />
+        </QueryClientProvider>
+      );
+      const queries = new QueryClient();
+      const view = render(dialog(true));
+      expect(document.activeElement).not.toBe(opener);
+      if (state === "gone") opener.remove();
+      view.rerender(dialog(false));
+      return vi.waitFor(() => {
+        if (state === "gone") expect(returnFocus).toHaveBeenCalledOnce();
+        else {
+          expect(document.activeElement).toBe(opener);
+          expect(returnFocus).not.toHaveBeenCalled();
+          opener.remove();
+        }
+      });
+    },
+  );
 
   it("offers eight memory limits from 20 % to 90 % and shows the engine and Python versions", async () => {
     open();

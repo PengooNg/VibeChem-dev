@@ -70,6 +70,20 @@ function lookup(language: MenuLanguage, key: string, fallback = key): string {
   return typeof at === "string" ? at : fallback;
 }
 
+/** The box that asks what to do with an unsaved, untitled project: save, discard, cancel. */
+export function unsavedProjectBox(language: MenuLanguage): {
+  message: string;
+  detail: string;
+  buttons: [string, string, string];
+} {
+  const t = (key: string, fallback: string) => lookup(language, `project.confirm.${key}`, fallback);
+  return {
+    message: t("message", "Save the untitled project?"),
+    detail: t("detail", "Its data, pipelines and results are lost if you do not save it."),
+    buttons: [t("save", "Save project…"), t("discard", "Discard"), t("cancel", "Cancel")],
+  };
+}
+
 /** A window that can be open in a window of its own (main/popout.ts). */
 export const POPOUT_KINDS = ["data", "results", "panel"] as const;
 export type PopoutKind = (typeof POPOUT_KINDS)[number];

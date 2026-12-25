@@ -7,23 +7,33 @@ import { EngineRequestError, getEngineConnection, request } from "@/api/client";
 
 import { type PipelineFile, usePipeline } from "./pipeline";
 import {
+  dropScratch,
   flush,
+  leaveScratch,
   markSaved,
   openPath,
   type Project,
+  scratchPath,
   switchProject,
   useProject,
   validate,
 } from "./project";
 
+/** The folder of an untitled project (main/scratchProject.ts), as a restore after a crash opens. */
+const SCRATCH = /[\\/]scratch[\\/]untitled-[0-9a-f-]{36}$/;
+
 /**
  * Open the project in the folder `path` and show pipeline `pipelineId`, or its first one; the
  * project that is open is saved and closed, and stays open when this one cannot be shown. With `addPipeline` a project without any gets one.
+ * Answers `false` when the user would rather stay with the unsaved, untitled project.
  */
 export async function openProjectAt(
   path: string,
   { pipelineId, addPipeline = false }: { pipelineId?: string | null; addPipeline?: boolean } = {},
-): Promise<void> {
+): Promise<boolean> {
+  const again = useProject.getState().project?.path === path;
+  if (!again && (await leaveScratch()) === "stay") return false;
+  const oldScratch = again ? null : scratchPath();
   const c = await getEngineConnection();
   if (useProject.getState().project !== null) await flush(); // keep what was drawn meanwhile
   const load = async (opened: Project): Promise<PipelineFile | null> => {
@@ -48,8 +58,10 @@ export async function openProjectAt(
     usePipeline.getState().load(doc);
     markSaved();
   }
-  useProject.setState({ project, save: "saved" });
+  useProject.setState({ project, isScratch: SCRATCH.test(path), save: "saved", error: null });
+  dropScratch(oldScratch);
   await validate();
+  return true;
 }
 
 interface ArchiveState {
@@ -86,8 +98,9 @@ export async function openProjectArchive(texts: {
     const { path } = await request(await getEngineConnection(), "post", "/api/v1/projects/unpack", {
       body: { archive_path: archive, path: parent },
     });
-    if (openPlace() === before) await openProjectAt(path, { addPipeline: true });
-    else useArchive.setState({ unpacked: path });
+    if (openPlace() !== before || !(await openProjectAt(path, { addPipeline: true }))) {
+      useArchive.setState({ unpacked: path });
+    }
   } finally {
     useArchive.setState({ step: null });
   }

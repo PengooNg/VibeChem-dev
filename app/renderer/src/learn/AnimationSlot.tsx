@@ -3,12 +3,13 @@
 // shared by the popover and the docs page. Nothing is drawn until the module has loaded.
 import { type ComponentType, useEffect, useState } from "react";
 
-import { prefersReducedMotion } from "./shared";
+import { useEffectiveReducedMotion } from "@/ui/useEffectiveReducedMotion";
+
 import type { LearnAnimation, LearnAnimationProps } from "./types";
 
 export function AnimationSlot({ loader }: { loader: LearnAnimation }) {
   const [Comp, setComp] = useState<ComponentType<LearnAnimationProps> | null>(null);
-  const reducedMotion = prefersReducedMotion();
+  const reducedMotion = useEffectiveReducedMotion();
 
   useEffect(() => {
     let cancelled = false;

@@ -5,10 +5,10 @@
 import "./hints.css";
 
 import { X } from "lucide-react";
-import { useReducedMotion } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { useEffectiveReducedMotion } from "@/ui/useEffectiveReducedMotion";
 import { useOutsidePointerDown } from "@/ui/useOutsidePointerDown";
 
 import { closeHint, type HintId, ignoreHint, useHints, watchHintSuppression } from "./hintsState";
@@ -45,7 +45,7 @@ function findPlace(anchor: Element, popup: HTMLElement, last?: PopupPlace): Popu
 
 function Bubble({ id, anchor }: { id: HintId; anchor: Element }) {
   const { t } = useTranslation();
-  const reduced = useReducedMotion() === true;
+  const reduced = useEffectiveReducedMotion();
   const hidden = useHints((s) => s.dragging || s.typing);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -185,13 +185,19 @@ function Bubble({ id, anchor }: { id: HintId; anchor: Element }) {
 }
 
 export function HintPopup() {
+  const { t } = useTranslation();
   const id = useHints((s) => s.activeHint);
   const anchor = useHints((s) => s.anchor);
   useEffect(() => watchHintSuppression(), []);
-  // The live region stays on the page, so that a screen reader announces what appears in it.
+  const shown = id !== null && anchor !== null;
+  // The live region stays on the page, so that a screen reader announces what appears in it: the
+  // sentence only, not the button of the popup.
   return (
-    <div role="status">
-      {id !== null && anchor !== null && <Bubble key={id} id={id} anchor={anchor} />}
-    </div>
+    <>
+      <span role="status" className="sr-only">
+        {shown ? t(`hints.${id}`) : ""}
+      </span>
+      {shown && <Bubble key={id} id={id} anchor={anchor} />}
+    </>
   );
 }

@@ -3,11 +3,14 @@
 // the open project, its save state, and the system's window buttons, which the system draws
 // (main/index.ts). The bar moves the window; index.css (`.titlebar`) keeps the room for the buttons.
 import * as Popover from "@radix-ui/react-popover";
+import { FolderSearch } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import logoUrl from "@/assets/logo.svg";
+import { dispatchCommand } from "@/state/commands";
 import { type Project, useProject } from "@/state/project";
+import { Button } from "@/ui/Button";
 import { useOutsidePointerDown } from "@/ui/useOutsidePointerDown";
 
 function ProjectFolder({ project }: { project: Project }) {
@@ -16,6 +19,8 @@ function ProjectFolder({ project }: { project: Project }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const titleId = useId();
+  const [failed, setFailed] = useState(false);
+  const showInFolder = window.vibechem?.project?.showInFolder;
   useOutsidePointerDown(open, [trigger, content], () => {
     setOpen(false);
   });
@@ -47,10 +52,54 @@ function ProjectFolder({ project }: { project: Project }) {
               {t("titlebar.project_folder", { defaultValue: "Project folder" })}
             </span>
             <p className="select-text font-mono break-all">{project.path}</p>
+            {showInFolder !== undefined && (
+              <Button
+                className="mt-1 self-start"
+                onClick={() => {
+                  setFailed(false);
+                  showInFolder(project.path).catch((error: unknown) => {
+                    console.error("[project] folder not shown", error);
+                    setFailed(true);
+                  });
+                }}
+              >
+                <FolderSearch aria-hidden size={16} />
+                {t("titlebar.show_in_folder", { defaultValue: "Show in folder" })}
+              </Button>
+            )}
+            {failed && (
+              <p role="alert" className="text-state-error">
+                {t("titlebar.folder_not_shown", {
+                  defaultValue:
+                    "The folder could not be opened. It may have been moved or deleted.",
+                })}
+              </p>
+            )}
           </Popover.Content>
         </Popover.Portal>
       </div>
     </Popover.Root>
+  );
+}
+
+/** "Untitled project · Unsaved": a click asks for a folder and saves the project there. */
+function UnsavedProject() {
+  const { t } = useTranslation();
+  const untitled = t("project.untitled", { defaultValue: "Untitled project" });
+  const unsaved = t("project.unsaved", { defaultValue: "Unsaved" });
+  return (
+    <button
+      type="button"
+      title={t("titlebar.save_untitled", {
+        defaultValue: "This project is not saved yet. Click to choose a folder for it.",
+      })}
+      aria-label={`${untitled} · ${unsaved}`}
+      onClick={() => dispatchCommand("file.save")}
+      className="hover:bg-titlebar-foreground/10 focus-visible:outline-titlebar-foreground flex h-8 min-w-8 cursor-pointer items-center gap-1 px-2 text-[13px] focus-visible:outline-2 focus-visible:-outline-offset-2"
+    >
+      <span className="truncate font-medium">{untitled}</span>
+      <span className="shrink-0 whitespace-nowrap">{`· ${unsaved}`}</span>
+    </button>
   );
 }
 
@@ -69,24 +118,16 @@ export function TitleBar() {
         {project === null ? (
           <span className="truncate">{t("project.none")}</span>
         ) : isScratch ? (
-          <span className="truncate font-medium">
-            {t("project.untitled", { defaultValue: "Untitled project" })}
-          </span>
+          <UnsavedProject />
         ) : (
           <ProjectFolder key={project.project_id} project={project} />
         )}
-        {isScratch ? (
-          <span role="status" className="shrink-0 whitespace-nowrap opacity-80">
-            {t("project.unsaved", { defaultValue: "Unsaved" })}
+        {!isScratch && save !== null && (
+          <span role="status" className="shrink-0 whitespace-nowrap">
+            {save === "failed"
+              ? t("titlebar.save_failed", { defaultValue: "Save failed" })
+              : t(save === "saving" ? "project.save.saving" : "project.save.saved")}
           </span>
-        ) : (
-          save !== null && (
-            <span role="status" className="shrink-0 whitespace-nowrap">
-              {save === "failed"
-                ? t("titlebar.save_failed", { defaultValue: "Save failed" })
-                : t(save === "saving" ? "project.save.saving" : "project.save.saved")}
-            </span>
-          )
         )}
       </div>
     </div>

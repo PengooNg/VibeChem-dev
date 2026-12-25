@@ -23,6 +23,8 @@ import { useTabs } from "./state/tabs";
 // The block library has its own tests; here the engine lists no blocks.
 const engine = vi.hoisted(() => ({
   datasets: [] as object[],
+  /** What the block library lists. */
+  blocks: [] as object[],
   /** The project `POST /projects/open` answers with. */
   opened: null as object | null,
   /** The outputs of every block, and the full figure of each. */
@@ -50,9 +52,20 @@ vi.mock("./api/client", async (importOriginal) => ({
                     ? { outputs: engine.outputs }
                     : route.endsWith("/figure")
                       ? engine.figure
-                      : { blocks: [] },
+                      : { blocks: engine.blocks },
     ),
 }));
+
+const libraryBlock = (id: string, blockClass: string) => ({
+  block_id: id,
+  block_class: blockClass,
+  title_key: `blocks.${id}.title`,
+  tooltip_key: `blocks.${id}.tip`,
+  search_key: `blocks.${id}.search`,
+  version: "1.0.0",
+  inputs: [],
+  outputs: [],
+});
 
 /** All dotted keys of a nested string table, e.g. ["app.name", "toolbar.run"]. */
 function keys(table: object, prefix = ""): string[] {
@@ -89,6 +102,7 @@ beforeAll(() => {
 afterEach(() => {
   cleanup();
   engine.datasets = [];
+  engine.blocks = [];
   engine.opened = null;
   engine.outputs = [];
   useCanvasView.setState({ focusMode: false, region: null });
@@ -215,6 +229,56 @@ describe("App", () => {
     expect(screen.queryByRole("dialog", { name: "SNV" })).toBeNull();
     fireEvent.click(within(card).getByRole("button", { name: "Close the panel" }));
     expect(screen.queryByRole("region", { name: "Frame settings" })).toBeNull();
+  });
+
+  it("makes the untitled project before the first block of the library goes on the canvas", async () => {
+    let made: (path: string) => void = () => undefined;
+    const createScratch = vi.fn(() => new Promise<string>((resolve) => (made = resolve)));
+    window.vibechem = { project: { createScratch } } as never;
+    engine.blocks = [libraryBlock("preprocess.snv", "preprocess")];
+    renderApp();
+    const [entry] = await screen.findAllByRole("button", { name: "SNV" });
+    fireEvent.click(entry as HTMLElement);
+    await waitFor(() => expect(createScratch).toHaveBeenCalledOnce());
+    expect(usePipeline.getState().nodes).toEqual([]);
+    await act(async () => {
+      made("/user/scratch/untitled-1");
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(usePipeline.getState().nodes).toHaveLength(1));
+    expect(useProject.getState().isScratch).toBe(true);
+    useProject.setState({ isScratch: false });
+    delete window.vibechem;
+  });
+
+  it("adds a test of the library to the only Validation block, else in a new one", async () => {
+    engine.blocks = [libraryBlock("validate.validation", "validate")];
+    renderApp();
+    fireEvent.click(await screen.findByRole("button", { name: "Permutation" }));
+    const tests = () => usePipeline.getState().nodes.map((n) => n.data.tests);
+    expect(tests()).toEqual([[{ id: "t1", type: "permutation" }]]);
+    fireEvent.click(screen.getByRole("button", { name: "5-fold CV" }));
+    expect(tests()).toEqual([
+      [
+        { id: "t1", type: "permutation" },
+        { id: "t2", type: "kfold", params: { k: 5 } },
+      ],
+    ]);
+  });
+
+  it("tells the main process while closing would lose an untitled project", async () => {
+    const setUnsavedScratch = vi.fn(() => Promise.resolve());
+    window.vibechem = { project: { setUnsavedScratch } } as never;
+    useProject.setState({ project: { project_id: "prj_1" } as never, isScratch: true });
+    renderApp();
+    expect(setUnsavedScratch).toHaveBeenLastCalledWith(false);
+    act(() => void usePipeline.getState().add("preprocess.snv"));
+    expect(setUnsavedScratch).toHaveBeenLastCalledWith(true);
+    act(() => {
+      useProject.setState({ isScratch: false });
+    });
+    await waitFor(() => expect(setUnsavedScratch).toHaveBeenLastCalledWith(false));
+    delete window.vibechem;
   });
 
   it("toggles the block library from the unified view.toggle_library command", () => {

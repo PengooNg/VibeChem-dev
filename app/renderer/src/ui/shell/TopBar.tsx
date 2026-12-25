@@ -4,7 +4,7 @@
 // CPU and RAM, Settings. One button is filled: Import data while the blocks have no data, else Run.
 // It also autosaves the canvas and shows what went wrong with a project or import action.
 import { useMutation } from "@tanstack/react-query";
-import { FileUp, FolderOpen, Save } from "lucide-react";
+import { FileUp, FolderOpen, Moon, Save, Sun } from "lucide-react";
 import { useCallback, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -16,6 +16,7 @@ import { ProgressPill } from "@/jobs/ProgressPill";
 import { ResourceMeter } from "@/jobs/ResourceMeter";
 import { togglePredict, usePredict } from "@/predict/predictData";
 import { SettingsMenu } from "@/settings/SettingsMenu";
+import { isDarkTheme, toggleTheme, useTheme } from "@/settings/theme";
 import { type CommandId, COMMANDS, dispatchCommand, useCommandHandled } from "@/state/commands";
 import { useExecution } from "@/state/execution";
 import { useArchive } from "@/state/openAt";
@@ -37,6 +38,30 @@ import { MenuBar } from "./MenuBar";
 /** Whether this window draws the app's own menu bar (not macOS, with its system menu). */
 function hasMenuBar(): boolean {
   return window.vibechem?.onAppMenu !== undefined && !navigator.userAgent.includes("Mac");
+}
+
+/** Day or night in one click; the new theme spreads from the middle of the button. */
+function ThemeButton() {
+  const { t } = useTranslation();
+  const night = useTheme((s) => isDarkTheme(s.theme));
+  const label = night
+    ? t("topbar.to_day", { defaultValue: "Switch to day theme" })
+    : t("topbar.to_night", { defaultValue: "Switch to night theme" });
+  const Icon = night ? Moon : Sun;
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={(event) => {
+        const box = event.currentTarget.getBoundingClientRect();
+        toggleTheme({ x: box.left + box.width / 2, y: box.top + box.height / 2 });
+      }}
+      className="text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:outline-focus inline-flex size-8 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
+    >
+      <Icon aria-hidden size={16} />
+    </button>
+  );
 }
 
 /** "Stopped. Auto-run is now off.", until it is dismissed or Auto-run is on again. */
@@ -316,6 +341,7 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
           <div ref={runTools} className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
             <ExecutionToolbar filled={hasData} />
             <ResourceMeter />
+            <ThemeButton />
             <SettingsMenu />
           </div>
         </div>

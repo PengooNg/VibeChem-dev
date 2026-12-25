@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EngineRequestError } from "@/api/client";
 import i18n from "@/i18n";
 import { usePredict } from "@/predict/predictData";
+import { useTheme } from "@/settings/theme";
 import { registerCommandHandler } from "@/state/commands";
 import { useExecution } from "@/state/execution";
 import { usePipeline } from "@/state/pipeline";
@@ -141,6 +142,31 @@ describe("TitleBar", () => {
     expect(screen.getByText("No project open")).toBeDefined();
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("saves an untitled project with one click on its name", async () => {
+    const pickFolder = vi.fn(() => Promise.resolve(null));
+    bridge({ pickFolder });
+    openPipeline();
+    useProject.setState({ isScratch: true });
+    render(<TitleBar />);
+    const button = screen.getByRole("button", { name: "Untitled project · Unsaved" });
+    expect(button.title).toContain("not saved yet");
+    fireEvent.click(button);
+    await waitFor(() => expect(pickFolder).toHaveBeenCalledOnce());
+    useProject.setState({ isScratch: false });
+  });
+
+  it("shows the project folder in the file manager, and says when it cannot", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const showInFolder = vi.fn(() => Promise.reject(new Error("gone")));
+    bridge({ project: { showInFolder } as never });
+    openPipeline();
+    render(<TitleBar />);
+    fireEvent.click(screen.getByRole("button", { name: "My Demo" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Show in folder" }));
+    expect(showInFolder).toHaveBeenCalledWith("projects/my demo");
+    expect((await screen.findByRole("alert")).textContent).toContain("could not be opened");
   });
 
   it.each([
@@ -471,6 +497,15 @@ describe("the rest of the bar", () => {
     expect(filled()).toEqual(["Import data"]);
     dataset({ dataset_id: "ds_1" });
     expect(filled()).toEqual(["Run"]);
+  });
+
+  it("switches day and night with one click beside Settings", () => {
+    useTheme.setState({ theme: "daylight" });
+    renderBar();
+    fireEvent.click(screen.getByRole("button", { name: "Switch to night theme" }));
+    expect(useTheme.getState().theme).toBe("moonlight");
+    fireEvent.click(screen.getByRole("button", { name: "Switch to day theme" }));
+    expect(useTheme.getState().theme).toBe("daylight");
   });
 
   it("keeps the theme and quick controls inside Settings, and hides the menu bar wrapper when absent", () => {

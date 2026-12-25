@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/settings/AllSettingsDialog.tsx — "All settings" (plan_phase7.md §3.2): every
 // setting in one modal dialog, grouped by what the user wants. Only what changes the app is here.
-// Settings that are hard to guess have a round "?" with a tooltip; like every explanatory tooltip it
-// goes when student tips are off (UI_GUIDE.md §7).
+// Settings that are hard to guess have a round "?" with a tooltip, also while student tips are off:
+// the user asks for this one.
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -28,7 +28,6 @@ import {
   setPref,
   useAllSettings,
   useAppPrefs,
-  useShowTips,
 } from "./appSettings";
 import { LanguageSelect } from "./LanguageSelect";
 import { ThemeSelect } from "./ThemeSelect";
@@ -89,12 +88,11 @@ function Help({ name, text }: { name: string; text: string }) {
 
 /** One line: the control, then its "?" or the same empty room, so the controls line up. */
 function Row({ help, children }: { help?: { name: string; text: string }; children: ReactNode }) {
-  const tips = useShowTips((s) => s.showStudentTips);
   return (
     <div className="flex flex-wrap items-center gap-2">
       <div className="min-w-0 flex-1">{children}</div>
       {/* The empty room is as wide as the "?", also where compact density tightens spacing. */}
-      {help !== undefined && tips ? <Help {...help} /> : <span className="w-[2rem] shrink-0" />}
+      {help !== undefined ? <Help {...help} /> : <span className="w-[2rem] shrink-0" />}
     </div>
   );
 }
@@ -454,9 +452,11 @@ export function AllSettingsDialog({
 }: {
   open: boolean;
   onClose: () => void;
+  /** Where the focus goes when what had it before the dialog is gone. */
   returnFocus: () => void;
 }) {
   const { t } = useTranslation();
+  const opener = useRef<Element | null>(null);
   const profile = useRef<HTMLElement>(null);
   const title = t("settings.all.title");
   return (
@@ -473,6 +473,7 @@ export function AllSettingsDialog({
             aria-describedby={undefined}
             // File → Switch profile opens the dialog at its profile list.
             onOpenAutoFocus={(event) => {
+              opener.current = document.activeElement; // the dialog has not taken it yet
               const list = profile.current?.querySelector<HTMLElement>("select, input");
               if (useAllSettings.getState().open !== "profile" || !list) return;
               event.preventDefault();
@@ -483,9 +484,13 @@ export function AllSettingsDialog({
             }}
             onCloseAutoFocus={(event) => {
               event.preventDefault(); // there is no Dialog.Trigger to go back to
-              returnFocus();
+              const before = opener.current;
+              if (before instanceof HTMLElement && before !== document.body && before.isConnected) {
+                before.focus({ preventScroll: true });
+              }
+              if (document.activeElement !== before || before === document.body) returnFocus();
             }}
-            className="bg-surface text-foreground shadow-float flex max-h-full w-full max-w-xl flex-col gap-3 rounded-lg border p-4 text-xs outline-none"
+            className="bg-surface text-foreground shadow-float flex max-h-full w-full max-w-xl origin-center flex-col gap-3 rounded-lg border p-4 text-xs transition-[opacity,scale] duration-200 ease-(--ease-out) outline-none motion-reduce:transition-none starting:scale-[0.96] starting:opacity-0"
           >
             <div className="flex items-center justify-between gap-2">
               <Dialog.Title className="text-sm font-semibold">{title}</Dialog.Title>

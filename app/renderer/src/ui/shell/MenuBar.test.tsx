@@ -182,6 +182,18 @@ describe("MenuBar", () => {
     expect(screen.queryByRole("menu")).toBeNull();
   });
 
+  it("does nothing for Alt+arrow, which moves a tab or a page of the documentation", () => {
+    renderBar();
+    press("Alt", { altKey: true });
+    expect(document.querySelector("[data-menu-bar] .underline")).not.toBeNull();
+    press("ArrowLeft", { altKey: true });
+    expect(document.querySelector("[data-menu-bar] .underline")).toBeNull();
+    expect(fireEvent.keyUp(field, { key: "Alt" })).toBe(false); // used up
+    expect(document.activeElement).toBe(field);
+    altAlone();
+    expect(document.activeElement).toBe(name("File")); // Alt alone still works
+  });
+
   it("Alt+letter opens a menu, arrows go to the next one, Escape returns to the field", async () => {
     renderBar();
     press("e", { altKey: true });

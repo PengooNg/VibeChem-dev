@@ -26,6 +26,7 @@ import { ImportPanel } from "./data/ImportPanel";
 import { useDrawer } from "./drawer/drawerState";
 import { blockName, useSelectedNode } from "./drawer/nodes";
 import { RightDrawer } from "./drawer/RightDrawer";
+import { useDatasets } from "./drawer/useDatasets";
 import { HintPopup } from "./hints/HintPopup";
 import { markUsed } from "./hints/hintsState";
 import { loadProfiles, useActiveProfileSettings } from "./hints/profilesState";
@@ -34,6 +35,7 @@ import { ArchiveNotice } from "./jobs/ArchiveNotice";
 import { useLearn } from "./learn/state";
 import { BlockLibrary } from "./library/BlockLibrary";
 import { LIBRARY_SEARCH_ID } from "./library/dragType";
+import { testTypeOf } from "./library/hiddenBlocks";
 import { useBlocks } from "./library/useBlocks";
 import { BlockPanel } from "./panel/BlockPanel";
 import { usePanel } from "./panel/panelState";
@@ -66,8 +68,16 @@ import { dispatchCommand, registerCommandHandler, useMenuCommandBridge } from ".
 import { dismissEngineNotice, useEngineRecovery, useEngineStatus } from "./state/engineStatus";
 import { startRun, useExecution } from "./state/execution";
 import { openProjectAt } from "./state/openAt";
-import { addSmart, setValidationDefaults, usePipeline } from "./state/pipeline";
-import { ensureProject, useProject } from "./state/project";
+import {
+  addSmart,
+  freshTestId,
+  setValidationDefaults,
+  testsOf,
+  usePills,
+  usePipeline,
+  VALIDATION_BLOCK,
+} from "./state/pipeline";
+import { ensureProject, saveProject, useProject } from "./state/project";
 import { useCrashes, useEngineEvents, useRun } from "./state/run";
 import { activate, syncTabs, useTabs } from "./state/tabs";
 import { Button } from "./ui/Button";
@@ -118,6 +128,58 @@ function onExampleData(id?: ExampleDatasetId): void {
 /** Shows the docs of a block in the Right drawer. */
 function openDocs(blockId: string): void {
   useLearn.getState().openLearn(blockId);
+}
+
+/**
+ * Adds a test of the library to the selected Validation block, else to the only one; without one, a
+ * new Validation block with this test is added as `place` says (state/pipeline.ts `addSmart`).
+ */
+function addTest(type: string, place: Parameters<typeof addSmart>[1]): void {
+  const blocks = usePipeline.getState().nodes.filter((n) => n.data.blockId === VALIDATION_BLOCK);
+  const target =
+    blocks.find((n) => n.selected === true) ?? (blocks.length === 1 ? blocks[0] : undefined);
+  const nodeId = target?.id ?? addSmart(VALIDATION_BLOCK, place);
+  const tests = target === undefined ? [] : testsOf(target.data);
+  const id = freshTestId(tests);
+  const params = type === "kfold" ? { params: { k: 5 } } : {};
+  usePipeline.getState().setTests(nodeId, [...tests, { id, type, ...params }]);
+  usePills.setState({ focus: { nodeId, pillId: id } });
+}
+
+/**
+ * The main process asks before the window closes on an untitled project with something in it; its
+ * "Save" is done here.
+ */
+function useUnsavedScratchGuard(): void {
+  const isScratch = useProject((s) => s.isScratch);
+  const hasBlocks = usePipeline(
+    (s) => s.nodes.length + s.execGroups.length + s.annotations.length > 0,
+  );
+  const moreTabs = useTabs((s) => s.all.length > 1);
+  const hasData = (useDatasets().data?.length ?? 0) > 0;
+  const unsaved = isScratch && (hasBlocks || moreTabs || hasData);
+  useEffect(() => {
+    window.vibechem?.project?.setUnsavedScratch?.(unsaved).catch((error: unknown) => {
+      console.error("[project] the window does not know about the unsaved project", error);
+    });
+  }, [unsaved]);
+  const { t } = useTranslation();
+  useEffect(
+    () =>
+      window.vibechem?.project?.onSaveBeforeClose?.(async () => {
+        try {
+          await saveProject(t("project.pick_new"));
+        } catch (error) {
+          useExecution.setState({
+            error: error instanceof Error ? error : new Error(String(error)),
+          });
+          return false;
+        }
+        const { project, isScratch: still } = useProject.getState();
+        return project !== null && !still;
+      }),
+    [t],
+  );
 }
 
 /** The runs are listed under the CPU · RAM button of the top bar: open it. */
@@ -243,8 +305,9 @@ function EngineNotice() {
 
 /** Opens the project and pipeline of a crashed session again (main/crashRecovery.ts). */
 async function restoreWork({ lastProjectPath, lastPipelineId }: RecoveryInfo): Promise<void> {
-  if (lastProjectPath !== null) {
-    await openProjectAt(lastProjectPath, { pipelineId: lastPipelineId });
+  if (lastProjectPath === null) return;
+  if (!(await openProjectAt(lastProjectPath, { pipelineId: lastPipelineId }))) {
+    throw new Error("kept the untitled project"); // the offer to restore stays
   }
 }
 
@@ -317,6 +380,17 @@ export function App() {
       });
     }
   };
+  /** Adds an entry of the library: a block, or a test of a Validation block. */
+  const addEntry = (entryId: string) => {
+    const place = {
+      blocks: blocks ?? [],
+      compatibility,
+      center: useCanvasView.getState().center?.(),
+    };
+    const test = testTypeOf(entryId);
+    if (test === null) addSmart(entryId, place);
+    else addTest(test, place);
+  };
   const predictOpen = usePredict((s) => s.open);
   const focusMode = useCanvasView((s) => s.focusMode);
   const [showLibrary, setShowLibrary] = useState(true);
@@ -335,6 +409,7 @@ export function App() {
   }, [validationDefaults]);
   useEngineEvents();
   useEngineRecovery();
+  useUnsavedScratchGuard();
   useSettingsSync(); // the saved theme and tips reach the engine at start and after restarts
   useDiagnosticsContext();
   useMenuCommandBridge();
@@ -486,16 +561,23 @@ export function App() {
           <BlockLibrary
             onAdd={(blockId) => {
               if (
-                projectId === undefined &&
-                window.vibechem?.project?.createScratch !== undefined
+                projectId !== undefined ||
+                window.vibechem?.project?.createScratch === undefined
               ) {
-                void ensureProject().catch(() => undefined);
+                addEntry(blockId);
+                return;
               }
-              addSmart(blockId, {
-                blocks: blocks ?? [],
-                compatibility,
-                center: useCanvasView.getState().center?.(),
-              });
+              // The project comes first: made after the block, it would replace the canvas.
+              ensureProject().then(
+                () => {
+                  addEntry(blockId);
+                },
+                (error: unknown) => {
+                  useExecution.setState({
+                    error: error instanceof Error ? error : new Error(String(error)),
+                  });
+                },
+              );
             }}
           />
         )}

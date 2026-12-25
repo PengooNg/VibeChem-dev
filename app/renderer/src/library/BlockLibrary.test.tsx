@@ -343,7 +343,7 @@ describe("BlockLibrary", () => {
     expect(useLibraryPrefs.getState().collapsedSections).toEqual(["groups"]);
   });
 
-  it("lists Validation, ISO 12099 and Compare, not the single tests (DC-15)", async () => {
+  it("lists Validation, ISO 12099 and Compare, and the tests as entries of their own (DC-15)", async () => {
     request.mockResolvedValue({
       blocks: [
         ...BLOCKS,
@@ -356,11 +356,79 @@ describe("BlockLibrary", () => {
     useLibraryPrefs.setState({ favorites: ["validate.kfold"] });
     renderLibrary();
     const section = await screen.findByRole("region", { name: "Validate" });
-    expect(section.querySelectorAll("li")).toHaveLength(3);
-    expect(screen.queryByRole("region", { name: "Favourites" })).toBeNull();
-    expect(screen.queryByRole("button", { name: /k-fold/i })).toBeNull();
-    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "k-fold" } });
-    expect(screen.queryByRole("button", { name: /^k-fold/i })).toBeNull();
+    const titles = [...section.querySelectorAll("li")].map((li) => li.textContent);
+    expect(titles).toHaveLength(3 + 7);
+    for (const title of [
+      "5-fold CV",
+      "Repeated k-fold",
+      "Group k-fold",
+      "Leave-one-out",
+      "Monte Carlo",
+      "Test set",
+      "Permutation",
+    ]) {
+      expect(titles).toContain(title);
+    }
+    expect(screen.queryByRole("region", { name: "Favourites" })).toBeNull(); // the old block's id
+    expect(screen.queryByRole("button", { name: "k-fold CV" })).toBeNull();
+  });
+
+  it("drags and adds a test as test:<type>", async () => {
+    request.mockResolvedValue({ blocks: [block("validate.validation", "validate")] });
+    const onAdd = renderLibrary();
+    const entry = await screen.findByRole("button", { name: "5-fold CV" });
+    const setData = vi.fn();
+    fireEvent.dragStart(entry, { dataTransfer: { setData, effectAllowed: "" } });
+    expect(setData).toHaveBeenCalledWith(BLOCK_DRAG_TYPE, "test:kfold");
+    fireEvent.dragEnd(entry);
+    fireEvent.click(entry);
+    expect(onAdd).toHaveBeenCalledWith("test:kfold");
+  });
+
+  it("finds blocks by their short name, marks the match and works from the keyboard", async () => {
+    request.mockResolvedValue({ blocks: BLOCKS });
+    const onAdd = renderLibrary();
+    await screen.findByRole("button", { name: "SNV" });
+    const search = screen.getByRole<HTMLInputElement>("searchbox");
+    act(() => {
+      search.focus();
+    });
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(onAdd).not.toHaveBeenCalled(); // nothing was searched
+
+    fireEvent.change(search, { target: { value: "PLSR" } });
+    const hit = screen.getByRole("button", { name: /^PLS regression/ });
+    expect(hit.querySelector("mark")?.textContent).toBe("PLSR");
+    fireEvent.change(search, { target: { value: "regr" } });
+    expect(hit.textContent).toBe("PLS regression");
+    expect(hit.querySelector("mark")?.textContent).toBe("regr");
+    fireEvent.keyDown(search, { key: "Enter", isComposing: true });
+    expect(onAdd).not.toHaveBeenCalled();
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(onAdd).toHaveBeenCalledExactlyOnceWith("model.pls");
+
+    fireEvent.keyDown(search, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(hit);
+    act(() => {
+      search.focus();
+    });
+    fireEvent.keyDown(search, { key: "Escape" });
+    expect(search.value).toBe("");
+    expect(screen.getByRole("region", { name: "Recent" })).toBeDefined();
+    fireEvent.keyDown(search, { key: "Escape" });
+    expect(screen.queryByRole("region", { name: "Recent" })).toBeNull();
+  });
+
+  it("folds the favourites and remembers it", async () => {
+    request.mockResolvedValue({ blocks: BLOCKS });
+    useLibraryPrefs.setState({ favorites: ["model.pls"] });
+    renderLibrary();
+    const section = await screen.findByRole("region", { name: "Favourites" });
+    const heading = within(section).getByRole("button", { name: "Favourites" });
+    expect(heading.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(heading);
+    expect(heading.getAttribute("aria-expanded")).toBe("false");
+    expect(JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? "[]")).toEqual(["favorites"]);
   });
 
   it("lists one scaling block, found by the old names", async () => {

@@ -20,7 +20,7 @@ import { useCoresSetting } from "@/jobs/useJobs";
 import { useLearn } from "@/learn/state";
 import { LIBRARY_SEARCH_ID } from "@/library/dragType";
 import { usePanel } from "@/panel/panelState";
-import { closePopOut, popOut } from "@/panel/popoutLink";
+import { closePopOut, openBlockPanel, popOut } from "@/panel/popoutLink";
 import { toggleTheme } from "@/settings/theme";
 import { loadUpdate, openDownloadPage, useUpdate } from "@/settings/update";
 
@@ -633,8 +633,10 @@ const DEFINITIONS = {
     defaultLabel: "Block settings",
     when: one,
     execute: () => {
+      const [node] = selectedNodes();
+      if (node === undefined) return;
       useCanvasView.getState().setFocusMode(false);
-      useLearn.getState().openInspector();
+      openBlockPanel(node.id);
     },
   },
   "block.change_source": {

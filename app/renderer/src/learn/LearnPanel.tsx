@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/learn/LearnPanel.tsx — the lazy-loaded documentation browser in the right drawer
-// (UI_GUIDE.md §5, §7; plan_phase7.md §11.1): Back/Forward (also Alt+arrows), the index of all
-// pages, family overview pages and one page per method.
+// (UI_GUIDE.md §5, §7; plan_phase7.md §11.1): Back/Forward (also Alt+arrows), a search that is
+// always there and leads to the index of all pages, family overview pages and one page per method.
 import { ChevronLeft, ChevronRight, List } from "lucide-react";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -32,7 +32,8 @@ export default function LearnPanel({ blockId, onSelectBlock }: LearnPanelProps) 
   const current = useLearn((s) => s.history[s.historyIndex]);
   const back = useLearn(canBack);
   const forward = useLearn(canForward);
-  const { visit, goBack, goForward, syncRequest } = useLearn.getState();
+  const query = useLearn((s) => s.query);
+  const { visit, goBack, goForward, setQuery, syncRequest } = useLearn.getState();
 
   // A new block, or "Learn more" on the same one, wins over the page being read.
   const asked = `${blockId ?? ""}|${String(openSignal)}`;
@@ -73,18 +74,23 @@ export default function LearnPanel({ blockId, onSelectBlock }: LearnPanelProps) 
   };
   const step = (move: () => void) => {
     move();
-    keepFocus();
+    const { history, historyIndex } = useLearn.getState();
+    const shown = history[historyIndex] ?? HOME_PAGE;
+    if (hasLearnContent(shown)) onSelectBlock(shown); // else choosing that block again does nothing
   };
   const onKeyDown = (event: KeyboardEvent) => {
     if (!event.altKey || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
     event.preventDefault();
     event.stopPropagation();
+    keepFocus();
     step(event.key === "ArrowLeft" ? goBack : goForward);
   };
 
   const overview = OVERVIEWS.find((o) => `overview:${o.id}` === page);
   const backText = t("panel.nav.back", { defaultValue: "Back" });
   const forwardText = t("panel.nav.forward", { defaultValue: "Forward" });
+
+  const searchText = t("panel.search", { defaultValue: "Search the documentation" });
 
   let body;
   if (page !== HOME_PAGE && hasLearnContent(page)) {
@@ -122,6 +128,7 @@ export default function LearnPanel({ blockId, onSelectBlock }: LearnPanelProps) 
           disabled={!back}
           onClick={() => {
             step(goBack);
+            if (!canBack(useLearn.getState())) keepFocus(); // a disabled button loses the focus
           }}
           className={NAV_BUTTON}
         >
@@ -134,18 +141,30 @@ export default function LearnPanel({ blockId, onSelectBlock }: LearnPanelProps) 
           disabled={!forward}
           onClick={() => {
             step(goForward);
+            if (!canForward(useLearn.getState())) keepFocus();
           }}
           className={NAV_BUTTON}
         >
           <ChevronRight aria-hidden size={16} />
         </button>
+        <input
+          type="search"
+          value={query}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            visit(HOME_PAGE);
+          }}
+          aria-label={searchText}
+          placeholder={searchText}
+          className="bg-surface text-foreground placeholder:text-muted-foreground focus-visible:outline-focus h-8 min-w-0 flex-1 rounded-md border px-2 text-[13px] focus-visible:outline-2 focus-visible:-outline-offset-2"
+        />
         <button
           type="button"
           disabled={page === HOME_PAGE}
           onClick={() => {
             open(HOME_PAGE);
           }}
-          className={`${NAV_BUTTON} ml-auto px-2`}
+          className={`${NAV_BUTTON} shrink-0 px-2`}
         >
           <List aria-hidden size={16} />
           {t("panel.nav.all", { defaultValue: "All pages" })}
