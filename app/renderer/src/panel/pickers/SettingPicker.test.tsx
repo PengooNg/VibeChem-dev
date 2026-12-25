@@ -94,6 +94,9 @@ const options = () => screen.getAllByRole("option").map((o) => o.textContent);
 const check = (name: string) => {
   fireEvent.click(screen.getByRole("checkbox", { name }));
 };
+const use = (name: string) => {
+  fireEvent.click(screen.getByRole("button", { name: `Use this: ${name}` }));
+};
 const search = () => screen.getByRole<HTMLInputElement>("searchbox");
 
 describe("samples", () => {
@@ -179,16 +182,65 @@ describe("values of a column", () => {
     expect(committed()).toEqual(["South \u00d7 g1"]);
   });
 
-  it("are proposed for a train/test column with other names, once", () => {
+  it("are offered for a train/test column with other names, and stored only when taken", () => {
     show(spec("split.by_column", "test_value", { default: "test" }), "test", { column: "Set" });
+    expect(onCommit).not.toHaveBeenCalled();
+    use("val");
     expect(committed()).toEqual(["val"]);
+    expect(screen.queryByRole("button")).toBeNull();
     expect(options()).toEqual(["cal", "val"]);
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "cal" } });
     expect(committed()).toEqual(["val", "cal"]);
   });
 });
 
+describe("true and false", () => {
+  const flags = { ...table, Organic: SAMPLES.map((_, i) => i % 4 === 0) };
+  const input = {
+    ...INPUT,
+    table: flags,
+    ...readColumns(flags, [{ ...dataset, metadata_columns: ["Farm", "Organic"] }], axis, false),
+  };
+
+  it("are shown in words and stored as the engine writes them", () => {
+    show(spec("data.select", "filter_values"), "", { filter_column: "Organic" }, input);
+    fireEvent.click(screen.getByRole("button", { name: "Yes" }));
+    expect(committed()).toEqual(["True"]);
+    cleanup();
+    onCommit.mockClear();
+    show(spec("data.select", "filter_values"), "", { filter_column: "Farm, Organic" }, input);
+    fireEvent.click(screen.getByRole("button", { name: "South \u00d7 No" }));
+    expect(committed()).toEqual(["South \u00d7 False"]);
+  });
+});
+
 describe("columns", () => {
+  it("are typed while there is nothing to choose from", () => {
+    const type = (text: string) => {
+      fireEvent.change(screen.getByRole("textbox"), { target: { value: text } });
+    };
+    for (const param of [
+      spec("split.by_column", "column", picker),
+      spec("split.by_group", "group_column", picker),
+    ]) {
+      show(param, "", {}, NO_INPUT);
+      type("Farm");
+      cleanup();
+      show(param, "", {}, { ...INPUT, status: "failed", table: null });
+      type("Set");
+      cleanup();
+    }
+    expect(committed()).toEqual(["Farm", "Set", "Farm", "Set"]);
+  });
+
+  it("can be several for the filter of a selection", () => {
+    show(spec("data.select", "filter_column", picker), "");
+    expect(screen.getByText("None")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Farm" }));
+    fireEvent.click(screen.getByRole("button", { name: "Replicate" }));
+    expect(committed()).toEqual(["Farm", "Farm, __replicate__"]);
+  });
+
   it("are offered by kind, and one that is gone stays", () => {
     show(spec("plot.scatter", "color_by", picker), "Old", {}, PLOT_INPUT);
     expect(options()).toEqual([
@@ -211,9 +263,11 @@ describe("columns", () => {
     expect(onCommit).not.toHaveBeenCalled();
   });
 
-  it("are chosen when only one fits, and an undo is not overruled", () => {
+  it("are offered with one click when only one fits, and never stored by themselves", () => {
     const attribute = spec("preprocess.normalise", "attribute", picker);
     show(attribute, "");
+    expect(onCommit).not.toHaveBeenCalled();
+    use("Moisture");
     expect(committed()).toEqual(["Moisture"]);
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "" } });
     expect(committed()).toEqual(["Moisture", ""]);
@@ -238,15 +292,19 @@ describe("a position on the spectrum", () => {
   const position = (id: string, block = "stats.describe") =>
     spec(block, id, { type: "float", default: 0 });
 
-  it("starts at the strongest band, not at 0 outside the axis", () => {
+  it("offers the strongest band instead of 0 outside the axis", () => {
     show(position("wavelength"), 0);
+    expect(onCommit).not.toHaveBeenCalled();
+    use("1100 nm");
     expect(committed()).toEqual([1100]);
     expect(screen.getByRole("slider").getAttribute("aria-valuetext")).toBe("1100 nm");
   });
 
-  it("starts an interpolation at the ends of the axis", () => {
+  it("offers the ends of the axis for an interpolation", () => {
     show(position("start", "data.interpolate"), 0);
     show(spec("data.interpolate", "stop", { type: "float", default: 1 }), 1);
+    use("1000 nm");
+    use("1200 nm");
     expect(committed()).toEqual([1000, 1200]);
   });
 

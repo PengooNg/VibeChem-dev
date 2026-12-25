@@ -13,6 +13,8 @@ export interface SpectrumGuide {
   axis: readonly number[];
   signal: Signal;
   unit: string;
+  /** Drawn from fewer points than the data have: nothing can be counted on it. */
+  thinned?: boolean;
 }
 
 /** Lowest and highest finite value, or `null` when there is none. */

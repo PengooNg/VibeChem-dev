@@ -51,7 +51,7 @@ function niceCeil(value: number): number {
   return Number((factor * power).toPrecision(1));
 }
 
-const components = () => range(1, 30);
+const components = () => range(1, 50);
 const significance = () => range(0.01, 0.2, 0.01);
 const share = () => range(0.05, 0.5, 0.05);
 const half = (n: number | undefined, otherwise: number) =>
@@ -75,11 +75,14 @@ const USUAL: Readonly<Record<string, (facts: InputFacts) => UsualRange | null>> 
   "preprocess.despike.width": ({ axis, step }) => {
     if (axis === undefined || step === undefined || !(step > 0)) return range(0.5, 50, 0.5);
     const one = niceCeil(step);
-    return range(one, one * Math.max(20, Math.ceil((0.02 * (axis[1] - axis[0])) / one)), one);
+    // Up to one step no spike is narrower, so the slider begins above it.
+    const min = one > step * (1 + 1e-9) ? one : 2 * one;
+    return range(min, one * Math.max(20, Math.ceil((0.02 * (axis[1] - axis[0])) / one)), one);
   },
   "preprocess.despike.prominence": ({ signal }) => {
-    const max = signal === undefined || !(signal > 0) ? 1 : niceCeil(signal);
-    return range(0, max, Number((max / 100).toPrecision(1)));
+    // A cosmic ray stands many times higher than the average spectrum.
+    const max = signal === undefined || !(signal > 0) ? 10 : niceCeil(10 * signal);
+    return range(0, max, Number((max / 1000).toPrecision(1)));
   },
   // Other preprocessing
   "preprocess.savgol.window": (f) => points(3, 99, f),
@@ -88,27 +91,29 @@ const USUAL: Readonly<Record<string, (facts: InputFacts) => UsualRange | null>> 
   "preprocess.baseline.window": (f) => points(1, 200, f),
   "preprocess.baseline.p": () => decades(1e-4, 0.5),
   "preprocess.baseline.iterations": () => range(5, 200, 5),
-  lam: () => decades(1e2, 1e9),
+  lam: () => decades(1, 1e9),
   "data.transform_columns.exponent": () => range(-3, 3, 0.5),
   "data.interpolate.n_points": (f) => range(2, 2 * (f.points ?? 1000)),
   "data.interpolate.start": position,
   "data.interpolate.stop": position,
   // Models and exploration
   n_components: components,
-  "model.simca.n_components": () => range(1, 15),
-  "model.ridge.alpha": () => decades(1e-6, 1e3),
-  "model.lasso.alpha": () => decades(1e-6, 10),
-  "model.elastic_net.alpha": () => decades(1e-6, 10),
+  "model.simca.n_components": () => range(1, 30),
+  "model.simca.alpha": () => decades(1e-4, 0.5),
+  "model.ridge.alpha": () => decades(1e-4, 1e6),
+  "model.lasso.alpha": () => decades(1e-5, 1e3),
+  "model.elastic_net.alpha": () => decades(1e-5, 1e3),
   "model.lasso.max_iter": () => decades(1e3, 1e5),
   "model.elastic_net.max_iter": () => decades(1e3, 1e5),
   "explore.kmeans.max_iter": () => decades(10, 1e4),
   n_init: () => range(1, 50),
   n_neighbors: () => range(1, 25),
-  n_clusters: () => range(1, 15),
+  n_clusters: () => range(1, 30),
+  "explore.hierarchical.height": () => range(0, 50, 0.1),
   // Variable selection
   n_segments: () => range(2, 20),
   n_intervals: () => range(2, 50),
-  max_variables: () => range(1, 50),
+  max_variables: () => range(1, 200),
   n_runs: () => range(10, 200, 5),
   "select.vip.threshold": () => range(0, 3, 0.05),
   "select.selectivity_ratio.threshold": () => range(0, 5, 0.1),
@@ -205,12 +210,12 @@ const USUAL_SEGMENTS: Readonly<Record<string, readonly [number, number]>> = {
 const MAX_SEGMENTS = 6;
 
 /**
- * The buttons of a `segmented` control: the choices of an enum (at most five), or the whole numbers
+ * The buttons of a `segmented` control: the choices of an enum (at most six), or the whole numbers
  * a setting usually takes, with `value` among them. `null` when there are too many or too few.
  */
 export function segmentsOf(param: ParamSpec, value?: unknown): readonly unknown[] | null {
   if (param.type === "enum") {
-    return param.choices.length >= 2 && param.choices.length <= 5 ? param.choices : null;
+    return param.choices.length >= 2 && param.choices.length <= MAX_SEGMENTS ? param.choices : null;
   }
   if (param.type !== "int") return null;
   const usual = USUAL_SEGMENTS[param.param_id];

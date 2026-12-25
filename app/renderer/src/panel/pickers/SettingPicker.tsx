@@ -9,12 +9,14 @@ import type { ParamSpec, ParamValues } from "@/inspector/schema";
 import { FIELD } from "@/panel/FieldRow";
 import { takesCombinedGroups } from "@/panel/paramUi";
 import type { SpectrumGuide } from "@/panel/spectraPath";
+import { formatValue, unitSymbol } from "@/plots/units";
 import { cn } from "@/ui/utils";
 
 import { strongestBand } from "./axisView";
 import { ChoiceList, type Noun } from "./ChoiceList";
 import { type PickerInput, usePickerInput } from "./pickerInput";
 import { PositionOnSpectrum } from "./PositionOnSpectrum";
+import { Proposal } from "./Proposal";
 import { RegionsOnSpectrum } from "./RegionsOnSpectrum";
 import {
   allowedColumns,
@@ -31,8 +33,8 @@ import {
   rowChoices,
   rowLabels,
   trainAndTest,
+  yesNo,
 } from "./settingKinds";
-import { useProposal } from "./useProposal";
 
 export interface SettingPickerProps {
   /** Id of the control, for the field's label. */
@@ -87,16 +89,32 @@ export function SettingPicker(props: SettingPickerProps) {
 
 type PickProps = SettingPickerProps & { input: PickerInput };
 
-/** For data too large to read here: the names are typed. */
-function Typed({ id, value, hasError, onCommit }: SettingPickerProps) {
+/** Nothing to choose from: no data is connected or has run, or it is too large to read here. */
+const isTyped = ({ status }: PickerInput, choices: number) =>
+  choices === 0 && (status === "none" || status === "not_run" || status === "failed");
+
+/** The names are typed. */
+function Typed({
+  id,
+  labelId,
+  value,
+  hasError,
+  onCommit,
+  one = false,
+}: SettingPickerProps & { one?: boolean }) {
   const { t } = useTranslation();
   return (
     <input
       id={id}
+      aria-labelledby={labelId}
       type="text"
       value={textOf(value)}
       aria-invalid={hasError}
-      placeholder={t("panel.pick.typed")}
+      placeholder={
+        one
+          ? t("panel.pick.typed_one", { defaultValue: "Name of the column" })
+          : t("panel.pick.typed")
+      }
       onChange={(event) => {
         onCommit(event.target.value);
       }}
@@ -133,19 +151,26 @@ function Position({
             ? (a + b) / 2
             : strongestBand(spectrum);
   const needed = param.param_id === "stop" ? value !== start : outside;
-  useProposal(untouched && needed && start !== null ? String(start) : null, () => {
-    onCommit(start);
-  });
   return (
-    <PositionOnSpectrum
-      id={id}
-      labelId={labelId}
-      value={typeof value === "number" ? value : 0}
-      spectrum={spectrum}
-      hasError={hasError}
-      onPreview={onPreview}
-      onCommit={onCommit}
-    />
+    <>
+      <PositionOnSpectrum
+        id={id}
+        labelId={labelId}
+        value={typeof value === "number" ? value : 0}
+        spectrum={spectrum}
+        hasError={hasError}
+        onPreview={onPreview}
+        onCommit={onCommit}
+      />
+      {untouched && needed && start !== null && (
+        <Proposal
+          name={`${formatValue(start)} ${unitSymbol(spectrum.unit)}`.trim()}
+          onUse={() => {
+            onCommit(start);
+          }}
+        />
+      )}
+    </>
   );
 }
 
@@ -156,7 +181,8 @@ function useColumnName() {
     known ? columnLabel(name, t) : t("panel.column.missing", { name });
 }
 
-function OneColumn({ id, param, value, allValues, hasError, input, onCommit }: PickProps) {
+function OneColumn(props: PickProps) {
+  const { id, param, value, allValues, hasError, input, onCommit } = props;
   const { t } = useTranslation();
   const nameOf = useColumnName();
   const rule = columnRule(param, allValues);
@@ -168,9 +194,7 @@ function OneColumn({ id, param, value, allValues, hasError, input, onCommit }: P
   const only = rule.empty === "choose" && second === undefined && name === "" ? first : undefined;
   // Until the values are read, a column of words may still be among the columns of numbers.
   const sure = only !== undefined && (!rule.numeric || only.numeric === true);
-  useProposal(sure ? only.name : null, () => {
-    onCommit(only?.name);
-  });
+  if (isTyped(input, columns.length)) return <Typed {...props} one />;
 
   // One position of the spectrum may be written `1100` for the column `1100.0`.
   const inTable = (column: string) =>
@@ -185,7 +209,7 @@ function OneColumn({ id, param, value, allValues, hasError, input, onCommit }: P
       </option>
     ));
   const empty = { choose: "none", none: "off", auto: "auto", first: "none", all: "none" } as const;
-  return (
+  const select = (
     <select
       id={id}
       value={shown}
@@ -225,6 +249,21 @@ function OneColumn({ id, param, value, allValues, hasError, input, onCommit }: P
           ))}
     </select>
   );
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      {select}
+      {/* The data could not be read, so a column may be missing from the list. */}
+      {input.status === "failed" && <Typed {...props} id={`${id}-typed`} one />}
+      {sure && (
+        <Proposal
+          name={columnLabel(only.name, t)}
+          onUse={() => {
+            onCommit(only.name);
+          }}
+        />
+      )}
+    </div>
+  );
 }
 
 function SeveralColumns(props: PickProps) {
@@ -234,12 +273,11 @@ function SeveralColumns(props: PickProps) {
   const rule = columnRule(param, allValues);
   const columns = allowedColumns(rule, input.columns);
   const selected = namesIn(textOf(value), (name) => columns.some((c) => c.name === name));
-  const joined = takesCombinedGroups(param);
-  const only = rule.empty === "choose" && selected.length === 0 && columns.length === 1;
-  const sure = only && (!rule.numeric || columns[0]?.numeric === true);
-  useProposal(sure ? (columns[0]?.name ?? null) : null, () => {
-    onCommit(columns[0]?.name);
-  });
+  const joined = takesCombinedGroups(param) || blockOf(param) === "data.select";
+  const [first, second] = columns;
+  const only =
+    rule.empty === "choose" && selected.length === 0 && second === undefined ? first : undefined;
+  if (isTyped(input, columns.length)) return <Typed {...props} />;
   if (columns.length === 0 && selected.length === 0) {
     return (
       <select id={id} disabled className={cn(FIELD, "w-full cursor-not-allowed opacity-60")}>
@@ -254,7 +292,9 @@ function SeveralColumns(props: PickProps) {
       ? t("panel.column.all_y")
       : rule.empty === "auto"
         ? t("panel.column.auto")
-        : undefined;
+        : rule.empty === "none"
+          ? t("panel.column.off")
+          : undefined;
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <ChoiceList
@@ -268,12 +308,21 @@ function SeveralColumns(props: PickProps) {
           onCommit(next.join(", "));
         }}
       />
+      {input.status === "failed" && <Typed {...props} id={`${id}-typed`} />}
       {joined && selected.length > 1 && (
         <p className="text-muted-foreground text-xs">
           {t("panel.column.joined", {
             names: selected.map((name) => columnLabel(name, t)).join(" \u00d7 "),
           })}
         </p>
+      )}
+      {only !== undefined && (!rule.numeric || only.numeric === true) && (
+        <Proposal
+          name={columnLabel(only.name, t)}
+          onUse={() => {
+            onCommit(only.name);
+          }}
+        />
       )}
     </div>
   );
@@ -284,23 +333,16 @@ function OneValue(props: PickProps) {
   const { id, param, value, allValues, hasError, input, onCommit } = props;
   const { t } = useTranslation();
   const column = textOf(allValues["column"]);
-  const labels =
-    (input.table &&
-      rowLabels(
-        input.table,
-        namesIn(column, () => true),
-      )) ??
-    [];
-  const choices = choicesFrom(labels);
+  const names = namesIn(column, () => true);
+  const labels = (input.table && rowLabels(input.table, names)) ?? [];
+  const words = input.table && rowLabels(input.table, names, undefined, yesNo(t));
+  const choices = choicesFrom(labels, words ?? undefined);
   const stored = textOf(value).trim();
   const known = choices.some((c) => c.value === stored);
   const pair = known ? null : trainAndTest(labels);
   const fitting = pair === null ? null : param.param_id === "test_value" ? pair.test : pair.train;
-  useProposal(fitting === null ? null : `${column}\n${fitting}`, () => {
-    onCommit(fitting);
-  });
   if (input.status === "failed") return <Typed {...props} />;
-  return (
+  const select = (
     <select
       id={id}
       value={stored}
@@ -330,6 +372,18 @@ function OneValue(props: PickProps) {
         </option>
       ))}
     </select>
+  );
+  if (fitting === null) return select;
+  return (
+    <>
+      {select}
+      <Proposal
+        name={choices.find((c) => c.value === fitting)?.label ?? fitting}
+        onUse={() => {
+          onCommit(fitting);
+        }}
+      />
+    </>
   );
 }
 
@@ -362,7 +416,10 @@ function SeveralValues(props: PickProps & { kind: "samples" | "rows" | "groups" 
   }
   if (table !== null && column !== "") {
     const names = namesIn(column, (name) => table[name] !== undefined);
-    choices = choicesFrom(rowLabels(table, names, classColumn) ?? []);
+    choices = choicesFrom(
+      rowLabels(table, names, classColumn) ?? [],
+      rowLabels(table, names, classColumn, yesNo(t)) ?? undefined,
+    );
   }
   const selected = namesIn(textOf(value));
   if (choices.length === 0 && selected.length === 0) {

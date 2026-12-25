@@ -121,13 +121,14 @@ function Promoted({ group, nodeId, param }: { group: Group; nodeId: string; para
           onClick={() => {
             togglePromoted(group.group_id, nodeId, param);
           }}
-          className="text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:outline-focus inline-flex size-8 cursor-default items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:outline-focus inline-flex size-8 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
         >
           <PinOff aria-hidden size={14} />
         </button>
       </div>
       <PickerInputContext value={input}>
         <ParamField
+          nodeId={nodeId}
           param={spec}
           value={values[param]}
           allValues={values}

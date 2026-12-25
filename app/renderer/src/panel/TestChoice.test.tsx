@@ -50,13 +50,39 @@ describe("settings", () => {
     expect(onFoldsChange).toHaveBeenCalledWith({ ...FOLDS, scheme: "loo" });
   });
 
+  const share = () =>
+    screen.getByRole<HTMLInputElement>("textbox", { name: "Share of samples for the test" });
+
+  it("takes an exact share that is typed, and marks one that is none", () => {
+    const onChange = vi.fn();
+    render(<TestSetSettings choice={TEST_SET} columns={[]} onChange={onChange} />);
+    const type = (text: string) => {
+      fireEvent.change(share(), { target: { value: text } });
+      fireEvent.blur(share());
+    };
+    type("33");
+    expect(onChange.mock.calls).toEqual([[{ ...TEST_SET, share: 0.33 }]]);
+    type("120");
+    expect(share().value).toBe("120");
+    expect(screen.getByRole("alert").textContent).toContain("too high");
+    type("0");
+    expect(screen.getByRole("alert").textContent).toContain("too low");
+    expect(onChange).toHaveBeenCalledOnce();
+    type("7");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(onChange).toHaveBeenLastCalledWith({ ...TEST_SET, share: 0.07 });
+  });
+
   it("changes the share once, when the slider is let go", () => {
     const onTestSetChange = vi.fn();
     render(<TestSetSettings choice={TEST_SET} columns={[]} onChange={onTestSetChange} />);
-    const slider = screen.getByRole("slider", { name: "Share of samples for the test" });
+    const slider = screen.getByRole<HTMLInputElement>("slider", {
+      name: "Share of samples for the test",
+    });
+    expect([slider.min, slider.max, slider.step]).toEqual(["5", "80", "1"]);
     fireEvent.change(slider, { target: { value: "30" } });
     fireEvent.change(slider, { target: { value: "35" } });
-    expect(screen.getByRole("status").textContent).toBe("35\u2009%");
+    expect(share().value).toBe("35");
     expect(onTestSetChange).not.toHaveBeenCalled();
     fireEvent.pointerUp(slider);
     fireEvent.blur(slider);

@@ -90,7 +90,8 @@ describe("curation metadata", () => {
   it("ignores a hint that does not fit the type", () => {
     expect(controlOf(windowParam)).toBe("slider");
     expect(controlOf({ ...deriv, control: "slider" })).toBeNull();
-    expect(controlOf({ ...deriv, choices: [1, 2, 3, 4, 5, 6] })).toBeNull();
+    expect(controlOf({ ...deriv, choices: [1, 2, 3, 4, 5, 6] })).toBe("segmented");
+    expect(controlOf({ ...deriv, choices: [1, 2, 3, 4, 5, 6, 7] })).toBeNull();
     expect(controlOf({ ...windowParam, control: null })).toBeNull();
   });
 
@@ -107,6 +108,7 @@ describe("NumberRow", () => {
     const [value, setValue] = useState<unknown>(15);
     return (
       <NumberRow
+        nodeId={null}
         param={windowParam}
         value={value}
         onPreview={onPreview}
@@ -142,16 +144,18 @@ describe("NumberRow", () => {
     expect(onCommit.mock.calls).toEqual([[17]]);
   });
 
-  it("snaps a typed even number to an odd one, on Enter or blur", () => {
+  it("keeps a typed number as it is, on Enter or blur, also one the setting refuses", () => {
     render(<Host />);
     fireEvent.change(field(), { target: { value: "20" } });
     expect(onCommit).not.toHaveBeenCalled();
     fireEvent.keyDown(field(), { key: "Enter" });
     fireEvent.blur(field());
-    expect(onCommit.mock.calls).toEqual([[21]]);
+    expect(onCommit.mock.calls).toEqual([[20]]);
+    expect(field().value).toBe("20");
     fireEvent.change(field(), { target: { value: "999" } });
     fireEvent.blur(field());
-    expect(onCommit).toHaveBeenLastCalledWith(101);
+    expect(onCommit).toHaveBeenLastCalledWith(999);
+    expect(field().value).toBe("999");
     expect(slider().value).toBe("99"); // the end of the usual values
   });
 
@@ -185,7 +189,7 @@ describe("NumberRow", () => {
   it("slides a smoothing weight by factors", () => {
     const lam: NumberParam = { ...base("lam"), type: "float", default: 1e6, min: 1e-8 };
     render(<Host param={lam} value={1e6} />);
-    expect([slider().min, slider().max, slider().value]).toEqual(["2", "9", "6"]);
+    expect([slider().min, slider().max, slider().value]).toEqual(["0", "9", "6"]);
     expect(field().value).toBe("1e6");
     fireEvent.change(slider(), { target: { value: "9" } });
     expect(onPreview).toHaveBeenLastCalledWith(1e9);
@@ -312,6 +316,7 @@ describe("CuratedField", () => {
     const onReset = vi.fn();
     render(
       <CuratedField
+        nodeId={null}
         param={windowParam}
         value={8}
         allValues={{ window: 8 }}
@@ -340,5 +345,40 @@ describe("CuratedField", () => {
     expect(label).not.toBe("");
     fireEvent.click(screen.getByRole("button", { name: `Reset ${label} to default` }));
     expect(onReset).toHaveBeenCalledOnce();
+  });
+
+  it("opens the help of a setting with a button: what it does, its default, bounds and rules", () => {
+    const show = (value: number) => (
+      <CuratedField
+        nodeId={null}
+        param={{ ...windowParam, unit: "points" }}
+        value={value}
+        allValues={{ window: value }}
+        engineErrors={[]}
+        engineWarnings={[]}
+        spectrum={null}
+        onPreview={onPreview}
+        onCommit={onCommit}
+        onReset={vi.fn()}
+      />
+    );
+    render(show(15));
+    const help = screen.getByRole("button", { name: "About Smoothing window" });
+    expect(help.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByText(/remove more noise/)).toBeNull();
+    fireEvent.click(help);
+    expect(help.getAttribute("aria-expanded")).toBe("true");
+    const body = document.getElementById(help.getAttribute("aria-controls") ?? "");
+    expect(body?.textContent).toMatch(/remove more noise/);
+    const facts = [...(body?.querySelectorAll("[data-fact]") ?? [])].map((f) => f.textContent);
+    expect(facts).toEqual([
+      "Default:15\u2009points",
+      "Allowed:5 \u2013 101",
+      "Unit:points",
+      "Rule:Odd numbers only.",
+    ]);
+    // Nothing to reset: the hidden button is out of reach, too.
+    const reset = screen.getByRole<HTMLButtonElement>("button", { name: /^Reset/, hidden: true });
+    expect(reset.disabled).toBe(true);
   });
 });

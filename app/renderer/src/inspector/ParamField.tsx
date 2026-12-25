@@ -311,7 +311,7 @@ function DatasetIdSelect({
           );
         }}
         className={cn(
-          "bg-surface text-foreground focus-visible:outline-focus h-8 w-full cursor-default rounded-md border px-2 text-sm tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2",
+          "bg-surface text-foreground focus-visible:outline-focus h-8 w-full cursor-pointer rounded-md border px-2 text-sm tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2",
           hasError && "border-state-error",
         )}
       >
@@ -355,7 +355,7 @@ function DatasetIdSelect({
           <label className="flex flex-col gap-1 font-medium">
             {t("import.merge_sample_id")}
             <select
-              className="bg-surface text-foreground h-7 rounded border px-1.5 text-xs"
+              className="bg-surface text-foreground h-8 cursor-pointer rounded border px-1.5 text-xs"
               value={mergeDraft.sampleId}
               disabled={busy !== null}
               onChange={(event) => {
@@ -388,7 +388,7 @@ function DatasetIdSelect({
                   return (
                     <label
                       key={`${String(idx)}-${col}`}
-                      className="flex cursor-default items-center gap-1.5"
+                      className="flex cursor-pointer items-center gap-1.5"
                     >
                       <input
                         type="checkbox"
@@ -450,6 +450,8 @@ function DatasetIdSelect({
 }
 
 export interface ParamFieldProps {
+  /** The block the setting belongs to. */
+  nodeId: string | null;
   param: ParamSpec;
   value: unknown;
   allValues: ParamValues;
@@ -460,6 +462,7 @@ export interface ParamFieldProps {
 }
 
 export function ParamField({
+  nodeId,
   param,
   value,
   allValues,
@@ -535,7 +538,7 @@ export function ParamField({
               if (choice !== undefined) onChange(choice);
             }}
             className={cn(
-              "bg-surface text-foreground focus-visible:outline-focus h-8 w-full cursor-default rounded-md border px-2 text-sm tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2",
+              "bg-surface text-foreground focus-visible:outline-focus h-8 w-full cursor-pointer rounded-md border px-2 text-sm tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2",
               hasError && "border-state-error",
             )}
           >
@@ -604,7 +607,14 @@ export function ParamField({
   const row = { isDefault, onReset: handleReset, errors: errorMessages, warnings: warningMessages };
   if ((param.type === "int" || param.type === "float") && pickerOf(param) === null) {
     return (
-      <NumberRow {...row} param={param} value={value} allValues={allValues} onCommit={onChange} />
+      <NumberRow
+        {...row}
+        nodeId={nodeId}
+        param={param}
+        value={value}
+        allValues={allValues}
+        onCommit={onChange}
+      />
     );
   }
   if (param.type === "bool") {

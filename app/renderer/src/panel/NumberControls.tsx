@@ -22,7 +22,6 @@ import {
   parseNumber,
   plainNumber,
   sliderTrack,
-  snapNumber,
   unitText,
 } from "./paramUi";
 import { useInputFacts } from "./useInputFacts";
@@ -167,6 +166,8 @@ export interface NumberRowProps extends Omit<
   FieldRowProps,
   "param" | "htmlFor" | "labelId" | "isDefault" | "aside" | "children"
 > {
+  /** The block the setting belongs to: its input decides what is worth sliding over. */
+  nodeId: string | null;
   param: NumberParam;
   value: unknown;
   /** Every setting of the block: one can decide what another one counts. */
@@ -179,6 +180,7 @@ export interface NumberRowProps extends Omit<
 
 /** One number setting: name, box and slider. A random seed has a button for another one instead. */
 export function NumberRow({
+  nodeId,
   param,
   value,
   allValues = {},
@@ -191,7 +193,7 @@ export function NumberRow({
   const { t } = useTranslation();
   const id = useId();
   const labelId = `${id}-label`;
-  const facts = withUnits({ ...useInputFacts(), ...given }, allValues);
+  const facts = withUnits({ ...useInputFacts(nodeId), ...given }, allValues);
   const [dragged, setDragged] = useState<number | null>(null);
   const stored = typeof value === "number" ? value : param.default;
   const shown = dragged ?? stored;
@@ -239,7 +241,8 @@ export function NumberRow({
             unit={unitText(param, facts, t)}
             className="w-28 shrink-0 text-right"
             onCommit={(next) => {
-              if (next !== null) onCommit(snapNumber(param, next));
+              // As typed: a number the setting does not take is marked, never changed.
+              if (next !== null) onCommit(next);
             }}
           />
         </>

@@ -214,7 +214,12 @@ export function useBlockInput(nodeId: string, wanted: boolean): PickerInput {
     if (wire === undefined) return NO_INPUT;
     const ends: SpectrumGuide | null =
       axis === null ? null : { axis: [axis.min, axis.max], signal: [], unit: axis.unit };
-    if (key === undefined) return { ...NO_INPUT, status: "not_run", sourceId: wire.source };
+    if (key === undefined) {
+      // The samples behind an unrun model or result are those of the dataset, and so are their
+      // columns; a table that a plot draws has columns of its own.
+      const columns = isPlot || datasets.length === 0 ? [] : namedColumns(datasets, false);
+      return { ...NO_INPUT, status: "not_run", sourceId: wire.source, columns };
+    }
     if (data !== undefined) {
       const read = readColumns(data, datasets, axis, isPlot);
       return { status: "ready", table: data, ...read, spectrum: read.spectrum ?? ends };

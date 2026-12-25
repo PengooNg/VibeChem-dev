@@ -24,6 +24,7 @@ export const blockOf = (param: ParamSpec): string =>
 
 const BY_SETTING: Readonly<Record<string, PickerKind>> = {
   "data.select.row_sample_ids": "samples",
+  "data.select.filter_column": "columns",
   "data.select.filter_values": "values",
   "split.by_group.test_groups": "groups",
   "split.by_column.train_value": "value",
@@ -155,7 +156,7 @@ export function mustChoose(param: ParamSpec, values: ParamValues): boolean {
 export type Cells = ArrayLike<string | number | boolean>;
 export type InputTable = Readonly<Record<string, Cells>>;
 
-/** A cell as the engine writes it as a label (`metadata_label` of blocks/split). */
+/** A cell as the engine writes it as a label (`metadata_label` of blocks/split): what is stored. */
 export function cellLabel(value: string | number | boolean): string {
   if (typeof value === "boolean") return value ? "True" : "False";
   if (typeof value === "string") return value.trim();
@@ -174,11 +175,21 @@ export function namesIn(text: string, known: (name: string) => boolean = () => f
   return [...new Set(text.split(",").map((name) => name.trim()))].filter((name) => name !== "");
 }
 
-/** The label of each row from the named columns, joined as the engine joins them; `null` without them. */
+/** The words for true and false in the language of the app. */
+export const yesNo = (t: TFunction): readonly [string, string] => [
+  t("viewers.value.yes", { defaultValue: "Yes" }),
+  t("viewers.value.no", { defaultValue: "No" }),
+];
+
+/**
+ * The label of each row from the named columns, joined as the engine joins them; `null` without them.
+ * With `words` for true and false it is a label to show, not one to store.
+ */
 export function rowLabels(
   table: InputTable,
   names: readonly string[],
   classColumn?: string,
+  words?: readonly [string, string],
 ): string[] | null {
   const parts = names.flatMap((name) => {
     const cells =
@@ -192,8 +203,10 @@ export function rowLabels(
   });
   const [first] = parts;
   if (first === undefined || parts.length < names.length) return null;
+  const label = (cell: Cells[number]) =>
+    words !== undefined && typeof cell === "boolean" ? words[cell ? 0 : 1] : cellLabel(cell);
   return Array.from(first, (_, row) =>
-    parts.map((cells) => cellLabel(cells[row] ?? "")).join(" \u00d7 "),
+    parts.map((cells) => label(cells[row] ?? "")).join(" \u00d7 "),
   );
 }
 
@@ -205,12 +218,19 @@ export interface Choice {
 
 const { compare } = new Intl.Collator(undefined, { numeric: true });
 
-/** The different labels, sorted as a person would (2 before 10); an empty one is no choice. */
-export function choicesFrom(labels: readonly string[]): Choice[] {
-  return [...new Set(labels)]
-    .filter((label) => label !== "")
-    .sort(compare)
-    .map((label) => ({ value: label, label }));
+/**
+ * The different labels, sorted as a person would (2 before 10); an empty one is no choice.
+ * `shown` has the words for each of `labels`, where they differ.
+ */
+export function choicesFrom(
+  labels: readonly string[],
+  shown: readonly string[] = labels,
+): Choice[] {
+  const words = new Map(labels.map((label, i) => [label, shown[i] ?? label]));
+  return [...words]
+    .filter(([value]) => value !== "")
+    .sort(([a], [b]) => compare(a, b))
+    .map(([value, label]) => ({ value, label }));
 }
 
 /** The rows of a table by number, named by their sample; the number tells equal names apart. */

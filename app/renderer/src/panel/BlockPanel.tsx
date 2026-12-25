@@ -71,7 +71,7 @@ import { CuratedField } from "./CuratedControls";
 import { usePanel } from "./panelState";
 import { controlOf, paramLabel, splitParams } from "./paramUi";
 import { PickerInputContext, useBlockInput } from "./pickers/pickerInput";
-import { useProposal } from "./pickers/useProposal";
+import { Proposal } from "./pickers/Proposal";
 import { mustChoose, pickerOf, readsValues } from "./pickers/settingKinds";
 import { PreviewView } from "./PreviewView";
 import {
@@ -88,10 +88,18 @@ import {
   keepsSamples,
   type LivePreviewResponse,
   type LivePreviewState,
+  PREVIEW_WIDTH,
   useLivePreview,
 } from "./useLivePreview";
+import { factsOfSpectrum, useInputFacts } from "./useInputFacts";
+import { useJobSize } from "./useJobSize";
 import { usePanelInput } from "./usePanelInput";
-import { type CombinationResult, type FoldMapData, ValidationFoldMap } from "./ValidationFoldMap";
+import {
+  type CombinationResult,
+  type FoldMapData,
+  JobSummary,
+  ValidationFoldMap,
+} from "./ValidationFoldMap";
 
 export interface BlockPanelProps {
   /** Opens the Docs tab at a block. */
@@ -204,17 +212,22 @@ function Surface({
       tabIndex={-1}
       data-expanded={expanded}
       data-view={windowed ? undefined : view}
-      // `bottom-14`: clear of the canvas controls at the bottom left.
+      // `--clear`: above the canvas controls at the bottom left, which take a second row on a narrow
+      // canvas.
       // `nokey`: React Flow must not delete the selected block on Backspace pressed in here.
       className={cn(
         "nokey bg-surface @container pointer-events-auto flex flex-col overflow-hidden outline-none",
         windowed
           ? "h-full"
-          : "shadow-float absolute inset-x-0 bottom-14 z-(--z-panel) mx-auto rounded-lg border",
+          : "shadow-float absolute inset-x-0 bottom-(--clear) z-(--z-panel) mx-auto rounded-lg border [--clear:3.5rem] @max-md/canvas:[--clear:6rem]",
         !windowed &&
           (expanded
-            ? "h-[calc(100%-4.25rem)] w-[min(100%-1.5rem,96rem)]"
-            : "max-h-[min(100%-4.25rem,max(68%,24rem),32rem)] w-[min(100%-1.5rem,60rem)]"),
+            ? "h-[calc(100%-var(--clear)-0.75rem)] w-[min(100%-1.5rem,96rem)]"
+            : cn(
+                "max-h-[min(100%-var(--clear)-0.75rem,max(68%,24rem),32rem)] w-[min(100%-1.5rem,60rem)]",
+                // In a low window the two halves need a fixed height to scroll each on its own.
+                "@2xl/canvas:[@media(height<45rem)]:h-[min(100%-var(--clear)-0.75rem,max(68%,24rem))]",
+              )),
       )}
     >
       <header className="flex shrink-0 items-center gap-1 border-b py-1 pr-1 pl-3">
@@ -326,7 +339,8 @@ function guideOf(preview: LivePreviewResponse | null): SpectrumGuide | null {
     const values = rows.map((row) => row[i]).filter((v): v is number => typeof v === "number");
     return values.length === 0 ? null : values.reduce((a, b) => a + b, 0) / values.length;
   });
-  return { axis, signal, unit: preview?.axis_unit ?? "index" };
+  const thinned = axis.length >= PREVIEW_WIDTH;
+  return { axis, signal, unit: preview?.axis_unit ?? "index", thinned };
 }
 
 function Body({
@@ -394,10 +408,13 @@ function Body({
   if (run.computed !== computed) setRun({ computed, values });
 
   const offered = params.filter((p) => pickerOf(p) !== null && isVisible(p, values, params));
-  const input = useBlockInput(
-    nodeId,
-    offered.some((p) => readsValues(p, values)),
-  );
+  // A Validation block has the settings of the test that is edited, too.
+  const test = useTestParams(node);
+  const offeredByTest = [...test.main, ...test.more].filter((p) => pickerOf(p) !== null);
+  const needsValues =
+    offered.some((p) => readsValues(p, values)) ||
+    offeredByTest.some((p) => readsValues(p, test.values));
+  const input = useBlockInput(nodeId, needsValues);
   // Nothing is wrong yet with a setting that waits for its first choice.
   const unset = offered.find((p) => mustChoose(p, shown));
 
@@ -435,20 +452,23 @@ function Body({
   const { preview } = state;
   const guide = useMemo(() => guideOf(preview), [preview]);
   const spectrum = guide ?? input.spectrum;
+  // Column names are known before a run; values are not.
+  const waitsForRun =
+    input.status === "not_run" &&
+    offered.length + offeredByTest.length > 0 &&
+    (needsValues || input.columns.length === 0);
   // Inside a group the data come through the block before: there are results, but no live preview.
   const inGroup = !connected && input.status !== "none";
   const live = hasLivePreview(blockId) && !inGroup;
-  // Two points, the least there can be, are no spectrum: begin with as many as there are now.
-  const points =
+  // Two points, the least there can be, are no spectrum: offer as many as there are now.
+  const inputFacts = useInputFacts(nodeId);
+  const points = (guide === null ? undefined : factsOfSpectrum(guide).points) ?? inputFacts.points;
+  const offersPoints =
     blockId === "data.interpolate" &&
-    values["target"] === "linspace" &&
     values["n_points"] === 2 &&
-    (guide?.axis.length ?? 0) > 2
-      ? guide?.axis.length
-      : undefined;
-  useProposal(points === undefined ? null : "points", () => {
-    commit("n_points", points);
-  });
+    points !== undefined &&
+    points > 2;
+  const job = useJobSize(nodeId);
 
   // Its parameters can be shown on the group itself (T4.13b).
   const group = usePipeline((s) => s.groups.find((g) => g.node_ids.includes(nodeId)));
@@ -469,7 +489,7 @@ function Body({
   const field = (param: ParamSpec) => {
     const own = compared ? (
       <div key={param.param_id} className="flex min-w-0 flex-col gap-1">
-        {control(param)}
+        {withPoints(param)}
         <TryValuesEditor
           nodeId={nodeId}
           param={param}
@@ -479,7 +499,7 @@ function Body({
         />
       </div>
     ) : (
-      control(param)
+      withPoints(param)
     );
     if (group === undefined || windowed) return own;
     const pinned = (group.promoted_params ?? []).some(
@@ -501,6 +521,20 @@ function Body({
       </div>
     );
   };
+  const withPoints = (param: ParamSpec) =>
+    offersPoints && param.param_id === "n_points" ? (
+      <div key={param.param_id} className="flex min-w-0 flex-col">
+        {control(param)}
+        <Proposal
+          name={String(points)}
+          onUse={() => {
+            commit("n_points", points);
+          }}
+        />
+      </div>
+    ) : (
+      control(param)
+    );
   const control = (param: ParamSpec) => {
     const { errors, warnings } = issuesForField(issues, nodeId, param.param_id);
     const onReset = () => {
@@ -514,6 +548,7 @@ function Body({
     return controlOf(param) === null && pickerOf(param) === null ? (
       <ParamField
         key={param.param_id}
+        nodeId={nodeId}
         param={param}
         value={values[param.param_id]}
         allValues={values}
@@ -525,6 +560,7 @@ function Body({
     ) : (
       <CuratedField
         key={param.param_id}
+        nodeId={nodeId}
         param={param}
         value={shown[param.param_id]}
         allValues={shown}
@@ -544,7 +580,6 @@ function Body({
   // The tests have controls of their own, not a field of JSON text.
   const fields = validates ? params.filter((p) => p.param_id !== "tests") : params;
   const { main, more } = splitParams(fields.filter((p) => isVisible(p, values, params)));
-  const test = useTestParams(node);
   const moreHasProblem =
     more.some(
       (p) =>
@@ -565,7 +600,7 @@ function Body({
             view === "result" && ONE_HALF,
           )}
         >
-          {input.status === "not_run" && offered.length > 0 && (
+          {waitsForRun && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <p role="status" className="text-muted-foreground min-w-0 flex-1 basis-40 text-xs">
                 {t("panel.pick.not_run")}
@@ -647,6 +682,7 @@ function Body({
                   suggestedName={node.data.label ?? t(detail.title_key, { defaultValue: blockId })}
                 />
               )}
+              {!validates && job !== null && <JobSummary job={job} />}
               {validates && <ValidationMap node={node} changed={changed} />}
             </LastResult>
           )}
@@ -719,6 +755,7 @@ function TestParams({
   return parts[part].map((p) => (
     <ParamField
       key={`${edited.id}.${p.param_id}`}
+      nodeId={node.id}
       param={p}
       value={values[p.param_id]}
       allValues={values}
@@ -913,6 +950,7 @@ function ValidationMap({ node, changed }: { node: PipelineNode; changed: () => v
   const execGroups = usePipeline((s) => s.execGroups);
   const blocks = useBlocks().data ?? [];
   const open = openChoices(nodeId, { nodes, edges, execGroups });
+  const job = useJobSize(nodeId);
 
   const output = useNodeOutputs(nodeId).list.find((o) => o.port_id === "results");
   const summary = output !== undefined && "metrics" in output.summary ? output.summary : undefined;
@@ -981,6 +1019,7 @@ function ValidationMap({ node, changed }: { node: PipelineNode; changed: () => v
   return (
     <ValidationFoldMap
       map={map}
+      job={job}
       waits={limits?.wait_reason === "fits" || limits?.wait_reason === "values"}
       results={results}
       yUnit={summary?.y_unit ?? undefined}

@@ -122,9 +122,9 @@ describe("every block of the engine", () => {
   });
 });
 
-/** Numbers that can be anything: shifts, factors, a height in the units of the data, cores. */
+/** Numbers that can be anything: shifts, factors, cores. */
 const FREE = new Set(
-  ["fill_value", "offset", "scale", "height", "popmean", "seed", "n_jobs"].concat(
+  ["fill_value", "offset", "scale", "popmean", "seed", "n_jobs"].concat(
     // A place on the axis has a range once there are data.
     ["start", "stop", "wavelength", "x_wavelength", "y_wavelength"],
   ),

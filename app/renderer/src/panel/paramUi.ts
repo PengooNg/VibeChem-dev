@@ -3,6 +3,7 @@
 // metadata asks for, number snapping, slider tracks, labels, wavelength ranges and columns.
 import type { TFunction } from "i18next";
 
+import { fieldErrorText } from "@/api/errorText";
 import { formatNumber, type NumberParam, type ParamSpec } from "@/inspector/schema";
 import { unitSymbol } from "@/plots/units";
 
@@ -132,6 +133,66 @@ export function valueText(param: UiParam, value: unknown, facts: InputFacts, t: 
   return formatNumber(Number(plainNumber(value)), unitText(param, facts, t));
 }
 
+/** The default of a setting in words, `""` for none. */
+function defaultText(param: UiParam, t: TFunction): string {
+  if (param.type === "wavelength_ranges") {
+    const ranges = toRanges(param.default);
+    return ranges.length > 0 && ranges.every((range) => range.every(isOpenBound))
+      ? t("panel.range.whole")
+      : ranges.map(([low, high]) => `${formatNumber(low)}–${formatNumber(high)}`).join(", ");
+  }
+  const text = valueText(param, param.default, {}, t);
+  return /^[[{]/.test(text) ? "" : text; // JSON, such as the tests of a Validation block
+}
+
+export interface SchemaFact {
+  id: "default" | "range" | "unit" | "rule";
+  name: string;
+  text: string;
+}
+
+/** What the engine's schema says of a setting: its default, bounds, unit and rules. */
+export function schemaFacts(param: UiParam, t: TFunction): SchemaFact[] {
+  const facts: SchemaFact[] = [];
+  const add = (id: SchemaFact["id"], name: string, text: string) => {
+    if (text !== "") facts.push({ id, name, text });
+  };
+  add("default", t("inspector.help_default", { defaultValue: "Default" }), defaultText(param, t));
+  if (param.type !== "int" && param.type !== "float") return facts;
+  const bound = (value: number) => plainNumber(value).replace(/^-/, "\u2212");
+  const { min, max } = param;
+  const low = min == null ? "" : bound(min);
+  const high = max == null ? "" : bound(max);
+  add(
+    "range",
+    t("inspector.help_range", { defaultValue: "Allowed" }),
+    low !== "" && high !== ""
+      ? `${low} – ${high}`
+      : low !== ""
+        ? `≥ ${low}`
+        : high !== ""
+          ? `≤ ${high}`
+          : "",
+  );
+  add(
+    "unit",
+    t("inspector.help_unit", { defaultValue: "Unit" }),
+    param.unit === "axis units"
+      ? t("inspector.help_axis_unit", { defaultValue: "as the spectral axis" })
+      : unitText(param, {}, t),
+  );
+  const rules = [
+    ...(param.type === "int" && param.odd_only === true
+      ? [t("inspector.help_odd", { defaultValue: "Odd numbers only." })]
+      : []),
+    ...(param.constraint
+      ? [fieldErrorText({ reason: "constraint", constraint: param.constraint }, param, t)]
+      : []),
+  ];
+  add("rule", t("inspector.help_rule", { defaultValue: "Rule" }), rules.join(" "));
+  return facts;
+}
+
 /** Decades per step of a logarithmic slider. */
 const LOG_STEP = 0.1;
 
@@ -167,10 +228,12 @@ export function sliderTrack(param: NumberParam, facts: InputFacts = {}): Track |
       ends: [min, max],
     };
   }
+  const [low, high] = [Math.log10(min), Math.log10(max)];
   return {
-    min: Math.log10(min),
-    max: Math.log10(max),
-    step: LOG_STEP,
+    min: low,
+    max: high,
+    // Whole steps from end to end, else the slider stops short of its upper end.
+    step: (high - low) / Math.max(1, Math.round((high - low) / LOG_STEP)),
     toTrack: (value) => Math.log10(clamp(value, min, max)),
     // Two figures: 1.3e6 rather than 1258925.4.
     fromTrack: (at) => snapNumber(param, Number((10 ** at).toPrecision(2))),

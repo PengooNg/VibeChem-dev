@@ -11,6 +11,8 @@ import { Button } from "@/ui/Button";
 import { cn } from "@/ui/utils";
 import { formatMetric } from "@/viewers/format";
 
+import type { JobSize } from "./useJobSize";
+
 /** One entry of a `FoldSet` (DATA_MODEL.md §4.4): the numbers are `row_index` values. */
 export interface FoldEntry {
   fold: number;
@@ -42,6 +44,8 @@ export interface CombinationResult {
 export interface ValidationFoldMapProps {
   /** `null` until a run has made the folds. */
   map: FoldMapData | null;
+  /** What the engine counted; `null` until it has. */
+  job?: JobSize | null;
   /** The calculation is too large to start by itself. */
   waits?: boolean;
   results?: readonly CombinationResult[];
@@ -310,11 +314,47 @@ function Results(
   );
 }
 
+/** How much there is to calculate, on one quiet line. */
+export function JobSummary({ job }: { job: JobSize }) {
+  const { t } = useTranslation();
+  return (
+    <p
+      data-testid="job-size"
+      className="text-muted-foreground m-0 flex flex-wrap gap-x-3 text-xs tabular-nums"
+    >
+      <span>
+        {t("panel.validation.fits", {
+          count: job.fits,
+          defaultValue_one: "{{count, number}} fit in total",
+          defaultValue_other: "{{count, number}} fits in total",
+        })}
+      </span>
+      <span>
+        {t("panel.validation.values", {
+          count: Math.round(job.values),
+          defaultValue_one: "{{count, number}} value to calculate",
+          defaultValue_other: "{{count, number}} values to calculate",
+        })}
+      </span>
+      {job.rounds !== null && (
+        <span>
+          {t("panel.validation.runs_itself", {
+            count: job.rounds,
+            defaultValue_one: "Runs by itself up to {{count, number}} round with this data",
+            defaultValue_other: "Runs by itself up to {{count, number}} rounds with this data",
+          })}
+        </span>
+      )}
+    </p>
+  );
+}
+
 export function ValidationFoldMap(props: ValidationFoldMapProps) {
   const { t } = useTranslation();
-  const { waits = false, results = [], onAddInner } = props;
+  const { job = null, waits = false, results = [], onAddInner } = props;
   const map = props.map !== null && props.map.rows.length > 0 ? props.map : null;
-  if (map === null && !waits && results.length === 0 && onAddInner === undefined) return null;
+  const isEmpty = map === null && results.length === 0;
+  if (isEmpty && job === null && !waits && onAddInner === undefined) return null;
   return (
     <div className="flex min-w-0 flex-col gap-4 text-sm">
       {onAddInner !== undefined && (
@@ -332,6 +372,7 @@ export function ValidationFoldMap(props: ValidationFoldMapProps) {
           {t("panel.validation.waits")}
         </p>
       )}
+      {job !== null && <JobSummary job={job} />}
       {map !== null && <FoldMatrix map={map} />}
       {results.length > 0 && (
         <Results

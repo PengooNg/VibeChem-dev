@@ -106,8 +106,8 @@ describe("the text of several values", () => {
     expect(propose(num({ odd_only: true }), 21)).toEqual({ from: 5, to: 37, step: 8 });
     expect(propose(num({ param_id: "n_components", min: 1, max: undefined }), 1)).toEqual({
       from: 1,
-      to: 9,
-      step: 2,
+      to: 17,
+      step: 4,
     });
     const lam = num({ param_id: "lam", type: "float", min: 1e-8, max: undefined });
     expect(propose(lam, 1e6)).toEqual([1e4, 1e5, 1e6, 1e7, 1e8]);

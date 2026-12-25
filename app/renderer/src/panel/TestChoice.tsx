@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { cn } from "@/ui/utils";
 
 import { FIELD, FOCUS } from "./FieldRow";
+import { NumberField } from "./NumberControls";
 
 /** How a test set can be drawn, each with the block that does it. */
 const TEST_METHODS = {
@@ -106,40 +107,66 @@ function ColumnSelect(props: {
   );
 }
 
-/** Moves freely; the new share counts when the slider is let go. */
+/** Moves freely; the new share counts when the slider is let go. An exact one can be typed. */
 function ShareSlider({ share, onChange }: { share: number; onChange: (share: number) => void }) {
   const { t } = useTranslation();
   const [draft, setDraft] = useState<number | null>(null);
-  const percent = draft ?? Math.round(share * 100);
+  /** A typed number that is no share of the samples stays in the field, marked. */
+  const [refused, setRefused] = useState<number | null>(null);
+  const stored = Number((share * 100).toPrecision(10));
+  const percent = draft ?? stored;
+  const label = t("panel.validation.share", { defaultValue: "Share held out" });
+  const save = (next: number) => {
+    setRefused(null);
+    if (next !== stored) onChange(Number((next / 100).toPrecision(10)));
+  };
   const commit = () => {
     if (draft === null) return;
     setDraft(null);
-    if (draft !== Math.round(share * 100)) onChange(draft / 100);
+    save(draft);
   };
   return (
-    <Labelled label={t("panel.validation.share", { defaultValue: "Share held out" })}>
+    <Labelled label={label}>
       {(id) => (
-        <span className="flex h-8 items-center gap-2">
-          <input
-            id={id}
-            type="range"
-            min={5}
-            max={50}
-            step={5}
-            value={percent}
-            aria-valuetext={`${String(percent)} %`}
-            onChange={(event) => {
-              setDraft(Number(event.target.value));
-            }}
-            onPointerUp={commit}
-            onKeyUp={commit}
-            onBlur={commit}
-            className={cn("accent-primary h-8 min-w-0 flex-1 cursor-pointer", FOCUS)}
-          />
-          <output htmlFor={id} className="w-[5ch] text-right font-mono text-xs tabular-nums">
-            {`${String(percent)}\u2009%`}
-          </output>
-        </span>
+        <>
+          <span className="flex h-8 items-center gap-2">
+            <input
+              id={id}
+              type="range"
+              min={5}
+              max={80}
+              step={1}
+              value={percent}
+              aria-valuetext={`${String(percent)} %`}
+              onChange={(event) => {
+                setRefused(null);
+                setDraft(Number(event.target.value));
+              }}
+              onPointerUp={commit}
+              onPointerCancel={commit}
+              onKeyUp={commit}
+              onBlur={commit}
+              className={cn("accent-primary h-8 min-w-0 flex-1 cursor-pointer", FOCUS)}
+            />
+            <NumberField
+              aria-label={label}
+              value={refused ?? percent}
+              hasError={refused !== null}
+              unit="%"
+              className="w-[9ch] shrink-0 text-right"
+              onCommit={(next) => {
+                if (next === null) return;
+                if (next > 0 && next < 100) save(next);
+                else setRefused(next);
+              }}
+            />
+          </span>
+          {refused !== null && (
+            <p role="alert" className="text-state-error text-xs">
+              {t(`errors.block.param_invalid_reason.${refused <= 0 ? "below_min" : "above_max"}`)}
+            </p>
+          )}
+        </>
       )}
     </Labelled>
   );

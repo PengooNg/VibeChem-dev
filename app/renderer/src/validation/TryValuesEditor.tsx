@@ -57,7 +57,7 @@ export function TryValuesEditor(props: TryValuesEditorProps) {
 
 function Editor({ nodeId, param, allValues, label, onChanged }: TryValuesEditorProps) {
   const { t } = useTranslation();
-  const facts = useInputFacts();
+  const facts = useInputFacts(nodeId);
   const paramId = param.param_id;
   const stored = usePipeline(
     (s) => s.nodes.find((n) => n.id === nodeId)?.data.tryParams?.[paramId],

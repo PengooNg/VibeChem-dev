@@ -38,6 +38,7 @@ const DATASET_PARAM: ParamSpec = {
 function renderField(value = "ds_1", onChange = vi.fn()) {
   return render(
     <ParamField
+      nodeId={null}
       param={DATASET_PARAM}
       value={value}
       allValues={{ dataset_id: value }}
@@ -284,6 +285,7 @@ describe("fields that know their block", () => {
     usePipeline.getState().setParam("data", "output_ports", "nir,ch");
     render(
       <ParamField
+        nodeId={null}
         param={DATASET_PARAM}
         value="ds_2"
         allValues={{ dataset_id: "ds_2" }}

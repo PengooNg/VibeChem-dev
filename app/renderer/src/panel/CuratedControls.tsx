@@ -12,24 +12,15 @@ import { type Issue, type ParamValues, sameValue, validateParam } from "@/inspec
 
 import { FieldRow } from "./FieldRow";
 import { NumberRow, SegmentedControl } from "./NumberControls";
-import type { InputFacts } from "./numberRanges";
 import { controlOf, type UiParam } from "./paramUi";
 import { SettingPicker } from "./pickers/SettingPicker";
 import { pickerOf } from "./pickers/settingKinds";
 import type { SpectrumGuide } from "./spectraPath";
-
-/** The axis and height of the spectrum at the block, which an earlier block may have changed. */
-function factsOfSpectrum({ axis, signal, unit }: SpectrumGuide): InputFacts {
-  const [a, b] = [axis[0], axis.at(-1)];
-  const heights = signal.filter((v) => v !== null);
-  return {
-    unit,
-    ...(a === undefined || b === undefined ? {} : { axis: [Math.min(a, b), Math.max(a, b)] }),
-    ...(heights.length === 0 ? {} : { signal: Math.max(...heights) - Math.min(...heights) }),
-  };
-}
+import { factsOfSpectrum } from "./useInputFacts";
 
 export interface CuratedFieldProps {
+  /** The block the setting belongs to. */
+  nodeId: string | null;
   param: UiParam;
   value: unknown;
   allValues: ParamValues;
@@ -44,6 +35,7 @@ export interface CuratedFieldProps {
 
 /** One curated parameter: its name, its control, "Reset to default" and what is wrong with it. */
 export function CuratedField({
+  nodeId,
   param,
   value,
   allValues,
@@ -100,6 +92,7 @@ export function CuratedField({
   if (isNumber && pickerOf(param) === null && controlOf(param) !== "segmented") {
     return (
       <NumberRow
+        nodeId={nodeId}
         param={param}
         value={value}
         allValues={allValues}

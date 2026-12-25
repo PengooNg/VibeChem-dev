@@ -40,6 +40,16 @@ function assignDataset(nodeId: string, dataset: Dataset): void {
   markStale(downstreamNodeIds(nodeId, edges));
 }
 
+/** The element that had the focus, else, when it is gone meanwhile, the block on the canvas. */
+function focusBack(opener: Element | null, nodeId: string): void {
+  if (opener instanceof HTMLElement && opener.isConnected && opener !== document.body) {
+    opener.focus();
+    return;
+  }
+  const blocks = [...document.querySelectorAll<HTMLElement>(".react-flow__node")];
+  blocks.find((block) => block.dataset["id"] === nodeId)?.focus();
+}
+
 export function ChangeDataSourceModal({
   open,
   nodeId,
@@ -71,7 +81,7 @@ export function ChangeDataSourceModal({
             }}
             onCloseAutoFocus={(event) => {
               event.preventDefault();
-              if (opener.current instanceof HTMLElement) opener.current.focus();
+              focusBack(opener.current, nodeId);
             }}
             className="bg-surface text-foreground shadow-float flex max-h-[calc(100dvh-2rem)] w-full max-w-lg min-w-0 origin-center flex-col gap-3 rounded-lg border p-5 transition-[opacity,scale] duration-200 ease-(--ease-out) outline-none motion-reduce:transition-none starting:scale-[0.96] starting:opacity-0"
           >

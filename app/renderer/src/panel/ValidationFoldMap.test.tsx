@@ -89,6 +89,18 @@ it("says what to do only when a large calculation waits", () => {
   expect(container.textContent).toBe("");
 });
 
+it("says on one line how much there is to calculate, also before a run", () => {
+  show({ map: null, job: { fits: 6, values: 252_000, rounds: 999 } });
+  expect(screen.getByTestId("job-size").textContent).toBe(
+    "6 fits in total252,000 values to calculateRuns by itself up to 999 rounds with this data",
+  );
+  cleanup();
+  show({ map: null, job: { fits: 1, values: 42_000, rounds: null } });
+  expect(screen.getByTestId("job-size").textContent).toBe(
+    "1 fit in total42,000 values to calculate",
+  );
+});
+
 describe("results", () => {
   const RESULTS = [
     { id: "c1", label: "MSC", lv: 4, innerError: 0.20544, outerError: 0.23, winner: true },

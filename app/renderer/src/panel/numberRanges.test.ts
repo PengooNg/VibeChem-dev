@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { describe, expect, it } from "vitest";
 
-import { limitOf, rangeOf, segmentsOf, withUnits } from "./numberRanges";
-import type { NumberParam } from "./paramUi";
+import { limitOf, narrowerThanStep, rangeOf, segmentsOf, withUnits } from "./numberRanges";
+import { type NumberParam, sliderTrack } from "./paramUi";
 
 const num = (block: string, id: string, rest: Partial<NumberParam> = {}): NumberParam =>
   ({
@@ -35,18 +35,20 @@ describe("rangeOf", () => {
 
   it("takes a width on the axis from the data", () => {
     const width = num("preprocess.despike", "width", { type: "float", min: 0, default: 5 });
-    expect(rangeOf(width, NIR)).toEqual({ min: 2, max: 40, step: 2 });
+    expect(rangeOf(width, NIR)).toEqual({ min: 4, max: 40, step: 2 });
+    expect(narrowerThanStep(width, 4, NIR)).toBe(false);
+    expect(rangeOf(width, { ...NIR, step: 1.93 })?.min).toBe(2);
     expect(rangeOf(width, {})).toMatchObject({ max: 50 });
   });
 
   it("takes the height of a spike from the spectrum", () => {
     const prominence = num("preprocess.despike", "prominence", { type: "float", min: 0 });
-    expect(rangeOf(prominence, { signal: 1.3 })).toEqual({ min: 0, max: 2, step: 0.02 });
+    expect(rangeOf(prominence, { signal: 1.3 })).toEqual({ min: 0, max: 20, step: 0.02 });
   });
 
   it("offers no more than the data allow", () => {
     const lv = num("model.pls", "n_components");
-    expect(rangeOf(lv, {})?.max).toBe(30);
+    expect(rangeOf(lv, {})?.max).toBe(50);
     expect(rangeOf(lv, { samples: 15, points: 700 })?.max).toBe(14);
     expect(rangeOf(lv, { samples: 500, points: 8 })?.max).toBe(8);
     expect(rangeOf(num("validate.kfold", "k", { min: 2 }), { samples: 9 })?.max).toBe(9);
@@ -57,10 +59,35 @@ describe("rangeOf", () => {
   it("stays inside the bounds of the setting, and uses them where nothing else is known", () => {
     expect(
       rangeOf(num("model.simca", "alpha", { type: "float", min: 0.02, max: 0.1 }), {}),
-    ).toEqual({ min: 0.02, max: 0.1, step: 0.01 });
+    ).toEqual({ min: 0.02, max: 0.1, log: true });
     expect(rangeOf(num("x.y", "z", { min: 0, max: 10 }), {})).toEqual({ min: 0, max: 10 });
     expect(rangeOf(num("x.y", "z"), {})).toBeNull();
     expect(rangeOf(num("preprocess.shift_scale", "offset", { type: "float" }), NIR)).toBeNull();
+  });
+});
+
+describe("the widened ranges", () => {
+  const float = (block: string, id: string) =>
+    rangeOf(num(block, id, { type: "float", min: 0 }), {});
+  it("reach the values the methods take", () => {
+    expect(float("explore.hierarchical", "height")).toMatchObject({ min: 0, max: 50 });
+    expect(float("preprocess.baseline", "lam")).toEqual({ min: 1, max: 1e9, log: true });
+    expect(float("model.simca", "alpha")).toEqual({ min: 1e-4, max: 0.5, log: true });
+    expect(float("model.ridge", "alpha")).toEqual({ min: 1e-4, max: 1e6, log: true });
+    expect(float("model.lasso", "alpha")).toEqual({ min: 1e-5, max: 1e3, log: true });
+    expect(float("model.elastic_net", "alpha")).toEqual({ min: 1e-5, max: 1e3, log: true });
+    expect(rangeOf(num("model.simca", "n_components"), {})?.max).toBe(30);
+    expect(rangeOf(num("explore.kmeans", "n_clusters"), {})?.max).toBe(30);
+    expect(rangeOf(num("select.spa", "max_variables"), {})?.max).toBe(200);
+  });
+
+  it("end where the slider can go: a whole number of steps", () => {
+    const alpha = num("model.simca", "alpha", { type: "float", min: 1e-4, max: 0.5 });
+    const track = sliderTrack(alpha);
+    if (track === null) throw new Error("no slider");
+    const steps = (track.max - track.min) / track.step;
+    expect(steps).toBeCloseTo(Math.round(steps), 9);
+    expect(track.fromTrack(track.max)).toBe(0.5);
   });
 });
 

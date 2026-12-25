@@ -46,7 +46,9 @@ const param = (block: string, id: string, rest: object): UiParam =>
     ...rest,
   }) as UiParam;
 const slider = { type: "int", default: 15, min: 5, max: 101, odd_only: true, control: "slider" };
-/** With the block's real label keys, by which the panel knows `columns`. */
+/** With the block's real label keys, by which the panel knows how a setting is picked. */
+const of = (block: string, id: string, rest: object) =>
+  param(block, id, { label_key: `blocks.${block}.params.${id}`, essential: true, ...rest });
 const transform = (id: string, rest: object) =>
   param("transform", id, {
     label_key: `blocks.data.transform_columns.params.${id}`,
@@ -73,6 +75,24 @@ const DETAILS: Readonly<Record<string, BlockDetail>> = {
     param("snv", "ddof", { type: "int", default: 1, advanced: true }),
   ]),
   "model.pls": detail("model.pls", [param("pls", "n_components", { type: "int", default: 5 })]),
+  "data.interpolate": detail("data.interpolate", [
+    of("data.interpolate", "start", { type: "float", default: 0 }),
+    of("data.interpolate", "n_points", { type: "int", default: 2, min: 2, control: "slider" }),
+  ]),
+  "stats.describe": detail("stats.describe", [
+    of("stats.describe", "wavelength", { type: "float", default: 0 }),
+    of("stats.describe", "group_column", {
+      type: "string",
+      default: "",
+      control: "column_picker",
+    }),
+  ]),
+  "split.by_column": detail("split.by_column", [
+    of("split.by_column", "column", { type: "string", default: "", control: "column_picker" }),
+  ]),
+  "validate.group_kfold": detail("validate.group_kfold", [
+    of("validate.group_kfold", "group_column", { type: "string", default: "" }),
+  ]),
   "validate.cv": detail("validate.cv", []),
   "validate.validation": detail("validate.validation", []),
   "data.transform_columns": detail("data.transform_columns", [
@@ -510,6 +530,112 @@ describe("the project's datasets", () => {
     await tick(10); // the datasets are read once the block is known
     expect(chips()).toEqual(["Farm", "Moisture"]);
     expect(screen.queryByText("All Y columns")).toBeNull();
+  });
+});
+
+describe("opening the panel", () => {
+  it.each(["data.interpolate", "stats.describe", "split.by_column"])(
+    "of an untouched %s changes nothing: no undo step, nothing to save, nothing out of date",
+    async (blockId) => {
+      datasets = [{ ...dataset("ds_1", ["c0"]), metadata_columns: ["Farm"] }];
+      usePipeline.getState().setParam("nd_data", "dataset_id", "ds_1");
+      usePipeline.setState((s) => ({
+        nodes: [...s.nodes, node("nd_x", blockId)],
+        edges: [...s.edges, wire("nd_x")],
+      }));
+      usePipeline.temporal.getState().clear();
+      useRun.setState({ nodes: { nd_x: { state: "done", warning: false, stored: true } } });
+      const before = usePipeline.getState().nodes;
+      await show("nd_x");
+      await tick(10);
+      const [offer] = screen.getAllByRole("button", { name: /^Use this: / });
+      expect(usePipeline.getState().nodes).toBe(before);
+      expect(usePipeline.temporal.getState().pastStates).toHaveLength(0);
+      expect(useRun.getState().nodes["nd_x"]?.state).toBe("done");
+      // Taking the offer is an edit like any other.
+      fireEvent.click(offer as HTMLElement);
+      expect(Object.keys(stored("nd_x"))).toHaveLength(1);
+      expect(usePipeline.temporal.getState().pastStates).toHaveLength(1);
+    },
+  );
+
+  it("offers as many points as the data have, not as many as the preview draws", async () => {
+    datasets = [dataset("ds_1", ["c0"])];
+    usePipeline.getState().setParam("nd_data", "dataset_id", "ds_1");
+    usePipeline.setState((s) => ({
+      nodes: [...s.nodes, node("nd_x", "data.interpolate")],
+      edges: [...s.edges, wire("nd_x")],
+    }));
+    await show("nd_x");
+    await tick(10);
+    const thin = Array.from({ length: 400 }, (_, i) => 1100 + 3.5 * i);
+    await last().answer({ axis: thin, before: [thin], after: [thin] });
+    expect(screen.getByRole("button", { name: "Use this: 700" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Use this: 400" })).toBeNull();
+  });
+});
+
+describe("a Validation block", () => {
+  const validation = () => {
+    datasets = [{ ...dataset("ds_1", ["c0"]), has_groups: true, n_groups: 12 }];
+    usePipeline.getState().setParam("nd_data", "dataset_id", "ds_1");
+    usePipeline.setState((s) => ({
+      nodes: [...s.nodes, node("nd_val", "validate.validation")],
+      edges: [
+        ...s.edges,
+        {
+          id: "e_v",
+          source: "nd_pls",
+          sourceHandle: "model",
+          target: "nd_val",
+          targetHandle: "model",
+        },
+      ],
+    }));
+  };
+
+  it("offers the group columns of the data before the model has run", async () => {
+    validation();
+    usePipeline.getState().setTests("nd_val", [{ id: "t1", type: "group_kfold" }]);
+    await show("nd_val");
+    await tick(10);
+    await tick();
+    const columns = within(
+      document.querySelector<HTMLElement>('[data-param-id="group_column"]') as HTMLElement,
+    );
+    fireEvent.click(columns.getByRole("button", { name: "Farm" }));
+    fireEvent.click(columns.getByRole("button", { name: "Replicate" }));
+    const [test] = (usePipeline.getState().nodes.find((n) => n.id === "nd_val")?.data.tests ??
+      []) as { params?: object }[];
+    expect(test?.params).toEqual({ group_column: "Farm, __replicate__" });
+    // The names are here, so nothing has to run first.
+    expect(screen.queryByText(/Run the blocks before this one/)).toBeNull();
+  });
+
+  it("says how much there is to calculate, as a model does", async () => {
+    const limits = {
+      ...{ fits_limit: 1000, values_limit: 100_000_000, memory_bytes: 1, free_memory: 1 },
+      wait_reason: null,
+    };
+    validation();
+    useProject.setState({
+      checked: {
+        leakageSafe: true,
+        staleNodes: [],
+        issues: [],
+        limits: {
+          nd_val: { ...limits, fits: 6, values: 252_000 },
+          nd_pls: { ...limits, fits: 1, values: 42_000 },
+        },
+      },
+    });
+    await show("nd_val");
+    expect(screen.getByTestId("job-size").textContent).toMatch(/^6 fits .* up to 999 rounds/);
+    act(() => {
+      usePanel.getState().followNode("nd_pls");
+    });
+    await tick();
+    expect(screen.getByTestId("job-size").textContent).toMatch(/^1 fit in total42,000 values/);
   });
 });
 

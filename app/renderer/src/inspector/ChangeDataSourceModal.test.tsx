@@ -187,6 +187,23 @@ describe("ChangeDataSourceModal", () => {
     });
   });
 
+  it("gives focus to the block when the element that had it is gone", async () => {
+    const opener = openModal();
+    await row("Honey");
+    const block = document.createElement("div");
+    block.className = "react-flow__node";
+    block.dataset["id"] = "data";
+    block.tabIndex = 0;
+    document.body.append(block);
+    const isConnected = vi.spyOn(opener, "isConnected", "get").mockReturnValue(false);
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(block);
+    });
+    isConnected.mockRestore();
+    block.remove();
+  });
+
   it("asks for a new source for this block", async () => {
     mockRequest.mockResolvedValue({ datasets: [] });
     openModal();

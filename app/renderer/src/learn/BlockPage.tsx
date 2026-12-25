@@ -8,8 +8,11 @@ import { useTranslation } from "react-i18next";
 
 import { Glyph } from "@/canvas/glyphs/Glyph";
 import { GLYPHS } from "@/canvas/glyphs/glyphs";
+import type { ParamSpec } from "@/inspector/schema";
 import { useBlockDetail } from "@/inspector/useBlockDetail";
 import { useBlocks } from "@/library/useBlocks";
+import { SchemaFacts } from "@/panel/FieldRow";
+import { paramLabel, schemaFacts } from "@/panel/paramUi";
 
 import { AnimationSlot } from "./AnimationSlot";
 import { MathFormula } from "./MathFormula";
@@ -51,6 +54,17 @@ function Folded({ title, children }: { title: string; children: ReactNode }) {
       </summary>
       <div className="flex flex-col gap-2 pb-2.5">{children}</div>
     </details>
+  );
+}
+
+/** Default, bounds and unit of a setting; nothing until the engine has sent its schema. */
+function SettingFacts({ param }: { param: ParamSpec | undefined }) {
+  const { t } = useTranslation("common");
+  if (param === undefined) return null;
+  return (
+    <dd>
+      <SchemaFacts facts={schemaFacts(param, t)} />
+    </dd>
   );
 }
 
@@ -98,7 +112,14 @@ export function BlockPage({ blockId }: { blockId: string }) {
   const summary = blocks.data?.find((b) => b.block_id === blockId);
   const title = tCommon(summary?.title_key ?? `blocks.${blockId}.title`, { defaultValue: blockId });
   const classKey = summary?.block_class ?? GLYPHS[blockId]?.cls ?? "data";
+  const classLabel = tCommon(`library.class.${classKey}`, { defaultValue: classKey });
   const animation = findLearnAnimation(content);
+  // Defaults, bounds and units come from the engine's own schema, so they cannot go out of date.
+  const specs = new Map((detail.data?.params ?? []).map((p) => [p.param_id, p]));
+  // The page of a plot explains no setting itself: those are listed from the schema, folded away.
+  const others = [...specs.values()].filter(
+    (p) => !content.params.some((note) => note.paramId === p.param_id),
+  );
   // References come from the block's `references` metadata only (F-75; never invented).
   const refIds =
     detail.data !== undefined && detail.data.references.length > 0
@@ -115,7 +136,10 @@ export function BlockPage({ blockId }: { blockId: string }) {
         <span className="shrink-0" style={{ color: `var(--block-${classKey})` }}>
           <Glyph name={blockId} size={20} />
         </span>
-        <h2 className="text-foreground min-w-0 text-base font-semibold text-balance">{title}</h2>
+        <h2 className="text-foreground min-w-0 flex-1 text-base font-semibold text-balance">
+          {title}
+        </h2>
+        <span className="text-muted-foreground shrink-0 text-xs">{classLabel}</span>
       </header>
 
       {animation !== undefined && <AnimationSlot loader={animation} />}
@@ -143,10 +167,28 @@ export function BlockPage({ blockId }: { blockId: string }) {
                 <dd className="font-read text-foreground text-[14px] leading-[1.55]">
                   {t(param.effectKey)}
                 </dd>
+                <SettingFacts param={specs.get(param.paramId)} />
               </div>
             ))}
           </dl>
         </section>
+      )}
+      {others.length > 0 && (
+        <Folded title={t("panel.sections.settings")}>
+          <dl className="flex flex-col gap-2">
+            {others.map((param) => (
+              <div key={param.param_id} className="flex flex-col gap-0.5">
+                <dt className="text-foreground text-[13px] font-medium">
+                  {paramLabel(param, tCommon)}
+                </dt>
+                <dd className="font-read text-foreground text-[14px] leading-[1.55]">
+                  {tCommon(param.tooltip_key, { defaultValue: "" })}
+                </dd>
+                <SettingFacts param={param} />
+              </div>
+            ))}
+          </dl>
+        </Folded>
       )}
 
       {content.limits.length > 0 && (

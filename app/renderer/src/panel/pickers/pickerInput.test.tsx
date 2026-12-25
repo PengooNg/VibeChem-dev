@@ -143,6 +143,21 @@ describe("the input of a block", () => {
     expect(after.current.columns).toEqual([{ name: "pc_1", kind: "value", numeric: true }]);
   });
 
+  it("names the columns behind a model that has not run", async () => {
+    usePipeline.setState((s) => ({
+      nodes: [...s.nodes, node("pls", "model.pls"), node("val", "validate.validation")],
+      edges: [...s.edges, wire("snv", "pls"), wire("pls", "val", "model", "model")],
+    }));
+    const result = input("val", false);
+    await waitFor(() => {
+      expect(result.current.columns.map((c) => c.name)).toEqual(
+        expect.arrayContaining(["__replicate__", "Farm", "Year"]),
+      );
+    });
+    expect(result.current.columns.map((c) => c.name)).not.toContain("Batch");
+    expect(result.current).toMatchObject({ status: "not_run", sourceId: "pls" });
+  });
+
   it("says when nothing is connected, and when the data cannot be read", async () => {
     expect(input("alone").current.status).toBe("none");
     mocks.columns.mockRejectedValue(new Error("too large"));
