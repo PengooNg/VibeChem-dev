@@ -6,7 +6,6 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/ui/Button";
-import { Switch } from "@/ui/Switch";
 import { copyText } from "@/viewers/format";
 
 interface ReportBridge {
@@ -40,7 +39,6 @@ function scrubText(text: string): string {
 interface Form {
   summary: string;
   steps: string;
-  screenshot: boolean;
 }
 
 const FIELD =
@@ -49,7 +47,7 @@ const FIELD =
 export function ReportProblemModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useTranslation();
   // Kept while the dialog is closed, so typed text is not lost.
-  const [form, setForm] = useState<Form>({ summary: "", steps: "", screenshot: false });
+  const [form, setForm] = useState<Form>({ summary: "", steps: "" });
   const opener = useRef<Element | null>(null);
   return (
     <Dialog.Root
@@ -75,14 +73,9 @@ export function ReportProblemModal({ open, onClose }: { open: boolean; onClose: 
             }}
             className="bg-surface text-foreground shadow-float flex max-h-[calc(100dvh-2rem)] w-full max-w-2xl min-w-0 origin-center flex-col gap-3 overflow-y-auto rounded-lg border p-5 transition-[opacity,scale] duration-200 ease-(--ease-out) outline-none motion-reduce:transition-none starting:scale-[0.96] starting:opacity-0"
           >
-            <Dialog.Title className="text-sm font-semibold">
-              {t("report.title", { defaultValue: "Report a problem or send feedback" })}
-            </Dialog.Title>
+            <Dialog.Title className="text-sm font-semibold">{t("report.title")}</Dialog.Title>
             <Dialog.Description className="text-muted-foreground text-xs">
-              {t("report.description", {
-                defaultValue:
-                  "VibeChem sends nothing itself. Your browser or mail program opens with the text below. Do not type sample names or data.",
-              })}
+              {t("report.description")}
             </Dialog.Description>
             <ReportForm form={form} setForm={setForm} onClose={onClose} />
           </Dialog.Content>
@@ -131,22 +124,10 @@ function ReportForm({
   }, []);
 
   const section = (heading: string, text: string) => `## ${heading}\n${text}`;
-  const stepsLabel = t("report.steps", {
-    defaultValue: "Steps to reproduce, or your feedback",
-  });
-  const head = [
-    section(stepsLabel, scrubText(form.steps).trim() || "-"),
-    ...(form.screenshot
-      ? [
-          section(
-            t("report.screenshot_heading", { defaultValue: "Screenshot" }),
-            t("report.screenshot_body", { defaultValue: "I will attach a screenshot." }),
-          ),
-        ]
-      : []),
-  ].join("\n\n");
-  const heading = t("report.diagnostics", { defaultValue: "Diagnostics" });
-  const paste = t("report.paste", { defaultValue: "(paste the diagnostics here)" });
+  const stepsLabel = t("report.steps");
+  const head = section(stepsLabel, scrubText(form.steps).trim() || "-");
+  const heading = t("report.diagnostics");
+  const paste = t("report.paste");
   const report = {
     title: scrubText(form.summary).replace(/\s+/g, " ").trim(),
     body: diagnostics
@@ -170,15 +151,10 @@ function ReportForm({
   };
 
   const noticeText = {
-    copied: t("report.copied", { defaultValue: "Diagnostics copied." }),
-    copy_failed: t("report.copy_failed", { defaultValue: "Diagnostics were not copied." }),
-    cut: t("report.cut", {
-      defaultValue:
-        "The link could not hold all of the text. Use Copy diagnostics and paste it, and check that your own text is complete.",
-    }),
-    open_failed: t("report.open_failed", {
-      defaultValue: "The browser or mail program could not be opened. Copy the text by hand.",
-    }),
+    copied: t("report.copied"),
+    copy_failed: t("report.copy_failed"),
+    cut: t("report.cut"),
+    open_failed: t("report.open_failed"),
   };
   const failed = notice === "copy_failed" || notice === "open_failed";
 
@@ -186,7 +162,7 @@ function ReportForm({
     <>
       <div className="flex flex-col gap-1">
         <label htmlFor={`${id}-summary`} className="text-xs font-medium">
-          {t("report.summary", { defaultValue: "Summary" })}
+          {t("report.summary")}
         </label>
         <input
           id={`${id}-summary`}
@@ -212,44 +188,24 @@ function ReportForm({
           className={`${FIELD} resize-y`}
         />
       </div>
-      <div className="flex min-h-8 items-center gap-2 text-xs">
-        <Switch
-          id={`${id}-screenshot`}
-          checked={form.screenshot}
-          onCheckedChange={(screenshot: boolean) => {
-            setForm({ ...form, screenshot });
-          }}
-        />
-        <label htmlFor={`${id}-screenshot`} className="cursor-pointer">
-          {t("report.screenshot", { defaultValue: "I will attach a screenshot" })}
-        </label>
-      </div>
-      {form.screenshot && (
-        <p className="text-muted-foreground text-xs">
-          {t("report.screenshot_hint", {
-            defaultValue:
-              "VibeChem does not take or send it. Attach it in the browser or mail program, and check that it shows no sample data.",
-          })}
-        </p>
-      )}
-      <h3 id={`${id}-preview`} className="text-xs font-medium">
-        {t("report.preview", { defaultValue: "Exact text to be shared" })}
-      </h3>
       {diagnostics === "" && (
         <p role="alert" className="text-state-error text-xs">
-          {t("report.no_diagnostics", {
-            defaultValue: "Diagnostics could not be read. You can still report without them.",
-          })}
+          {t("report.no_diagnostics")}
         </p>
       )}
-      <pre
-        data-testid="report-preview"
-        tabIndex={0}
-        aria-labelledby={`${id}-preview`}
-        className="bg-surface-2 focus-visible:outline-focus max-h-[30dvh] min-h-24 shrink-0 overflow-auto rounded-md border p-3 text-xs break-words whitespace-pre-wrap focus-visible:outline-2 focus-visible:outline-offset-2"
-      >
-        {`${report.title}\n\n${report.body}`}
-      </pre>
+      <details className="shrink-0">
+        <summary className="hover:bg-surface-2 focus-visible:outline-focus -mx-2 flex min-h-8 w-fit cursor-pointer items-center rounded-md px-2 text-xs font-medium underline underline-offset-2 focus-visible:outline-2">
+          {t("report.preview")}
+        </summary>
+        <pre
+          data-testid="report-preview"
+          tabIndex={0}
+          aria-label={t("report.preview")}
+          className="bg-surface-2 focus-visible:outline-focus max-h-[30dvh] min-h-24 shrink-0 overflow-auto rounded-md border p-3 text-xs break-words whitespace-pre-wrap focus-visible:outline-2 focus-visible:outline-offset-2"
+        >
+          {`${report.title}\n\n${report.body}`}
+        </pre>
+      </details>
       {notice !== null && (
         <p
           role={failed ? "alert" : "status"}
@@ -259,20 +215,20 @@ function ReportForm({
         </p>
       )}
       <div className="flex flex-wrap justify-end gap-2">
-        <Button onClick={onClose}>{t("report.close", { defaultValue: "Close" })}</Button>
+        <Button onClick={onClose}>{t("report.close")}</Button>
         <Button
           disabled={!diagnostics}
           onClick={() => {
             setNotice(copyText(diagnostics ?? "") ? "copied" : "copy_failed");
           }}
         >
-          {t("report.copy", { defaultValue: "Copy diagnostics" })}
+          {t("report.copy")}
         </Button>
         <Button disabled={!ready} onClick={() => void openWith("email")}>
-          {t("report.open_email", { defaultValue: "Open in email" })}
+          {t("report.open_email")}
         </Button>
         <Button variant="primary" disabled={!ready} onClick={() => void openWith("github")}>
-          {t("report.open_github", { defaultValue: "Open in browser (GitHub Issues)" })}
+          {t("report.open_github")}
         </Button>
       </div>
     </>

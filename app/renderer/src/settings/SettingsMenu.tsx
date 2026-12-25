@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// app/renderer/src/settings/SettingsMenu.tsx — top-bar settings button (DC-14): theme, language,
-// Auto-run, the student tips, the update check and the CPU cores in one small non-modal panel,
-// and "All settings" for the rest (AllSettingsDialog.tsx). Every on/off setting is a Switch.
+// app/renderer/src/settings/SettingsMenu.tsx — top-bar settings button (DC-14): theme, language and
+// the student tips in one small non-modal panel, and "All settings" for the rest
+// (AllSettingsDialog.tsx). Auto-run is beside Run, the CPU cores are with the CPU and RAM use.
 import { Settings } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { CoresControl } from "@/jobs/JobsPanel";
 import { Button } from "@/ui/Button";
 
-import { AllSettingsDialog, AutoRunToggle } from "./AllSettingsDialog";
+import { AllSettingsDialog } from "./AllSettingsDialog";
 import { useAllSettings } from "./appSettings";
 import { LanguageSelect } from "./LanguageSelect";
 import { ThemeSelect } from "./ThemeSelect";
 import { TipsToggle } from "./TipsToggle";
-import { UpdateCheckSetting } from "./UpdateCheckSetting";
 
 export function SettingsMenu() {
   const { t } = useTranslation();
@@ -67,11 +65,9 @@ export function SettingsMenu() {
         >
           <ThemeSelect />
           <LanguageSelect />
-          <AutoRunToggle />
           <TipsToggle />
-          <UpdateCheckSetting />
-          <CoresControl />
           <Button
+            className="justify-center"
             onClick={() => {
               setOpen(false);
               useAllSettings.setState({ open: "top" });

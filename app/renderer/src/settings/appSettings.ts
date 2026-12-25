@@ -46,7 +46,6 @@ export const useAllSettings = create<{ open: false | "top" | "profile" }>(() => 
 
 /** The values each app preference can take; main/settings.ts checks the same ones. */
 export const PREF_OPTIONS = {
-  autosave_interval_s: [0, 30, 60, 300],
   decimal_sign: ["point", "comma"],
   sig_figs: [2, 3, 4, 5, 6, 8],
   density: ["comfortable", "compact"],
@@ -59,7 +58,6 @@ export type Prefs = {
 };
 
 const DEFAULT_PREFS: Prefs = {
-  autosave_interval_s: 0, // after each change
   decimal_sign: "point",
   sig_figs: 4,
   density: "comfortable",

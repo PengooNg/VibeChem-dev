@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import "@/i18n";
+import i18n from "@/i18n";
 import { EngineRequestError } from "@/api/client";
 import { resetPredict, usePredict } from "@/predict/predictData";
 import { usePipeline } from "@/state/pipeline";
@@ -46,7 +46,7 @@ const select = (name: string) => screen.getByRole<HTMLSelectElement>("combobox",
 const choose = (name: string, value: string) => {
   fireEvent.change(select(name), { target: { value } });
 };
-const importButton = () => screen.getByRole("button", { name: "Import" });
+const importButton = () => screen.getByRole("button", { name: /^Import/ });
 
 /** As App.tsx: one window per `preview.import_id`. */
 function Host() {
@@ -141,9 +141,7 @@ describe("import window", () => {
       } as never),
     );
     fireEvent.click(importButton());
-    expect((await screen.findByRole("alert")).textContent).toBe(
-      "A reference value column holds text. Give it another role.",
-    );
+    expect((await screen.findByRole("alert")).textContent).toBe(i18n.t("errors.import.refused.y"));
     expect(useImport.getState().pending).not.toBeNull();
     expect(usePipeline.getState().nodes).toEqual([]);
   });
@@ -224,7 +222,7 @@ describe("import window", () => {
       columns: PREVIEW.columns.slice(0, 4),
       suggested_roles: { ...PREVIEW.suggested_roles, spectral_columns: null },
     });
-    expect(screen.getByRole("alert").textContent).toContain("No spectral columns");
+    expect(screen.getByRole("alert").textContent).toContain("No spectra found");
     expect(importButton().hasAttribute("disabled")).toBe(true);
   });
 

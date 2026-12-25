@@ -92,7 +92,6 @@ describe("app preferences", () => {
 
     const second = await loadAppSettings();
     expect(second.useAppPrefs.getState()).toEqual({
-      autosave_interval_s: 0,
       decimal_sign: "comma",
       sig_figs: 6,
       density: "comfortable",

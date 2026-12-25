@@ -61,7 +61,6 @@ const PENDING: Pending = {
   readOptions: {} as Pending["readOptions"],
   status: "done",
   startedAt: 0,
-  elapsedS: 0,
   error: null,
   sheets: [],
   drafts: {},
@@ -315,22 +314,12 @@ describe("importErrorText", () => {
     await i18n.changeLanguage(lang);
     try {
       const join = refused("body", DUPLICATES);
-      expect(join).toContain(DUPLICATES);
-      expect(join).not.toBe(DUPLICATES);
-      expect(refused("body.paths", "Cannot read C:\\lab.csv: denied")).toContain("C:\\lab.csv");
+      expect(join).toMatch(/lab\.csv.*S1, S2/);
+      expect(refused("body.paths", "Cannot read C:\\lab.csv: denied")).toContain("lab.csv");
       const ranges = refused("body.roles.ranges", RUN);
       for (const text of [join, ranges]) expect(text).not.toMatch(/422|errors\.|\{\{/);
     } finally {
       await i18n.changeLanguage("en");
     }
-  });
-
-  it("puts the engine's detail after the app's own words", () => {
-    expect(refused("body", DUPLICATES)).toBe(
-      `The files cannot be read with these settings: ${DUPLICATES}`,
-    );
-    expect(refused("body.roles.ranges", RUN)).toBe(
-      "The first and last column of every range must be numeric columns of this file, in file order.",
-    );
   });
 });

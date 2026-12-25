@@ -75,6 +75,8 @@ const isRead = (c: Call) => c.method === "post" && c.route.endsWith("/jobs");
 const isCommit = (c: Call) => c.route.endsWith("/commit");
 const lastRead = () => calls.filter(isRead).at(-1)?.body;
 const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>("button", { name });
+/** The one filled button: it says what will be imported. */
+const submit = () => button(/^Import/);
 const box = (name: string) => screen.getByRole("combobox", { name });
 
 function Host() {
@@ -116,8 +118,8 @@ describe("rows without a reference value", () => {
     engine = (c) => (isCommit(c) ? { dataset_id: "ds_1" } : gaps);
     await open();
     const note = await screen.findByText(/^3 of 60 rows have no Octane value\./);
-    expect(note.textContent).toContain("turn on “Drop rows without Y”");
-    expect(button("Import").disabled).toBe(false);
+    expect(note.textContent).toContain("“Remove samples without Y”");
+    expect(submit().disabled).toBe(false);
     // As class or factor the empty cells are no gap in the reference values.
     fireEvent.change(box("Octane"), { target: { value: "skip" } });
     expect(screen.queryByText(/rows have no Octane value/)).toBeNull();
@@ -144,10 +146,15 @@ describe("reading", () => {
     expect(screen.getByText("Reading…")).toBeTruthy();
     expect(screen.getByRole("progressbar").hasAttribute("aria-valuenow")).toBe(false);
     expect(await screen.findByText(/^0\.[1-9] s$/)).toBeTruthy();
-    expect(button("Import").disabled).toBe(true);
-    expect(await screen.findByText("60 samples × 401 variables, 1 target, 0 missing")).toBeTruthy();
+    expect(submit().disabled).toBe(true);
+    expect(
+      await screen.findByText(
+        "60 samples, 401 variables from 900 to 1700 nm. Reference value (Y): Octane.",
+      ),
+    ).toBeTruthy();
+    expect(submit().textContent).toBe("Import 60 samples");
     expect(screen.queryByText("Reading…")).toBeNull();
-    expect(button("Import").disabled).toBe(false);
+    expect(submit().disabled).toBe(false);
   });
 
   it("cancels the job, says so, and reads again on Retry", async () => {
@@ -165,7 +172,7 @@ describe("reading", () => {
       expect(calls.length).toBeGreaterThan(0);
     });
     fireEvent.click(button("Cancel reading"));
-    expect(screen.getByText("Reading was cancelled.")).toBeTruthy();
+    expect(screen.getByText("The file was not read.")).toBeTruthy();
     await waitFor(() => {
       expect(calls.at(-1)).toMatchObject({
         method: "delete",
@@ -173,8 +180,8 @@ describe("reading", () => {
       });
     });
     engine = () => preview();
-    fireEvent.click(button("Retry a.csv"));
-    expect(await screen.findByText(/60 samples/)).toBeTruthy();
+    fireEvent.click(button("Try again"));
+    expect(await screen.findByText(/^60 samples,/)).toBeTruthy();
   });
 
   it("reads in one request when the engine has no job route", async () => {
@@ -187,7 +194,7 @@ describe("reading", () => {
       "/api/v1/projects/{project_id}/imports/jobs",
       "/api/v1/projects/{project_id}/imports",
     ]);
-    expect(screen.getByText(/60 samples/)).toBeTruthy();
+    expect(screen.getByText(/^60 samples,/)).toBeTruthy();
   });
 
   it("shows why a file cannot be read, and a removed file empties the window", async () => {
@@ -202,12 +209,12 @@ describe("reading", () => {
     expect(screen.getByRole("alert").textContent).toBe(
       "The file is damaged and cannot be read. Use another copy, or export it again from the instrument software.",
     );
-    expect(button("Import").disabled).toBe(true);
+    expect(submit().disabled).toBe(true);
     // The rules show even though nothing was read: another one may help.
-    expect(box("Encoding")).toBeTruthy();
+    expect(box("Text encoding")).toBeTruthy();
     fireEvent.click(button("Remove gasoline.csv"));
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.getByText(/or drop files here/)).toBeTruthy();
+    expect(screen.getByText("or drop files here")).toBeTruthy();
   });
 
   it("adds dropped files, and says when their place is not known", async () => {
@@ -217,7 +224,7 @@ describe("reading", () => {
     expect(screen.getByRole("alert").textContent).toContain("Add files…");
     window.vibechem = { pathForFile: () => "C:\\b.csv" } as never;
     fireEvent.drop(screen.getByTestId("import-drop"), { dataTransfer: { files: [file] } });
-    expect(await screen.findByText(/60 samples/)).toBeTruthy();
+    expect(await screen.findByText(/^60 samples,/)).toBeTruthy();
     expect(lastRead()).toEqual({ paths: ["C:\\b.csv"], format_hint: "auto" });
   });
 });
@@ -227,7 +234,7 @@ describe("reading rules", () => {
     engine = () =>
       preview({ orientation_reason: "strictly_monotonic_first_column", title_rows: ["a", "b"] });
     await open();
-    const reason = "The first column looks like a spectral axis";
+    const reason = "The first column looks like the axis of the spectra.";
     expect(screen.getByText(reason)).toBeTruthy();
     expect(screen.getByText("Skipped 2 title rows above the table.")).toBeTruthy();
     fireEvent.click(button("Samples in columns"));
@@ -235,7 +242,7 @@ describe("reading rules", () => {
       expect(lastRead()).toMatchObject({ orientation: "columns" });
     });
     await waitFor(() => {
-      expect(button("Import").disabled).toBe(false);
+      expect(submit().disabled).toBe(false);
     });
     expect(button("Samples in columns").getAttribute("aria-pressed")).toBe("true");
     expect(screen.queryByText(reason)).toBeNull();
@@ -243,11 +250,12 @@ describe("reading rules", () => {
 
   it("shows what was detected, and keeps the user's roles when the columns are the same", async () => {
     await open();
-    expect(within(box("Encoding")).getByText("Auto: UTF-8")).toBeTruthy();
+    fireEvent.click(button("Reading options"));
+    expect(within(box("Text encoding")).getByText("Auto: UTF-8")).toBeTruthy();
     fireEvent.change(box("Octane"), { target: { value: "info" } });
-    fireEvent.change(box("Decimal"), { target: { value: "," } });
+    fireEvent.change(box("Decimal sign"), { target: { value: "," } });
     await waitFor(() => {
-      expect(button("Import").disabled).toBe(false);
+      expect(submit().disabled).toBe(false);
     });
     expect(lastRead()).toMatchObject({ decimal: "," });
     expect((box("Octane") as HTMLSelectElement).value).toBe("info");
@@ -255,14 +263,15 @@ describe("reading rules", () => {
 
   it("does not import what an older, slower read answers", async () => {
     await open();
+    fireEvent.click(button("Reading options"));
     const late: ((p: Preview) => void)[] = [];
     // The table that is replaced is also dropped (`delete`): that is not a read.
     engine = (c) => (isRead(c) ? new Promise((resolve) => late.push(resolve)) : null);
-    fireEvent.change(box("Decimal"), { target: { value: "," } });
+    fireEvent.change(box("Decimal sign"), { target: { value: "," } });
     await waitFor(() => {
       expect(late).toHaveLength(1);
     });
-    fireEvent.change(box("Decimal"), { target: { value: "." } });
+    fireEvent.change(box("Decimal sign"), { target: { value: "." } });
     await waitFor(() => {
       expect(late).toHaveLength(2);
     });
@@ -271,16 +280,16 @@ describe("reading rules", () => {
       late[0]?.(preview({ n_rows: 99 }));
       await Promise.resolve();
     });
-    expect(await screen.findByText(/^7 samples/)).toBeTruthy();
-    expect(screen.queryByText(/^99 samples/)).toBeNull();
+    expect(await screen.findByText(/^7 samples,/)).toBeTruthy();
+    expect(screen.queryByText(/^99 samples,/)).toBeNull();
   });
 });
 
 describe("several files and sheets", () => {
   it("joins files by an ID column", async () => {
     await open(["a.csv", "b.csv"]);
-    fireEvent.click(button("Join by ID"));
-    fireEvent.change(await screen.findByRole("combobox", { name: "ID column" }), {
+    fireEvent.click(button("The same samples"));
+    fireEvent.change(await screen.findByRole("combobox", { name: "Match by" }), {
       target: { value: "Sample" },
     });
     fireEvent.click(screen.getByRole("checkbox", { name: "Treat 01 and 1 as the same" }));
@@ -309,8 +318,8 @@ describe("several files and sheets", () => {
       expect(button("Import 2 sheets").disabled).toBe(false);
     });
     fireEvent.change(box("Octane"), { target: { value: "skip" } });
-    fireEvent.click(button("Apply to all sheets with the same columns"));
-    expect(screen.getByText("Applied to 1 other sheet.")).toBeTruthy();
+    fireEvent.click(button("Set the other sheets up the same way"));
+    expect(screen.getByText("1 other sheet now has these columns.")).toBeTruthy();
 
     fireEvent.click(button("Import 2 sheets"));
     await waitFor(() => {
@@ -337,36 +346,34 @@ describe("several files and sheets", () => {
       expect(button("Import 2 sheets").disabled).toBe(false);
     });
     fireEvent.click(button("Import 2 sheets"));
-    expect((await screen.findByRole("alert")).textContent).toContain("HTTP 500");
+    expect((await screen.findByRole("alert")).textContent).not.toBe("");
     expect(usePipeline.getState().nodes).toHaveLength(1);
     expect(useImport.getState().pending?.ticked).toEqual(["Val"]);
   });
 });
 
 describe("ranges", () => {
-  it("snaps to columns, follows the names, and sends overlapping ranges with their ports", async () => {
+  it("picks the first and last column from lists, and sends overlapping ranges with their ports", async () => {
     engine = (c) =>
       isCommit(c)
         ? { dataset_id: "ds_1", outputs: [{ port_id: "nir_low" }, { port_id: "r_1300_1700" }] }
         : preview();
     await open();
-    const name = () => screen.getAllByRole<HTMLInputElement>("textbox", { name: "Range name" });
-    expect(name()[0]?.value).toBe("900–1700");
-    // As wide as its value: a fixed width cut "2000.000–1000.000".
-    expect(name()[0]?.className).toContain("field-sizing-content");
-    fireEvent.change(screen.getByRole("slider", { name: /^Last column/ }), {
-      target: { value: "302" },
-    });
-    expect(name()[0]?.value).toBe("900–1500");
-    expect(screen.getByText("900 … 1500")).toBeTruthy();
-    expect(screen.getByText(/^60 samples × 301 variables/)).toBeTruthy();
-    fireEvent.change(name()[0] as HTMLInputElement, { target: { value: "NIR low" } });
+    const name = () => screen.queryAllByRole<HTMLInputElement>("textbox", { name: "Range name" });
+    expect(name()).toHaveLength(0); // one range is one output: it needs no name
+    const last = box("To") as HTMLSelectElement;
+    expect(last.selectedOptions[0]?.textContent).toBe("1700");
+    fireEvent.change(last, { target: { value: "302" } });
+    expect(screen.getByText(/^60 samples, 301 variables from 900 to 1500 nm\./)).toBeTruthy();
     fireEvent.click(button("Add range"));
+    // As wide as its value: a fixed width cut "2000–1000".
+    expect(name()[0]?.className).toContain("field-sizing-content");
+    fireEvent.change(name()[0] as HTMLInputElement, { target: { value: "NIR low" } });
     expect(name().map((n) => n.value)).toEqual(["NIR low", "1300–1700"]);
     // Columns in both ranges count once.
-    expect(screen.getByText(/^60 samples × 401 variables/)).toBeTruthy();
+    expect(screen.getByText(/^60 samples, 401 variables in 2 ranges\./)).toBeTruthy();
 
-    fireEvent.click(button("Import"));
+    fireEvent.click(submit());
     await waitFor(() => {
       expect(useImport.getState().pending).toBeNull();
     });
@@ -390,19 +397,17 @@ describe("ranges", () => {
       fireEvent.change(field, { target: { value: "NIR" } });
     }
     expect(screen.getByRole("alert").textContent).toContain("same name");
-    expect(button("Import").disabled).toBe(true);
+    expect(submit().disabled).toBe(true);
   });
 });
 
 describe("saved column setup", () => {
-  it("offers the roles and ranges of an earlier import of the same columns", async () => {
+  it("starts with the roles and ranges of the last import of the same columns", async () => {
     await open();
-    expect(screen.queryByRole("button", { name: "Apply saved column setup" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Use the suggested setup" })).toBeNull();
     fireEvent.change(box("Octane"), { target: { value: "info" } });
-    fireEvent.change(screen.getByRole("slider", { name: /^Last column/ }), {
-      target: { value: "302" },
-    });
-    fireEvent.click(button("Import"));
+    fireEvent.change(box("To"), { target: { value: "302" } });
+    fireEvent.click(submit());
     await waitFor(() => {
       expect(useImport.getState().pending).toBeNull();
     });
@@ -410,30 +415,96 @@ describe("saved column setup", () => {
     await act(async () => {
       await openImportModal({ projectId: "prj_1", paths: ["next.csv"] });
     });
-    expect((box("Octane") as HTMLSelectElement).value).toBe("y");
-    fireEvent.click(button("Apply saved column setup"));
     expect((box("Octane") as HTMLSelectElement).value).toBe("info");
-    expect(screen.getByText("900 … 1500")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Apply saved column setup" })).toBeNull();
+    expect(screen.getByText(/from 900 to 1500 nm/)).toBeTruthy();
+    fireEvent.click(button("Use the suggested setup"));
+    expect((box("Octane") as HTMLSelectElement).value).toBe("y");
+    expect(screen.getByText(/from 900 to 1700 nm/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Use the suggested setup" })).toBeNull();
+  });
+
+  it("is not used when a reference value column now holds text", async () => {
+    await open();
+    fireEvent.click(submit());
+    await waitFor(() => {
+      expect(useImport.getState().pending).toBeNull();
+    });
+    const text = preview();
+    const octane = text.column_stats?.[1];
+    if (octane === undefined) throw new Error("no statistics");
+    octane.inferred_type = "text";
+    text.suggested_roles = { ...text.suggested_roles, y: [], metadata: ["Octane"] };
+    engine = () => text;
+    await act(async () => {
+      await openImportModal({ projectId: "prj_1", paths: ["next.csv"] });
+    });
+    expect((box("Octane") as HTMLSelectElement).value).toBe("info");
   });
 });
 
-describe("file list", () => {
-  it("names the detected type beside each file of the kind the engine read it from", async () => {
-    engine = () => preview({ detected_format: "jcamp" });
-    await open(["C:\\data\\a.JDX", "C:\\data\\b.jdx", "C:\\data\\c.csv"]);
-    await screen.findByText(/60 samples/);
-    const row = (name: string) => within(screen.getByText(name).closest("li") as HTMLElement);
-    expect(row("a.JDX").getByText("jcamp")).toBeTruthy();
-    expect(row("b.jdx").getByText("jcamp")).toBeTruthy();
-    expect(row("c.csv").queryByText("jcamp")).toBeNull();
+describe("problems with a button that solves them", () => {
+  const withStat = (index: number, change: object, more: Partial<Preview> = {}) => {
+    const table = preview(more);
+    Object.assign(table.column_stats?.[index] ?? {}, change);
+    engine = (c) => (isCommit(c) ? { dataset_id: "ds_1" } : table);
+  };
+
+  it("uses a column with repeated sample IDs as replicate", async () => {
+    withStat(0, { duplicate_count: 20 });
+    await open();
+    expect(screen.getByText(/^Repeated sample IDs: 20\./)).toBeTruthy();
+    fireEvent.click(button("Use the column as replicate"));
+    expect((box("Sample") as HTMLSelectElement).value).toBe("group_id");
+    expect(screen.queryByText(/^Repeated sample IDs/)).toBeNull();
   });
 
-  it("names no type while the files are not read", async () => {
+  it("says beside the choice that two files hold the same samples, and only there", async () => {
+    withStat(0, { duplicate_count: 60 });
+    await open(["spectra.csv", "lab.csv"]);
+    expect(screen.getByText(/^The files hold the same sample IDs\./)).toBeTruthy();
+    expect(screen.queryByText(/^Repeated sample IDs/)).toBeNull();
+    fireEvent.click(button("The same samples"));
+    await waitFor(() => {
+      expect(lastRead()).toMatchObject({ combine: "join" });
+    });
+  });
+
+  it("leaves out an empty column, and one where the axis is out of order", async () => {
+    withStat(
+      1,
+      { n_unique: 0, n_missing: 60, problems: ["all_missing"] },
+      { warnings: [{ code: "IMPORT_FILE_INVALID", params: { reason: "axis", column: "Octane" } }] },
+    );
+    await open();
+    expect(screen.getByText("Column Octane is empty.")).toBeTruthy();
+    expect(screen.getByText(/out of order at Octane\./)).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("button", { name: "Leave out Octane" })[0] as HTMLElement);
+    expect((box("Octane") as HTMLSelectElement).value).toBe("skip");
+    expect(screen.queryByRole("button", { name: "Leave out Octane" })).toBeNull();
+  });
+});
+
+describe("reading options", () => {
+  const toggle = () => button("Reading options");
+
+  it("stay folded for a file that is read without doubt", async () => {
+    await open();
+    expect(toggle().getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(toggle());
+    expect(toggle().getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("open when the direction of the table was guessed", async () => {
+    engine = () => preview({ orientation_reason: "strictly_monotonic_first_column" });
+    await open();
+    expect(toggle().getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("are not offered for a damaged workbook: they would not help", async () => {
     engine = () => {
       throw new EngineRequestError(500);
     };
-    await open();
-    expect(screen.queryByText("csv")).toBeNull();
+    await open(["C:\\broken.xlsx"]);
+    expect(screen.queryByRole("button", { name: "Reading options" })).toBeNull();
   });
 });

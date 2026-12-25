@@ -4,11 +4,12 @@
 // the table that edits the column roles. It asks nothing about units or signal type.
 import * as Dialog from "@radix-ui/react-dialog";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { FileText, Plus, RotateCw, Trash2, TriangleAlert, X } from "lucide-react";
+import { ChevronRight, FileText, Plus, RotateCw, Trash2, TriangleAlert, X } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
-import { type DragEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type DragEvent, memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { unitSymbol } from "@/plots/units";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/utils";
 
@@ -17,11 +18,14 @@ import {
   addRange,
   applyToSheets,
   autoNameRange,
+  axisLabel,
   cancelRead,
   closeImport,
+  type ColumnRole,
   commitImport,
   countColumns,
   type Draft,
+  dropRemembered,
   editDraft,
   featureRun,
   fileName,
@@ -36,15 +40,17 @@ import {
   renameImport,
   renameRange,
   setReadOptions,
+  setRoles,
   settingsOf,
   showSheet,
   summarize,
   targetGaps,
   tickSheet,
+  twinSheets,
   useImport,
   windowShown,
 } from "./importData";
-import { savePreset, withPreset } from "./importPresets";
+import { savePreset } from "./importPresets";
 import { ImportTableEditor } from "./ImportTableEditor";
 
 const RING = "focus-visible:outline-focus focus-visible:outline-2 focus-visible:outline-offset-2";
@@ -86,7 +92,6 @@ function Elapsed({ since }: { since: number }) {
     <span className="inline-block min-w-[7ch] text-right tabular-nums">
       {t("import.seconds", {
         seconds: (Math.max(0, now - since) / 1000).toFixed(1),
-        defaultValue: "{{seconds}} s",
       })}
     </span>
   );
@@ -138,8 +143,8 @@ function Choice<T extends string>({
             "min-h-8 cursor-pointer px-2.5 text-xs font-medium first:rounded-l-md last:rounded-r-md",
             RING,
             option === value
-              ? "bg-primary text-primary-foreground"
-              : "text-foreground hover:bg-surface-2",
+              ? "bg-surface-2 text-foreground outline-primary outline-1 -outline-offset-1"
+              : "text-muted-foreground hover:bg-surface-2",
           )}
           onClick={() => {
             if (option !== value) onChange(option);
@@ -180,8 +185,8 @@ function RuleSelect<T extends string>({
       >
         <option value="">
           {chosen === null && foundText !== null
-            ? t("import.rule.auto_found", { value: foundText, defaultValue: "Auto: {{value}}" })
-            : t("import.rule.auto", { defaultValue: "Auto" })}
+            ? t("import.rule.auto_found", { value: foundText })
+            : t("import.rule.auto")}
         </option>
         {options.map(([value, text]) => (
           <option key={value} value={value}>
@@ -202,24 +207,26 @@ function encodingKey(name: string | null | undefined): string | null {
   return { "shift-jis": "shift_jis", cp932: "shift_jis", "windows-1252": "cp1252" }[plain] ?? plain;
 }
 
-/** A titled part of the window; a `strip` has its title beside it, to leave the table more room. */
-function Section({
-  title,
-  strip = false,
-  children,
-}: {
-  title: string;
-  strip?: boolean;
-  children: ReactNode;
-}) {
+/** A titled line of the window, its title beside it. */
+function Strip({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section
-      aria-label={title}
-      className={cn("flex gap-x-4 gap-y-2", strip ? "flex-wrap items-start" : "flex-col")}
-    >
-      <h3 className={cn("text-xs font-semibold", strip && "w-32 shrink-0 py-2")}>{title}</h3>
-      {strip ? <div className="flex min-w-60 flex-1 flex-col gap-2">{children}</div> : children}
+    <section aria-label={title} className="flex shrink-0 flex-wrap items-start gap-x-4 gap-y-2">
+      <h3 className="w-32 shrink-0 py-2 text-xs font-semibold">{title}</h3>
+      <div className="flex min-w-60 flex-1 flex-col gap-2">{children}</div>
     </section>
+  );
+}
+
+/** Something the user should know or do, with the button that does it where there is one. */
+function Problem({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  return (
+    <div role="status" className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+      <p className="flex min-h-8 max-w-[90ch] items-center gap-1.5">
+        <TriangleAlert aria-hidden size={14} className="text-state-warning shrink-0" />
+        <span>{children}</span>
+      </p>
+      {action}
+    </div>
   );
 }
 
@@ -231,9 +238,10 @@ function droppedPaths(files: FileList): string[] {
   });
 }
 
-const extension = (path: string): string => /\.[^.\\/]*$/.exec(path)?.[0].toLowerCase() ?? "";
+/** Files whose text can be read in more than one way: only for them do the reading rules help. */
+const TEXT_FILE = /\.(csv|txt|tsv|dat|dpt|asc|prn)$/i;
 
-function Files({ pending }: { pending: Pending }) {
+function Files({ pending, large }: { pending: Pending; large: boolean }) {
   const { t } = useTranslation();
   const { paths, status, error } = pending;
   const [over, setOver] = useState(false);
@@ -252,200 +260,216 @@ function Files({ pending }: { pending: Pending }) {
     setDropFailed(dropped.length === 0);
     if (dropped.length > 0) addPaths(dropped);
   };
-  const reading = t("import.reading", { defaultValue: "Reading…" });
-  const again = status === "failed" || status === "cancelled";
-  // The engine names the format of the first file only: it also holds for files of the same kind.
-  const draft = pending.drafts[pending.active];
-  const format = status === "done" && draft?.stale === false ? draft.preview.detected_format : null;
+  const reading = t("import.reading");
   const failure = error ?? pick.error;
   return (
-    <Section title={t("import.files", { defaultValue: "Files" })}>
+    <section
+      aria-label={t("import.files")}
+      data-testid="import-drop"
+      className={cn(
+        "flex flex-col gap-2 rounded-lg",
+        large
+          ? "min-h-48 flex-1 items-center justify-center border border-dashed p-6"
+          : "shrink-0 outline-offset-4",
+        over && (large ? "border-focus bg-surface-2" : "outline-focus outline-2 outline-dashed"),
+      )}
+      onDragOver={(event) => {
+        event.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={() => {
+        setOver(false);
+      }}
+      onDrop={onDrop}
+    >
       <div
-        data-testid="import-drop"
         className={cn(
-          "bg-background flex flex-col gap-2 rounded-lg border border-dashed p-3",
-          over && "border-focus bg-surface-2",
+          "flex min-h-8 max-w-full flex-wrap items-center gap-2 text-xs",
+          large && "justify-center",
         )}
-        onDragOver={(event) => {
-          event.preventDefault();
-          setOver(true);
-        }}
-        onDragLeave={() => {
-          setOver(false);
-        }}
-        onDrop={onDrop}
       >
         {paths.length > 0 && (
-          <ul className="flex flex-col gap-1">
+          <ul className="contents">
             {paths.map((path) => {
               const name = fileName(path);
               return (
-                <li key={path} className="flex min-h-8 items-center gap-2 text-xs">
-                  <FileText aria-hidden size={16} className="shrink-0" />
+                <li
+                  key={path}
+                  className="bg-surface-2 inline-flex max-w-full items-center gap-1.5 rounded-md pl-2"
+                >
+                  <FileText aria-hidden size={14} className="shrink-0" />
                   <span className="min-w-0 truncate font-medium" title={path}>
                     {name}
                   </span>
-                  {format !== null && extension(path) === extension(paths[0] ?? "") && (
-                    <span className="bg-surface-2 text-muted-foreground shrink-0 rounded-sm border px-1.5 py-0.5 uppercase">
-                      {format}
-                    </span>
-                  )}
-                  <span className="flex-1" />
-                  {again && (
-                    <Button
-                      className="text-xs"
-                      aria-label={t("import.retry_file", {
-                        name,
-                        defaultValue: "Retry {{name}}",
-                      })}
-                      onClick={readAgain}
-                    >
-                      <RotateCw aria-hidden size={14} />
-                      {t("import.retry", { defaultValue: "Retry" })}
-                    </Button>
-                  )}
-                  <Button
-                    className="text-xs"
-                    aria-label={t("import.remove_file", {
-                      name,
-                      defaultValue: "Remove {{name}}",
-                    })}
+                  <button
+                    type="button"
+                    aria-label={t("import.remove_file", { name })}
+                    title={t("import.remove_file", { name })}
+                    className={cn(
+                      "text-muted-foreground hover:text-foreground inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md",
+                      RING,
+                    )}
                     onClick={() => {
                       removePath(path);
                     }}
                   >
-                    <Trash2 aria-hidden size={14} />
-                    {t("import.remove", { defaultValue: "Remove" })}
-                  </Button>
+                    <X aria-hidden size={14} />
+                  </button>
                 </li>
               );
             })}
           </ul>
         )}
-        <div className="flex min-h-8 flex-wrap items-center gap-3 text-xs">
-          <Button
-            className="text-xs"
-            disabled={pick.isPending}
-            onClick={() => {
-              setDropFailed(false);
-              pick.mutate();
-            }}
-          >
-            <Plus aria-hidden size={14} />
-            {t("import.add_files", { defaultValue: "Add files…" })}
-          </Button>
-          {status === "reading" ? (
-            <div className="flex min-w-0 flex-1 items-center gap-2">
-              <span role="status">{reading}</span>
-              <ReadingBar label={reading} />
-              <Elapsed key={pending.startedAt} since={pending.startedAt} />
-              <Button
-                className="text-xs"
-                aria-label={t("import.cancel_reading", { defaultValue: "Cancel reading" })}
-                onClick={cancelRead}
-              >
-                {t("import.cancel")}
-              </Button>
-            </div>
-          ) : (
-            <span className="text-muted-foreground tabular-nums">
-              {status === "cancelled"
-                ? t("import.read_cancelled", { defaultValue: "Reading was cancelled." })
-                : status === "done"
-                  ? t("import.read_in", {
-                      seconds: pending.elapsedS.toFixed(1),
-                      defaultValue: "Read in {{seconds}} s",
-                    })
-                  : t("import.drop_hint", {
-                      defaultValue: "or drop files here. They stay on this computer.",
-                    })}
-            </span>
-          )}
-        </div>
-        {dropFailed && (
-          <p role="alert" className="text-state-error text-xs">
-            {t("import.drop_failed", {
-              defaultValue: "The dropped files could not be located. Use “Add files…” instead.",
-            })}
-          </p>
+        <Button
+          className="text-xs"
+          disabled={pick.isPending}
+          onClick={() => {
+            setDropFailed(false);
+            pick.mutate();
+          }}
+        >
+          <Plus aria-hidden size={14} />
+          {t("import.add_files")}
+        </Button>
+        {paths.length === 0 && (
+          <span className="text-muted-foreground">{t("import.drop_hint")}</span>
         )}
-        {failure !== null && status !== "reading" && (
-          <p role="alert" className="text-state-error text-xs tabular-nums">
-            {importErrorText(failure, t)}
-          </p>
+        {status === "reading" && (
+          <div className="flex min-w-72 flex-1 items-center gap-2">
+            <span role="status">{reading}</span>
+            <ReadingBar label={reading} />
+            <Elapsed key={pending.startedAt} since={pending.startedAt} />
+            <Button
+              className="text-xs"
+              aria-label={t("import.cancel_reading")}
+              onClick={cancelRead}
+            >
+              {t("import.cancel")}
+            </Button>
+          </div>
         )}
       </div>
-    </Section>
+      {dropFailed && (
+        <p role="alert" className="text-state-error text-xs">
+          {t("import.drop_failed")}
+        </p>
+      )}
+      {(status === "cancelled" || (failure !== null && status !== "reading")) && (
+        <div
+          className={cn(
+            "flex max-w-[90ch] flex-wrap items-center gap-x-3 gap-y-1 text-xs",
+            large && "justify-center text-center",
+          )}
+        >
+          {failure === null ? (
+            <p role="status">{t("import.read_cancelled")}</p>
+          ) : (
+            <p role="alert" className="text-state-error tabular-nums">
+              {importErrorText(failure, t)}
+            </p>
+          )}
+          {paths.length > 0 && (
+            <Button className="text-xs" onClick={readAgain}>
+              <RotateCw aria-hidden size={14} />
+              {t("import.retry")}
+            </Button>
+          )}
+        </div>
+      )}
+    </section>
   );
 }
 
+/** How the file is read: folded, unless the reader had to guess or could not read it. */
 function ReadingRules({ pending, draft }: { pending: Pending; draft: Draft | undefined }) {
   const { t } = useTranslation();
   const { readOptions: rules, status } = pending;
   const preview = draft?.preview;
   // A file that cannot be read may need another rule, so all of them show then.
   const all = preview === undefined && status === "failed";
-  const comma = t("import.rule.comma", { defaultValue: "Comma (,)" });
-  const titles = preview?.title_rows?.length ?? 0;
   const reason = preview?.orientation_reason;
+  const guessed = rules.orientation === "auto" && reason != null && reason !== "";
+  const doubtful =
+    all || guessed || (draft !== undefined && preview?.suggested_roles.spectral_columns === null);
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const open = chosen ?? doubtful;
+  const change = (options: Parameters<typeof setReadOptions>[0]) => {
+    setChosen(true); // stays open when the new reading leaves no doubt
+    setReadOptions(options);
+  };
+  const comma = t("import.rule.comma");
+  const titles = preview?.title_rows?.length ?? 0;
+  const title = t("import.rules");
   return (
-    <Section strip title={t("import.rules", { defaultValue: "How the file is read" })}>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+    <section aria-label={title} className="flex shrink-0 flex-col gap-1">
+      <button
+        type="button"
+        aria-expanded={open}
+        className={cn(
+          "hover:bg-surface-2 -mx-2 flex min-h-8 w-fit cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-semibold",
+          RING,
+        )}
+        onClick={() => {
+          setChosen(!open);
+        }}
+      >
+        <ChevronRight aria-hidden size={14} className={cn(open && "rotate-90")} />
+        {title}
+      </button>
+      <div hidden={!open} className={cn(open && "flex flex-wrap items-center gap-x-4 gap-y-2")}>
         <div className="flex flex-wrap items-center gap-2">
           <Choice
-            label={t("import.rule.orientation", { defaultValue: "Orientation" })}
+            label={t("import.rule.orientation")}
             value={
               rules.orientation === "auto" ? (preview?.orientation ?? "rows") : rules.orientation
             }
             options={[
-              ["rows", t("import.rule.rows", { defaultValue: "Samples in rows" })],
-              ["columns", t("import.rule.in_columns", { defaultValue: "Samples in columns" })],
+              ["rows", t("import.rule.rows")],
+              ["columns", t("import.rule.in_columns")],
             ]}
             onChange={(orientation) => {
-              setReadOptions({ orientation });
+              change({ orientation });
             }}
           />
-          {rules.orientation === "auto" && reason != null && reason !== "" && (
-            <span className="text-muted-foreground bg-surface-2 rounded-full border px-2 py-0.5 text-xs">
-              {t(`import.orientation_reason.${reason}`, {
-                defaultValue: reason.replaceAll("_", " "),
-              })}
+          {guessed && (
+            <span className="text-muted-foreground text-xs">
+              {t(`import.orientation_reason.${reason}`)}
             </span>
           )}
         </div>
         {(all || preview?.decimal != null) && (
           <RuleSelect
-            label={t("import.rule.decimal", { defaultValue: "Decimal" })}
+            label={t("import.rule.decimal")}
             chosen={rules.decimal}
             found={preview?.decimal ?? null}
             options={[
-              [".", t("import.rule.point", { defaultValue: "Point (.)" })],
+              [".", t("import.rule.point")],
               [",", comma],
             ]}
             onChange={(decimal) => {
-              setReadOptions({ decimal });
+              change({ decimal });
             }}
           />
         )}
         {(all || preview?.delimiter != null) && (
           <RuleSelect
-            label={t("import.rule.delimiter", { defaultValue: "Delimiter" })}
+            label={t("import.rule.delimiter")}
             chosen={rules.delimiter}
             found={preview?.delimiter ?? null}
             options={[
               [",", comma],
-              [";", t("import.rule.semicolon", { defaultValue: "Semicolon (;)" })],
-              ["\t", t("import.rule.tab", { defaultValue: "Tab" })],
-              [" ", t("import.rule.space", { defaultValue: "Space" })],
+              [";", t("import.rule.semicolon")],
+              ["\t", t("import.rule.tab")],
+              [" ", t("import.rule.space")],
             ]}
             onChange={(delimiter) => {
-              setReadOptions({ delimiter });
+              change({ delimiter });
             }}
           />
         )}
         {(all || preview?.encoding != null) && (
           <RuleSelect
-            label={t("import.rule.encoding", { defaultValue: "Encoding" })}
+            label={t("import.rule.encoding")}
             chosen={rules.encoding}
             found={encodingKey(preview?.encoding)}
             options={[
@@ -455,7 +479,7 @@ function ReadingRules({ pending, draft }: { pending: Pending; draft: Draft | und
               ["cp1252", "CP1252"],
             ]}
             onChange={(encoding) => {
-              setReadOptions({ encoding });
+              change({ encoding });
             }}
           />
         )}
@@ -463,17 +487,15 @@ function ReadingRules({ pending, draft }: { pending: Pending; draft: Draft | und
           <span className="text-muted-foreground text-xs tabular-nums">
             {t("import.title_rows", {
               count: titles,
-              defaultValue_one: "Skipped {{count, number}} title row above the table.",
-              defaultValue_other: "Skipped {{count, number}} title rows above the table.",
             })}
           </span>
         )}
       </div>
-    </Section>
+    </section>
   );
 }
 
-/** Several files: one under the other, or side by side by sample ID. */
+/** Several files: other samples, or more columns of the same ones. */
 function Combine({ pending, draft }: { pending: Pending; draft: Draft | undefined }) {
   const { t } = useTranslation();
   const rules = pending.readOptions;
@@ -483,23 +505,26 @@ function Combine({ pending, draft }: { pending: Pending; draft: Draft | undefine
   if (rules.join_column !== null && !names.includes(rules.join_column))
     names.push(rules.join_column);
   return (
-    <Section strip title={t("import.combine.title", { defaultValue: "Combine the files" })}>
+    <Strip title={t("import.combine.title")}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
         <Choice
-          label={t("import.combine.title", { defaultValue: "Combine the files" })}
+          label={t("import.combine.title")}
           value={rules.combine}
           options={[
-            ["stack", t("import.combine.stack", { defaultValue: "Stack" })],
-            ["join", t("import.combine.join", { defaultValue: "Join by ID" })],
+            ["stack", t("import.combine.stack")],
+            ["join", t("import.combine.join")],
           ]}
           onChange={(combine) => {
             setReadOptions({ combine });
           }}
         />
-        {rules.combine === "join" ? (
+        {rules.combine === "stack" && draft !== undefined && repeatedIds(draft) > 0 && (
+          <Problem>{t("import.same_ids_in_files")}</Problem>
+        )}
+        {rules.combine === "join" && (
           <>
             <label className="inline-flex items-center gap-1.5">
-              {t("import.combine.column", { defaultValue: "ID column" })}
+              {t("import.combine.column")}
               <select
                 className={cn(FIELD, "cursor-pointer")}
                 value={rules.join_column ?? ""}
@@ -508,9 +533,7 @@ function Combine({ pending, draft }: { pending: Pending; draft: Draft | undefine
                   setReadOptions({ join_column: column === "" ? null : column });
                 }}
               >
-                <option value="">
-                  {t("import.combine.suggested", { defaultValue: "Sample ID (auto)" })}
-                </option>
+                <option value="">{t("import.combine.suggested")}</option>
                 {names.map((name) => (
                   <option key={name} value={name}>
                     {name}
@@ -527,78 +550,62 @@ function Combine({ pending, draft }: { pending: Pending; draft: Draft | undefine
                   setReadOptions({ normalize_numeric_ids: event.target.checked });
                 }}
               />
-              {t("import.combine.normalize", { defaultValue: "Treat 01 and 1 as the same" })}
+              {t("import.combine.normalize")}
             </label>
           </>
-        ) : (
-          <span className="text-muted-foreground">
-            {t("import.combine.stack_hint", {
-              defaultValue: "The rows of each file go under those of the file before.",
-            })}
-          </span>
         )}
       </div>
-    </Section>
+    </Strip>
   );
 }
 
 function Sheets({ pending }: { pending: Pending }) {
   const { t } = useTranslation();
-  const { sheets, ticked, active, drafts } = pending;
+  const { sheets, ticked, active } = pending;
   const [applied, setApplied] = useState<number | null>(null);
   return (
-    <Section strip title={t("import.sheets.title", { defaultValue: "Sheets" })}>
+    <Strip title={t("import.sheets.title")}>
       <ul className="flex flex-wrap gap-2">
-        {sheets.map((sheet) => {
-          const read = drafts[sheet]?.preview;
-          return (
-            <li
-              key={sheet}
-              className={cn(
-                "flex items-center rounded-md border pr-1",
-                sheet === active && "border-primary bg-surface-2",
-              )}
-            >
-              <label className="inline-flex size-8 cursor-pointer items-center justify-center">
-                <input
-                  type="checkbox"
-                  className={CHECKBOX}
-                  aria-label={t("import.sheets.include", {
-                    sheet,
-                    defaultValue: "Import sheet {{sheet}}",
-                  })}
-                  checked={ticked.includes(sheet)}
-                  onChange={(event) => {
-                    setApplied(null);
-                    tickSheet(sheet, event.target.checked);
-                  }}
-                />
-              </label>
-              <button
-                type="button"
-                aria-pressed={sheet === active}
-                className={cn(
-                  "min-h-8 max-w-60 cursor-pointer truncate rounded-md px-1.5 text-xs tabular-nums",
-                  sheet === active
-                    ? "font-semibold"
-                    : "text-muted-foreground hover:text-foreground",
-                  RING,
-                )}
-                title={sheet}
-                onClick={() => {
+        {sheets.map((sheet) => (
+          <li
+            key={sheet}
+            className={cn(
+              "flex items-center rounded-md border pr-1",
+              sheet === active && "border-primary bg-surface-2",
+            )}
+          >
+            <label className="inline-flex size-8 cursor-pointer items-center justify-center">
+              <input
+                type="checkbox"
+                className={CHECKBOX}
+                aria-label={t("import.sheets.include", { sheet })}
+                checked={ticked.includes(sheet)}
+                onChange={(event) => {
                   setApplied(null);
-                  showSheet(sheet);
+                  tickSheet(sheet, event.target.checked);
                 }}
-              >
-                {read === undefined
-                  ? sheet
-                  : `${sheet} (${String(read.n_rows)} × ${String(read.n_columns)})`}
-              </button>
-            </li>
-          );
-        })}
+              />
+            </label>
+            <button
+              type="button"
+              aria-pressed={sheet === active}
+              className={cn(
+                "min-h-8 max-w-60 cursor-pointer truncate rounded-md px-1.5 text-xs font-medium",
+                sheet !== active && "text-muted-foreground hover:text-foreground",
+                RING,
+              )}
+              title={sheet}
+              onClick={() => {
+                setApplied(null);
+                showSheet(sheet);
+              }}
+            >
+              {sheet}
+            </button>
+          </li>
+        ))}
       </ul>
-      {ticked.length > 1 && (
+      {twinSheets(pending).length > 0 && (
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <Button
             className="text-xs"
@@ -606,184 +613,268 @@ function Sheets({ pending }: { pending: Pending }) {
               setApplied(applyToSheets());
             }}
           >
-            {t("import.sheets.apply", {
-              defaultValue: "Apply to all sheets with the same columns",
-            })}
+            {t("import.sheets.apply")}
           </Button>
           <span role="status" className="text-muted-foreground tabular-nums">
-            {applied !== null &&
-              t("import.sheets.applied", {
-                count: applied,
-                defaultValue_one: "Applied to {{count, number}} other sheet.",
-                defaultValue_other: "Applied to {{count, number}} other sheets.",
-              })}
+            {applied !== null && t("import.sheets.applied", { count: applied })}
           </span>
         </div>
       )}
-    </Section>
+    </Strip>
   );
 }
+
+/** The columns of a run as options; drawn again only for another run: there can be thousands. */
+const ColumnOptions = memo(function ColumnOptions({
+  names,
+  from,
+  to,
+}: {
+  names: readonly string[];
+  from: number;
+  to: number;
+}) {
+  return names.slice(from, to + 1).map((name, i) => (
+    <option key={from + i} value={from + i}>
+      {axisLabel(name)}
+    </option>
+  ));
+});
 
 function Ranges({ draft }: { draft: Draft }) {
   const { t } = useTranslation();
-  const { columns, ranges, preview } = draft;
+  const { ranges, preview } = draft;
   const problem = rangeProblem(draft);
-  const nameAt = (index: number) => columns[index]?.name ?? "";
+  const several = ranges.length > 1;
+  const unit = unitSymbol(preview.suggested_roles.spectral_columns?.axis_unit ?? "");
+  // The name is that of the output on the block: one unnamed range needs none.
+  const named = several || ranges[0]?.named === true;
   return (
-    <Section strip title={t("import.ranges.title", { defaultValue: "Spectral ranges" })}>
-      <ul className="flex flex-col gap-2">
-        {ranges.map((range) => {
-          const [lo, hi] = featureRun(draft, range.from);
-          const slider = (end: "from" | "to", label: string) => (
-            <input
-              type="range"
-              aria-label={`${label}, ${range.name}`}
-              aria-valuetext={nameAt(range[end])}
-              min={lo}
-              max={hi}
-              step={1}
-              value={range[end]}
-              className={cn("accent-primary h-8 min-w-28 flex-1 cursor-pointer", RING)}
-              onChange={(event) => {
-                const index = Number(event.target.value);
-                editDraft((d) => moveRange(d, range.id, end, index));
-              }}
-            />
-          );
-          return (
-            <li key={range.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-              <input
-                aria-label={t("import.ranges.name", { defaultValue: "Range name" })}
-                className={cn(FIELD, "field-sizing-content max-w-full min-w-[18ch]")}
-                value={range.name}
-                onChange={(event) => {
-                  const name = event.target.value;
-                  editDraft((d) => renameRange(d, range.id, name));
-                }}
-                onBlur={() => {
-                  if (range.name.trim() === "") editDraft((d) => autoNameRange(d, range.id));
-                }}
-              />
-              {slider("from", t("import.ranges.first", { defaultValue: "First column" }))}
-              <span className="font-mono whitespace-nowrap tabular-nums">
-                {`${nameAt(range.from)} … ${nameAt(range.to)}`}
-              </span>
-              {slider("to", t("import.ranges.last", { defaultValue: "Last column" }))}
-              <span className="text-muted-foreground min-w-[14ch] whitespace-nowrap tabular-nums">
-                {t("import.ranges.variables", {
-                  count: countColumns(preview, range.from, range.to),
-                  defaultValue_one: "{{count, number}} variable",
-                  defaultValue_other: "{{count, number}} variables",
-                })}
-              </span>
-              {ranges.length > 1 && (
-                <button
-                  type="button"
-                  aria-label={t("import.ranges.remove", {
-                    name: range.name,
-                    defaultValue: "Remove range {{name}}",
-                  })}
-                  className={cn(
-                    "hover:bg-surface-2 inline-flex size-8 cursor-pointer items-center justify-center rounded-md border",
-                    RING,
-                  )}
-                  onClick={() => {
-                    editDraft((d) => removeRange(d, range.id));
+    <Strip title={t("import.ranges.title")}>
+      {ranges.length > 0 && (
+        <ul className="flex flex-col gap-2">
+          {ranges.map((range, i) => {
+            const [lo, hi] = featureRun(draft, range.from);
+            const end = (which: "from" | "to", label: string) => (
+              <label className="inline-flex items-center gap-1.5">
+                {label}
+                <select
+                  aria-label={several ? `${label}, ${range.name}` : label}
+                  className={cn(FIELD, "cursor-pointer tabular-nums")}
+                  value={range[which]}
+                  onChange={(event) => {
+                    const index = Number(event.target.value);
+                    editDraft((d) => moveRange(d, range.id, which, index));
                   }}
                 >
-                  <Trash2 aria-hidden size={14} />
-                </button>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+                  <ColumnOptions
+                    names={preview.columns}
+                    from={which === "from" ? lo : range.from}
+                    to={which === "from" ? range.to : hi}
+                  />
+                </select>
+              </label>
+            );
+            return (
+              <li key={range.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                {named && (
+                  <input
+                    aria-label={t("import.ranges.name")}
+                    title={t("import.ranges.name_tip")}
+                    className={cn(FIELD, "field-sizing-content max-w-full min-w-[18ch]")}
+                    value={range.name}
+                    onChange={(event) => {
+                      const name = event.target.value;
+                      editDraft((d) => renameRange(d, range.id, name));
+                    }}
+                    onBlur={() => {
+                      if (range.name.trim() === "") editDraft((d) => autoNameRange(d, range.id));
+                    }}
+                  />
+                )}
+                {end("from", t("import.ranges.first"))}
+                {end("to", t("import.ranges.last"))}
+                {unit !== "" && <span>{unit}</span>}
+                {several && (
+                  <>
+                    <span className="text-muted-foreground min-w-[12ch] whitespace-nowrap tabular-nums">
+                      {t("import.ranges.variables", {
+                        count: countColumns(preview, range.from, range.to),
+                      })}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={t("import.ranges.remove", { name: range.name })}
+                      title={t("import.ranges.remove", { name: range.name })}
+                      className={cn(
+                        "hover:bg-surface-2 inline-flex size-8 cursor-pointer items-center justify-center rounded-md border",
+                        RING,
+                      )}
+                      onClick={() => {
+                        editDraft((d) => removeRange(d, range.id));
+                      }}
+                    >
+                      <Trash2 aria-hidden size={14} />
+                    </button>
+                  </>
+                )}
+                {i === ranges.length - 1 && <AddRange />}
+              </li>
+            );
+          })}
+        </ul>
+      )}
       {problem !== null && (
-        <p role="alert" className="text-state-error text-xs">
-          {problem === "none"
-            ? preview.suggested_roles.spectral_columns === null
-              ? t("import.no_spectra")
-              : t("import.ranges.none", {
-                  defaultValue: "Give at least one column the role Features (X).",
-                })
-            : problem === "unnamed"
-              ? t("import.ranges.unnamed", { defaultValue: "Give every range a name." })
-              : t("import.ranges.duplicate", {
-                  defaultValue: "Two ranges have the same name. Rename one of them.",
-                })}
+        <p role="alert" className="text-state-error flex min-h-8 items-center text-xs">
+          {t(
+            problem === "none" && preview.suggested_roles.spectral_columns === null
+              ? "import.no_spectra"
+              : `import.ranges.${problem}`,
+          )}
         </p>
       )}
-      <Button
-        className="w-fit text-xs"
-        disabled={!columns.some((c) => c.role === "features")}
-        onClick={() => {
-          editDraft(addRange);
-        }}
-      >
-        <Plus aria-hidden size={14} />
-        {t("import.ranges.add", { defaultValue: "Add range" })}
-      </Button>
-    </Section>
+    </Strip>
   );
 }
 
-function SummaryLine({ draft }: { draft: Draft }) {
+function AddRange() {
   const { t } = useTranslation();
-  const { samples, variables, targets, missing, missingRows } = useMemo(
-    () => summarize(draft),
-    [draft],
-  );
-  const values = { count: targets, samples, variables, missing };
   return (
-    <p className="text-xs font-medium tabular-nums">
-      {missingRows === null
-        ? t("import.summary", {
-            ...values,
-            defaultValue_one:
-              "{{samples, number}} samples × {{variables, number}} variables, {{count, number}} target, {{missing, number}} missing",
-            defaultValue_other:
-              "{{samples, number}} samples × {{variables, number}} variables, {{count, number}} targets, {{missing, number}} missing",
-          })
-        : t("import.summary_first_rows", {
-            ...values,
-            rows: missingRows,
-            defaultValue_one:
-              "{{samples, number}} samples × {{variables, number}} variables, {{count, number}} target, {{missing, number}} missing in the first {{rows, number}} rows",
-            defaultValue_other:
-              "{{samples, number}} samples × {{variables, number}} variables, {{count, number}} targets, {{missing, number}} missing in the first {{rows, number}} rows",
-          })}
+    <Button
+      className="text-xs"
+      title={t("import.ranges.add_tip")}
+      onClick={() => {
+        editDraft(addRange);
+      }}
+    >
+      <Plus aria-hidden size={14} />
+      {t("import.ranges.add")}
+    </Button>
+  );
+}
+
+/** Names shown in the summary; the table has the rest. */
+const NAMES_SHOWN = 4;
+
+/** In one line, what the import brings in. */
+function SummaryLine({ draft }: { draft: Draft }) {
+  const { t, i18n } = useTranslation();
+  const { samples, variables, span, ranges, y, classes } = useMemo(() => summarize(draft), [draft]);
+  const listed = (names: readonly string[]) => {
+    const list = names.slice(0, NAMES_SHOWN);
+    if (names.length > NAMES_SHOWN) {
+      list.push(t("import.summary.more", { count: names.length - NAMES_SHOWN }));
+    }
+    return new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(list);
+  };
+  return (
+    <p data-testid="import-summary" className="shrink-0 text-sm font-medium">
+      {[
+        variables === 0
+          ? t("import.summary.samples", { count: samples })
+          : span === null
+            ? t("import.summary.ranges", { count: samples, variables, ranges })
+            : t("import.summary.spectra", {
+                count: samples,
+                variables,
+                from: span.from,
+                to: `${span.to} ${span.unit}`.trim(),
+              }),
+        y.length > 0 && t("import.summary.y", { count: y.length, names: listed(y) }),
+        classes.length > 0 && t("import.summary.class", { names: listed(classes) }),
+      ]
+        .filter((part) => part !== false)
+        .join(" ")}
     </p>
   );
 }
 
-/** Rows without a reference value are imported; what that means for a model is said here (N1). */
-function TargetGaps({ draft }: { draft: Draft }) {
+/** How many sample IDs are in more than one row, for the column that has this role now. */
+function repeatedIds({ preview, columns }: Draft): number {
+  const id = columns.findIndex((c) => c.role === "sample_id");
+  if (id < 0) return 0;
+  const said = preview.warnings.find((w) => w.code === "IMPORT_DUPLICATE_SAMPLE_IDS");
+  return preview.column_stats?.[id]?.duplicate_count ?? Number(said?.params["count"] ?? 0);
+}
+
+/** What the reader found wrong, each with what to do about it. */
+function Problems({ pending, draft }: { pending: Pending; draft: Draft }) {
   const { t } = useTranslation();
+  const { preview, columns, ranges } = draft;
   const gaps = useMemo(() => targetGaps(draft), [draft]);
-  if (gaps.length === 0) return null;
+  const id = columns.findIndex((c) => c.role === "sample_id");
+  const repeated = repeatedIds(draft);
+  // Two files with the same IDs, one under the other: said beside the choice that puts it right.
+  const twins = repeated > 0 && pending.paths.length > 1 && pending.readOptions.combine === "stack";
+  const empty = columns.flatMap(({ role }, i) =>
+    role !== "features" &&
+    role !== "skip" &&
+    (preview.column_stats?.[i]?.n_missing ?? -1) >= preview.n_rows
+      ? [i]
+      : [],
+  );
+  const setRole = (index: number, role: ColumnRole, label: string) => (
+    <Button
+      className="text-xs"
+      onClick={() => {
+        editDraft((d) => setRoles(d, [index], role));
+      }}
+    >
+      {label}
+    </Button>
+  );
+  const leaveOut = (index: number) =>
+    setRole(index, "skip", t("import.leave_out", { column: columns[index]?.name ?? "" }));
   return (
-    <div role="status" className="flex items-start gap-1.5 text-xs">
-      <TriangleAlert aria-hidden size={14} className="text-state-warning mt-0.5 shrink-0" />
-      <p>
-        {gaps
-          .map(({ name, missing }) =>
-            t("import.y_missing", {
-              count: missing,
-              rows: draft.preview.n_rows,
-              column: name,
-              defaultValue_one:
-                "{{count, number}} of {{rows, number}} rows has no {{column}} value.",
-              defaultValue_other:
-                "{{count, number}} of {{rows, number}} rows have no {{column}} value.",
-            }),
-          )
-          .join(" ")}{" "}
-        {t("import.y_missing_hint", {
-          defaultValue:
-            "They are imported, but a model cannot use them: add a “Select rows / columns” block before it and turn on “Drop rows without Y”.",
-        })}
-      </p>
-    </div>
+    <>
+      {preview.warnings.map(({ code, params }) => {
+        const index = columns.findIndex((c) => c.name === params["column"]);
+        const text = t(`import.warnings.${code}`, { ...params, defaultValue: "" });
+        if (code === "IMPORT_DUPLICATE_SAMPLE_IDS") return null; // said below, for the column in use
+        if (code === "IMPORT_FILE_INVALID") {
+          if (columns[index]?.role === "skip") return null;
+          return (
+            <Problem key={code} action={index < 0 ? undefined : leaveOut(index)}>
+              {text}
+            </Problem>
+          );
+        }
+        // Leaving out a column inside a range would cut it in two: only its ends can go.
+        const atEnd = ranges.some((r) => r.from !== r.to && (r.from === index || r.to === index));
+        return (
+          <Problem
+            key={code}
+            action={
+              code === "IMPORT_NON_NUMERIC_VALUES" && atEnd && index >= 0
+                ? leaveOut(index)
+                : undefined
+            }
+          >
+            {text}
+          </Problem>
+        );
+      })}
+      {repeated > 0 && !twins && (
+        <Problem action={setRole(id, "group_id", t("import.use_as_replicate"))}>
+          {t("import.warnings.IMPORT_DUPLICATE_SAMPLE_IDS", { count: repeated })}
+        </Problem>
+      )}
+      {empty.map((i) => (
+        <Problem key={`empty-${String(i)}`} action={leaveOut(i)}>
+          {t("import.empty_column", { column: columns[i]?.name ?? "" })}
+        </Problem>
+      ))}
+      {gaps.length > 0 && !twins && (
+        <Problem>
+          {[
+            ...gaps.map(({ name, missing }) =>
+              t("import.y_missing", { count: missing, rows: preview.n_rows, column: name }),
+            ),
+            t("import.y_missing_hint"),
+          ].join(" ")}
+        </Problem>
+      )}
+    </>
   );
 }
 
@@ -794,7 +885,6 @@ export function ImportModal({ pending }: { pending: Pending }) {
   const { drafts, ticked, sheets, status } = pending;
   const draft = drafts[pending.active];
   useEffect(windowShown, []);
-  const preset = useMemo(() => (draft === undefined ? null : withPreset(draft)), [draft]);
   const commit = useMutation({
     mutationFn: (p: Pending) => commitImport(p, settingsOf(p)),
     onSuccess: (_, p) => {
@@ -845,18 +935,10 @@ export function ImportModal({ pending }: { pending: Pending }) {
             }}
             className="bg-surface text-foreground shadow-float flex h-full max-h-[60rem] w-full max-w-[90rem] origin-center flex-col rounded-lg border transition-[opacity,scale] duration-200 ease-(--ease-out) outline-none motion-reduce:transition-none starting:scale-[0.96] starting:opacity-0"
           >
-            <div className="flex items-start justify-between gap-3 border-b p-3">
-              <div>
-                <Dialog.Title className="text-sm font-semibold">{t("import.title")}</Dialog.Title>
-                <Dialog.Description className="text-muted-foreground text-xs">
-                  {t("import.description", {
-                    defaultValue:
-                      "Check what each column is, then import. The file is not changed.",
-                  })}
-                </Dialog.Description>
-              </div>
+            <div className="flex items-center justify-between gap-3 border-b py-1.5 pr-1.5 pl-3">
+              <Dialog.Title className="text-sm font-semibold">{t("import.title")}</Dialog.Title>
               <Dialog.Close
-                aria-label={t("import.close", { defaultValue: "Close import" })}
+                aria-label={t("import.close")}
                 disabled={commit.isPending}
                 className={cn(
                   "hover:bg-surface-2 inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md disabled:cursor-not-allowed disabled:opacity-45",
@@ -871,50 +953,37 @@ export function ImportModal({ pending }: { pending: Pending }) {
               inert={commit.isPending}
               className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3"
             >
-              <Files pending={pending} />
-              {draft !== undefined && <SummaryLine draft={draft} />}
-              {draft !== undefined && <TargetGaps draft={draft} />}
+              <Files pending={pending} large={draft === undefined} />
               {pending.paths.length > 1 && <Combine pending={pending} draft={draft} />}
-              {pending.paths.length > 0 && <ReadingRules pending={pending} draft={draft} />}
               {sheets.length > 1 && <Sheets pending={pending} />}
               {draft !== undefined && (
                 <>
-                  {draft.preview.warnings.map((w) => (
-                    <p
-                      key={w.code}
-                      role="status"
-                      className="text-state-warning text-xs tabular-nums"
-                    >
-                      {t(`import.warnings.${w.code}`, { ...w.params, defaultValue: w.code })}
-                    </p>
-                  ))}
-                  {preset !== null && (
-                    <div className="bg-surface-2 flex flex-wrap items-center gap-3 rounded-lg border px-3 py-1.5 text-xs">
-                      <span role="status">
-                        {t("import.preset.found", {
-                          defaultValue: "You imported a file with these columns before.",
-                        })}
-                      </span>
-                      <Button
-                        className="text-xs"
-                        onClick={() => {
-                          editDraft((d) => withPreset(d) ?? d);
-                        }}
-                      >
-                        {t("import.preset.apply", { defaultValue: "Apply saved column setup" })}
+                  <SummaryLine draft={draft} />
+                  <Problems pending={pending} draft={draft} />
+                  {draft.remembered === true && (
+                    <div className="flex shrink-0 flex-wrap items-center gap-3 text-xs">
+                      <span role="status">{t("import.preset.found")}</span>
+                      <Button className="text-xs" onClick={dropRemembered}>
+                        {t("import.preset.drop")}
                       </Button>
                     </div>
                   )}
-                  <Ranges draft={draft} />
-                  <Section title={t("import.columns")}>
-                    {/* Keyed by read: a table read again starts folded, with nothing ticked. */}
-                    <ImportTableEditor
-                      key={draft.preview.import_id}
-                      draft={draft}
-                      onChange={editDraft}
-                    />
-                  </Section>
                 </>
+              )}
+              {draft !== undefined && (
+                <>
+                  {/* Keyed by read: a table read again starts folded, with nothing ticked. */}
+                  <ImportTableEditor
+                    key={draft.preview.import_id}
+                    draft={draft}
+                    onChange={editDraft}
+                  />
+                  <Ranges draft={draft} />
+                </>
+              )}
+              {(draft !== undefined ||
+                (status === "failed" && pending.paths.some((p) => TEXT_FILE.test(p)))) && (
+                <ReadingRules pending={pending} draft={draft} />
               )}
             </div>
             <div className="flex flex-col gap-2 border-t p-3">
@@ -924,7 +993,13 @@ export function ImportModal({ pending }: { pending: Pending }) {
                 </p>
               )}
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="flex min-w-0 flex-1 items-center gap-2 text-xs font-medium">
+                <label
+                  hidden={draft === undefined}
+                  className={cn(
+                    "min-w-0 flex-1 items-center gap-2 text-xs font-medium",
+                    draft !== undefined && "flex",
+                  )}
+                >
                   <span className="shrink-0">{t("import.name")}</span>
                   <input
                     className={cn(FIELD, "w-full max-w-md")}
@@ -935,7 +1010,7 @@ export function ImportModal({ pending }: { pending: Pending }) {
                     }}
                   />
                 </label>
-                <div className="flex gap-2">
+                <div className="ml-auto flex gap-2">
                   <Button onClick={closeImport} disabled={commit.isPending}>
                     {t("import.cancel")}
                   </Button>
@@ -947,11 +1022,10 @@ export function ImportModal({ pending }: { pending: Pending }) {
                     }}
                   >
                     {ticked.length > 1
-                      ? t("import.submit_sheets", {
-                          count: ticked.length,
-                          defaultValue: "Import {{count, number}} sheets",
-                        })
-                      : t("import.submit")}
+                      ? t("import.submit_sheets", { count: ticked.length })
+                      : draft === undefined
+                        ? t("import.submit")
+                        : t("import.submit_samples", { count: draft.preview.n_rows })}
                   </Button>
                 </div>
               </div>

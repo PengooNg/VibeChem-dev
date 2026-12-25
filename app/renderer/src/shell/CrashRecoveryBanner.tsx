@@ -98,28 +98,21 @@ export function CrashRecoveryBanner({
   if (restored && !info.automatic) return null;
   return (
     <div role="status" className={BAR}>
-      <span>
-        {restored
-          ? t("recovery.restored", { defaultValue: "Your work was restored after a crash." })
-          : t("recovery.prompt", {
-              defaultValue: "VibeChem closed unexpectedly. Restore your work?",
-            })}
-      </span>
+      {phase === "failed" ? (
+        <span role="alert" className="text-state-error">
+          {t("recovery.failed")}
+        </span>
+      ) : (
+        <span>{t(restored ? "recovery.restored" : "recovery.prompt")}</span>
+      )}
       <div className="flex flex-wrap items-center gap-2">
-        {phase === "failed" && (
-          <span role="alert" className="text-state-error">
-            {t("recovery.failed", {
-              defaultValue: "Your work could not be restored. Open the project by hand.",
-            })}
-          </span>
-        )}
         {!restored && (
           <Button
             variant="primary"
             disabled={phase === "restoring"}
             onClick={() => void restore(info)}
           >
-            {t("recovery.restore", { defaultValue: "Restore" })}
+            {t("recovery.restore")}
           </Button>
         )}
         <Button
@@ -129,7 +122,7 @@ export function CrashRecoveryBanner({
             setInfo(null);
           }}
         >
-          {t("recovery.dismiss", { defaultValue: "Dismiss" })}
+          {t("recovery.dismiss")}
         </Button>
       </div>
     </div>
@@ -154,12 +147,9 @@ export function EngineCrashNotice({
         {crash.locked
           ? t("engine_crash.locked", {
               block,
-              defaultValue:
-                "{{block}} is Locked: the engine stopped twice while it ran. Change the block or its input, or report the problem.",
             })
           : t("engine_crash.named", {
               block,
-              defaultValue: "The engine stopped while {{block}} was running.",
             })}
       </span>
       <div className="flex flex-wrap items-center gap-2">
@@ -170,12 +160,10 @@ export function EngineCrashNotice({
               onRunAgain(crash.crashedNodeId);
             }}
           >
-            {t("engine_crash.run_again", { defaultValue: "Run again" })}
+            {t("engine_crash.run_again")}
           </Button>
         )}
-        <Button onClick={onDismiss}>
-          {t("engine_crash.dismiss", { defaultValue: "Dismiss" })}
-        </Button>
+        <Button onClick={onDismiss}>{t("engine_crash.dismiss")}</Button>
       </div>
     </div>
   );

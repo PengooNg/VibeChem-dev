@@ -86,7 +86,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("import table", () => {
-  it("shows role, type and facts of each column", () => {
+  it("shows the role and what each column holds, and only real gaps", () => {
     render(<Host />);
     expect(["Sample", "Octane", "Farm", "Note"].map((name) => role(name).value)).toEqual([
       "sample_id",
@@ -95,45 +95,62 @@ describe("import table", () => {
       "info",
     ]);
     const header = (name: string) => within(screen.getByTitle(name));
-    expect(header("Sample").getByText("3 duplicate IDs")).toBeTruthy();
     expect(header("Octane").getByText("83.4 – 89.6")).toBeTruthy();
-    expect(header("Octane").getByText("10% missing")).toBeTruthy();
-    expect(header("Farm").getByText("category")).toBeTruthy();
-    expect(header("Farm").getByText("3 values")).toBeTruthy();
-    choose("Sample", "info"); // repeated values are a problem of an ID only
-    expect(screen.queryByText("3 duplicate IDs")).toBeNull();
+    expect(header("Farm").getByText("3 different values")).toBeTruthy();
+    expect(screen.queryByText(/empty/)).toBeNull(); // gaps in Y are said above the table
+    choose("Octane", "info");
+    expect(header("Octane").getByText("6 empty cells")).toBeTruthy();
+    expect(role("Octane").title).toMatch(/^Kept with the samples/);
   });
 
-  it("names a yes/no column and the problems of a column", () => {
-    const stats = STATS.map((s) => {
-      if (s.name === "Farm") return { ...s, inferred_type: "boolean" as const };
-      return s.name === "Note" ? { ...s, problems: ["all_missing", "constant"] } : s;
-    });
+  it("names a column with one value only", () => {
+    const stats = STATS.map((s) => (s.name === "Note" ? { ...s, problems: ["constant"] } : s));
     const preview = { ...PREVIEW, column_stats: [...stats, ...PREVIEW.column_stats.slice(4)] };
     store.setState({ draft: suggestDraft(preview) });
     render(<Host />);
-    expect(role("Farm").value).toBe("factor");
-    expect(within(screen.getByTitle("Farm")).getByText("yes/no")).toBeTruthy();
-    const note = within(screen.getByTitle("Note"));
-    expect(note.getByText("No values")).toBeTruthy();
-    expect(note.getByText("Same value in every row")).toBeTruthy();
+    expect(within(screen.getByTitle("Note")).getByText("The same value in every row")).toBeTruthy();
   });
 
-  it("makes a target a number or a class by what it holds, and lets the user switch", () => {
+  it("offers a reference value only for numbers, and has one class column", () => {
     render(<Host />);
-    choose("Farm", "y");
+    const y = (name: string) =>
+      within(role(name)).getByRole<HTMLOptionElement>("option", { name: "Reference value (Y)" });
+    expect(y("Octane").disabled).toBe(false);
+    expect(y("Farm").disabled).toBe(true);
+    choose("Farm", "class_label");
     expect(store.getState().draft.columns[2]?.role).toBe("class_label");
-    expect(role("Farm").selectedOptions[0]?.textContent).toBe("Target (Y)");
-    fireEvent.click(screen.getByRole("button", { name: "Use as class" })); // Octane
+    choose("Octane", "class_label");
     expect(store.getState().draft.columns[1]?.role).toBe("class_label");
-    expect(store.getState().draft.columns[2]?.role).toBe("factor"); // one class column: Farm gives it up
+    expect(store.getState().draft.columns[2]?.role).toBe("factor"); // Farm gives it up
+  });
+
+  it("shows axis values without the zeros of the file", () => {
+    const names = ["2000.000", "1998.500", "1997.000"];
+    store.setState({
+      draft: suggestDraft({
+        ...PREVIEW,
+        columns: names,
+        n_columns: 3,
+        preview_rows: [["1", "2", "3"]],
+        suggested_roles: {
+          ...PREVIEW.suggested_roles,
+          sample_id: null,
+          y: [],
+          metadata: [],
+          spectral_columns: { from: "2000.000", to: "1997.000", count: 3, axis_unit: "cm-1" },
+        },
+        column_stats: names.map((name) => stat(name, "number")),
+      } as Preview),
+    });
+    render(<Host />);
+    expect(role("2000 … 1997").value).toBe("features");
+    expect(ranges()).toEqual(["2000–1997"]);
   });
 
   it("folds the spectral columns into one, with a line per row, and unfolds them in parts", () => {
     render(<Host />);
     const folded = within(screen.getByTitle("900 … 1700"));
-    expect(folded.getByText("number × 401")).toBeTruthy();
-    expect(folded.getByText("∿ 900 … 1700")).toBeTruthy();
+    expect(folded.getByText("401 columns")).toBeTruthy();
     const lines = screen.getAllByRole("img");
     expect(lines).toHaveLength(2);
     // The values rise from the first column to the last: from the bottom left to the top right.
@@ -141,19 +158,19 @@ describe("import table", () => {
       /^M0\.0 18\.0L.*L120\.0 2\.0$/,
     );
 
-    fireEvent.click(folded.getByRole("button", { name: "Expand" }));
+    fireEvent.click(folded.getByRole("button", { name: "Show columns" }));
     expect(screen.queryAllByRole("img")).toHaveLength(0);
     expect(role("998").value).toBe("features");
     expect(screen.queryByRole("combobox", { name: "1000" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Show more (351 hidden)" }));
     expect(role("1000").value).toBe("features");
-    fireEvent.click(screen.getByRole("button", { name: "Fold" }));
+    fireEvent.click(screen.getByRole("button", { name: "Hide columns" }));
     expect(screen.getAllByRole("img")).toHaveLength(2);
   });
 
   it("cuts a range where a column leaves the features, and heals it when it comes back", () => {
     render(<Host />);
-    fireEvent.click(screen.getByRole("button", { name: "Expand" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show columns" }));
     choose("902", "skip");
     expect(ranges()).toEqual(["900–900", "904–1700"]);
     choose("902", "features");
@@ -173,9 +190,9 @@ describe("import table", () => {
     render(<Host />);
     tick("Octane");
     tick("Note", true); // Shift: Farm between them too
-    const batch = screen.getByRole("combobox", { name: "Set 3 selected to …" });
+    const batch = screen.getByRole("combobox", { name: "Set 3 columns to …" });
     const option = (name: string) => within(batch).getByRole<HTMLOptionElement>("option", { name });
-    expect(option("ID").disabled).toBe(true); // one column only
+    expect(option("Sample ID").disabled).toBe(true); // one column only
     fireEvent.change(batch, { target: { value: "skip" } });
     expect(
       store
@@ -183,7 +200,7 @@ describe("import table", () => {
         .draft.columns.slice(0, 4)
         .map((c) => c.role),
     ).toEqual(["sample_id", "skip", "skip", "skip"]);
-    expect(screen.queryByRole("combobox", { name: /selected to/ })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: /columns to/ })).toBeNull();
   });
 });
 
