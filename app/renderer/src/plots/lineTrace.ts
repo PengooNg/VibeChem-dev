@@ -63,6 +63,9 @@ export function tracePlan(
   };
 }
 
+/** Half the dash that shows a value between two missing ones, in canvas pixels. */
+const LONE = 2;
+
 /** Trace one line; it breaks at a missing value. */
 export function traceLine(
   sink: PathSink,
@@ -72,18 +75,30 @@ export function traceLine(
 ): void {
   const { scale, offset } = toY;
   let pen = false;
+  let run = 0;
+  let last: [number, number] = [0, 0];
   const point = (i: number, value: number): void => {
-    const at = px[i] ?? 0;
-    if (pen) sink.lineTo(at, value * scale + offset);
-    else sink.moveTo(at, value * scale + offset);
+    last = [px[i] ?? 0, value * scale + offset];
+    if (pen) sink.lineTo(...last);
+    else sink.moveTo(...last);
     pen = true;
+    run += 1;
+  };
+  const lift = (): void => {
+    if (run === 1) {
+      sink.moveTo(last[0] - LONE, last[1]);
+      sink.lineTo(last[0] + LONE, last[1]);
+    }
+    pen = false;
+    run = 0;
   };
   if (columns === undefined) {
     for (let i = 0; i < px.length; i++) {
       const value = y[first + i];
-      if (value === undefined || !Number.isFinite(value)) pen = false;
+      if (value === undefined || !Number.isFinite(value)) lift();
       else point(i, value);
     }
+    lift();
     return;
   }
   for (let c = 0; c + 1 < columns.length; c++) {
@@ -104,7 +119,7 @@ export function traceLine(
         highAt = i;
       }
     }
-    if (lowAt < 0) pen = false;
+    if (lowAt < 0) lift();
     else if (lowAt === highAt) point(lowAt, low);
     else if (lowAt < highAt) {
       point(lowAt, low);
@@ -114,6 +129,7 @@ export function traceLine(
       point(lowAt, low);
     }
   }
+  lift();
 }
 
 /** Index of the value of ascending `x` that is closest to `value`; −1 when `x` is empty. */

@@ -83,7 +83,7 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border;
   }
   body {
     @apply bg-background text-foreground font-sans text-sm;
@@ -133,14 +133,16 @@
   opacity: 1;
 }
 .block-card:has(.react-flow__handle.target:hover) .free-dot[data-port="in"],
-.block-card:has(.react-flow__handle.source:hover) .free-dot[data-port="out"] {
+.block-card:has(.react-flow__handle.source:hover) .free-dot[data-port="out"],
+.react-flow__node:focus-visible .free-dot {
   opacity: 1;
 }
 
-/* Wires (§6.4) lie over the blocks. Each layer is its own stacking context, so a selected block,
-   which React Flow raises to 1000, stays under them too. Only a wire's click area takes the
-   pointer: blocks stay usable everywhere else, and while a new wire is drawn no old one is in its
-   way. */
+/* Connections pass behind block cards (Quan, 2026-12-25) and stay above negative-z-index group and
+   region frames: `.react-flow__edges` is its own stacking context at z-index 0 (earlier in DOM than
+   `.react-flow__nodes`, which keeps `z-index: auto` so frames at -2/-1 stay behind wires while
+   block cards at 0/1000 paint in front). Only a wire's click area takes the pointer between blocks,
+   and while a new wire is drawn no old one is in its way. */
 .react-flow {
   --wire: var(--text-muted);
   --xy-edge-stroke: var(--wire);
@@ -150,10 +152,10 @@
   --xy-connectionline-stroke-width: 1.6;
 }
 .react-flow .react-flow__nodes {
-  z-index: 0;
+  z-index: auto;
 }
 .react-flow .react-flow__edges {
-  z-index: 1;
+  z-index: 0;
   pointer-events: none;
 }
 .react-flow .react-flow__edge .react-flow__edge-path {
@@ -164,6 +166,10 @@
 }
 .react-flow__viewport:has(> .react-flow__connectionline) .react-flow__edge-interaction {
   pointer-events: none;
+}
+/* Chosen: thicker too, not by colour alone (UI_GUIDE C6). */
+.react-flow .react-flow__edge.selected .react-flow__edge-path {
+  stroke-width: 2.6;
 }
 .react-flow .react-flow__edge:hover .react-flow__edge-path {
   stroke: var(--focus);
@@ -208,47 +214,17 @@
   cursor: not-allowed;
 }
 
-/* Minimap and zoom controls (canvas overlays, C10 layer 10): theme surfaces, hairline borders,
-   no elevation (C4), 32 px buttons (C1), concentric radii (C2). */
+/* Minimap surface tokens (canvas overlay, C10 layer 10): theme surfaces, hairline border. */
 .react-flow {
   --xy-minimap-background-color: var(--surface);
-  --xy-minimap-mask-background-color: color-mix(in oklab, var(--bg) 60%, transparent);
+  --xy-minimap-mask-background-color: color-mix(in oklab, var(--bg) 55%, transparent);
   --xy-minimap-mask-stroke-color: var(--border);
-  --xy-controls-button-background-color: var(--surface);
-  --xy-controls-button-background-color-hover: var(--surface-2);
-  --xy-controls-button-color: var(--text);
-  --xy-controls-button-color-hover: var(--text);
-  --xy-controls-button-border-color: var(--border);
-  --xy-controls-box-shadow: none;
-}
-.react-flow .react-flow__minimap,
-.react-flow .react-flow__controls {
-  z-index: var(--z-overlay);
-  margin-bottom: 32px; /* clear of the attribution link below */
 }
 .react-flow .react-flow__minimap {
-  pointer-events: none; /* an overview only: on a small canvas it lies over blocks, which stay usable */
-  margin-right: 64px; /* left of the zoom controls */
+  z-index: var(--z-overlay);
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
   overflow: hidden;
-}
-.react-flow .react-flow__controls {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-}
-.react-flow .react-flow__controls-button {
-  width: 32px;
-  height: 32px;
-  padding: 8px;
-  cursor: pointer;
-}
-.react-flow .react-flow__controls-button:first-child {
-  border-radius: calc(var(--radius-card) - 1px) calc(var(--radius-card) - 1px) 0 0;
-}
-.react-flow .react-flow__controls-button:last-child {
-  border-bottom: 0;
-  border-radius: 0 0 calc(var(--radius-card) - 1px) calc(var(--radius-card) - 1px);
 }
 
 /* The browser's own surfaces follow the theme: scrollbars, placeholders, React Flow's attribution. */
@@ -269,6 +245,101 @@
   align-items: center;
   min-height: 32px; /* C1 hit area */
   color: var(--text-muted);
+}
+
+/* The title bar is the window's own (main/index.ts `TITLE_BAR`): it drags the window, and keeps clear
+   of the system's buttons, wherever and however wide the system draws them; without them (full
+   screen, a plain browser) it uses the whole width. The name is in the middle of the window until it
+   needs the room. What floats over the bar takes the pointer back. */
+.titlebar {
+  --start: env(titlebar-area-x, 0px);
+  --end: calc(100vw - var(--start) - env(titlebar-area-width, 100vw));
+  min-height: max(2rem, env(titlebar-area-height, 2rem));
+  padding-left: calc(var(--start) + 0.75rem);
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(
+      calc(var(--end) + 0.75rem),
+      1fr
+    );
+  app-region: drag;
+  user-select: none;
+}
+/* The system hides its buttons there, but goes on giving their room (main/preload.ts sets this). */
+[data-full-screen] .titlebar {
+  --start: 0px;
+  --end: 0px;
+}
+.titlebar button,
+[role="dialog"],
+[data-layer="float"] {
+  app-region: no-drag;
+}
+
+/* The light of the bars (ui/shell/BarArt.tsx). The beam runs in the gap under the menus. The prism
+   stands above CPU and RAM, whose distance from the right edge never changes. Only transforms move,
+   so the graphics card does the work and nothing is laid out or painted again. */
+.prism-art {
+  --beam-y: 36px;
+  --prism-x: calc(100% - 118px);
+  position: absolute;
+  inset: 0 0 auto;
+  height: 76px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.prism-beam {
+  position: absolute;
+  top: calc(var(--beam-y) - 2px);
+  left: 0;
+  width: var(--prism-x);
+  height: 4px;
+  background: var(--beam);
+  box-shadow: 0 0 4px var(--beam-glow);
+}
+.prism-ray {
+  position: absolute;
+  top: calc(var(--beam-y) - 0.75px);
+  left: var(--prism-x);
+  width: 140px;
+  height: 1.5px;
+  overflow: hidden;
+  transform-origin: 0 50%;
+  opacity: 0.7;
+}
+/* Light that has just left the prism: it draws out, stays a while, and its end follows. */
+.prism-ray::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--ray);
+}
+.prism-glass {
+  position: absolute;
+  top: 12px;
+  left: calc(var(--prism-x) - 22px);
+  width: 44px;
+  height: 38px;
+  fill: var(--prism-fill);
+  stroke: var(--prism-edge);
+  stroke-width: 1.25;
+  stroke-linejoin: round;
+}
+@keyframes prism-ray {
+  0% {
+    transform: translateX(-100%);
+  }
+  40%,
+  75% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="reduced"]) .prism-ray::before {
+    animation: prism-ray 14s cubic-bezier(0.45, 0, 0.55, 1) calc(var(--at) * 0.35s) infinite
+      backwards;
+  }
 }
 
 /* Menus grow from their trigger (ui/SplitButton.tsx); Radix waits for the exit to end. */

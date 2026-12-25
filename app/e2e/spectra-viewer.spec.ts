@@ -488,7 +488,7 @@ async function importGenerated(
 
 /** A number of the chart read-out, which writes a true minus sign. */
 const xOf = (readout: string): number =>
-  Number(/\(cm⁻¹\)=([−-]?[\d.]+)/.exec(readout)?.[1]?.replace("−", "-") ?? Number.NaN);
+  Number(/([−-]?[\d.]+)\s?cm⁻¹/.exec(readout)?.[1]?.replace("−", "-") ?? Number.NaN);
 
 test("plot.spectra and the Results tab: spectra functions on real engine output", async () => {
   test.setTimeout(300_000);
@@ -531,7 +531,7 @@ test("plot.spectra and the Results tab: spectra functions on real engine output"
     await expect(legend).toHaveText(["batch-0", "batch-1"]);
 
     // Hover: the read-out names the spectrum and the axis value under the pointer.
-    const readout = figure.locator("p[aria-live='polite']");
+    const readout = figure.locator("[data-readout]");
     const over = plot.locator(".u-over");
     const readAt = async (fraction: number): Promise<string> => {
       await over.scrollIntoViewIfNeeded();
@@ -542,7 +542,7 @@ test("plot.spectra and the Results tab: spectra functions on real engine output"
       return (await readout.textContent()) ?? "";
     };
     const before = await readAt(0.1);
-    expect(before).toMatch(/batch-[01] · S\d+/);
+    expect(before).toMatch(/^S\d+, batch-[01]/);
     // R101 (c): cm⁻¹ is drawn reversed, from 978 on the left to 900 on the right.
     expect(xOf(before)).toBeGreaterThan(958);
     expect(xOf(before)).toBeLessThanOrEqual(978);
@@ -594,25 +594,23 @@ test("plot.spectra and the Results tab: spectra functions on real engine output"
 
     // A block with several Spectra outputs shows each of them.
     const split = await showResults(window, "nd_split");
-    const train = split.getByRole("group", { name: "train" });
-    const held = split.getByRole("group", { name: "test" });
-    await expect(train.getByRole("img", { name: /spectra, Wavenumber/ })).toBeVisible({
+    const train = split.getByRole("group", { name: /^train/i });
+    const held = split.getByRole("group", { name: /^test/i });
+    await expect(train.getByRole("img", { name: /^Spectra plot: .* Wavenumber/ })).toBeVisible({
       timeout: 30_000,
     });
-    await expect(held.getByRole("img", { name: /spectra, Wavenumber/ })).toBeVisible();
+    await expect(held.getByRole("img", { name: /^Spectra plot: .* Wavenumber/ })).toBeVisible();
 
     // R101 (c): the Results tab draws cm⁻¹ reversed; hovering reads a sample's value.
     const source = await showResults(window, "nd_src");
-    const mini = source.getByRole("img", {
-      name: /^40 spectra, Wavenumber .*reversed\) 978 to 900/,
-    });
-    await expect(mini).toBeVisible({ timeout: 30_000 });
-    await mini.hover();
-    await expect(source.getByText(/^S\d+ · [\d.]+\s*cm⁻¹ · /)).toBeVisible();
+    const chart = source.getByRole("img", { name: /^Spectra plot: .* Wavenumber .*reversed/ });
+    await expect(chart).toBeVisible({ timeout: 30_000 });
+    await chart.hover();
+    await expect(source.locator("[data-readout]")).toContainText(/S\d+.*cm⁻¹/);
 
     // One spectrum is drawn as it is.
     const single = await showResults(window, "nd_one");
-    await expect(single.getByRole("img", { name: /^1 spectra?, Wavenumber/ })).toBeVisible({
+    await expect(single.getByRole("img", { name: /^Spectra plot: .* Wavenumber/ })).toBeVisible({
       timeout: 30_000,
     });
 

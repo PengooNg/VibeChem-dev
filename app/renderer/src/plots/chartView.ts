@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/plots/chartView.ts — how the pointer changes the view of a uPlot chart, shared by the
-// spectra, scatter and exploration charts: drag to zoom, wheel zoom, double click to reset, Shift+drag to
-// select, and a lock that freezes the view.
+// spectra, scatter and exploration charts: drag to zoom, wheel zoom, middle-button or Space+drag to pan,
+// double click to reset, Shift+drag to select, and a lock that freezes the view.
 import type uPlot from "uplot";
 
 /** The visible x and y range. */
@@ -90,16 +90,83 @@ export interface PointerControls {
 /** Shorter drags zoom one axis only. */
 const ONE_AXIS_PX = 30;
 
+/** Space held down on the page (except in a text field or button) enables drag-to-pan. */
+let spaceHeld = false;
+let spaceTracking = false;
+function trackSpace(): void {
+  if (spaceTracking || typeof window === "undefined") return;
+  spaceTracking = true;
+  const editable = (target: EventTarget | null): boolean =>
+    target instanceof HTMLElement &&
+    (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(target.tagName));
+  const onKey = (event: KeyboardEvent): void => {
+    if (event.code !== "Space" && event.key !== " ") return;
+    if (editable(event.target)) return;
+    if (event.type === "keydown") {
+      spaceHeld = true;
+      // A chart with the focus keeps the page still while the key drags its view.
+      if (document.activeElement instanceof Element && document.activeElement !== document.body) {
+        event.preventDefault();
+      }
+    } else if (event.type === "keyup") {
+      spaceHeld = false;
+    }
+  };
+  window.addEventListener("keydown", onKey);
+  window.addEventListener("keyup", onKey);
+  window.addEventListener("blur", () => {
+    spaceHeld = false;
+  });
+}
+
 export function pointerControls(options: PointerOptions): PointerControls {
   let locked = options.locked === true;
   let brushing = false;
+  let panning: { plot: uPlot; startX: number; startY: number; view: ChartView } | null = null;
+  const onPanMove = (event: MouseEvent): void => {
+    const state = panning;
+    if (state === null) return;
+    event.preventDefault();
+    const { plot, view } = state;
+    const dx = plot.posToVal(event.clientX - state.startX, "x") - plot.posToVal(0, "x");
+    const dy = plot.posToVal(event.clientY - state.startY, "y") - plot.posToVal(0, "y");
+    applyView(plot, {
+      x: [view.x[0] - dx, view.x[1] - dx],
+      y: [view.y[0] - dy, view.y[1] - dy],
+    });
+  };
+  const stopPan = (): void => {
+    if (panning === null) return;
+    panning = null;
+    window.removeEventListener("mousemove", onPanMove);
+    window.removeEventListener("mouseup", stopPan);
+    window.removeEventListener("blur", stopPan);
+    document.body.style.cursor = "";
+  };
+  const startPan = (plot: uPlot, event: MouseEvent): void => {
+    const view = readView(plot);
+    if (view === null) return;
+    stopPan();
+    panning = { plot, startX: event.clientX, startY: event.clientY, view };
+    window.addEventListener("mousemove", onPanMove);
+    window.addEventListener("mouseup", stopPan);
+    window.addEventListener("blur", stopPan);
+    document.body.style.cursor = "grabbing";
+  };
   return {
     cursor: {
       points: { show: false },
       drag: { x: true, y: true, uni: ONE_AXIS_PX, setScale: true },
       bind: {
         mousedown: (plot, target, handle) => (event) => {
-          if (event.button !== 0 || event.target !== target) return null;
+          if (event.target !== target) return null;
+          const wantsPan = event.button === 1 || (event.button === 0 && spaceHeld);
+          if (wantsPan) {
+            event.preventDefault();
+            if (!locked) startPan(plot, event);
+            return null;
+          }
+          if (event.button !== 0) return null;
           brushing = event.shiftKey && options.onBrush !== undefined;
           if (locked && !brushing) return null;
           const { drag } = plot.cursor;
@@ -117,6 +184,11 @@ export function pointerControls(options: PointerOptions): PointerControls {
       },
     },
     ready: (plot) => {
+      trackSpace();
+      // Middle-button drag pans in every browser; do not start the browser's own autoscroll.
+      plot.over.addEventListener("auxclick", (event) => {
+        event.preventDefault();
+      });
       plot.over.addEventListener(
         "wheel",
         (event) => {
@@ -153,6 +225,7 @@ export function pointerControls(options: PointerOptions): PointerControls {
     isLocked: () => locked,
     setLocked: (next) => {
       locked = next;
+      if (locked) stopPan();
     },
   };
 }

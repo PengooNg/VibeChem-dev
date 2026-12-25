@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useLearn } from "@/learn/state";
 import { useCanvasView } from "@/state/canvasView";
+import { usePanel } from "@/panel/panelState";
 import { useExecution } from "@/state/execution";
 import { type PipelineNode, usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
@@ -250,44 +251,53 @@ describe("Data", () => {
     useRun.setState({ nodes: { nd_2: { state: "done", warning: false, stored: true } } });
   });
 
-  it("lists datasets and pipeline outputs with type, size and range", async () => {
+  it("says in one line what each dataset and result holds", async () => {
     show();
     openTab("data");
-    await screen.findByRole("region", { name: "Pipeline outputs" });
+    await screen.findByRole("region", { name: "Results of blocks" });
     expect(names("Datasets")).toEqual(["Apple", "Honey"]);
     const honey = button(/Honey/).textContent;
-    expect(honey).toContain("Type Spectra");
-    expect(honey).toContain("Size 240 × 1,557");
-    expect(honey).toContain("Range 1,100 – 2,498\u2009nm");
-    expect(names("Pipeline outputs")).toHaveLength(1);
+    expect(honey).toContain("240 spectra with 1,557 variables");
+    expect(honey).toContain("1,100 to 2,498\u2009nm");
+    // Three or more items get the search and sort bar.
+    expect(screen.getByRole("searchbox", { name: "Search data" })).toBeTruthy();
+    expect(names("Results of blocks")).toHaveLength(1);
   });
 
-  it("sorts both ways and filters", async () => {
+  it("sorts both ways and searches a long list", async () => {
+    const more = Array.from({ length: 8 }, (_, i) => dataset(`Rice ${String(i)}`, 100));
+    engine.request.mockImplementation((_c: unknown, _m: unknown, route: string) =>
+      Promise.resolve(
+        route.endsWith("/datasets")
+          ? { datasets: [dataset("Honey", 240), dataset("Apple", 60), ...more] }
+          : { outputs: [] },
+      ),
+    );
     show();
     openTab("data");
     await screen.findByRole("region", { name: "Datasets" });
     fireEvent.change(screen.getByLabelText("Sort by"), { target: { value: "size" } });
-    expect(names("Datasets")).toEqual(["Apple", "Honey"]);
+    expect(names("Datasets")[0]).toBe("Apple");
     fireEvent.click(button("Descending order"));
-    expect(names("Datasets")).toEqual(["Honey", "Apple"]);
-    const filter = screen.getByRole("searchbox", { name: "Filter data" });
+    expect(names("Datasets")[0]).toBe("Honey");
+    const filter = screen.getByRole("searchbox", { name: "Search data" });
     fireEvent.change(filter, { target: { value: "hon" } });
     expect(names("Datasets")).toEqual(["Honey"]);
     fireEvent.change(filter, { target: { value: "zzz" } });
-    expect(screen.getByText("No data matches the filter.")).toBeTruthy();
+    expect(screen.getByText("Nothing has this name.")).toBeTruthy();
   });
 
-  it("opens an item in place, and only then knows its missing values", async () => {
+  it("opens an item in place, and then says how many values are missing", async () => {
     show();
     openTab("data");
-    const outputs = await screen.findByRole("region", { name: "Pipeline outputs" });
+    const outputs = await screen.findByRole("region", { name: "Results of blocks" });
     const item = within(outputs).getByRole("button", { expanded: false });
-    expect(item.textContent).toContain("Missing –");
+    expect(item.textContent).not.toContain("Missing");
     expect(engine.requestArrow).not.toHaveBeenCalled();
     fireEvent.click(item);
     expect(await screen.findByRole("columnheader", { name: "p" })).toBeTruthy();
     await waitFor(() => {
-      expect(item.textContent).toContain("Missing 1");
+      expect(item.textContent).toContain("Missing values: 1");
     });
     fireEvent.click(item);
     expect(screen.queryByRole("columnheader")).toBeNull();
@@ -315,10 +325,38 @@ describe("Problems", () => {
     expect(items[1]?.textContent).toContain("Pipeline");
     expect(within(items[1] as HTMLElement).queryByRole("button")).toBeNull();
 
+    // A missing connection is made on the canvas, a failed block is put right in its settings.
+    expect(items[2]?.textContent).toContain("Show block");
+    fireEvent.click(within(items[0] as HTMLElement).getByRole("button", { name: /Open settings/ }));
+    expect(usePanel.getState()).toMatchObject({ open: true, nodeId: "nd_2" });
+    usePanel.setState({ open: false, nodeId: null });
+
     fireEvent.click(button(/SNV/));
+    expect(usePanel.getState().open).toBe(false);
     expect(usePipeline.getState().nodes.map((n) => n.selected)).toEqual([true, false]);
     expect(useExecution.getState().focusNodeRequest?.nodeId).toBe("nd_1");
     expect(useCanvasView.getState().entered).toBeNull();
+  });
+
+  it("names the blocks that calculate differently since the project was saved, in one note", () => {
+    setIssues({
+      ...issue("warning", null),
+      code: "PIPELINE_BLOCK_VERSION_CHANGED",
+      message_key: "warnings.pipeline.block_version_changed",
+      params: { node_ids: ["nd_1", "nd_2", "nd_3"] },
+    });
+    usePipeline.setState({
+      nodes: [
+        node("nd_1", "preprocess.despike"),
+        node("nd_2", "model.pls"),
+        node("nd_3", "model.pls"),
+      ],
+    });
+    show();
+    openTab("problems");
+    const [only, ...more] = screen.getAllByRole("listitem");
+    expect(more).toEqual([]);
+    expect(only?.textContent).toContain("saved with: Spike removal, PLS regression.");
   });
 });
 

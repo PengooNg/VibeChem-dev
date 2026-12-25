@@ -3,13 +3,11 @@
 // metadata asks for, number snapping, slider tracks, labels, wavelength ranges and columns.
 import type { TFunction } from "i18next";
 
-import {
-  type NumberParam,
-  type ParamSpec,
-  type ParamValues,
-  segmentsOf,
-  usualRange,
-} from "@/inspector/schema";
+import { fieldErrorText } from "@/api/errorText";
+import { formatNumber, type NumberParam, type ParamSpec } from "@/inspector/schema";
+import { unitSymbol } from "@/plots/units";
+
+import { type InputFacts, rangeOf, segmentsOf } from "./numberRanges";
 
 export type ControlKind = NonNullable<ParamSpec["control"]>;
 export type UiParam = ParamSpec;
@@ -99,6 +97,102 @@ export function snapNumber(param: NumberParam, value: number): number {
   return clamp(near, min ?? -Infinity, max ?? Infinity);
 }
 
+/** The unit shown after a number, in words where it has no symbol; "" for none. */
+export function unitText(param: UiParam, facts: InputFacts, t: TFunction): string {
+  const unit = "unit" in param ? (param.unit ?? "") : "";
+  if (unit === "axis units") return unitSymbol(facts.unit ?? "");
+  if (param.param_id === "n_test" && facts.units !== undefined) return t("inspector.unit_groups");
+  if (unit === "points") return t("inspector.unit_points");
+  return unitSymbol(unit) || unit;
+}
+
+/** The number as it is typed: `1e6` rather than six zeros. */
+export function plainNumber(value: number): string {
+  const text = String(value);
+  const short = value.toExponential().replace("e+", "e");
+  return text.length > 6 && short.length < text.length ? short : text;
+}
+
+const SUPERSCRIPT = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+
+/** The end of a slider: at most four figures, a large or small power of ten as `10⁹`. */
+export function endText(value: number): string {
+  const exponent = Math.log10(value);
+  if (Number.isInteger(exponent) && Math.abs(exponent) > 3) {
+    const digits = String(Math.abs(exponent)).replace(/\d/g, (d) => SUPERSCRIPT[Number(d)] ?? d);
+    return `10${exponent < 0 ? "⁻" : ""}${digits}`;
+  }
+  return formatNumber(Number(value.toPrecision(4)));
+}
+
+/** A value as the user reads it: a choice by its name, on or off, a number with its unit. */
+export function valueText(param: UiParam, value: unknown, facts: InputFacts, t: TFunction): string {
+  if (typeof value === "boolean") return t(value ? "inspector.on" : "inspector.off");
+  if (param.type === "enum") return optionText(param, value, t);
+  if (typeof value !== "number") return typeof value === "string" ? value : "";
+  return formatNumber(Number(plainNumber(value)), unitText(param, facts, t));
+}
+
+/** The default of a setting in words, `""` for none. */
+function defaultText(param: UiParam, t: TFunction): string {
+  if (param.type === "wavelength_ranges") {
+    const ranges = toRanges(param.default);
+    return ranges.length > 0 && ranges.every((range) => range.every(isOpenBound))
+      ? t("panel.range.whole")
+      : ranges.map(([low, high]) => `${formatNumber(low)}–${formatNumber(high)}`).join(", ");
+  }
+  const text = valueText(param, param.default, {}, t);
+  return /^[[{]/.test(text) ? "" : text; // JSON, such as the tests of a Validation block
+}
+
+export interface SchemaFact {
+  id: "default" | "range" | "unit" | "rule";
+  name: string;
+  text: string;
+}
+
+/** What the engine's schema says of a setting: its default, bounds, unit and rules. */
+export function schemaFacts(param: UiParam, t: TFunction): SchemaFact[] {
+  const facts: SchemaFact[] = [];
+  const add = (id: SchemaFact["id"], name: string, text: string) => {
+    if (text !== "") facts.push({ id, name, text });
+  };
+  add("default", t("inspector.help_default", { defaultValue: "Default" }), defaultText(param, t));
+  if (param.type !== "int" && param.type !== "float") return facts;
+  const bound = (value: number) => plainNumber(value).replace(/^-/, "\u2212");
+  const { min, max } = param;
+  const low = min == null ? "" : bound(min);
+  const high = max == null ? "" : bound(max);
+  add(
+    "range",
+    t("inspector.help_range", { defaultValue: "Allowed" }),
+    low !== "" && high !== ""
+      ? `${low} – ${high}`
+      : low !== ""
+        ? `≥ ${low}`
+        : high !== ""
+          ? `≤ ${high}`
+          : "",
+  );
+  add(
+    "unit",
+    t("inspector.help_unit", { defaultValue: "Unit" }),
+    param.unit === "axis units"
+      ? t("inspector.help_axis_unit", { defaultValue: "as the spectral axis" })
+      : unitText(param, {}, t),
+  );
+  const rules = [
+    ...(param.type === "int" && param.odd_only === true
+      ? [t("inspector.help_odd", { defaultValue: "Odd numbers only." })]
+      : []),
+    ...(param.constraint
+      ? [fieldErrorText({ reason: "constraint", constraint: param.constraint }, param, t)]
+      : []),
+  ];
+  add("rule", t("inspector.help_rule", { defaultValue: "Rule" }), rules.join(" "));
+  return facts;
+}
+
 /** Decades per step of a logarithmic slider. */
 const LOG_STEP = 0.1;
 
@@ -110,34 +204,40 @@ export interface Track {
   toTrack: (value: number) => number;
   /** The value at a place on the track. */
   fromTrack: (at: number) => number;
+  /** The lowest and highest value it gives. */
+  ends: readonly [number, number];
 }
 
 /**
- * What a slider moves along: the parameter's bounds, or without an upper one its usual values (a
- * typed number may lie beyond those). `null` when there is nothing to slide between.
+ * What a slider moves along: the usual values of the setting for the data at hand (a typed number
+ * may lie beyond them). `null` when none are known.
  */
-export function sliderTrack(param: NumberParam): Track | null {
-  const usual = usualRange(param);
-  const { min, max, step } = numberScale(
-    usual === null ? param : { ...param, min: usual.min, max: usual.max },
-  );
+export function sliderTrack(param: NumberParam, facts: InputFacts = {}): Track | null {
+  const usual = rangeOf(param, facts);
+  if (usual === null) return null;
+  const { min, max, step } = numberScale({ ...param, min: usual.min, max: usual.max });
   if (min === null || max === null || max <= min) return null;
-  if (usual?.log !== true) {
+  if (usual.log !== true) {
     return {
       min,
       max,
-      step,
+      step: usual.step ?? step,
       toTrack: (value) => clamp(value, min, max),
-      fromTrack: (at) => snapNumber(param, at),
+      // The browser adds steps up; the sum may read 0.30000000000000004.
+      fromTrack: (at) => snapNumber(param, Number(at.toPrecision(10))),
+      ends: [min, max],
     };
   }
+  const [low, high] = [Math.log10(min), Math.log10(max)];
   return {
-    min: Math.log10(min),
-    max: Math.log10(max),
-    step: LOG_STEP,
+    min: low,
+    max: high,
+    // Whole steps from end to end, else the slider stops short of its upper end.
+    step: (high - low) / Math.max(1, Math.round((high - low) / LOG_STEP)),
     toTrack: (value) => Math.log10(clamp(value, min, max)),
     // Two figures: 1.3e6 rather than 1258925.4.
     fromTrack: (at) => snapNumber(param, Number((10 ** at).toPrecision(2))),
+    ends: [min, max],
   };
 }
 
@@ -172,33 +272,3 @@ const COMBINED_GROUP_BLOCKS = [
 ];
 export const takesCombinedGroups = (param: UiParam): boolean =>
   COMBINED_GROUP_BLOCKS.some((id) => param.label_key === `blocks.${id}.params.group_column`);
-
-/** `columns` of `data.transform_columns`: several of one kind, comma-separated (METHODS.md). */
-export const takesSeveralColumns = (param: UiParam): boolean =>
-  param.label_key === "blocks.data.transform_columns.params.columns";
-
-export interface ColumnSource {
-  y_columns: readonly string[];
-  class_columns: readonly string[];
-  factor_columns: readonly string[];
-  metadata_columns: readonly string[];
-}
-
-/** The columns a parameter can name: the kind its sibling (`visible_if`) asks for, else all. */
-export function columnsFor(
-  param: UiParam,
-  values: ParamValues,
-  datasets: readonly ColumnSource[],
-): string[] {
-  const kind = param.visible_if == null ? undefined : values[param.visible_if.param_id];
-  return [
-    ...new Set(
-      datasets.flatMap((d) => {
-        const metadata = [...d.factor_columns, ...d.metadata_columns];
-        if (kind === "y") return d.y_columns;
-        if (kind === "metadata" || param.param_id === "group_column") return metadata;
-        return [...d.y_columns, ...d.class_columns, ...metadata];
-      }),
-    ),
-  ];
-}

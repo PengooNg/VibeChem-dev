@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "@/i18n";
+import { useShowTips } from "@/settings/appSettings";
 import { useExecution } from "@/state/execution";
 import { usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
@@ -27,7 +28,9 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   requestMock.mockReset();
+  useShowTips.setState({ showStudentTips: true });
   useExecution.setState({
     autoRun: true,
     manualRunId: null,
@@ -109,6 +112,49 @@ describe("ExecutionToolbar", () => {
         { path: { project_id: "prj_1", run_id: "run_1" } },
       );
     });
+  });
+
+  it("shows Stop while an auto run is active, not only a manual one", () => {
+    useProject.setState({ project: { project_id: "prj_1" } as never });
+    usePipeline.setState({ nodes: [node] as never });
+    useRun.setState({
+      ...EMPTY,
+      jobs: {
+        run_auto: {
+          runId: "run_auto",
+          pipelineId: "ppl_1",
+          status: "running",
+          doneTasks: 1,
+          totalTasks: 3,
+          etaS: null,
+          coresUsed: null,
+          startedAt: null,
+          finishedAt: null,
+          durationS: null,
+          cachedTasks: null,
+          failedNodes: [],
+          failure: null,
+        },
+      },
+    });
+    render(<ExecutionToolbar />);
+    expect(screen.getByRole("button", { name: "Stop" })).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Run" })).toBeNull();
+  });
+
+  it("keeps the disabled Run reason visible when student tips are off", async () => {
+    useShowTips.setState({ showStudentTips: false });
+    vi.useFakeTimers();
+    render(<ExecutionToolbar />);
+    const run = screen.getByRole("button", { name: "Run" });
+    fireEvent.pointerEnter(run, { pointerType: "mouse" });
+    fireEvent.pointerMove(run, { pointerType: "mouse" });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(450);
+    });
+    expect(screen.getByRole("tooltip").textContent).toContain(
+      "Open a project and add blocks first.",
+    );
   });
 
   it("does not take the second click of a double click on Run for a Stop", () => {

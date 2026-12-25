@@ -22,8 +22,10 @@ import contextlib
 import importlib
 import logging
 import os
+import shutil
 import tempfile
 import threading
+import time
 import uuid
 from collections.abc import Callable
 from concurrent.futures import Future
@@ -50,6 +52,7 @@ __all__ = [
     "WarmPools",
     "default_workers",
     "loky_freeze_support",
+    "sweep_spill_folders",
     "task_seeds",
 ]
 
@@ -253,6 +256,32 @@ class ProcessExecutor:
         self.shutdown(kill=exc is not None)  # an error: don't run the rest of the queue
 
 
+_SPILL = "vibechem_run_"
+#: Folders of versions before the process number was in the name go after this many seconds.
+_OLD = 7 * 24 * 3600
+
+
+def sweep_spill_folders(root: Path | None = None) -> int:
+    """Delete the shared files of engines that no longer run (a killed engine leaves them behind,
+    R57 b); returns how many folders went. A folder whose engine may be running stays."""
+    gone = 0
+    for folder in Path(root or tempfile.gettempdir()).glob(f"{_SPILL}*"):
+        pid = folder.name.removeprefix(_SPILL).partition("_")[0]
+        try:
+            if folder.is_symlink() or not folder.is_dir():
+                continue
+            if "_" in folder.name.removeprefix(_SPILL) and pid.isdecimal():
+                left = not psutil.pid_exists(int(pid))
+            else:
+                left = time.time() - folder.stat().st_mtime > _OLD
+            if left:
+                shutil.rmtree(folder)
+                gone += 1
+        except OSError:
+            _log.info("could not delete %s; the next start tries again", folder, exc_info=True)
+    return gone
+
+
 class WarmPools:
     """The worker pools of the open project, kept between runs (T7.02, A9).
 
@@ -275,7 +304,7 @@ class WarmPools:
                         self._close(other)
                 # R103 (e): a file a worker still holds (Windows) must not fail anything
                 spill = tempfile.TemporaryDirectory(
-                    prefix="vibechem_run_", ignore_cleanup_errors=True
+                    prefix=f"{_SPILL}{os.getpid()}_", ignore_cleanup_errors=True
                 )
                 self._pools[max_workers] = make(max_workers, Path(spill.name)), spill
             pool, spill = self._pools[max_workers]

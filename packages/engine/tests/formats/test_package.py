@@ -9,6 +9,7 @@ import json
 import zipfile
 from collections.abc import Callable
 from concurrent.futures import Future
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast
 
@@ -519,7 +520,7 @@ def test_mlr_package_prediction_equals_the_pipeline_and_has_no_q_limit(tmp_path:
 def test_a_search_max_model_is_packaged_at_the_lv_count_cv_chose() -> None:
     """Bug #227 (R141): the package predicted with all ``n_components`` LV, not CV's choice."""
     doc = _doc(("nd_kf", "validate.kfold", {"k": 5}), ("nd_cv", "validate.cv", {}), split=False)
-    next(n for n in doc["nodes"] if n["node_id"] == "nd_pls")["params"] = {"n_components": 10}
+    next(n for n in doc["nodes"] if n["node_id"] == "nd_pls")["params"] = {"n_components": 10, "n_components_mode": "search_max"}  # fmt: skip
     doc["edges"] += [
         {"edge_id": f"eg_{9 + i}", "from_node": a, "from_port": ap, "to_node": b, "to_port": bp}
         for i, (a, ap, b, bp) in enumerate([("nd_src", "spectra", "nd_kf", "spectra"),
@@ -543,7 +544,7 @@ def test_a_search_max_model_is_packaged_at_the_lv_count_cv_chose() -> None:
 
 def test_a_search_max_model_without_a_cv_to_pick_its_lv_count_is_refused() -> None:
     doc = _doc(split=False)
-    next(n for n in doc["nodes"] if n["node_id"] == "nd_pls")["params"] = {"n_components": 4}
+    next(n for n in doc["nodes"] if n["node_id"] == "nd_pls")["params"] = {"n_components": 4, "n_components_mode": "search_max"}  # fmt: skip
     with pytest.raises(PackageError, match="search_max") as raised:
         check_exportable(doc, "nd_pls")
     assert raised.value.location == "node_id"
@@ -587,3 +588,55 @@ def test_a_package_without_a_signal_unit_is_model_package_invalid(
         predict(old, _gasoline(3, 0))
     assert raised.value.code == "MODEL_PACKAGE_INVALID"
     assert raised.value.params["reason"] == "applicability"
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        {"row_mode": "exclude", "row_sample_ids": "s1, s4"},
+        {"filter_column": "site", "filter_values": "N"},
+        {"drop_missing_y": True},
+    ],
+)
+def test_the_choice_of_training_rows_does_not_touch_new_spectra(rows: dict[str, Any]) -> None:
+    """Audit F28: a model trained without an outlier could not predict a new file, and left out
+    the rows of a file that has the same sample IDs."""
+    train = replace(_narrow_gasoline(), metadata={"site": np.array(list("NS") * 20)})
+    doc = _model_doc("model.pls", {"n_components": 3, "n_components_mode": "fixed"})
+    source = next(n["node_id"] for n in doc["nodes"] if n["block_id"] == "data.dataset")
+    doc["nodes"].append(_node("nd_sel", "data.select", rows))
+    for edge in doc["edges"]:
+        if edge["from_node"] == source:
+            edge["from_node"] = "nd_sel"
+    doc["edges"].append(
+        {"edge_id": "eg_sel", "from_node": source, "from_port": "spectra",
+         "to_node": "nd_sel", "to_port": "spectra"}
+    )  # fmt: skip
+    model = next(n["node_id"] for n in doc["nodes"] if n["block_id"] == "model.pls")
+    package = build_package(doc, model, train, name="m", executor=_inline())
+    same_ids = replace(train, y=None, y_columns=(), y_units=(), metadata=None)
+    new = replace(same_ids, sample_ids=[f"new{i}" for i in range(train.n_samples)])
+    for data in (new, same_ids):
+        table = predict(package, data).table
+        assert list(table["sample_id"]) == list(data.sample_ids)
+        assert np.isfinite(table["y_pred_octane"]).all()
+    assert package.manifest.pipeline.nodes[-1].params == rows  # the file still says what was done
+
+
+def test_a_block_that_changed_since_the_export_is_a_warning(
+    built: tuple[ModelPackage, dict[str, Any]], tmp_path: Path
+) -> None:
+    """Audit R1: a model saved with `normalise` 1.0.0 predicted with 1.1.0 and said nothing."""
+    package, _ = built
+    assert predict(package, _gasoline(3, 0)).warnings == ()
+
+    def older(manifest: dict[str, Any]) -> None:
+        for node in manifest["pipeline"]["nodes"] + manifest["states"]:  # the model too
+            node["block_version"] = node["block_version"].partition(".")[0] + ".99.0"
+
+    write_model(package, tmp_path / "m.vcm")
+    old = read_model(_rewrite(tmp_path / "m.vcm", older))
+    assert [(w.code, w.params) for w in predict(old, _gasoline(3, 0)).warnings] == [
+        ("PIPELINE_BLOCK_VERSION_CHANGED",
+         {"block_id": "preprocess.snv", "found": "1.99.0", "installed": SNV.version})
+    ]  # fmt: skip

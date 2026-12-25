@@ -80,7 +80,7 @@ class CorrelationTestParams:
 
 class CorrelationTest(Block):
     block_id = "stats.correlation"
-    version = "1.0.0"
+    version = "1.0.2"  # no confidence interval for three samples
     icon = "glyph-stats-correlation"
     references = ("virtanen2020scipy",)
     fitted = False
@@ -125,14 +125,14 @@ class CorrelationTest(Block):
             statistic = float(result.statistic)
             p_value = float(result.pvalue)
             statistic, p_value = finite_or_raise(params.method, statistic, p_value)
-            if n >= 4 and abs(statistic) < 1.0:
+            if n >= 4 and abs(statistic) < 1.0:  # Fisher's z has SE 1 / sqrt(n - 3)
                 interval = result.confidence_interval(confidence_level=params.confidence)
                 ci_low = float(interval.low)
                 ci_high = float(interval.high)
                 if not (math.isfinite(ci_low) and math.isfinite(ci_high)):
                     ci_low = statistic
                     ci_high = statistic
-            else:
+            elif n >= 4:
                 ci_low = statistic
                 ci_high = statistic
         else:

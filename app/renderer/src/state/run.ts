@@ -40,6 +40,10 @@ export interface NodeRun {
   warning: boolean;
   /** The node reached `done` this session, so it holds results (they are session-only, §2.6). */
   stored: boolean;
+  /** The pipeline whose run computed it: node ids repeat between pipelines. */
+  ranIn?: string | undefined;
+  /** `stale` only because of an edit on the canvas (`markStale`): an undo can take that back. */
+  marked?: boolean | undefined;
 }
 
 export type JobStatus = Schemas["RunSnapshot"]["status"] | "cancelling";
@@ -131,6 +135,7 @@ function setNode(view: RunView, id: string, change: Partial<NodeRun>): RunView {
   const node = { ...(view.nodes[id] ?? IDLE), ...change };
   if (change.state !== undefined && change.state !== "running") node.progress = undefined;
   if (change.state !== undefined && change.state !== "error") node.error = undefined;
+  if (change.state !== undefined) node.marked = undefined;
   if (node.state === "done") node.stored = true;
   return { ...view, nodes: { ...view.nodes, [id]: node } };
 }
@@ -168,7 +173,11 @@ export function applyEvent(view: RunView, event: EngineEvent, projectId: string)
       const cleared: RunView = {
         ...next,
         nodes: Object.fromEntries(
-          Object.entries(next.nodes).map(([id, n]) => [id, { ...n, warning: false }]),
+          // A block without one stays the same object, so its card is not drawn again.
+          Object.entries(next.nodes).map(([id, n]) => [
+            id,
+            n.warning ? { ...n, warning: false } : n,
+          ]),
         ),
         hud: {
           ...EMPTY_HUD,
@@ -260,6 +269,9 @@ export function applyEvent(view: RunView, event: EngineEvent, projectId: string)
       const updated = setNode(next, event.data.node_id, {
         state: event.data.state,
         ...(event.data.state === "error" ? { error: nodeError(event.data) } : {}),
+        ...(event.data.state === "done"
+          ? { ranIn: next.jobs[event.run_id ?? ""]?.pipelineId }
+          : {}),
       });
       if (updated.hud.kind !== "running") return updated;
       const nid = event.data.node_id;
@@ -356,6 +368,7 @@ export function applySnapshot(
     next = setNode(next, n.node_id, {
       state: n.state,
       ...(n.state === "error" ? { error: nodeError(n) } : {}),
+      ...(n.state === "done" ? { ranIn: snapshot.pipeline_id } : {}),
     });
     if (n.progress != null && n.state === "running") {
       next = setNode(next, n.node_id, {
@@ -404,12 +417,18 @@ export function interruptRuns(): void {
           : job,
       ]),
     );
+    // The results went with the engine: no undo brings them back (`ranIn`).
     const nodes = Object.fromEntries(
       Object.entries(view.nodes).map(([id, n]) => [
         id,
         n.state === "running" || n.state === "queued"
-          ? { ...n, state: n.stored ? ("stale" as const) : ("idle" as const), progress: undefined }
-          : n,
+          ? {
+              ...n,
+              state: n.stored ? ("stale" as const) : ("idle" as const),
+              progress: undefined,
+              ranIn: undefined,
+            }
+          : { ...n, ranIn: undefined },
       ]),
     );
     return { ...view, seq: null, jobs, nodes, hud: EMPTY_HUD };
@@ -424,11 +443,40 @@ export function markStale(nodeIds: readonly string[]): void {
     for (const id of nodeIds) {
       const current = next[id];
       if (current !== undefined && current.state === "done") {
-        next[id] = { ...current, state: "stale" };
+        next[id] = { ...current, state: "stale", marked: true };
         changed = true;
       }
     }
     return changed ? { ...view, nodes: next } : view;
+  });
+}
+
+/** The blocks computed in this pipeline that `markStale` marked and `staleNodes` does not list. */
+export function doubtfulMarks(
+  { nodes }: RunView,
+  pipelineId: string,
+  staleNodes: readonly string[],
+): string[] {
+  return Object.entries(nodes)
+    .filter(([id, n]) => n.marked === true && n.ranIn === pipelineId && !staleNodes.includes(id))
+    .map(([id]) => id);
+}
+
+/**
+ * Take back the marks of an edit that was undone; `staleNodes` is what the engine says about the
+ * document on the canvas. During a run the engine gives live states instead of stale ones, so the
+ * marks then wait for the answer after `run.finished`.
+ */
+export function clearUndoneMarks(pipelineId: string, staleNodes: readonly string[]): void {
+  useRun.setState((view) => {
+    const active = Object.values(view.jobs).some(
+      (j) => j.status === "queued" || j.status === "running" || j.status === "cancelling",
+    );
+    if (active) return view;
+    return doubtfulMarks(view, pipelineId, staleNodes).reduce(
+      (next, id) => setNode(next, id, { state: "done" }),
+      view,
+    );
   });
 }
 

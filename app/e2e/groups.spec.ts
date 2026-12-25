@@ -148,12 +148,6 @@ test("group three blocks, run the group, ungroup; frame and note survive a reloa
 
     const modifier = process.platform === "darwin" ? "Meta" : "Control";
     const canvas = window.locator(".react-flow");
-    // The settings of a selected group or frame lie over the lower blocks.
-    const fold = async (title: string) => {
-      const card = window.getByRole("region", { name: title });
-      await card.getByRole("button", { name: "Close the panel" }).click();
-      await expect(card).toHaveCount(0);
-    };
     const block = (id: string) => canvas.locator(`.react-flow__node[data-id="${id}"]`);
     await expect(block("nd_sg")).toBeVisible({ timeout: 15_000 });
 
@@ -168,13 +162,15 @@ test("group three blocks, run the group, ungroup; frame and note survive a reloa
     await window.keyboard.press(`${modifier}+g`);
     await expect(canvas.getByRole("button", { name: "Group 1", exact: true })).toBeVisible();
 
-    // Collapsed, it is one block; its Run runs the three blocks and the group reaches Done.
+    // Collapsed, it is one block; its Run runs the three blocks.
     await canvas.getByRole("button", { name: "Collapse group Group 1" }).click();
     await expect(block("nd_sg")).toHaveCount(0);
     const group = canvas.getByRole("group", { name: "Group 1", exact: true });
     await expect(group).toBeVisible();
     await group.getByRole("button", { name: "Run group Group 1" }).click();
-    await expect(group.getByRole("img", { name: "Done" })).toBeVisible({ timeout: 60_000 });
+    await expect(window.getByTestId("progress-pill")).toHaveText(/^Done\b/, {
+      timeout: 60_000,
+    });
 
     // Ungroup: the blocks are back and still hold their results (same pipeline, same cache keys).
     await group.getByRole("button", { name: "Expand group Group 1" }).click();
@@ -184,14 +180,7 @@ test("group three blocks, run the group, ungroup; frame and note survive a reloa
     await expect(block("nd_snv").locator('[data-state="done"]')).toBeVisible();
     await expect(block("nd_detrend").locator('[data-state="done"]')).toBeVisible();
 
-    // A frame around two blocks and a note on a block, saved and loaded again.
-    await block("nd_snv").getByText("SNV").click();
-    await block("nd_detrend")
-      .getByText("Detrend")
-      .click({ modifiers: [modifier] });
-    await window.getByRole("button", { name: "Frame the selected blocks" }).click();
-    await expect(canvas.getByRole("button", { name: "Frame 1", exact: true })).toBeVisible();
-    await fold("Frame settings");
+    // A note on a block is saved and loaded again (visual-only frames are retired from SelectionBar; §6.1/§6.7).
     const panel = blockPanel(window);
     await inspect(window, block("nd_snv").getByText("SNV"), panel);
     await panel.getByRole("button", { name: "More settings" }).click();
@@ -204,12 +193,9 @@ test("group three blocks, run the group, ungroup; frame and note survive a reloa
 
     await window.reload();
     await clickOpenProject(window);
-    await expect(canvas.getByRole("button", { name: "Frame 1", exact: true })).toBeVisible({
-      timeout: 30_000,
-    });
-    // The engine holds the frame and the note (the canvas showed the frame again above).
+    await expect(block("nd_snv")).toBeVisible({ timeout: 30_000 });
+    // The engine holds the note across reload.
     const saved = await savedPipeline();
-    expect(saved.frames).toMatchObject([{ label: "Frame 1", node_ids: ["nd_snv", "nd_detrend"] }]);
     expect(saved.nodes.find((n) => n.node_id === "nd_snv")?.notes).toBe("check the ddof");
   } finally {
     await app.close();

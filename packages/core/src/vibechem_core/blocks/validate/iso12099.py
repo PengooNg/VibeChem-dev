@@ -16,12 +16,16 @@ Reviewer:       Quan
 Tests an existing regression prediction table for significant bias
 (``mean(y_pred - y_true)`` against 0) and significant slope deviation from 1
 (reference regressed on prediction, ``y_true = a + b * y_pred``), following
-ISO 12099:2010 §5.4.1–§5.4.2 with two-sided Student-t tests.
+ISO 12099:2010 §5.4.1–§5.4.2 with two-sided Student-t tests. The tests need independent
+samples: in a pipeline the engine names the replicate of each ``sample_id``, and the tests
+count a replicate once.
 """
 
 from __future__ import annotations
 
 import math
+import warnings
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, cast
 
@@ -39,12 +43,15 @@ from vibechem_core.block import (
 from vibechem_core.blocks.split import BLOCK_MISSING_VALUES
 from vibechem_core.blocks.stats import BLOCK_STATS_INSUFFICIENT_SAMPLES
 from vibechem_core.data import Results
-from vibechem_core.errors import BlockInputError
+from vibechem_core.errors import BlockInputError, VibeChemWarning
+from vibechem_core.metrics import METRIC_FEW_SAMPLES
+
+_MINIMUM = {"sep": 20, "bias": 10}  # samples ISO 12099 asks for (METHODS.md#regression-metrics)
 
 
 @dataclass(frozen=True)
 class ISO12099Params:
-    y_column: str = Param("")
+    y_column: str = Param("", control="column_picker")
     alpha: float = Param(0.05, min=1e-6, max=0.5)
 
 
@@ -86,9 +93,14 @@ def _extract_pairs(
     return col, y_true, y_pred
 
 
+def _sd(values: NDArray[np.float64], noise: float) -> float:
+    """The sample SD; 0 for values equal within ``noise``, whose SD is only rounding."""
+    return float(np.std(values, ddof=1)) if float(np.ptp(values)) > noise else 0.0
+
+
 class ISO12099Test(Block):
     block_id = "validate.iso12099"
-    version = "1.0.0"
+    version = "1.0.1"  # counts a replicate once: 1.0.0 p-values must not be served
     icon = "glyph-iso12099"
     references = ("iso12099_2010", "fearn2002sep", "virtanen2020scipy")
     fitted = False
@@ -97,7 +109,17 @@ class ISO12099Test(Block):
     outputs = (port("table", "Table"), port("results", "Results"))
     params_type = ISO12099Params
 
-    def apply(self, results: Results, params: ISO12099Params) -> dict[str, Any]:
+    def apply(
+        self,
+        results: Results,
+        params: ISO12099Params,
+        *,
+        units: Mapping[str, str] | None = None,
+    ) -> dict[str, Any]:
+        """``units`` (engine only: a ``Results`` names no replicates) gives the replicate of
+        each sample ID. The tests then use one mean reference and prediction per replicate; a
+        sample without a name counts for itself. ``rmsep`` and ``sep`` stay those of all
+        samples."""
         # Step 1: Extract paired (y_true, y_pred) per unique sample_id
         col, y_true_rows, y_pred_rows = _extract_pairs(results, params.y_column)
         preds = cast(dict[str, Any], results.predictions)
@@ -130,7 +152,21 @@ class ISO12099Test(Block):
             pred_count[sid] += 1
         y_true = np.array([true_by[sid] for sid in order], dtype=np.float64)
         y_pred = np.array([pred_sum[sid] / pred_count[sid] for sid in order], dtype=np.float64)
-        n = len(order)
+        n_samples = len(order)
+        e = y_pred - y_true
+        rmsep = float(math.sqrt(float(np.mean(e**2))))
+
+        # Step 2: One mean reference and prediction per replicate; warn below the ISO minimum
+        names = [(units or {}).get(sid) or None for sid in order]
+        averaged = any(name is not None for name in names)
+        n, repeats = n_samples, max(pred_count.values())
+        if averaged:
+            unit_of: dict[str | int, int] = {}
+            codes = [unit_of.setdefault(name or i, len(unit_of)) for i, name in enumerate(names)]
+            size = np.bincount(codes)
+            n, repeats = int(size.size), repeats * int(size.max())
+            y_true = np.bincount(codes, weights=y_true) / size
+            y_pred = np.bincount(codes, weights=y_pred) / size
         if n < 3:
             raise BlockInputError(
                 BLOCK_STATS_INSUFFICIENT_SAMPLES,
@@ -142,17 +178,26 @@ class ISO12099Test(Block):
                 },
             )
 
-        # Step 2: ISO 12099:2010 §5.4.2 bias t-test (bias = mean(y_pred - y_true))
+        for metric, minimum in _MINIMUM.items():
+            if n < minimum:
+                few = {"metric": metric, "n": n, "minimum": minimum}
+                warnings.warn(VibeChemWarning(METRIC_FEW_SAMPLES, few), stacklevel=2)
+
+        # Step 3: ISO 12099:2010 §5.4.2 bias t-test (bias = mean(y_pred - y_true)); equal errors
+        # differ by the rounding of the subtraction and of the means (``noise``)
         t_dist = cast(Any, sp_stats).t
+        largest = max(float(np.max(np.abs(y))) for y in (y_true_rows, y_pred_rows))
+        noise = 4.0 * float(np.finfo(np.float64).eps) * largest * repeats
+        sep = _sd(e, noise)
         e = y_pred - y_true
         bias = float(np.mean(e))
-        sep = float(np.std(e, ddof=1))
+        sd = _sd(e, noise)
         df_bias = n - 1
-        se_bias = sep / math.sqrt(n)
+        se_bias = sd / math.sqrt(n)
         t_crit_bias = float(t_dist.ppf(1.0 - params.alpha / 2.0, df_bias))
         bias_ucl = t_crit_bias * se_bias
-        if sep == 0.0:
-            if bias == 0.0:
+        if sd == 0.0:
+            if abs(bias) <= noise:
                 t_bias, p_bias = 0.0, 1.0
             else:
                 raise BlockInputError(
@@ -164,11 +209,11 @@ class ISO12099Test(Block):
             p_bias = float(2.0 * t_dist.sf(abs(t_bias), df_bias))
         bias_significant = bool(p_bias < params.alpha)
 
-        # Step 3: ISO 12099:2010 §5.4.1 slope t-test (y_true = a + b * y_pred)
+        # Step 4: ISO 12099:2010 §5.4.1 slope t-test (y_true = a + b * y_pred)
         y_mean = float(np.mean(y_true))
         yp_mean = float(np.mean(y_pred))
         s_pp = float(np.sum((y_pred - yp_mean) ** 2))
-        if s_pp == 0.0:
+        if float(np.ptp(y_pred)) <= noise:
             raise BlockInputError(
                 BLOCK_STATS_INSUFFICIENT_SAMPLES,
                 {"test": "iso12099_slope", "reason": "zero_variance"},
@@ -176,15 +221,17 @@ class ISO12099Test(Block):
         s_py = float(np.sum((y_pred - yp_mean) * (y_true - y_mean)))
         slope = s_py / s_pp
         intercept = y_mean - slope * yp_mean
-        rss_reg = float(np.sum((y_true - (intercept + slope * y_pred)) ** 2))
+        residuals = y_true - (intercept + slope * y_pred)
         df_slope = n - 2
-        s_res = math.sqrt(rss_reg / df_slope)
+        line_noise = noise * (1.0 + abs(slope))
+        on_line = float(np.max(np.abs(residuals))) <= line_noise
+        s_res = 0.0 if on_line else math.sqrt(float(np.sum(residuals**2)) / df_slope)
         se_slope = s_res / math.sqrt(s_pp)
         t_crit_slope = float(t_dist.ppf(1.0 - params.alpha / 2.0, df_slope))
         slope_ci_low = slope - t_crit_slope * se_slope
         slope_ci_high = slope + t_crit_slope * se_slope
         if se_slope == 0.0:
-            if abs(slope - 1.0) <= 1e-15:
+            if abs(slope - 1.0) * float(np.ptp(y_pred)) <= line_noise:
                 t_slope, p_slope = 0.0, 1.0
             else:
                 raise BlockInputError(
@@ -196,7 +243,7 @@ class ISO12099Test(Block):
             p_slope = float(2.0 * t_dist.sf(abs(t_slope), df_slope))
         slope_significant = bool(p_slope < params.alpha)
 
-        # Step 4: Build the bias/slope table and statistics Results
+        # Step 5: Build the bias/slope table and statistics Results
         table: dict[str, NDArray[Any]] = {
             "test": np.array(["bias", "slope"], dtype=np.str_),
             "estimate": np.array([bias, slope], dtype=np.float64),
@@ -235,8 +282,8 @@ class ISO12099Test(Block):
         results_out = Results(
             kind="statistics",
             metrics={
-                "n_samples": float(n),
-                "rmsep": float(math.sqrt(float(np.mean(e**2)))),
+                "n_samples": float(n_samples),
+                "rmsep": rmsep,
                 "sep": sep,
                 "bias": bias,
                 "bias_t": t_bias,
@@ -253,7 +300,9 @@ class ISO12099Test(Block):
                 "test": "iso12099",
                 "y_column": col,
                 "alpha": float(params.alpha),
-                "n_samples": n,
+                "n_samples": n_samples,
+                "replicates": "averaged" if averaged else "none",
+                "n_replicates": n if averaged else None,
                 "bias": bias_details,
                 "slope": slope_details,
             },

@@ -567,3 +567,34 @@ def test_metadata_only_csv_parses_cleanly(tmp_path: Path, csv_text: str) -> None
     assert table.suggested_roles["spectral_columns"] is None
     assert table.suggested_roles["sample_id"] == "sample_id"
     assert table.n_rows >= 1
+
+
+def test_data_rows_starting_with_hash_or_semicolon_are_not_dropped_as_comments(
+    tmp_path: Path,
+) -> None:
+    # R44: leading comments and single-field trailing comments are skipped,
+    # but post-header data rows whose sample ID starts with '#' or ';' must be kept.
+    text = (
+        "# header comment\n"
+        "Run 3, lab B\n"
+        "; another comment\n"
+        "id,y,1000,1002\n"
+        "#001,1.5,0.1,0.2\n"
+        ";002,2.0,0.3,0.4\n"
+        "s3,2.5,0.5,0.6\n"
+        "# trailing comment\n"
+    )
+    table = read_table(write(tmp_path, "hash_ids.csv", text), header_row=2)
+    assert table.n_rows == 3
+    assert table.columns["id"].tolist() == ["#001", ";002", "s3"]
+    assert table.columns["1000"].tolist() == [0.1, 0.3, 0.5]
+
+
+@pytest.mark.parametrize("sep", [",", "\t", " "])
+def test_comment_with_as_many_cells_as_the_table_is_still_a_comment(
+    tmp_path: Path, sep: str
+) -> None:
+    # "# text" (a space after the mark) is prose, also when its commas give the table's width
+    text = f"x{sep}y\n1000{sep}0.1\n# by A{sep} B\n#{sep}B\n1002{sep}0.2\n"
+    table = read_table(write(tmp_path, "xy.txt", text))
+    assert table.columns["x"].tolist() == [1000.0, 1002.0]

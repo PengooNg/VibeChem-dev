@@ -38,42 +38,42 @@ const validateMonteCarloLearn: LearnContent = {
     {
       paramId: "n_splits",
       labelKey: "blocks.validate.monte_carlo.params.n_splits",
-      defaultText: "20",
-      rangeKey: "blocks.validate.monte_carlo.param_n_splits_range",
       effectKey: "blocks.validate.monte_carlo.param_n_splits_effect",
     },
     {
       paramId: "size_by",
       labelKey: "blocks.validate.monte_carlo.params.size_by",
-      defaultText: "fraction",
-      rangeKey: "blocks.validate.monte_carlo.param_size_by_range",
       effectKey: "blocks.validate.monte_carlo.param_size_by_effect",
     },
     {
       paramId: "test_fraction",
       labelKey: "blocks.validate.monte_carlo.params.test_fraction",
-      defaultText: "0.25",
-      rangeKey: "blocks.validate.monte_carlo.param_test_fraction_range",
       effectKey: "blocks.validate.monte_carlo.param_test_fraction_effect",
     },
     {
       paramId: "n_test",
       labelKey: "blocks.validate.monte_carlo.params.n_test",
-      defaultText: "1",
-      rangeKey: "blocks.validate.monte_carlo.param_n_test_range",
       effectKey: "blocks.validate.monte_carlo.param_n_test_effect",
     },
     {
       paramId: "group_aware",
       labelKey: "blocks.validate.monte_carlo.params.group_aware",
-      defaultText: "true",
       effectKey: "blocks.validate.monte_carlo.param_group_aware_effect",
+    },
+    // The same two settings as in Split by group, so the same texts.
+    {
+      paramId: "group_by",
+      labelKey: "blocks.validate.monte_carlo.params.group_by",
+      effectKey: "blocks.split.by_group.param_group_by_effect",
+    },
+    {
+      paramId: "group_column",
+      labelKey: "blocks.validate.monte_carlo.params.group_column",
+      effectKey: "blocks.split.by_group.param_group_column_effect",
     },
     {
       paramId: "seed",
       labelKey: "blocks.validate.monte_carlo.params.seed",
-      defaultText: "0",
-      rangeKey: "blocks.validate.monte_carlo.param_seed_range",
       effectKey: "blocks.validate.monte_carlo.param_seed_effect",
     },
   ],

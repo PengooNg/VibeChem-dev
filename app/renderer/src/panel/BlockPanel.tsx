@@ -16,7 +16,7 @@ import {
   PinOff,
   X,
 } from "lucide-react";
-import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type ReactNode, type Ref, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { errorText, nodeErrorText } from "@/api/errorText";
@@ -46,8 +46,10 @@ import {
   applyCombination,
   chainedEdges,
   type ChosenStep,
+  fitsExecGroup,
   flatTests,
   leavesOf,
+  LV_MODELS,
   openChoices,
   type PipelineNode,
   TEST_BLOCKS,
@@ -58,41 +60,53 @@ import {
   type ValidationTest,
   withInnerFolds,
 } from "@/state/pipeline";
-import { flush, type NodeLimits, useProject } from "@/state/project";
+import { startRun, useExecution } from "@/state/execution";
+import { flush, useProject } from "@/state/project";
 import { markStale, useRun } from "@/state/run";
+import { Button } from "@/ui/Button";
+import { CrashGuard } from "@/ui/CrashGuard";
 import { cn } from "@/ui/utils";
+import { canTry } from "@/validation/tryValues";
 import { TryValuesEditor } from "@/validation/TryValuesEditor";
 import { ResultViewer } from "@/viewers/ResultViewer";
 
-import { CuratedField, type SpectrumGuide } from "./CuratedControls";
+import { addValidation } from "./addValidation";
+import { CuratedField } from "./CuratedControls";
 import { usePanel } from "./panelState";
-import { columnsFor, controlOf, paramLabel, splitParams, takesSeveralColumns } from "./paramUi";
+import { controlOf, paramLabel, splitParams } from "./paramUi";
+import { usePillEdit } from "./pillEdit";
+import { PickerInputContext, useBlockInput } from "./pickers/pickerInput";
+import { Proposal } from "./pickers/Proposal";
+import { mustChoose, pickerOf, readsValues } from "./pickers/settingKinds";
 import { PreviewView } from "./PreviewView";
-import { extentOf } from "./spectraPath";
+import {
+  type FoldChoice,
+  type FoldScheme,
+  FoldSettings,
+  type TestMethod,
+  type TestSetChoice,
+  TestSetSettings,
+} from "./TestChoice";
+import { TestTools } from "./TestTools";
+import { extentOf, type SpectrumGuide } from "./spectraPath";
 import {
   hasLivePreview,
   keepsSamples,
   type LivePreviewResponse,
   type LivePreviewState,
+  PREVIEW_WIDTH,
   useLivePreview,
 } from "./useLivePreview";
-import { foldCount } from "./useJobSize";
-import { usePanelInput } from "./usePanelInput";
+import { factsOfSpectrum, useInputFacts } from "./useInputFacts";
+import { foldCount, useJobSize } from "./useJobSize";
+import { upstreamOf, usePanelInput } from "./usePanelInput";
 import {
   type CombinationResult,
-  type FoldChoice,
   type FoldMapData,
-  type FoldScheme,
-  type TestMethod,
-  type TestSetChoice,
+  type FoldPlan,
+  JobSummary,
   ValidationFoldMap,
 } from "./ValidationFoldMap";
-
-/** What a model or validation block will compute (DATA_MODEL.md §9.3). */
-export interface JobSize {
-  fits: number;
-  values: number;
-}
 
 export interface BlockPanelProps {
   /** Opens the Docs tab at a block. */
@@ -101,8 +115,6 @@ export interface BlockPanelProps {
   onPopOut?: (nodeId: string) => void;
   /** Draws the live preview in place of the panel's own small charts. */
   renderPreview?: (preview: LivePreviewResponse, state: LivePreviewState) => ReactNode;
-  /** The checked job size of the block, when it is known. */
-  jobSize?: JobSize | null;
   /** The panel is the content of its own window: it fills it, and the window's frame closes it. */
   windowed?: boolean;
   /** Makes the engine know the pipeline before a preview; by default this window saves it. */
@@ -112,6 +124,13 @@ export interface BlockPanelProps {
 const NO_ISSUES: readonly Issue[] = [];
 const FOCUS =
   "focus-visible:outline-focus focus-visible:outline-2 focus-visible:outline-offset-2 outline-none";
+
+/**
+ * In a narrow and low window the two halves do not fit beside or below each other: there the panel
+ * shows one of them, and a button in its header goes to the other.
+ */
+type View = "settings" | "result";
+const ONE_HALF = "@max-lg:[@media(height<45rem)]:hidden";
 
 export function BlockPanel(props: BlockPanelProps) {
   const open = usePanel((s) => s.open && !s.poppedOut);
@@ -160,6 +179,7 @@ function Surface({
   const root = useRef<HTMLElement>(null);
   const opener = useRef<Element | null>(null);
   const expanded = usePanel((s) => s.expanded);
+  const [view, setView] = useState<View>("settings");
   const { blockId } = node.data;
 
   const close = () => {
@@ -198,17 +218,23 @@ function Surface({
       aria-labelledby={titleId}
       tabIndex={-1}
       data-expanded={expanded}
-      // `bottom-14`: clear of the canvas controls at the bottom left.
+      data-view={windowed ? undefined : view}
+      // `--clear`: above the canvas controls at the bottom left, which take a second row on a narrow
+      // canvas.
       // `nokey`: React Flow must not delete the selected block on Backspace pressed in here.
       className={cn(
-        "nokey bg-surface pointer-events-auto flex flex-col overflow-hidden outline-none",
+        "nokey bg-surface @container pointer-events-auto flex flex-col overflow-hidden outline-none",
         windowed
           ? "h-full"
-          : "shadow-float absolute inset-x-0 bottom-14 z-(--z-panel) mx-auto rounded-lg border",
+          : "shadow-float absolute inset-x-0 bottom-(--clear) z-(--z-panel) mx-auto rounded-lg border [--clear:3.5rem] @max-md/canvas:[--clear:6rem]",
         !windowed &&
           (expanded
-            ? "h-[calc(100%-4.25rem)] w-[min(100%-1.5rem,96rem)]"
-            : "max-h-[min(68%,32rem)] w-[min(100%-1.5rem,60rem)]"),
+            ? "h-[calc(100%-var(--clear)-0.75rem)] w-[min(100%-1.5rem,96rem)]"
+            : cn(
+                "max-h-[min(100%-var(--clear)-0.75rem,max(68%,24rem),32rem)] w-[min(100%-1.5rem,60rem)]",
+                // In a low window the two halves need a fixed height to scroll each on its own.
+                "@2xl/canvas:[@media(height<45rem)]:h-[min(100%-var(--clear)-0.75rem,max(68%,24rem))]",
+              )),
       )}
     >
       <header className="flex shrink-0 items-center gap-1 border-b py-1 pr-1 pl-3">
@@ -221,6 +247,24 @@ function Surface({
         <h2 id={titleId} className="text-foreground min-w-0 flex-1 truncate text-sm font-semibold">
           {node.data.label ?? t(`blocks.${blockId}.title`, { defaultValue: blockId })}
         </h2>
+        {!windowed && (
+          <button
+            type="button"
+            onClick={() => {
+              setView(view === "settings" ? "result" : "settings");
+            }}
+            className={cn(
+              "text-foreground hover:bg-surface-2 hidden h-8 shrink-0 cursor-pointer items-center rounded-md border px-2 text-xs font-medium @max-lg:[@media(height<45rem)]:inline-flex",
+              FOCUS,
+            )}
+          >
+            {view === "result"
+              ? t("panel.settings", { defaultValue: "Settings" })
+              : hasLivePreview(blockId)
+                ? t("panel.preview.title")
+                : t("panel.last_result")}
+          </button>
+        )}
         <HeaderButton
           label={t("panel.docs", { defaultValue: "Open the docs of this block" })}
           icon={CircleHelp}
@@ -258,13 +302,23 @@ function Surface({
           />
         )}
       </header>
-      <Loader key={node.id} node={node} windowed={windowed} {...body} />
+      <CrashGuard message={t("state.part_failed")} resetKey={node.id}>
+        <Loader
+          key={node.id}
+          node={node}
+          windowed={windowed}
+          view={windowed ? null : view}
+          {...body}
+        />
+      </CrashGuard>
     </section>
   );
 }
 
-type BodyProps = Pick<BlockPanelProps, "renderPreview" | "jobSize" | "windowed" | "prepare"> & {
+type BodyProps = Pick<BlockPanelProps, "renderPreview" | "windowed" | "prepare"> & {
   node: PipelineNode;
+  /** The half a small window shows; null: always both. */
+  view: View | null;
 };
 
 function Loader({ node, ...rest }: BodyProps) {
@@ -292,27 +346,55 @@ function guideOf(preview: LivePreviewResponse | null): SpectrumGuide | null {
     const values = rows.map((row) => row[i]).filter((v): v is number => typeof v === "number");
     return values.length === 0 ? null : values.reduce((a, b) => a + b, 0) / values.length;
   });
-  return { axis, signal, unit: preview?.axis_unit ?? "index" };
+  const thinned = axis.length >= PREVIEW_WIDTH;
+  return { axis, signal, unit: preview?.axis_unit ?? "index", thinned };
 }
 
 function Body({
   node,
   detail,
   renderPreview,
-  jobSize = null,
   windowed = false,
   prepare = flush,
+  view,
 }: BodyProps & { detail: BlockDetail }) {
   const { t } = useTranslation();
   const { id: nodeId } = node;
   const blockId = detail.block_id;
   const expanded = usePanel((s) => s.expanded);
-  const live = hasLivePreview(blockId);
+  const scroller = useRef<HTMLDivElement>(null);
+  const outcome = useRef<HTMLDivElement>(null);
+  // The numbers of a validation stand below its fold map: "Results" goes to them, past the map.
+  useEffect(() => {
+    const body = scroller.current;
+    if (body === null) return;
+    const past = view === "result" && blockId === VALIDATION_BLOCK ? outcome.current : null;
+    if (past === null || body.firstElementChild === null) {
+      body.scrollTop = 0;
+      return;
+    }
+    const toNumbers = () => {
+      body.scrollTop += past.getBoundingClientRect().top - body.getBoundingClientRect().top - 12;
+    };
+    toNumbers();
+    // The map is still loading and pushes them down: stay with them until the user takes over.
+    const growing = new ResizeObserver(toNumbers);
+    growing.observe(body.firstElementChild);
+    const taken = new AbortController();
+    const stop = () => {
+      growing.disconnect();
+      taken.abort();
+    };
+    for (const input of ["wheel", "pointerdown", "keydown"]) {
+      body.addEventListener(input, stop, { signal: taken.signal, passive: true });
+    }
+    return stop;
+  }, [view, blockId]);
   const projectId = useProject((s) => s.project?.project_id ?? null);
   const issues = useProject((s) => s.checked?.issues ?? NO_ISSUES);
   const listedStale = useProject((s) => s.checked?.staleNodes.includes(nodeId) === true);
   const pipelineId = usePipeline((s) => s.meta?.pipeline_id ?? null);
-  const { connected, inputKey, datasets, yColumns, metadataColumns } = usePanelInput(nodeId);
+  const { connected, inputKey, metadataColumns } = usePanelInput(nodeId);
 
   const { params } = detail;
   const values = resolvedValues(params, node.data.params);
@@ -332,6 +414,17 @@ function Body({
   const [run, setRun] = useState({ computed, values });
   if (run.computed !== computed) setRun({ computed, values });
 
+  const offered = params.filter((p) => pickerOf(p) !== null && isVisible(p, values, params));
+  // A Validation block has the settings of the test that is edited, too.
+  const test = useTestParams(node);
+  const offeredByTest = [...test.main, ...test.more].filter((p) => pickerOf(p) !== null);
+  const needsValues =
+    offered.some((p) => readsValues(p, values)) ||
+    offeredByTest.some((p) => readsValues(p, test.values));
+  const input = useBlockInput(nodeId, needsValues);
+  // Nothing is wrong yet with a setting that waits for its first choice.
+  const unset = offered.find((p) => mustChoose(p, shown));
+
   const state = useLivePreview({
     open: connected || detail.inputs.length === 0,
     projectId,
@@ -341,7 +434,9 @@ function Body({
     params: shown,
     dragging: draft !== null,
     inputKey,
-    valid: params.every((p) => validateParam(p, shown[p.param_id], shown) === null),
+    valid:
+      unset === undefined &&
+      params.every((p) => validateParam(p, shown[p.param_id], shown) === null),
     // A run stores spectra that can stand in for the preview; of a split or a statistic the panel
     // has no such view, so those are always calculated.
     computedParams: run.computed && /^(preprocess|data)\./.test(blockId) ? run.values : null,
@@ -363,19 +458,33 @@ function Body({
 
   const { preview } = state;
   const guide = useMemo(() => guideOf(preview), [preview]);
-  const [first] = datasets;
-  const spectrum =
-    guide ??
-    (first === undefined || !connected
-      ? null
-      : { axis: [first.axis.min, first.axis.max], signal: [], unit: first.axis.unit });
+  const spectrum = guide ?? input.spectrum;
+  // Column names are known before a run; values are not.
+  const waitsForRun =
+    input.status === "not_run" &&
+    offered.length + offeredByTest.length > 0 &&
+    (needsValues || input.columns.length === 0);
+  // Inside a group the data come through the block before: there are results, but no live preview.
+  const inGroup = !connected && input.status !== "none";
+  const live = hasLivePreview(blockId) && !inGroup;
+  // Two points, the least there can be, are no spectrum: offer as many as there are now.
+  const inputFacts = useInputFacts(nodeId);
+  const points = (guide === null ? undefined : factsOfSpectrum(guide).points) ?? inputFacts.points;
+  const offersPoints =
+    blockId === "data.interpolate" &&
+    values["n_points"] === 2 &&
+    points !== undefined &&
+    points > 2;
+  const job = useJobSize(nodeId);
 
   // Its parameters can be shown on the group itself (T4.13b).
   const group = usePipeline((s) => s.groups.find((g) => g.node_ids.includes(nodeId)));
   const failed = useRun((s) => s.nodes[nodeId]);
+  const running = useExecution((s) => s.manualRunId !== null);
+  const hasResult = failed?.stored === true;
 
-  // "Try several": only a step or a model in front of a Validation block has something to compare
-  // (`_try_issues` of graph/groups.py).
+  // "Try several": a step or a model (`_try_issues` of graph/groups.py). Only a Validation block after
+  // it compares the values; until there is one, the panel says so.
   const compared = usePipeline(
     (s) =>
       /^(preprocess|data|select|model)\./.test(blockId) &&
@@ -384,21 +493,62 @@ function Body({
       ),
   );
 
+  const triesValues = compared || fitsExecGroup("one_of", node, []);
+  const tried = node.data.tryParams ?? {};
+  const blocks = useBlocks().data ?? [];
+
+  // A pill of the block was picked on the canvas: show its setting. The focus follows, unless the pill
+  // was only clicked and still has it.
+  const target = usePills((s) => (s.focus?.nodeId === nodeId ? s.focus : null));
+  const pill = blockId === VALIDATION_BLOCK ? null : target;
+  useEffect(() => {
+    if (pill === null) return undefined;
+    // After "More settings" has opened, and after the panel took the focus itself.
+    const frame = requestAnimationFrame(() => {
+      const editors = scroller.current?.querySelectorAll<HTMLElement>("[data-try-editor]") ?? [];
+      const editor = [...editors].find((el) => el.dataset["tryEditor"] === pill.pillId);
+      const { asked } = usePillEdit.getState();
+      usePillEdit.setState({ asked: false });
+      if (editor === undefined) return;
+      editor.scrollIntoView({ block: "nearest" });
+      if (!asked && document.activeElement?.closest("[data-pill]") != null) return;
+      (editor.querySelector<HTMLElement>("input") ?? editor.querySelector("button"))?.focus({
+        preventScroll: true,
+      });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }, [pill]);
+
   const field = (param: ParamSpec) => {
-    const own = compared ? (
-      <div key={param.param_id} className="flex min-w-0 flex-col gap-1">
-        {control(param)}
-        <TryValuesEditor
-          nodeId={nodeId}
-          param={param}
-          allValues={values}
-          label={t("panel.try_several")}
-          onChanged={changed}
-        />
-      </div>
-    ) : (
-      control(param)
-    );
+    const isTried = tried[param.param_id] !== undefined;
+    const own =
+      canTry(param) && (triesValues || isTried) ? (
+        <div key={param.param_id} className="flex min-w-0 flex-col gap-1">
+          {isTried && (
+            <span className="text-muted-foreground text-xs">
+              {t("panel.previewing", { defaultValue: "Previewing" })}
+            </span>
+          )}
+          {/* While several values are tried, the one above is only what the preview shows. */}
+          <div
+            data-previewing={isTried || undefined}
+            className="transition-opacity duration-(--dur-1) focus-within:opacity-100 hover:opacity-100 motion-reduce:transition-none data-previewing:opacity-70"
+          >
+            {withPoints(param)}
+          </div>
+          <TryValuesEditor
+            nodeId={nodeId}
+            param={param}
+            allValues={values}
+            label={t("panel.try_several")}
+            onChanged={changed}
+          />
+        </div>
+      ) : (
+        withPoints(param)
+      );
     if (group === undefined || windowed) return own;
     const pinned = (group.promoted_params ?? []).some(
       (p) => p.node_id === nodeId && p.param === param.param_id,
@@ -419,6 +569,20 @@ function Body({
       </div>
     );
   };
+  const withPoints = (param: ParamSpec) =>
+    offersPoints && param.param_id === "n_points" ? (
+      <div key={param.param_id} className="flex min-w-0 flex-col">
+        {control(param)}
+        <Proposal
+          name={String(points)}
+          onUse={() => {
+            commit("n_points", points);
+          }}
+        />
+      </div>
+    ) : (
+      control(param)
+    );
   const control = (param: ParamSpec) => {
     const { errors, warnings } = issuesForField(issues, nodeId, param.param_id);
     const onReset = () => {
@@ -429,9 +593,10 @@ function Body({
     const onCommit = (value: unknown) => {
       commit(param.param_id, value);
     };
-    return controlOf(param) === null ? (
+    return controlOf(param) === null && pickerOf(param) === null ? (
       <ParamField
         key={param.param_id}
+        nodeId={nodeId}
         param={param}
         value={values[param.param_id]}
         allValues={values}
@@ -443,20 +608,13 @@ function Body({
     ) : (
       <CuratedField
         key={param.param_id}
+        nodeId={nodeId}
         param={param}
         value={shown[param.param_id]}
         allValues={shown}
         engineErrors={errors}
         engineWarnings={warnings}
         spectrum={spectrum}
-        columns={
-          takesSeveralColumns(param)
-            ? values["target"] === "metadata"
-              ? metadataColumns
-              : yColumns
-            : columnsFor(param, values, datasets)
-        }
-        hasReplicates={datasets.some((d) => d.has_groups)}
         onPreview={(value) => {
           // Only a setting the block marks (§5.1 `preview`) asks for previews on the way.
           if (param.preview === true) setDraft({ paramId: param.param_id, value });
@@ -470,26 +628,79 @@ function Body({
   // The tests have controls of their own, not a field of JSON text.
   const fields = validates ? params.filter((p) => p.param_id !== "tests") : params;
   const { main, more } = splitParams(fields.filter((p) => isVisible(p, values, params)));
-  const moreHasProblem = more.some(
-    (p) =>
-      issuesForField(issues, nodeId, p.param_id).errors.length > 0 ||
-      validateParam(p, values[p.param_id], values) !== null,
-  );
+  const reveal = pill !== null && more.some((p) => p.param_id === pill.pillId) ? pill : null;
+  const moreHasProblem =
+    more.some(
+      (p) =>
+        issuesForField(issues, nodeId, p.param_id).errors.length > 0 ||
+        validateParam(p, values[p.param_id], values) !== null,
+    ) ||
+    (validates && test.more.some((p) => test.problems(p.param_id, "error").length > 0));
 
   return (
-    <div className="@container min-h-0 flex-1 overflow-y-auto">
+    // No container of its own: the halves and the button between them (in the header) are measured
+    // on the panel, so none is hidden without the other.
+    <div ref={scroller} className="relative min-h-0 flex-1 overflow-y-auto">
       <div className="grid min-h-full @lg:h-full @lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <section
           aria-label={t("panel.settings", { defaultValue: "Settings" })}
-          className="flex min-w-0 flex-col gap-3 p-3 @lg:overflow-y-auto"
+          className={cn(
+            "flex min-w-0 flex-col gap-3 p-3 @lg:overflow-y-auto",
+            view === "result" && ONE_HALF,
+          )}
         >
+          {waitsForRun && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <p role="status" className="text-muted-foreground min-w-0 flex-1 basis-40 text-xs">
+                {t("panel.pick.not_run")}
+              </p>
+              {!windowed && input.sourceId !== undefined && (
+                <Button
+                  className="text-xs"
+                  disabled={running}
+                  onClick={() => {
+                    void startRun({ targets: [input.sourceId ?? ""], lane: "manual" });
+                  }}
+                >
+                  {t("panel.pick.run")}
+                </Button>
+              )}
+            </div>
+          )}
           {params.length === 0 && !validates && (
             <p className="text-muted-foreground text-xs">{t("inspector.no_params")}</p>
           )}
-          {validates && <TestSettings node={node} changed={changed} />}
-          {main.map(field)}
-          <MoreSettings problem={moreHasProblem}>
-            {more.map(field)}
+          {!compared && Object.keys(tried).length > 0 && (
+            <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <p className="text-muted-foreground min-w-0 flex-1 basis-40 text-xs">
+                {t("panel.try_no_validation", {
+                  defaultValue: "Values are not chosen yet. Add Validation.",
+                })}
+              </p>
+              {/* Another window cannot add a block to the canvas. */}
+              {!windowed && (
+                <Button
+                  className="text-xs"
+                  onClick={() => {
+                    const added = addValidation(nodeId, blocks);
+                    // Without a model there is nothing to wire: its own panel says what it lacks.
+                    if (!added.wired) usePanel.getState().openPanel(added.id);
+                  }}
+                >
+                  {t("panel.add_validation", { defaultValue: "Add Validation" })}
+                </Button>
+              )}
+            </div>
+          )}
+          <PickerInputContext value={input}>
+            {validates && <TestSettings node={node} columns={metadataColumns} changed={changed} />}
+            {main.map(field)}
+          </PickerInputContext>
+          <MoreSettings problem={moreHasProblem} reveal={reveal}>
+            <PickerInputContext value={input}>
+              {validates && <TestParams node={node} part="more" changed={changed} />}
+              {more.map(field)}
+            </PickerInputContext>
             <NoteField
               label={t("inspector.note")}
               value={node.data.notes ?? ""}
@@ -502,46 +713,49 @@ function Body({
         <div
           className={cn(
             "flex min-w-0 flex-col gap-3 border-t p-3 @lg:overflow-y-auto @lg:border-t-0 @lg:border-l",
+            view === "settings" && ONE_HALF,
+            view === "result" && "@max-lg:[@media(height<45rem)]:border-t-0",
             // At its small size the panel shows a whole plot without scrolling.
             !windowed && !expanded && "[--plot-max-h:clamp(5rem,14vh,12rem)]",
           )}
         >
-          {failed?.state === "error" && (
-            <p
-              role="alert"
-              className="border-state-error text-state-error rounded-md border px-2 py-1.5 text-xs leading-relaxed"
-            >
-              {nodeErrorText(failed.error, t)}
-            </p>
-          )}
-          {!windowed && (
-            <ModelExport
-              blockId={blockId}
-              nodeId={nodeId}
-              suggestedName={node.data.label ?? t(detail.title_key, { defaultValue: blockId })}
-            />
-          )}
+          {/* The live preview says it itself, about the settings as they are now. */}
+          {failed?.state === "error" &&
+            !(live && (state.error !== null || unset !== undefined)) && (
+              <p
+                role="alert"
+                className="border-state-error text-state-error rounded-md border px-2 py-1.5 text-xs leading-relaxed"
+              >
+                {nodeErrorText(failed.error, t, blockId)}
+              </p>
+            )}
           {live ? (
             <LivePreview
               nodeId={nodeId}
               sameSamples={keepsSamples(blockId)}
               state={state}
               connected={connected}
+              unset={unset === undefined ? null : paramLabel(unset, t)}
               render={renderPreview}
+              full={windowed || expanded}
             />
           ) : (
-            <>
-              {validates && (
-                <ValidationMap
-                  node={node}
-                  changed={changed}
-                  columns={metadataColumns}
-                  samples={connected ? (datasets[0]?.n_samples ?? null) : null}
+            <LastResult
+              nodeId={nodeId}
+              connected={connected || inGroup || detail.inputs.length === 0}
+              full={windowed || expanded}
+              numbers={outcome}
+            >
+              {!windowed && hasResult && (
+                <ModelExport
+                  blockId={blockId}
+                  nodeId={nodeId}
+                  suggestedName={node.data.label ?? t(detail.title_key, { defaultValue: blockId })}
                 />
               )}
-              {/* The fold map gives the number of fits itself. */}
-              <LastResult nodeId={nodeId} jobSize={validates ? null : jobSize} detail={detail} />
-            </>
+              {!validates && job !== null && <JobSummary job={job} />}
+              {validates && <ValidationMap node={node} changed={changed} />}
+            </LastResult>
           )}
         </div>
       </div>
@@ -566,32 +780,110 @@ function useEditedTest(node: PipelineNode): ValidationTest | undefined {
   return all.find((test) => test.id === focus) ?? all[0];
 }
 
-/** Which test is edited, and the settings of its own block (folds, repeats, rounds, seed). */
-function TestSettings({ node, changed }: { node: PipelineNode; changed: () => void }) {
-  const { t } = useTranslation();
-  const tests = testsOf(node.data);
+/** The settings of the edited test's own block (folds, repeats, rounds, seed), split like a block's. */
+function useTestParams(node: PipelineNode) {
   const edited = useEditedTest(node);
   const issues = useProject((s) => s.checked?.issues ?? NO_ISSUES);
-  // A test set is set up beside the fold map; own folds from a column have no block.
-  const blockId = edited?.type === "test_set" ? undefined : TEST_BLOCKS[edited?.type ?? ""];
+  // Folds from a column have settings of their own, and so has a test set, but for its random seed.
+  const split = edited?.type === "test_set" ? splitOf(edited) : null;
+  const blockId =
+    node.data.blockId !== VALIDATION_BLOCK
+      ? undefined
+      : split === null
+        ? TEST_BLOCKS[edited?.type ?? ""]
+        : split.block_id;
   const detail = useBlockDetail(blockId ?? null).data;
-  if (edited === undefined) return null;
   const params = (blockId === undefined ? undefined : detail?.params) ?? [];
-  const values = resolvedValues(params, edited.params);
-  const save = (next: ValidationTest["params"]) => {
-    const test = { ...edited, params: next };
-    usePipeline.getState().setTests(node.id, withTest(tests, edited.id, test));
-    changed();
-  };
+  const stored = split === null ? edited?.params : split.params;
+  const values = resolvedValues(params, stored);
+  const shown = params.filter((p) => isVisible(p, values, params));
   // The engine names the test at fault, and the setting of it in `value`.
   const problems = (paramId: string, severity: Issue["severity"]) =>
     issues.filter(
       (i) =>
         i.node_id === node.id &&
         i.severity === severity &&
-        i.params["test"] === edited.id &&
+        i.params["test"] === edited?.id &&
         i.params["value"] === paramId,
     );
+  return {
+    edited,
+    stored,
+    values,
+    problems,
+    ...(split === null
+      ? splitParams(shown)
+      : { main: [], more: shown.filter((p) => p.param_id === "seed") }),
+  };
+}
+
+function TestParams({
+  node,
+  part,
+  changed,
+}: {
+  node: PipelineNode;
+  part: "main" | "more";
+  changed: () => void;
+}) {
+  const { edited, stored, values, problems, ...parts } = useTestParams(node);
+  if (edited === undefined) return null;
+  const save = (own: NonNullable<ValidationTest["params"]>) => {
+    const params =
+      edited.type === "test_set" ? { split: { ...splitOf(edited), params: own } } : own;
+    const tests = withTest(testsOf(node.data), edited.id, { ...edited, params });
+    usePipeline.getState().setTests(node.id, tests);
+    changed();
+  };
+  return parts[part].map((p) => (
+    <ParamField
+      key={`${edited.id}.${p.param_id}`}
+      nodeId={node.id}
+      param={p}
+      value={values[p.param_id]}
+      allValues={values}
+      engineErrors={problems(p.param_id, "error")}
+      engineWarnings={problems(p.param_id, "warning")}
+      onChange={(value) => {
+        if (sameValue(value, values[p.param_id])) return;
+        save({ ...stored, [p.param_id]: value });
+      }}
+      onReset={() => {
+        const rest = Object.entries(stored ?? {}).filter(([id]) => id !== p.param_id);
+        save(Object.fromEntries(rest));
+      }}
+    />
+  ));
+}
+
+/** Which test is edited, how it divides the samples, and its first settings. */
+function TestSettings({
+  node,
+  columns,
+  changed,
+}: {
+  node: PipelineNode;
+  /** The metadata columns of the data. */
+  columns: readonly string[];
+  changed: () => void;
+}) {
+  const { t } = useTranslation();
+  const tests = testsOf(node.data);
+  const edited = useEditedTest(node);
+  const chooses = usePipeline((s) => {
+    const open = openChoices(node.id, s);
+    const isLv = (id: string) =>
+      LV_MODELS.has(s.nodes.find((n) => n.id === id)?.data.blockId ?? "");
+    return (
+      open.groups.length + open.tried.length > 0 ||
+      chainedEdges(s.edges, s.execGroups).some((e) => e.target === node.id && isLv(e.source))
+    );
+  });
+  if (edited === undefined) return null;
+  const replace = (test: ValidationTest) => {
+    usePipeline.getState().setTests(node.id, withTest(tests, edited.id, test));
+    changed();
+  };
   const nameOf = (test: ValidationTest) => {
     const block = TEST_BLOCKS[test.type];
     return block === undefined
@@ -630,26 +922,38 @@ function TestSettings({ node, changed }: { node: PipelineNode; changed: () => vo
           ))}
         </div>
       )}
-      {params
-        .filter((p) => isVisible(p, values, params))
-        .map((p) => (
-          <ParamField
-            key={`${edited.id}.${p.param_id}`}
-            param={p}
-            value={values[p.param_id]}
-            allValues={values}
-            engineErrors={problems(p.param_id, "error")}
-            engineWarnings={problems(p.param_id, "warning")}
-            onChange={(value) => {
-              if (sameValue(value, values[p.param_id])) return;
-              save({ ...edited.params, [p.param_id]: value });
-            }}
-            onReset={() => {
-              const rest = Object.entries(edited.params ?? {}).filter(([id]) => id !== p.param_id);
-              save(Object.fromEntries(rest));
-            }}
-          />
-        ))}
+      <TestTools
+        tests={tests}
+        edited={edited}
+        chooses={chooses}
+        onChange={(next, shown) => {
+          usePipeline.getState().setTests(node.id, next);
+          usePills.setState({ focus: { nodeId: node.id, pillId: shown } });
+          changed();
+        }}
+      />
+      {edited.type === "test_set" && (
+        <TestSetSettings
+          choice={choiceOf(edited)}
+          columns={columns}
+          onChange={(choice) => {
+            replace(withChoice(edited, choice));
+          }}
+        />
+      )}
+      {isFolds(edited) && (
+        <FoldSettings
+          choice={{
+            scheme: edited.type as FoldScheme,
+            column: String(edited.params?.["column"] ?? ""),
+          }}
+          columns={columns}
+          onChange={(choice) => {
+            replace(withScheme(edited, choice));
+          }}
+        />
+      )}
+      <TestParams node={node} part="main" changed={changed} />
     </>
   );
 }
@@ -664,28 +968,56 @@ const SPLITS: Readonly<Record<TestMethod, string>> = {
   duplex: "split.duplex",
 };
 
-/** What the file has as `split` of a test set (`DEFAULT_SPLIT` of validation.py without it). */
+/** The split block a test set is drawn with, `split.random` without one (`DEFAULT_SPLIT`). */
+function splitOf(test: ValidationTest): { block_id: string; params: Record<string, unknown> } {
+  const split = (test.params?.["split"] ?? {}) as {
+    block_id?: string;
+    params?: Record<string, unknown>;
+  };
+  return { block_id: split.block_id ?? SPLITS.random, params: split.params ?? {} };
+}
+
+/** What the file has as `split` of a test set. */
 function choiceOf(test: ValidationTest): TestSetChoice {
-  const split = (test.params?.["split"] ?? {}) as { block_id?: string; params?: object };
-  const params = (split.params ?? {}) as { test_fraction?: number; column?: string };
+  const { block_id, params: own } = splitOf(test);
+  const params = own as {
+    test_fraction?: number;
+    column?: string;
+    group_by?: string;
+    group_column?: string;
+  };
   const methods = Object.keys(SPLITS) as TestMethod[];
   return {
-    method: methods.find((m) => SPLITS[m] === split.block_id) ?? "random",
+    method: methods.find((m) => SPLITS[m] === block_id) ?? "random",
     share: params.test_fraction ?? 0.25,
     column: params.column ?? "",
+    group_column: params.group_by === "metadata" ? (params.group_column ?? "") : "",
   };
 }
 
 function withChoice(test: ValidationTest, choice: TestSetChoice): ValidationTest {
-  const { method, share, column } = choice;
-  const before = (test.params?.["split"] ?? {}) as { params?: object };
+  const { method, share, column, group_column = "" } = choice;
+  // The seed and other settings stay while the method does.
+  const before = choiceOf(test).method === method ? { ...splitOf(test).params } : {};
+  // Without a column any more the replicates are the groups again, the default of `split.by_group`.
+  if (before["group_by"] === "metadata") {
+    delete before["group_by"];
+    delete before["group_column"];
+  }
   const own =
     method === "from_column"
       ? { column }
-      : { test_fraction: share, ...(method === "by_group" ? { select_by: "fraction" } : {}) };
-  // The seed and other settings stay while the method does.
-  const params = choiceOf(test).method === method ? { ...before.params, ...own } : own;
-  return { ...test, params: { split: { block_id: SPLITS[method], params } } };
+      : method !== "by_group"
+        ? { test_fraction: share }
+        : {
+            test_fraction: share,
+            select_by: "fraction",
+            ...(group_column === "" ? {} : { group_by: "metadata", group_column }),
+          };
+  return {
+    ...test,
+    params: { split: { block_id: SPLITS[method], params: { ...before, ...own } } },
+  };
 }
 
 const WITH_K = new Set(["kfold", "venetian", "contiguous", "repeated_kfold", "group_kfold"]);
@@ -704,13 +1036,34 @@ function withScheme(test: ValidationTest, { scheme, column }: FoldChoice): Valid
   return { ...test, type: scheme, params };
 }
 
-/** The folds of a stored result, from its table of predictions (DATA_MODEL.md §4.4). */
-function foldsOf(columns: PredictionColumns, isTestSet: boolean): FoldMapData | null {
+/** Schemes that judge every sample they may use: what they leave out is the test set. */
+const JUDGES_ALL = new Set([
+  "kfold",
+  "venetian",
+  "contiguous",
+  "loo",
+  "repeated_kfold",
+  "group_kfold",
+]);
+
+/**
+ * The folds of a stored result, from its table of predictions (DATA_MODEL.md §4.4), which has only the
+ * samples its test judged. `all`: every sample the model gets, where that is known; the others are then
+ * those a test set learns from, or those the folds leave to it.
+ */
+function foldsOf(
+  columns: PredictionColumns,
+  isTestSet: boolean,
+  all: readonly number[] = [],
+): FoldMapData | null {
   const { row_index: index, fold, repeat } = columns;
   if (index === undefined || fold === undefined || repeat === undefined) return null;
   const order = Array.from(index, Number);
   const rows = [...new Set(order)].sort((a, b) => a - b);
-  if (isTestSet) return { rows, folds: [], test: rows };
+  const known = new Set(rows);
+  const others = all.filter((row) => !known.has(row));
+  const drawn = [...rows, ...others].sort((a, b) => a - b);
+  if (isTestSet) return { rows: drawn, folds: [], test: rows };
   const held = new Map<string, { fold: number; repeat: number; validation: number[] }>();
   order.forEach((row, i) => {
     const at = { fold: Number(fold[i]), repeat: Number(repeat[i]) };
@@ -725,30 +1078,43 @@ function foldsOf(columns: PredictionColumns, isTestSet: boolean): FoldMapData | 
       const judged = new Set(entry.validation);
       return { ...entry, train: rows.filter((row) => !judged.has(row)) };
     });
-  return { rows, folds, test: [] };
+  return { rows: drawn, folds, test: others };
+}
+
+/** What the tests will do, for the time before a run: the first folds, and the test set. */
+function planOf(tests: readonly ValidationTest[]): FoldPlan {
+  const testSet = tests.find((test) => test.type === "test_set");
+  const shuffled = tests.find((test) => test.type === "permutation");
+  const folds: Omit<ValidationTest, "id"> | undefined =
+    tests.find(isFolds) ??
+    testSet?.inner ??
+    (shuffled === undefined
+      ? undefined
+      : ((shuffled.params?.["folds"] as ValidationTest | undefined) ?? { type: "kfold" }));
+  const choice = testSet === undefined ? null : choiceOf(testSet);
+  return {
+    folds: folds === undefined ? 0 : foldCount(folds),
+    testShare: choice === null ? 0 : choice.method === "from_column" ? null : choice.share,
+  };
 }
 
 /**
- * Up to how many rounds the block still runs by itself: permutation rounds if it has that test, else
- * folds. The fits grow in a straight line with them, so the engine's own count gives the slope.
- * `null` where it is not one line (combinations, several tests) or no limit is set.
+ * Every sample the model before a Validation block gets, by `row_index`; `undefined` until it is known.
+ * It is read only while `wanted`, and not past a block that may leave samples out.
  */
-function roundsWithin(
-  { fits, values, fits_limit, values_limit }: NodeLimits,
-  tests: readonly ValidationTest[],
-  samples: number,
-): number | null {
-  if (fits === null || values === null || fits_limit === null || values_limit === null) return null;
-  const most = Math.min(fits_limit, Math.floor((values_limit * fits) / values));
-  const count = ({ type, params }: Omit<ValidationTest, "id">) =>
-    foldCount(TEST_BLOCKS[type] ?? "", params ?? {}, samples);
-  const [only, ...others] = tests;
-  if (only === undefined || others.length > 0 || only.inner !== undefined) return null;
-  if (only.type !== "permutation") return count(only) === fits - 1 ? most - 1 : null;
-  const each = count((only.params?.["folds"] as ValidationTest | undefined) ?? { type: "kfold" });
-  const rounds = Number(only.params?.["n_permutations"] ?? 100);
-  if (each === null || fits !== each * rounds + 1) return null;
-  return Math.floor((most - 1) / each);
+function useModelRows(nodeId: string, wanted: boolean): readonly number[] | undefined {
+  const model = usePipeline((s) => {
+    const wires = chainedEdges(s.edges, s.execGroups);
+    const id = wires.find((e) => e.target === nodeId)?.source;
+    const keeps = (blockId = "") =>
+      blockId === "data.dataset" || blockId.startsWith("select.") || keepsSamples(blockId);
+    return id !== undefined &&
+      upstreamOf(id, wires).every((up) => keeps(s.nodes.find((n) => n.id === up)?.data.blockId))
+      ? id
+      : "";
+  });
+  const rows = useBlockInput(model, wanted && model !== "").table?.["row_index"];
+  return useMemo(() => (rows === undefined ? undefined : Array.from(rows, Number)), [rows]);
 }
 
 /** Did an outer fold choose these steps? Its `chain` is JSON of the steps and the model. */
@@ -760,22 +1126,10 @@ function chose(chain: string, steps: readonly ChosenStep[]): boolean {
   );
 }
 
-function ValidationMap({
-  node,
-  changed,
-  columns,
-  samples,
-}: {
-  node: PipelineNode;
-  changed: () => void;
-  columns: readonly string[];
-  /** `null` while no data is connected. */
-  samples: number | null;
-}) {
+function ValidationMap({ node, changed }: { node: PipelineNode; changed: () => void }) {
   const { t } = useTranslation();
   const nodeId = node.id;
   const tests = testsOf(node.data);
-  const edited = useEditedTest(node);
   const limits = useProject((s) => s.checked?.limits?.[nodeId]);
   const projectId = useProject((s) => s.project?.project_id);
   const nodes = usePipeline((s) => s.nodes);
@@ -783,6 +1137,7 @@ function ValidationMap({
   const execGroups = usePipeline((s) => s.execGroups);
   const blocks = useBlocks().data ?? [];
   const open = openChoices(nodeId, { nodes, edges, execGroups });
+  const job = useJobSize(nodeId);
 
   const output = useNodeOutputs(nodeId).list.find((o) => o.port_id === "results");
   const summary = output !== undefined && "metrics" in output.summary ? output.summary : undefined;
@@ -793,22 +1148,24 @@ function ValidationMap({
     staleTime: Infinity,
     queryFn: () => resultColumns(projectId ?? "", output?.result_key ?? ""),
   });
-  const map = table.data === undefined ? null : foldsOf(table.data, summary?.kind === "test_set");
-
-  const setTests = (next: readonly ValidationTest[]) => {
-    usePipeline.getState().setTests(nodeId, next);
-    changed();
-  };
-  const folds = edited !== undefined && isFolds(edited) ? edited : flatTests(tests).find(isFolds);
-  const testSet = tests.find((test) => test.type === "test_set");
-  // The first test gives the number on the node, so it is the one that must not choose and judge.
   const [first] = tests;
-  const choosesAndJudges =
-    open.groups.length + open.tried.length > 0 &&
-    first !== undefined &&
-    first.type !== "permutation" &&
-    first.inner === undefined;
-  const rounds = limits === undefined ? null : roundsWithin(limits, tests, samples ?? 0);
+  const isTestSet = summary?.kind === "test_set";
+  // The table has the samples of one test: with a test set as well, the others are told from the input.
+  const divided =
+    isTestSet ||
+    (JUDGES_ALL.has(first?.type ?? "") && tests.some((test) => test.type === "test_set"));
+  const all = useModelRows(nodeId, summary !== undefined && divided);
+  const map =
+    table.data === undefined ? null : foldsOf(table.data, isTestSet, divided ? all : undefined);
+
+  // A test set cannot choose at all. Else the first test gives the number on the node, so it is the
+  // one that must not choose and judge.
+  const chooses = open.groups.length + open.tried.length > 0;
+  const bareTestSet = tests.find((test) => test.type === "test_set" && test.inner === undefined);
+  const lacksInner = !chooses
+    ? undefined
+    : (bareTestSet ??
+      (first?.type !== "permutation" && first?.inner === undefined ? first : undefined));
 
   // ---- The winner of each model ----
   const compared = comparisonOf(summary) ?? [];
@@ -856,64 +1213,46 @@ function ValidationMap({
   };
 
   return (
-    // shortcut: ValidationFoldMap has one text for "no folds", and it asks for data. With data it is
-    // hidden here in favour of the line below, until a prop of ValidationFoldMap says which.
-    <div
-      className={cn(
-        "flex min-w-0 flex-col gap-2",
-        map === null && samples !== null && "[&>div>p:first-of-type]:hidden",
-      )}
-    >
-      {map === null && samples !== null && (
-        <span role="status" className="text-muted-foreground text-xs">
-          {t("panel.validation.run_first", { defaultValue: "Run this block to see its folds." })}
-        </span>
-      )}
-      <ValidationFoldMap
-        map={map}
-        fits={limits?.fits ?? null}
-        autoRun={
-          limits?.wait_reason === "fits" || limits?.wait_reason === "values"
-            ? { limit: 0, waits: true }
-            : rounds === null
-              ? undefined
-              : { limit: rounds, waits: false }
-        }
-        columns={columns}
-        testSet={testSet && choiceOf(testSet)}
-        onTestSetChange={(choice) => {
-          if (testSet === undefined) return;
-          setTests(withTest(tests, testSet.id, withChoice(testSet, choice)));
-        }}
-        folds={
-          folds && {
-            scheme: folds.type as FoldScheme,
-            column: String(folds.params?.["column"] ?? ""),
-          }
-        }
-        onFoldsChange={(choice) => {
-          if (folds !== undefined) setTests(withTest(tests, folds.id, withScheme(folds, choice)));
-        }}
-        results={results}
-        yUnit={summary?.y_unit ?? undefined}
-        agreement={agreement}
-        onUse={usable.length + open.tried.length === 0 ? undefined : onUse}
-        onAddInner={
-          choosesAndJudges
-            ? () => {
-                setTests(withInnerFolds(tests, first.id));
-              }
-            : undefined
-        }
-      />
-    </div>
+    <ValidationFoldMap
+      map={map}
+      plan={summary === undefined && tests.length > 0 ? planOf(tests) : undefined}
+      job={job}
+      waits={["fits", "values", "memory"].includes(limits?.wait_reason ?? "")}
+      results={results}
+      yUnit={summary?.y_unit ?? undefined}
+      agreement={agreement}
+      onUse={usable.length + open.tried.length === 0 ? undefined : onUse}
+      testSetChooses={bareTestSet !== undefined}
+      onAddInner={
+        lacksInner === undefined
+          ? undefined
+          : () => {
+              usePipeline.getState().setTests(nodeId, withInnerFolds(tests, lacksInner.id));
+              changed();
+            }
+      }
+    />
   );
 }
 
-function MoreSettings({ problem, children }: { problem: boolean; children: ReactNode }) {
+function MoreSettings({
+  problem,
+  reveal,
+  children,
+}: {
+  problem: boolean;
+  /** One of the settings in here was asked for; every new object asks again. */
+  reveal: object | null;
+  children: ReactNode;
+}) {
   const { t } = useTranslation();
   const id = useId();
   const [choice, setChoice] = useState<boolean | null>(null);
+  const [asked, setAsked] = useState<object | null>(null);
+  if (reveal !== asked) {
+    setAsked(reveal);
+    if (reveal !== null) setChoice(true);
+  }
   // A setting with an error is never left out of sight.
   const open = choice ?? problem;
   return (
@@ -940,52 +1279,57 @@ function MoreSettings({ problem, children }: { problem: boolean; children: React
   );
 }
 
+/** Says which of the two the right half shows: the settings as they are now, or the last run. */
+function HalfTitle({ children }: { children: string }) {
+  return <h3 className="text-foreground text-xs font-semibold">{children}</h3>;
+}
+
 function LivePreview({
   nodeId,
   sameSamples,
   state,
   connected,
+  unset,
   render,
+  full,
 }: {
   nodeId: string;
   sameSamples: boolean;
   state: LivePreviewState;
   connected: boolean;
+  /** The name of a setting that must be chosen first. */
+  unset: string | null;
   render: BlockPanelProps["renderPreview"];
+  full: boolean;
 }) {
   const { t } = useTranslation();
   const { preview, loading, staleDimmed, error } = state;
-  if (state.fromRun) return <ResultViewer nodeId={nodeId} />;
+  if (state.fromRun) return <LastResult nodeId={nodeId} connected full={full} />;
+  const message = !connected
+    ? t("panel.preview.not_connected")
+    : unset !== null
+      ? t("panel.preview.unset", { name: unset })
+      : preview !== null || error !== null
+        ? null
+        : t(loading ? "panel.preview.loading" : "panel.preview.invalid");
   return (
     <section
-      aria-label={t("panel.preview.title", { defaultValue: "Live preview" })}
+      aria-label={t("panel.preview.title")}
       aria-busy={loading}
+      data-sampled={state.sampled}
       className="flex min-w-0 flex-col gap-2"
     >
-      <div className="flex min-h-5 items-center justify-between gap-2">
-        <h3 className="text-foreground text-xs font-semibold">
-          {t("panel.preview.title", { defaultValue: "Live preview" })}
-        </h3>
-        {preview !== null && (
-          <span className="text-muted-foreground flex gap-2 text-xs tabular-nums">
-            {state.sampled && (
-              <span>{t("panel.preview.sampled", { defaultValue: "Some spectra only" })}</span>
-            )}
-            <span data-testid="preview-elapsed" className="min-w-[7ch] text-right">
-              {t("panel.preview.elapsed", {
-                ms: Math.round(preview.elapsed_ms),
-                defaultValue: "{{ms, number}} ms",
-              })}
-            </span>
-          </span>
-        )}
-      </div>
-      {error !== null && (
+      {message === null ? (
+        <HalfTitle>{t("panel.preview.title")}</HalfTitle>
+      ) : (
+        <p className="text-muted-foreground text-xs">{message}</p>
+      )}
+      {error !== null && message === null && (
         <p role="alert" className="text-state-error text-xs">
           {errorText(error, t)}
         </p>
       )}
-      {preview !== null ? (
+      {preview !== null && message === null && (
         <div
           data-testid="live-preview"
           data-stale={staleDimmed}
@@ -1000,68 +1344,40 @@ function LivePreview({
             render(preview, state)
           )}
         </div>
-      ) : (
-        error === null && (
-          <p className="text-muted-foreground text-xs">
-            {!connected
-              ? t("panel.preview.not_connected", {
-                  defaultValue: "Connect data to this block to see a preview.",
-                })
-              : loading
-                ? t("panel.preview.loading", { defaultValue: "Calculating the preview…" })
-                : t("panel.preview.invalid", {
-                    defaultValue: "Correct the marked setting to see a preview.",
-                  })}
-          </p>
-        )
       )}
     </section>
   );
 }
 
-/** Blocks without a live preview: what the last run gave, and how big the next one is. */
+/** What the last run gave, below `children`. */
 function LastResult({
   nodeId,
-  detail,
-  jobSize,
+  connected,
+  full,
+  numbers,
+  children,
 }: {
   nodeId: string;
-  detail: BlockDetail;
-  jobSize: JobSize | null;
+  connected: boolean;
+  full: boolean;
+  /** Is given the part below `children`. */
+  numbers?: Ref<HTMLDivElement>;
+  children?: ReactNode;
 }) {
   const { t } = useTranslation();
-  const heavy = /^(model|validate)\./.test(detail.block_id);
+  const stored = useRun((s) => s.nodes[nodeId]?.stored === true);
+  if (!stored && !connected) {
+    return <p className="text-muted-foreground text-xs">{t("panel.connect_result")}</p>;
+  }
   return (
     <>
+      {stored && <HalfTitle>{t("panel.last_result")}</HalfTitle>}
+      {children}
       <PlotSelectionProvider nodeId={nodeId}>
-        <ResultViewer nodeId={nodeId} />
+        <div ref={numbers} className="min-w-0">
+          <ResultViewer nodeId={nodeId} full={full} />
+        </div>
       </PlotSelectionProvider>
-      {heavy && (
-        <p className="text-muted-foreground text-xs">
-          {t("panel.no_live", {
-            defaultValue: "Models and validation have no live preview. Run the block to update it.",
-          })}
-        </p>
-      )}
-      {jobSize !== null && (
-        <dl
-          aria-label={t("panel.job.title", { defaultValue: "Job size" })}
-          className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 text-xs"
-        >
-          <dt className="text-muted-foreground">
-            {t("panel.job.fits", { defaultValue: "Model fits" })}
-          </dt>
-          <dd className="text-right font-mono tabular-nums">
-            {t("panel.job.number", { n: jobSize.fits, defaultValue: "{{n, number}}" })}
-          </dd>
-          <dt className="text-muted-foreground">
-            {t("panel.job.values", { defaultValue: "Values to compute" })}
-          </dt>
-          <dd className="text-right font-mono tabular-nums">
-            {t("panel.job.number", { n: jobSize.values, defaultValue: "{{n, number}}" })}
-          </dd>
-        </dl>
-      )}
     </>
   );
 }

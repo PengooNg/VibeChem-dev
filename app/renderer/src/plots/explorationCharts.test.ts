@@ -54,7 +54,7 @@ describe("axes that count (F-15)", () => {
     const spec = folds(3);
     expect(spec.markers).toBe("only");
     draw(spec);
-    expect(xTicks(spec)).toEqual(["0", "1", "2"]);
+    expect(xTicks(spec)).toEqual(["1", "2", "3"]);
     // Zoomed in between two folds there is still no 1.5.
     const { plot, setRange } = draw(spec);
     drawn.clear();
@@ -70,7 +70,7 @@ describe("axes that count (F-15)", () => {
     draw(spec);
     expect(xTicks(spec)).toEqual(["1", "2", "3"]);
     // Every read-out of the column keeps its trailing zeros (U08).
-    expect(spec.readouts.map((text) => /\d\.\d+/.exec(text)?.[0])).toEqual([
+    expect(spec.readouts.map(({ values }) => /\d\.\d+/.exec(values[0]?.[1] ?? "")?.[0])).toEqual([
       "2.000",
       "1.500",
       "1.250",
@@ -96,7 +96,7 @@ describe("hover", () => {
     const spec = folds(4);
     const { plot, onReadout } = draw(spec);
     drawn.clear();
-    plot.setCursor({ left: plot.valToPos(2, "x"), top: plot.valToPos(1.2, "y") });
+    plot.setCursor({ left: plot.valToPos(3, "x"), top: plot.valToPos(1.2, "y") });
     plot.batch(() => undefined);
     expect(onReadout).toHaveBeenLastCalledWith(spec.readouts[2]);
     expect(drawn.alphas.filter((alpha) => alpha < 1)).toHaveLength(3);
@@ -118,10 +118,10 @@ describe("hover", () => {
       ...folds(3),
       kind: "line",
       lines: [line("low", 1.02, 0), line("high", 1.18, 1)],
-      lineReadout: (hit, index) => `${hit.label} ${String(index)}`,
+      lineReadout: (hit, index) => ({ name: `${hit.label} ${String(index)}`, values: [] }),
     });
     plot.setCursor({ left: plot.valToPos(1, "x"), top: plot.valToPos(1.17, "y") });
-    expect(onReadout).toHaveBeenLastCalledWith("high 1");
+    expect(onReadout).toHaveBeenLastCalledWith({ name: "high 1", values: [] });
   });
 });
 
@@ -141,7 +141,42 @@ describe("zoom and lock", () => {
     expect(plot.scales["x"]?.max).toBe(3);
     setLocked(false);
     reset();
-    expect(plot.scales["x"]?.max).toBe(9.5);
+    expect(plot.scales["x"]?.max).toBe(10.5);
+  });
+
+  it("pans with middle-button drag and Space+drag, and not while locked", () => {
+    const { plot, setLocked } = draw(folds(10));
+    const range = (): [number, number, number, number] => [
+      plot.scales["x"]?.min ?? 0,
+      plot.scales["x"]?.max ?? 0,
+      plot.scales["y"]?.min ?? 0,
+      plot.scales["y"]?.max ?? 0,
+    ];
+    const full = range();
+    const pan = (button: number, space: boolean, dx: number, dy: number) => {
+      if (space) window.dispatchEvent(new KeyboardEvent("keydown", { code: "Space" }));
+      plot.over.dispatchEvent(
+        new MouseEvent("mousedown", { button, clientX: 100, clientY: 100, bubbles: true }),
+      );
+      window.dispatchEvent(new MouseEvent("mousemove", { clientX: 100 + dx, clientY: 100 + dy }));
+      window.dispatchEvent(new MouseEvent("mouseup", { button }));
+      if (space) window.dispatchEvent(new KeyboardEvent("keyup", { code: "Space" }));
+    };
+    pan(1, false, 120, 0);
+    const middle = range();
+    expect(middle[0]).not.toBe(full[0]);
+    expect(middle[2]).toBeCloseTo(full[2], 8);
+    expect(middle[0]).toBeLessThan(full[0]);
+    expect(middle[1] - middle[0]).toBeCloseTo(full[1] - full[0], 5);
+    pan(0, true, -60, 20);
+    const space = range();
+    expect(space[0]).toBeGreaterThan(middle[0]);
+    expect(space[1] - space[0]).toBeCloseTo(full[1] - full[0], 5);
+    setLocked(true);
+    const locked = range();
+    pan(1, false, 100, 0);
+    pan(0, true, 100, 0);
+    expect(range()).toEqual(locked);
   });
 
   it("zooms the scatter plot along x with the wheel, and selects with a click", () => {

@@ -27,7 +27,6 @@ import time
 from collections.abc import AsyncGenerator, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -68,6 +67,7 @@ from vibechem_engine.compiler import CompiledPipeline, compile_pipeline
 from vibechem_engine.errors import ApiError
 from vibechem_engine.executor import ProcessExecutor, WarmPools
 from vibechem_engine.formats import PipelineFile, ProjectFile, load_pipeline
+from vibechem_engine.formats._files import timestamp
 from vibechem_engine.ids import new_id
 from vibechem_engine.pipeline import DATASET_BLOCK, Pipeline
 from vibechem_engine.project import cache_dir
@@ -237,10 +237,6 @@ def _small(
         and seconds <= AUTO_RUN_HEAVY_THRESHOLD_S
         and all(registry.meta(b).cost == "light" for b in unknown)
     )
-
-
-def _now() -> str:
-    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 @dataclass
@@ -457,7 +453,7 @@ def _work(
         if prev.is_alive():
             runs.fail(run, f"Previous run {prev.name} did not stop within {_JOIN_TIMEOUT_S} s")
             with runs.lock:
-                run.status, run.finished_at = "failed", _now()
+                run.status, run.finished_at = "failed", timestamp()
             runs.emit(
                 run,
                 "run.finished",
@@ -544,7 +540,7 @@ def _work(
             except Exception as exc:  # noqa: BLE001  (an engine bug: the run must still end)
                 runs.records.drop(run.pipeline_id)  # a half-made record must not read as done
                 unrecorded, status = exc, "failed"
-            run.status, run.finished_at = status, _now()
+            run.status, run.finished_at = status, timestamp()
             failed = [n for n in run.node_ids if run.nodes.get(n, {}).get("state") == "error"]
             done = [n for n in run.node_ids if run.nodes.get(n, {}).get("state") == "done"]
         if unrecorded is not None:  # emit takes the lock
@@ -634,7 +630,7 @@ def make_runs_router(session: Session, runs: Runs) -> APIRouter:
                     new_id("run"), project_id, body.pipeline_id, stored.revision,
                     settings.default_seed if body.seed is None else body.seed,
                     body.cores or settings.cores_to_use, [n["node_id"] for n in doc["nodes"]],
-                    lane=body.lane, started_at=_now(),
+                    lane=body.lane, started_at=timestamp(),
                 )  # fmt: skip
                 runs.runs[run.run_id] = run
             first = runs.emit(run, "run.started", {"pipeline_id": run.pipeline_id,

@@ -12,7 +12,7 @@ tables, T6.03b), ``kind="figure"`` (SVG, PNG, PDF, EPS or TIFF via
 :mod:`vibechem_engine.figures`, T6.12a), ``kind="report"`` (a report as one self-contained
 HTML file, Markdown with its pictures in a folder beside it, or plain text, via
 :mod:`vibechem_engine.report`, T6.14a, Stage 8.3; ``POST …/exports/preview`` returns the
-HTML of the same report without writing a file) and
+HTML of the same report, or of a notice before there are results, without writing a file) and
 ``kind="python"`` / ``format="py"`` (a runnable script of the stored pipeline via
 :mod:`vibechem_engine.pyexport`, T6.14b). Other kinds/formats return
 ``422 EXPORT_FORMAT_UNAVAILABLE``.
@@ -36,6 +36,7 @@ from typing import Any, Literal, cast
 
 import numpy as np
 from fastapi import APIRouter
+from fastapi.exceptions import RequestValidationError
 from numpy.typing import NDArray
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -46,6 +47,7 @@ from vibechem_core.errors import ParamError, VibeChemError, message_key
 from vibechem_core.io import write_table
 from vibechem_core.registry import Registry
 from vibechem_engine.api import runs as runs_module
+from vibechem_engine.api.datasets import checked_info
 from vibechem_engine.api.errors import ENGINE_INTERNAL_ERROR, REQUEST_INVALID
 from vibechem_engine.api.events import EventHub
 from vibechem_engine.api.models import ExportStatus, ReportPreview, documented
@@ -55,13 +57,13 @@ from vibechem_engine.api.results import RESULT_NOT_FOUND, data_columns
 from vibechem_engine.api.runs import Runs
 from vibechem_engine.errors import ApiError
 from vibechem_engine.figures import FIGURE_FORMATS, FigureSpec, write_atomic, write_figure
-from vibechem_engine.formats import ProjectFile, load_pipeline, write_model
+from vibechem_engine.formats import ProjectFile, archive, load_pipeline, write_model
 from vibechem_engine.formats.package import PackageError, build_package, check_exportable
 from vibechem_engine.ids import new_id
 from vibechem_engine.pipeline import DATASET_BLOCK
+from vibechem_engine.project import SUBFOLDERS
 from vibechem_engine.project.datasets import (
     DATASET_NOT_FOUND,
-    dataset_info,
     load_dataset,
     load_dataset_outputs,
     output_ref,
@@ -75,16 +77,27 @@ from vibechem_engine.report import (
     ReportSource,
     ReportStep,
     reference_keys,
+    render_empty_preview,
     render_preview,
     write_report,
 )
 from vibechem_engine.runners.cached import decode
 
-__all__ = ["EXPORT_FORMAT_UNAVAILABLE", "Exports", "make_exports_router", "usable_path"]
+__all__ = [
+    "EXPORT_FILE_NAME_INVALID",
+    "EXPORT_FORMAT_UNAVAILABLE",
+    "EXPORT_TOO_LARGE",
+    "Exports",
+    "is_system_file",
+    "make_exports_router",
+    "usable_path",
+]
 
 _log = logging.getLogger(__name__)
 
 EXPORT_FORMAT_UNAVAILABLE = "EXPORT_FORMAT_UNAVAILABLE"
+EXPORT_FILE_NAME_INVALID = "EXPORT_FILE_NAME_INVALID"
+EXPORT_TOO_LARGE = "EXPORT_TOO_LARGE"
 PROJECT_PATH_NOT_WRITABLE = "PROJECT_PATH_NOT_WRITABLE"
 LINKED_FILES_SKIPPED = "LINKED_FILES_SKIPPED"  # preflight warning of a .vcz (R144 d)
 _MAX_NAME_BYTES = 510 if os.name == "nt" else 255  # 255 UTF-16 units, or 255 bytes
@@ -148,6 +161,18 @@ class _ReportPart:
     load: Callable[[], ReportSource]
 
 
+class _NoResults(RequestValidationError):
+    """A report of blocks that exist but have no up-to-date results: ``refusal`` for a file,
+    a notice for a preview."""
+
+    def __init__(
+        self, refusal: RequestValidationError, project_name: str, options: ReportOptions
+    ) -> None:
+        super().__init__(refusal.errors())
+        self.project_name = project_name
+        self.options = options
+
+
 @dataclass
 class _ExportJob:
     export_id: str
@@ -193,6 +218,11 @@ def _versions() -> dict[str, str]:
     return versions
 
 
+def is_system_file(name: str) -> bool:
+    """A file that macOS or Windows puts into any folder; it is no part of a project."""
+    return name.lower() in ("icon\r", ".ds_store", "thumbs.db", "desktop.ini")
+
+
 def _write_project_vcz(
     project_dir: Path, output_path: Path, *, include_cache: bool
 ) -> dict[str, Any] | None:
@@ -200,45 +230,72 @@ def _write_project_vcz(
 
     Returns a preflight that names the links left out (symlinks and Windows junctions; what
     they point to lies outside the project), or ``None`` without any. A missing output folder
-    is an ``OSError``: it may be mistyped, so it is not created.
+    is an ``OSError``: it may be mistyped, so it is not created. ``EXPORT_TOO_LARGE`` for a
+    project over the limits of :func:`archive.unpack_project`, ``EXPORT_FILE_NAME_INVALID`` for
+    a file name it refuses: no app could open the file. Files of the system are left out.
     """
     project_root = project_dir.resolve()
     target = output_path.resolve()
     parent = target.parent
     linked: list[str] = []
+    files: list[tuple[Path, str]] = []
+    folders: set[str] = set(SUBFOLDERS)
     if target.exists() and target.is_dir():
         raise IsADirectoryError(f"Output path is a directory: {target}")
+
+    # onerror: a folder that cannot be listed fails the export (R103 a), never skipped
+    for dirpath, dirnames, filenames in os.walk(project_root, onerror=_raise, followlinks=False):
+        current = Path(dirpath)
+        rel_dir = current.relative_to(project_root)
+        # Exclude cache/ at project root unless include_cache=True; skip symlinks.
+        kept_dirs: list[str] = []
+        for dname in sorted(dirnames):
+            child = current / dname
+            if not include_cache and rel_dir == Path() and dname == "cache":
+                continue
+            if child.is_symlink() or child.is_junction():
+                linked.append((rel_dir / dname).as_posix())
+                continue
+            kept_dirs.append(dname)
+            folders.add((rel_dir / dname).as_posix())
+        dirnames[:] = kept_dirs
+
+        for fname in sorted(filenames):
+            fpath = current / fname
+            arcname = fpath.relative_to(project_root).as_posix()
+            if is_system_file(fname):
+                continue
+            if fpath.is_symlink():
+                linked.append(arcname)
+                continue
+            files.append((fpath, arcname))
+
+    entries, names = len(files) + len(folders), [name for _, name in files]
+    if entries <= archive.MAX_ARCHIVE_ENTRIES and (name := archive.refused_name(names, SUBFOLDERS)):
+        raise ApiError(
+            422, EXPORT_FILE_NAME_INVALID, "A file name does not fit in an archive", {"file": name}
+        )
+    size = sum(file.stat().st_size for file, _ in files)
+    if entries > archive.MAX_ARCHIVE_ENTRIES or size > archive.MAX_ARCHIVE_BYTES:
+        raise ApiError(
+            422,
+            EXPORT_TOO_LARGE,
+            "Project is too large for one archive",
+            {
+                "entries": entries,
+                "max_entries": archive.MAX_ARCHIVE_ENTRIES,
+                "gigabytes": round(size / 1024**3, 1),
+                "max_gigabytes": round(archive.MAX_ARCHIVE_BYTES / 1024**3, 1),
+            },
+        )
 
     fd, tmp_name = tempfile.mkstemp(prefix=".vcz-", suffix=".tmp", dir=parent)
     os.close(fd)
     tmp_path = Path(tmp_name)
     try:
         with zipfile.ZipFile(tmp_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-            # onerror: a folder that cannot be listed fails the export (R103 a), never skipped
-            for dirpath, dirnames, filenames in os.walk(
-                project_root, onerror=_raise, followlinks=False
-            ):
-                current = Path(dirpath)
-                rel_dir = current.relative_to(project_root)
-                # Exclude cache/ at project root unless include_cache=True; skip symlinks.
-                kept_dirs: list[str] = []
-                for dname in sorted(dirnames):
-                    child = current / dname
-                    if not include_cache and rel_dir == Path() and dname == "cache":
-                        continue
-                    if child.is_symlink() or child.is_junction():
-                        linked.append((rel_dir / dname).as_posix())
-                        continue
-                    kept_dirs.append(dname)
-                dirnames[:] = kept_dirs
-
-                for fname in sorted(filenames):
-                    fpath = current / fname
-                    arcname = fpath.relative_to(project_root).as_posix()
-                    if fpath.is_symlink():
-                        linked.append(arcname)
-                        continue
-                    zf.write(fpath, arcname)
+            for fpath, arcname in files:
+                zf.write(fpath, arcname)
         tmp_path.replace(target)
     except BaseException:
         tmp_path.unlink(missing_ok=True)
@@ -411,7 +468,7 @@ def _steps_of(part: dict[str, Any], registry: Registry) -> list[ReportStep]:
         steps.append(
             ReportStep(
                 node_id=node_id,
-                label=str(item.get("label") or block_id),
+                label=str(item.get("label") or ""),
                 block_id=block_id,
                 version=version,
                 params=cast("Mapping[str, Any]", item.get("params", {})),
@@ -541,7 +598,7 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
                 raise ApiError(404, DATASET_NOT_FOUND, "Unknown dataset", {"dataset_id": dataset_id})  # fmt: skip
             stored = dataset_id
             if port_id != DATASET_PORT:
-                if port_id not in {o["port_id"] for o in dataset_info(path, dataset_id)["outputs"]}:
+                if port_id not in {o["port_id"] for o in checked_info(path, dataset_id)["outputs"]}:
                     raise invalid(("body", "node_id"), f"The dataset has no output {port_id}")
                 stored = output_ref(dataset_id, port_id)
             options = body.options
@@ -619,7 +676,7 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
                 continue
             params = cast("Mapping[str, Any]", item.get("params", {}))
             dataset_id = str(params.get("dataset_id", ""))
-            info = dataset_info(path, dataset_id)
+            info = checked_info(path, dataset_id)
             datasets.append(
                 ReportDataset(
                     node_id=str(item["node_id"]),
@@ -651,14 +708,14 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
                 pipeline_name=str(doc["name"]),
                 revision=int(cast(int, snapshot["revision"])),  # the run's, not the file's now
                 node_id=node_id,
-                node_label=str(node.get("label") or node_id),
+                node_label=str(node.get("label") or ""),
                 results=value,
                 steps=steps,
                 datasets=datasets,
                 run=report_run,
                 versions=_versions(),
                 generated_at=generated_at,
-                warnings=[str(w) for w in warned],
+                warnings=warned,
             )
 
         node_ids = frozenset(str(n["node_id"]) for n in part["nodes"])
@@ -668,7 +725,8 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
         project_id: str, body: ExportRequest | ReportPreviewRequest
     ) -> tuple[Callable[[], list[ReportSource]], list[str], ReportOptions]:
         """What a report request covers: the results (read when called), their bibliography and
-        the options; ``422`` at the request field when it covers nothing.
+        the options; ``422`` at the request field when it covers nothing (:class:`_NoResults`
+        when the request is good but none of its blocks has results).
 
         Without ``options.scope`` it is the result of ``node_id`` alone. A ``project`` or
         ``pipeline`` takes every up-to-date result, that of ``node_id`` first; chosen blocks
@@ -691,11 +749,14 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
                 raise invalid(("body", "pipeline_id"), "Not a pipeline of this project")
 
             parts: list[_ReportPart] = []
+            known: set[str] = set()
             named = False
+            refusal: RequestValidationError | None = None
             for pipeline_id in pipeline_ids:
                 file = path / "pipelines" / f"{pipeline_id}.vcp.json"
                 doc = load_pipeline(file, upgrade=False).model_dump(mode="json")
                 nodes = cast("list[dict[str, Any]]", doc["nodes"])
+                known.update(str(n["node_id"]) for n in nodes)
                 for node in sorted(nodes, key=lambda n: n["node_id"] != body.node_id):
                     is_named = pipeline_id == body.pipeline_id and node["node_id"] == body.node_id
                     named = named or is_named
@@ -705,21 +766,25 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
                     if not isinstance(part, str):
                         parts.append(part)
                     elif is_named and not options.selects_blocks:
-                        raise invalid(("body", "node_id"), part)
+                        refusal = invalid(("body", "node_id"), part)
             if not named and (one_result or body.node_id is not None):
                 raise invalid(("body", "node_id"), "Unknown node of this pipeline")
             if options.selects_blocks:
                 single = options.scope == "single_block"
                 wanted = {options.node_id or ""} if single else set(options.node_ids)
                 if missing := sorted(wanted.difference(*(part.node_ids for part in parts))):
-                    raise invalid(
+                    refusal = invalid(
                         ("body", "options", "node_id" if single else "node_ids"),
                         f"Run the pipeline first: no up-to-date results with {', '.join(missing)}",
                     )
-            if not parts:
-                raise invalid(
+                    if not wanted <= known:
+                        raise refusal
+            if refusal is None and not parts:
+                refusal = invalid(
                     ("body", "options", "scope"), "Run a pipeline first: no up-to-date results"
                 )
+            if refusal is not None:
+                raise refusal if parts else _NoResults(refusal, project.name, options)
         keys = list(dict.fromkeys(key for part in parts for key in part.keys))
         return lambda: [part.load() for part in parts], keys, options
 
@@ -854,7 +919,11 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
 
     @router.post("/projects/{project_id}/exports/preview", **documented(ReportPreview))
     def preview_report(project_id: str, body: ReportPreviewRequest) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
-        load, keys, options = _report(project_id, body)
+        try:
+            load, keys, options = _report(project_id, body)
+        except _NoResults as none:  # the dialog opens before the first run: say what to do
+            now = datetime.now(UTC).isoformat()
+            return {"html": render_empty_preview(none.project_name, now, none.options)}
         return {"html": render_preview(load(), keys, options, body.format)}
 
     @router.get(

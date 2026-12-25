@@ -17,7 +17,6 @@ const validateValidationLearn: LearnContent = {
     {
       paramId: "tests",
       labelKey: "blocks.validate.validation.params.tests",
-      defaultText: "k-fold, k = 5",
       effectKey: "blocks.validate.validation.param_tests_effect",
     },
     ...cv.params,

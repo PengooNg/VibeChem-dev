@@ -1,26 +1,30 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Unit tests for T4.09b execution state: HUD event stream, nextStaleNode, formatClock, auto_run.
+// Unit tests for T4.09b execution state: HUD event stream, nextStaleNode, auto_run.
 import type { Edge } from "@xyflow/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { EngineRequestError, type EngineEvent } from "@/api/client";
+import i18next, { LANGUAGES } from "@/i18n";
 
 import { useCanvasView } from "./canvasView";
 import {
   cancelActiveRun,
   explainRunRefusal,
+  exportPipelineJson,
   exportProjectVcz,
   exportPython,
-  formatClock,
   nextStaleNode,
   runAuto,
+  uiLanguage,
   useExecution,
 } from "./execution";
 import { type PipelineNode, toDocument, usePipeline } from "./pipeline";
 import { computeFingerprint, markSaved, useProject } from "./project";
-import { applyEvent, EMPTY, type RunView } from "./run";
+import { applyEvent, EMPTY, type RunView, useRun } from "./run";
 
 const requestMock = vi.hoisted(() => vi.fn());
+const toastSuccess = vi.hoisted(() => vi.fn());
+vi.mock("sonner", () => ({ toast: { success: toastSuccess } }));
 
 vi.mock("@/api/client", async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -172,16 +176,6 @@ describe("nextStaleNode", () => {
         nd_pls: { state: "done", warning: false, stored: true },
       }),
     ).toBeNull();
-  });
-});
-
-describe("formatClock", () => {
-  it("formats elapsed seconds as fixed-width MM:SS.d", () => {
-    expect(formatClock(0)).toBe("00:00.0");
-    expect(formatClock(4.26)).toBe("00:04.2");
-    expect(formatClock(12.8)).toBe("00:12.8");
-    expect(formatClock(75.5)).toBe("01:15.5");
-    expect(formatClock(-3)).toBe("00:00.0");
   });
 });
 
@@ -376,6 +370,7 @@ function stubBridge(overrides: Partial<VibechemBridge> = {}): VibechemBridge {
 describe("pipeline export functions (T6.14b cp2)", () => {
   beforeEach(() => {
     requestMock.mockReset();
+    toastSuccess.mockReset();
     useProject.setState({
       project: {
         project_id: "prj_1",
@@ -429,6 +424,31 @@ describe("pipeline export functions (T6.14b cp2)", () => {
       },
     );
     expect(useExecution.getState().error).toBeNull();
+    expect(toastSuccess).toHaveBeenCalledExactlyOnceWith("Saved to Test.py");
+  });
+
+  it("writes one script at a time, and another one after that", async () => {
+    let choose: (path: string | null) => void = () => undefined;
+    const saveFile = vi.fn(() => new Promise<string | null>((done) => (choose = done)));
+    stubBridge({ saveFile });
+    const first = exportPython("Export");
+    await expect(exportPython("Export")).resolves.toBeNull(); // the first one still asks for a file
+    expect(saveFile).toHaveBeenCalledTimes(1);
+    choose(null);
+    await first;
+    const second = exportPython("Export");
+    expect(saveFile).toHaveBeenCalledTimes(2);
+    choose(null);
+    await second;
+    expect(toastSuccess).not.toHaveBeenCalled();
+  });
+
+  it("says that the pipeline file was saved", () => {
+    URL.createObjectURL = vi.fn(() => "blob:x");
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    expect(exportPipelineJson()).toBe(true);
+    expect(toastSuccess).toHaveBeenCalledExactlyOnceWith("Saved to Test.vcp.json");
   });
 
   it("exportPython does nothing when the save dialog is cancelled", async () => {
@@ -448,6 +468,44 @@ describe("pipeline export functions (T6.14b cp2)", () => {
     expect(result).toBeNull();
     expect(useExecution.getState().error).toBeInstanceOf(EngineRequestError);
     expect((useExecution.getState().error as EngineRequestError).status).toBe(0);
+  });
+});
+
+describe("the id of an auto-run", () => {
+  const job = (status: string) => ({ run_auto: { runId: "run_auto", status } }) as never;
+
+  beforeEach(() => {
+    requestMock.mockReset();
+    useProject.setState({ project: { project_id: PROJECT, name: "p" } as never });
+    usePipeline.getState().load(RUN_DOC);
+    markSaved();
+    useRun.setState({ jobs: {} });
+    useExecution.setState({ autoRun: true, manualRunId: null, autoRunId: null });
+    requestMock.mockResolvedValue({ run_id: "run_auto" });
+  });
+  afterEach(() => {
+    useRun.setState({ jobs: {} });
+    useProject.setState({ project: null });
+  });
+
+  it("is kept while it runs, is what Stop ends, and goes when it is over", async () => {
+    await runAuto();
+    expect(useExecution.getState()).toMatchObject({ autoRunId: "run_auto", manualRunId: null });
+    await cancelActiveRun();
+    expect(requestMock).toHaveBeenLastCalledWith(
+      expect.anything(),
+      "delete",
+      "/api/v1/projects/{project_id}/runs/{run_id}",
+      { path: { project_id: PROJECT, run_id: "run_auto" } },
+    );
+    useRun.setState({ jobs: job("cancelled") });
+    expect(useExecution.getState().autoRunId).toBeNull();
+  });
+
+  it("is not kept for a run that was over before the engine answered", async () => {
+    useRun.setState({ jobs: job("succeeded") });
+    await runAuto();
+    expect(useExecution.getState().autoRunId).toBeNull();
   });
 });
 
@@ -481,11 +539,23 @@ describe("Stop switches Auto-run off (plan_phase7.md §6.5)", () => {
   });
 });
 
+describe("uiLanguage", () => {
+  afterEach(async () => {
+    await i18next.changeLanguage("en");
+  });
+
+  it.each(LANGUAGES)("asks for reports in the language of the app: %s", async (language) => {
+    await i18next.changeLanguage(language);
+    expect(uiLanguage()).toBe(language);
+  });
+});
+
 describe("exportProjectVcz", () => {
   const job = { export_id: "exp_1", output_path: "/out/p.vcz", status: "succeeded" };
 
   beforeEach(() => {
     requestMock.mockReset();
+    toastSuccess.mockReset();
     window.vibechem = {
       saveFile: () => Promise.resolve("/out/p.vcz"),
     } as unknown as NonNullable<typeof window.vibechem>;
@@ -504,13 +574,17 @@ describe("exportProjectVcz", () => {
         method === "post" ? job : { ...job, preflight: { warnings: ["LINKED_FILES_SKIPPED"] } },
       ),
     );
-    await expect(exportProjectVcz("Export")).resolves.toBe("exp_1");
+    const [first, second] = [exportProjectVcz("Export"), exportProjectVcz("Export")];
+    await expect(second).resolves.toBeNull(); // one archive at a time
+    await expect(first).resolves.toBe("exp_1");
+    expect(toastSuccess).toHaveBeenCalledExactlyOnceWith("Saved to p.vcz");
     expect(useExecution.getState().refusalKey).toBe("warnings.linked.files_skipped");
   });
 
   it("shows the failure of the background job", async () => {
     requestMock.mockResolvedValue({ ...job, status: "failed", error: null });
     await expect(exportProjectVcz("Export")).resolves.toBeNull();
+    expect(toastSuccess).not.toHaveBeenCalled();
     expect(useExecution.getState().error).toBeInstanceOf(EngineRequestError);
   });
 });

@@ -105,6 +105,16 @@ def test_errors() -> None:
     with pytest.raises(BlockInputError) as one_class:
         PLSDA().fit(make_dataset(X, ["a"] * len(X)), params(n_components=2))
     assert one_class.value.code == BLOCK_CONSTANT_RESPONSE
+
+    # R35/R47: empty or whitespace-only class labels must be rejected, never trained as a class
+    for bad_label in ("", "   "):
+        with pytest.raises(BlockInputError) as blank_cls:
+            PLSDA().fit(
+                make_dataset(X, ["a", "a", "b", "b", "a", "b", bad_label, "b"]),
+                params(n_components=2),
+            )
+        assert blank_cls.value.code == BLOCK_INPUT_REQUIREMENT_MISSING
+        assert blank_cls.value.params["requirement"] == "classes"
     PLSDA.metadata()  # the block definition is valid
 
 

@@ -63,7 +63,7 @@ test("start screen: New or Open project, a dataset the project has, damaged temp
     const main = window.getByRole("main");
     await expect(main.getByRole("heading", { name: "Welcome to VibeChem" })).toBeVisible();
     await expect(main.getByRole("button", { name: "New project" })).toBeVisible();
-    await expect(main.getByRole("button", { name: "Import data" })).toHaveCount(0);
+    await expect(main.getByRole("button", { name: "Import data" })).toBeVisible();
 
     const api = await engineApi(window);
     const { at, datasetId } = await importCsv(api, folder);
@@ -88,14 +88,14 @@ test("start screen: New or Open project, a dataset the project has, damaged temp
     const damaged = main.getByRole("status");
     await expect(damaged).toContainText("1 template could not be loaded");
     await expect(damaged.getByRole("listitem")).toHaveText(
-      "tpl_broken.vct.json: The file is not valid JSON.",
+      "tpl_broken.vct.json: The file is damaged. Delete it, or save the template again.",
     );
     await expect(main.getByRole("button", NIR_CARD)).toBeVisible();
 
     // Picking the dataset places a Dataset block that already holds it.
     await main
-      .getByRole("list", { name: "Use an existing dataset" })
-      .getByRole("button", { name: "Gasoline NIR · 60 × 401" })
+      .getByRole("list", { name: "Use data of this project" })
+      .getByRole("button", { name: /^Gasoline NIR \(60 / })
       .click();
     await expect(blocks(window)).toHaveCount(1);
     await expect(main.getByRole("heading", { name: "Start with your data" })).toHaveCount(0);
@@ -121,7 +121,7 @@ test("importing into an open template fills its Dataset block, with no second on
     }, GASOLINE_CSV);
     await window.getByRole("banner").getByRole("button", { name: "Import data" }).click();
     const panel = window.getByRole("dialog", { name: "Import data" });
-    await panel.getByRole("button", { name: "Import", exact: true }).click({ timeout: 30_000 });
+    await panel.getByRole("button", { name: /^Import/ }).click({ timeout: 30_000 });
     await expect(panel).toBeHidden({ timeout: 30_000 });
 
     const [datasetId] = await readdir(join(folder, "data"));
@@ -246,7 +246,7 @@ test("cards: a pale icon until it ran, one lock at the root cause, PCA into CV r
 
     // F-08: never ran = pale; the Dataset block holds its data.
     const glyph = (id: string) => nodeOnCanvas(window, id).getByTestId("node-glyph");
-    await expect(glyph("nd_snv")).toHaveCSS("opacity", "0.38");
+    await expect(glyph("nd_snv")).toHaveCSS("opacity", "0.68");
     await expect(glyph("nd_src")).toHaveCSS("opacity", "1");
 
     // U06: every lock says what to connect, in words; the block behind it only waits.
@@ -290,7 +290,7 @@ test("cards: a pale icon until it ran, one lock at the root cause, PCA into CV r
     await expect(inState(window, "nd_snv", "done")).toBeVisible({ timeout: 60_000 });
     await window.mouse.move(5, 5);
     await expect(glyph("nd_snv")).toHaveCSS("opacity", "1");
-    await expect(glyph("nd_pca")).toHaveCSS("opacity", "0.38");
+    await expect(glyph("nd_pca")).toHaveCSS("opacity", "0.68");
   });
 });
 
@@ -366,6 +366,9 @@ test("notes: a text box and an arrow are saved, reloaded, deleted and undone", a
     await window.keyboard.press("ControlOrMeta+Shift+z");
     await expect(text()).toBeVisible();
 
+    // The press on the canvas closed the note tools.
+    await expect(controls.getByRole("button", { name: "Arrow" })).toHaveCount(0);
+    await controls.getByRole("button", { name: "Notes" }).click();
     await controls.getByRole("button", { name: "Arrow" }).click();
     await window.mouse.move(pane.x + 90, pane.y + 110);
     await window.mouse.down();
@@ -450,7 +453,7 @@ test("axe: no critical or serious violation on the start screen and the canvas, 
 
       await tab("Blank").click();
       await expect(window.getByRole("main").getByRole("button", NIR_CARD)).toBeVisible();
-      await expect(window.getByRole("list", { name: "Use an existing dataset" })).toBeVisible();
+      await expect(window.getByRole("list", { name: "Use data of this project" })).toBeVisible();
       await scan(`${theme}, start screen`);
 
       await tab("Pipeline 1").click();

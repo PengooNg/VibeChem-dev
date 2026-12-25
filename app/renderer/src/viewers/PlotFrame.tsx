@@ -8,6 +8,11 @@
 // (`vector-effect`) and a point is a zero-length line with a round or square cap.
 import type { ReactNode } from "react";
 
+import { ChartReadout } from "@/plots/ChartReadout";
+import type { ReadoutData } from "@/plots/readout";
+import { useAppPrefs } from "@/settings/appSettings";
+
+import { withComma } from "./format";
 import { HEIGHT, WIDTH } from "./geometry";
 
 interface PlotFrameProps {
@@ -20,6 +25,10 @@ interface PlotFrameProps {
   xAxis: ReactNode;
   /** The pointer in WIDTH × HEIGHT units; `null` when it leaves. */
   onPointer?: (at: { x: number; y: number } | null) => void;
+  /** What the pointer is on; left out for a chart that has nothing to read. */
+  readout?: ReadoutData | null;
+  /** The most values a read-out has. */
+  values?: number | undefined;
   children: ReactNode;
 }
 
@@ -30,15 +39,19 @@ export function PlotFrame({
   yMax,
   xAxis,
   onPointer,
+  readout,
+  values,
   children,
 }: PlotFrameProps) {
+  const comma = useAppPrefs((s) => s.decimal_sign === "comma");
   return (
     <div className="text-muted-foreground min-w-0 text-xs">
+      {readout !== undefined && <ChartReadout readout={readout} values={values} />}
       <p className="mb-1 break-words">{yLabel}</p>
       <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-1.5 gap-y-1">
         <div className="flex min-w-[5ch] flex-col justify-between text-right font-mono tabular-nums">
-          <span>{yMax}</span>
-          <span>{yMin}</span>
+          <span>{comma ? withComma(yMax) : yMax}</span>
+          <span>{comma ? withComma(yMin) : yMin}</span>
         </div>
         <svg
           role="img"
@@ -66,11 +79,12 @@ export function PlotFrame({
 
 /** The x axis of a continuous plot: its two ends around the title. */
 export function RangeAxis({ from, to, label }: { from: string; to: string; label: string }) {
+  const comma = useAppPrefs((s) => s.decimal_sign === "comma");
   return (
     <div className="flex items-baseline justify-between gap-2">
-      <span className="font-mono tabular-nums">{from}</span>
+      <span className="font-mono tabular-nums">{comma ? withComma(from) : from}</span>
       <span className="min-w-0 text-center break-words">{label}</span>
-      <span className="font-mono tabular-nums">{to}</span>
+      <span className="font-mono tabular-nums">{comma ? withComma(to) : to}</span>
     </div>
   );
 }

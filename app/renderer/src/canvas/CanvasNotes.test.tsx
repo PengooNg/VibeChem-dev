@@ -53,7 +53,7 @@ beforeAll(() => {
 beforeEach(() => {
   usePipeline.setState({ meta: null, nodes: [], edges: [], annotations: [], next: 1 });
   usePipeline.temporal.getState().clear();
-  useCanvasView.setState({ tool: "select", notes: [] });
+  useCanvasView.setState({ tool: "select", notes: [], noteClipboard: [] });
 });
 afterEach(cleanup);
 
@@ -225,6 +225,26 @@ describe("keys and selection", () => {
     key({ key: "c", ctrlKey: true });
     expect(key({ key: "v", ctrlKey: true })).toBe(true); // not prevented
     expect(state().annotations).toHaveLength(5);
+  });
+
+  it("cuts the selected note, in one entry, and pastes it again", () => {
+    show(two);
+    const before = past();
+    click("nt_1");
+    key({ key: "x", ctrlKey: true });
+    expect(state().annotations.map((a) => a.id)).toEqual(["nt_2"]);
+    expect(past()).toBe(before + 1);
+    key({ key: "v", ctrlKey: true });
+    expect(state().annotations.at(-1)).toMatchObject({ kind: "text", text: "a" });
+    act(() => {
+      view().selectNotes([]);
+    });
+    expect(key({ key: "x", ctrlKey: true })).toBe(true); // not prevented: the blocks are cut
+  });
+
+  it("hides what lies under a text box", () => {
+    show(two);
+    expect(note("nt_1").classList).toContain("bg-surface");
   });
 
   it("leaves the keys alone inside text fields", () => {

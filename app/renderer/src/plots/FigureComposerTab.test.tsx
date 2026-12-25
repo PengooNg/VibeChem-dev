@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/plots/FigureComposerTab.test.tsx
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
-
-import "@/i18n";
-import { useProject } from "@/state/project";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useProfiles } from "@/hints/profilesState";
+import i18n from "@/i18n";
+import { useProject } from "@/state/project";
 
-import type { FigurePanel } from "./figureComposer";
-import { useFigureComposer } from "./figureComposer";
+import { type FigurePanel, useFigureComposer } from "./figureComposer";
 import { FigureComposerModal } from "./FigureComposerModal";
 import { FigureComposerTab } from "./FigureComposerTab";
 
-// The store, preflight and panel helpers stay real; only the engine round-trip is mocked.
+// The store, sizes and panel helpers stay real; only the engine round-trip is mocked.
 const mockExport = vi.hoisted(() => vi.fn());
 const mockExportBatch = vi.hoisted(() => vi.fn());
 vi.mock("./figureComposer", async (importOriginal) => ({
@@ -40,332 +38,376 @@ function panel(id: string, title: string, seriesCount = 1): FigurePanel {
   };
 }
 
+const store = () => useFigureComposer.getState();
+/** Open the composer with these charts in it. */
+function open(...panels: FigurePanel[]) {
+  for (const item of panels) store().addPanel(item);
+  render(<FigureComposerTab />);
+}
+const size = () => screen.getByLabelText<HTMLSelectElement>("Size");
+const chooseSize = (value: string) => fireEvent.change(size(), { target: { value } });
+const slide = (name: string, value: string) =>
+  fireEvent.change(screen.getByRole("slider", { name }), { target: { value } });
+const saveButton = () => screen.getByRole("button", { name: /^Save figure as/ });
+const warning = (code: string) =>
+  document.querySelector(`[data-preflight-warning="${code}"]`)?.textContent;
+
 beforeEach(() => {
-  saveFile.mockReset();
-  pickFolder.mockReset();
-  mockExport.mockReset();
-  mockExportBatch.mockReset();
+  for (const mock of [saveFile, pickFolder, mockExport, mockExportBatch]) mock.mockReset();
   window.vibechem = { saveFile, pickFolder } as unknown as NonNullable<typeof window.vibechem>;
-  useFigureComposer.getState().reset();
+  store().reset();
   useProject.setState({ project: { project_id: "prj_1" } as never });
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
-  useFigureComposer.getState().reset();
+  await i18n.changeLanguage("en");
+  store().reset();
 });
 
-describe("FigureComposerTab preflight", () => {
-  it("starts empty with the default single-template readout and disabled exports", () => {
-    render(<FigureComposerTab />);
-    expect(screen.getByText(/Add a panel from the exploration view/)).toBeDefined();
-    expect(screen.getByText("85.0 × 63.8 mm")).toBeDefined();
-    expect(screen.getByText("1004 × 753 px")).toBeDefined();
-    expect(screen.getByText("300 DPI")).toBeDefined();
-    expect(screen.getByText("8 pt")).toBeDefined();
-    expect(document.querySelector("[data-preflight-warning]")).toBeNull();
-    expect(screen.getByRole("button", { name: "Export figure" }).hasAttribute("disabled")).toBe(
-      true,
-    );
-    expect(screen.getByRole("button", { name: "Batch export" }).hasAttribute("disabled")).toBe(
-      true,
-    );
-  });
-
-  it("updates the readout and shows live warnings while the user types", () => {
-    render(<FigureComposerTab />);
-    fireEvent.change(screen.getByLabelText("Font size (pt)"), { target: { value: "5" } });
-    expect(screen.getByText("5 pt")).toBeDefined();
-    expect(
-      document.querySelector('[data-preflight-warning="FONT_BELOW_6PT"]')?.textContent,
-    ).toMatch(/below 6 pt/);
-
-    fireEvent.change(screen.getByLabelText("DPI"), { target: { value: "200" } });
-    expect(screen.getByText("200 DPI")).toBeDefined();
-    expect(screen.getByText("669 × 502 px")).toBeDefined();
-    expect(document.querySelector('[data-preflight-warning="DPI_BELOW_300"]')?.textContent).toMatch(
-      /below 300/,
-    );
-
-    fireEvent.change(screen.getByLabelText("Font size (pt)"), { target: { value: "8" } });
-    expect(document.querySelector('[data-preflight-warning="FONT_BELOW_6PT"]')).toBeNull();
-    expect(document.querySelector('[data-preflight-warning="DPI_BELOW_300"]')).not.toBeNull();
-  });
-
-  it("follows the custom width and the optional height (blank = Auto)", () => {
-    render(<FigureComposerTab />);
-    fireEvent.change(screen.getByLabelText("Template"), { target: { value: "custom" } });
-    fireEvent.change(screen.getByLabelText("Width (mm)"), { target: { value: "140" } });
-    expect(screen.getByText("140.0 × 105.0 mm")).toBeDefined();
-
-    const height = screen.getByLabelText("Height (mm)");
-    expect(height.getAttribute("placeholder")).toBe("Auto height");
-    fireEvent.change(height, { target: { value: "90" } });
-    expect(screen.getByText("140.0 × 90.0 mm")).toBeDefined();
+describe("without a chart", () => {
+  it.each(["en", "ja", "vi", "zh"])("says in %s how to get one, and shows no option", async (l) => {
+    await i18n.changeLanguage(l);
+    open();
+    const hint = document.querySelector("[data-figure-empty]")?.textContent;
+    expect(hint).toContain(i18n.t("plots.exploration.add_to_figure"));
+    expect(hint).toContain(i18n.t("right_drawer.tab.results"));
+    expect(hint).not.toContain("{{");
+    expect(screen.queryByRole("slider")).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
   });
 });
 
-describe("FigureComposerTab journals", () => {
-  const choose = (journal: string) =>
-    fireEvent.change(screen.getByLabelText("Journal"), { target: { value: journal } });
-
-  it("offers the publisher's column widths and shows the source and date", () => {
-    render(<FigureComposerTab />);
-    choose("elsevier");
-    expect(screen.getByText("90.0 × 67.5 mm")).toBeDefined();
-    const group = screen.getByRole("group", { name: "Column width" });
-    const middle = within(group).getByRole("button", { name: /Middle/ });
-    expect(middle.getAttribute("aria-pressed")).toBe("false");
-    fireEvent.click(middle);
-    expect(middle.getAttribute("aria-pressed")).toBe("true");
-    expect(screen.getByText("140.0 × 105.0 mm")).toBeDefined();
-    const source = screen.getByText("Source: www.elsevier.com, checked 2026-12-22");
-    expect(source.getAttribute("title")).toContain("https://www.elsevier.com/");
-
-    choose("acs");
-    expect(within(group).queryByRole("button", { name: /Middle/ })).toBeNull();
+describe("size", () => {
+  it("starts as one journal column and names the size on the button", () => {
+    open(panel("p0", "Alpha"));
+    expect(size().selectedOptions[0]?.textContent).toBe("Journal, one column, 85 mm");
+    expect(saveButton().textContent).toBe("Save figure as PDF, 85 × 64 mm");
   });
 
-  it("asks to check the guide of an unconfirmed publisher", () => {
-    render(<FigureComposerTab />);
-    expect(document.querySelector("[data-journal-unconfirmed]")).toBeNull();
-    choose("springer");
+  it("offers every publisher, even one without published widths, with its metadata", () => {
+    open(panel("p0", "Alpha"));
+    const names = [...size().options].map((option) => option.textContent);
+    expect(names).toContain("Elsevier, 1.5 columns, 140 mm");
+    expect(names).not.toContain("ACS, 1.5 columns, 140 mm");
+    for (const publisher of ["MDPI", "Springer", "SAGE", "Taylor & Francis"]) {
+      expect(names).toContain(publisher);
+    }
+    chooseSize("elsevier middle");
+    expect(size().value).toBe("elsevier middle");
+    // The publisher's sharpness for line drawings comes with it.
+    expect(store()).toMatchObject({ journal: "elsevier", customWidthMm: 140, dpi: 1000 });
+    expect(screen.getByText("Source: www.elsevier.com, checked 2026-12-22")).toBeDefined();
+    const sourceLine = screen.getByText("Source: www.elsevier.com, checked 2026-12-22");
+    expect(sourceLine.parentElement?.textContent).toContain("Lines 1000");
+
+    chooseSize("springer");
+    expect(size().value).toBe("springer");
     expect(document.querySelector("[data-journal-unconfirmed]")?.textContent).toContain(
       "check the journal's guide",
     );
-    expect(screen.queryByRole("group", { name: "Column width" })).toBeNull();
     expect(screen.getByLabelText("Width (mm)")).toBeDefined();
+
+    chooseSize("mdpi");
+    expect(size().value).toBe("mdpi");
+    expect(document.body.textContent).toContain("Recommended 600");
   });
 
-  it("warns live when text or height breaks the journal's limit", () => {
-    render(<FigureComposerTab />);
-    choose("nature");
-    fireEvent.change(screen.getByLabelText("Font size (pt)"), { target: { value: "4.5" } });
-    expect(document.querySelector('[data-preflight-warning="TEXT_BELOW_MIN"]')?.textContent).toBe(
-      "Text prints at 4.5 pt; the minimum is 5 pt.",
-    );
-    fireEvent.change(screen.getByLabelText("Font size (pt)"), { target: { value: "5" } });
-    expect(document.querySelector("[data-preflight-warning]")).toBeNull();
+  it("gives a slide large text, and paper its small text back", () => {
+    open(panel("p0", "Alpha"));
+    chooseSize("slide");
+    expect(size().value).toBe("slide");
+    expect(store()).toMatchObject({ customWidthMm: 254, fontPt: 14, linePt: 2 });
+    chooseSize("generic two");
+    expect(store()).toMatchObject({ template: "double", customHeightMm: null, fontPt: 8 });
+  });
+
+  it("keeps the size it has when the user takes over, also from a slide", () => {
+    open(panel("p0", "Alpha"));
+    expect(screen.queryByLabelText("Width (mm)")).toBeNull();
+    chooseSize("custom");
+    fireEvent.change(screen.getByLabelText("Width (mm)"), { target: { value: "140" } });
+    fireEvent.change(screen.getByLabelText("Height (mm)"), { target: { value: "90" } });
+    expect(saveButton().textContent).toContain("140 × 90 mm");
+    expect(screen.getByLabelText("Width (mm)").getAttribute("min")).toBe("20");
+    expect(screen.getByLabelText("Width (mm)").getAttribute("max")).toBe("500");
+    expect(screen.getByLabelText("Height (mm)").getAttribute("min")).toBe("20");
+    expect(screen.getByLabelText("Height (mm)").getAttribute("max")).toBe("600");
+    expect(screen.getByLabelText("Height (mm)").getAttribute("placeholder")).toBe("Auto height");
+    expect(screen.getByLabelText("DPI").getAttribute("min")).toBe("72");
+    expect(screen.getByLabelText("DPI").getAttribute("max")).toBe("1200");
+    chooseSize("slide");
+    chooseSize("custom");
+    expect(size().value).toBe("custom");
+    // Clearing or clicking Auto height returns to the automatic height.
+    fireEvent.click(screen.getAllByRole("button", { name: "Auto height" })[0] as HTMLElement);
+    expect(store().customHeightMm).toBeNull();
+  });
+
+  it("warns when the text or the height breaks a limit", () => {
+    open(panel("p0", "Alpha"));
+    slide("Text size", "5");
+    expect(warning("FONT_BELOW_6PT")).toContain("below 6 pt");
+    fireEvent.change(screen.getByLabelText("DPI"), { target: { value: "150" } });
+    expect(warning("DPI_BELOW_300")).toContain("below 300");
+    expect(screen.getByText("150 DPI")).toBeDefined();
+    fireEvent.change(screen.getByLabelText("DPI"), { target: { value: "300" } });
+    chooseSize("nature one");
+    expect(warning("FONT_BELOW_6PT")).toBeUndefined();
+    slide("Text size", "4.5");
+    expect(warning("TEXT_BELOW_MIN")).toContain("4.5 pt");
+    expect(warning("TEXT_BELOW_MIN")).toContain("at least 5 pt");
+    slide("Text size", "8");
     fireEvent.change(screen.getByLabelText("Height (mm)"), { target: { value: "200" } });
-    expect(document.querySelector('[data-preflight-warning="HEIGHT_ABOVE_MAX"]')?.textContent).toBe(
-      "Height is 200 mm; the journal allows 170 mm.",
-    );
+    expect(warning("HEIGHT_ABOVE_MAX")).toContain("170 mm");
   });
 
-  it("recommends PDF / SVG for plots and TIFF / PNG for images", () => {
-    render(<FigureComposerTab />);
+  it("shows the live preflight readout and format advice", () => {
+    open(panel("p0", "Alpha"));
+    const preflight = within(screen.getByRole("region", { name: "Preflight" }));
+    expect(preflight.getByText("85.0 × 63.8 mm")).toBeDefined();
+    expect(preflight.getByText("1004 × 753 px")).toBeDefined();
+    expect(preflight.getByText("300 DPI")).toBeDefined();
+    expect(preflight.getByText("8 pt")).toBeDefined();
     const advice = document.querySelector("[data-format-advice]")?.textContent;
     expect(advice).toContain("Best for plots: PDF / SVG");
     expect(advice).toContain("For images and spectral maps: TIFF / PNG");
-  });
-});
-
-describe("FigureComposerTab combined plots", () => {
-  const preview = () => screen.getByRole("img", { name: "Figure composer" });
-  const traces = () =>
-    [...preview().querySelectorAll("polyline")].map((line) => line.getAttribute("points"));
-
-  function twoPanels(): void {
-    const far = panel("p1", "Beta");
-    far.series = [{ x: [2, 4], y: [0, 3] }];
-    act(() => {
-      useFigureComposer.getState().addPanel(panel("p0", "Alpha"));
-      useFigureComposer.getState().addPanel(far);
-    });
-  }
-
-  it("changes the grid and the letter style", () => {
-    render(<FigureComposerTab />);
-    twoPanels();
-    fireEvent.change(screen.getByLabelText("Rows"), { target: { value: "2" } });
-    expect(preview().querySelector<HTMLElement>(".grid")?.style.gridTemplateRows).toContain(
-      "repeat(2",
+    expect(document.querySelector("[data-last-format-note]")?.textContent).toContain(
+      "last one cannot be unchecked",
     );
-    fireEvent.change(screen.getByLabelText("Letters"), { target: { value: "(a)" } });
-    expect(within(preview()).getByText("(b)")).toBeDefined();
   });
 
-  it("draws both panels on one X and one Y range when the axes are shared", () => {
-    render(<FigureComposerTab />);
-    twoPanels();
-    expect(traces()[1]).toBe("0.00,100.00 100.00,0.00");
-    fireEvent.click(screen.getByLabelText("Share X axis"));
-    expect(traces()[1]).toBe("50.00,100.00 100.00,0.00");
-    expect(traces()[0]).toBe("0.00,100.00 25.00,0.00 50.00,100.00");
-    fireEvent.click(screen.getByLabelText("Share Y axis"));
-    expect(traces()[0]).toBe("0.00,100.00 25.00,66.67 50.00,100.00");
+  it("lets several charts be laid out in a chosen number of rows", () => {
+    open(panel("p0", "Alpha"), panel("p1", "Beta"));
+    fireEvent.change(screen.getByLabelText("Rows"), { target: { value: "1" } });
+    expect(store().rowsOverride).toBe(1);
+    expect(screen.getAllByText("1004 × 376 px").length).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe("the preview", () => {
+  const page = () => screen.getByRole("img", { name: "Preview of the figure" });
+  const ends = (index: number) =>
+    page().querySelectorAll("polyline")[index]?.getAttribute("points")?.split(" ") ?? [];
+  const far = { ...panel("p1", "Beta"), series: [{ x: [2, 4], y: [0, 3] }] };
+
+  it("draws the points of a scatter as points and a line as a line", () => {
+    open(panel("p0", "Alpha"), { ...panel("p1", "Beta"), kind: "scatter" });
+    expect(page().querySelectorAll("polyline")).toHaveLength(1);
+    expect(page().querySelectorAll("circle")).toHaveLength(3);
   });
 
-  it("lists each named series once in the shared legend", () => {
-    render(<FigureComposerTab />);
-    twoPanels();
-    expect(screen.queryByLabelText("Legend name of series 1")).toBeNull();
-    fireEvent.click(screen.getByLabelText("Shared legend"));
-    expect(preview().querySelector("[data-shared-legend]")).toBeNull();
-    for (const input of screen.getAllByLabelText("Legend name of series 1")) {
-      fireEvent.change(input, { target: { value: "mean" } });
+  it("lets the user type the titles on the chart", () => {
+    open(panel("p0", "Alpha"));
+    fireEvent.change(screen.getByRole("textbox", { name: "Chart title" }), {
+      target: { value: "Honey" },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: "X-axis title" }), {
+      target: { value: "" },
+    });
+    expect(store().panels[0]).toMatchObject({ title: "Honey", x_label: null, y_label: "y" });
+  });
+
+  it("letters the charts only when there are several", () => {
+    open(panel("p0", "Alpha"));
+    expect(within(page()).queryByText("a")).toBeNull();
+    act(() => {
+      store().addPanel(far);
+    });
+    fireEvent.change(screen.getByLabelText("Panel labels"), { target: { value: "(a)" } });
+    expect(within(page()).getByText("(b)")).toBeDefined();
+    fireEvent.change(screen.getByLabelText("Panel labels"), { target: { value: "none" } });
+    expect(within(page()).queryByText("(b)")).toBeNull();
+  });
+
+  it("draws both charts on one X range when the axis is shared", () => {
+    open(panel("p0", "Alpha"), far);
+    const x = (point: string | undefined) => Number(point?.split(",")[0]);
+    const before = x(ends(0).at(-1));
+    fireEvent.click(screen.getByLabelText("Same X axis for all charts"));
+    expect(x(ends(0).at(-1))).toBeLessThan(before); // 2 of 4 is the middle now
+  });
+
+  it("names a series once in one legend for all charts", () => {
+    open(panel("p0", "Alpha"), far);
+    // Discoverable before any name is typed; it applies once names exist.
+    expect(screen.getByLabelText("One legend for all charts")).toBeDefined();
+    fireEvent.click(screen.getByLabelText("One legend for all charts"));
+    expect(within(page()).queryAllByText("mean")).toHaveLength(0);
+    for (const name of ["Name of line or group a1", "Name of line or group b1"]) {
+      fireEvent.change(screen.getByLabelText(name), { target: { value: "mean" } });
     }
-    expect(preview().querySelector("[data-shared-legend]")?.textContent).toBe("mean");
+    expect(within(page()).getAllByText("mean")).toHaveLength(1);
+  });
+
+  it("uses the chosen panel letter style in the sidebar and legend names", () => {
+    open(panel("p0", "Alpha"), far);
+    fireEvent.change(screen.getByLabelText("Panel labels"), { target: { value: "(a)" } });
+    expect(screen.getAllByRole("listitem")[1]?.textContent).toContain("(b)");
+    expect(screen.getAllByLabelText("Name of line or group (b)1")).toHaveLength(1);
+  });
+
+  const named = (id: string, ...labels: (string | null)[]): FigurePanel => ({
+    ...panel(id, "Alpha"),
+    series: labels.map((label, i) => ({ x: [0, 1, 2], y: [i, i + 1, i], label })),
+  });
+  const strokes = () =>
+    [...page().querySelectorAll("polyline")].map((line) => line.getAttribute("stroke"));
+
+  it("gives lines with one name one colour, as the file does", () => {
+    open(named("p0", null, "A", "A", "B"));
+    const [unnamed, first, second, other] = strokes();
+    expect(second).toBe(first);
+    expect(new Set([unnamed, first, other]).size).toBe(3);
+    expect(within(page()).getAllByText("A")).toHaveLength(1);
+  });
+
+  it("puts the legend right of the plot, clear of the X title", () => {
+    open(named("p0", "Honey", "Apple"));
+    const frame = page().querySelector("rect");
+    const right = Number(frame?.getAttribute("x")) + Number(frame?.getAttribute("width"));
+    const bottom = Number(frame?.getAttribute("y")) + Number(frame?.getAttribute("height"));
+    for (const name of ["Honey", "Apple"]) {
+      const text = within(page()).getByText(name);
+      expect(Number(text.getAttribute("x"))).toBeGreaterThan(right);
+      expect(Number(text.getAttribute("y"))).toBeLessThan(bottom);
+    }
+  });
+
+  it("cuts long names in the middle, so that the plot keeps its room", () => {
+    open(
+      named(
+        "p0",
+        ...[1, 2].map((i) => `Sample lot 2026, Acacia honey from the north, ${String(i)}`),
+      ),
+    );
+    const frame = page().querySelector("rect");
+    expect(Number(frame?.getAttribute("width"))).toBeGreaterThan(241 * 0.3); // 85 mm = 241 pt
+    expect(within(page()).getByText(/^Sample.*….*1$/)).toBeDefined();
+  });
+
+  it("keeps the legend of each chart when one legend has too many names", () => {
+    const names = Array.from({ length: 14 }, (_, i) => `s${String(i)}`);
+    store().setSettings({ sharedLegend: true, template: "double" });
+    open(named("p0", ...names.slice(0, 7)), named("p1", ...names.slice(7)));
+    expect(page().querySelector("[data-shared-legend]")).toBeNull();
+    expect(within(page()).getByText("s13")).toBeDefined();
+  });
+
+  it("draws in the chosen colours", () => {
+    open(panel("p0", "Alpha"));
+    const colour = () => page().querySelector("polyline")?.getAttribute("stroke");
+    expect(colour()).toBe("#0072B2");
+    fireEvent.click(screen.getByRole("button", { name: "Bright colours" }));
+    expect(colour()).toBe("#4E79A7");
   });
 });
 
-describe("FigureComposerTab panels", () => {
-  it("lists letters, titles and series counts; moves, removes and clears panels", () => {
-    render(<FigureComposerTab />);
-    act(() => {
-      useFigureComposer.getState().addPanel(panel("p0", "Alpha"));
-      useFigureComposer.getState().addPanel(panel("p1", "Beta", 2));
-    });
+describe("the charts", () => {
+  it("moves, removes and puts them side by side", () => {
+    open(panel("p0", "Alpha"), panel("p1", "Beta", 2));
+    const items = () => screen.getAllByRole("listitem");
+    const button = (index: number, name: string) =>
+      within(items()[index] ?? document.body).getByRole("button", { name });
+    expect(button(0, "Move up").hasAttribute("disabled")).toBe(true);
+    fireEvent.click(button(0, "Move down"));
+    expect(items().map((item) => item.textContent)).toEqual(["aBeta", "bAlpha"]);
 
-    let items = screen.getAllByRole("listitem");
-    expect(items).toHaveLength(2);
-    expect(within(items[0] ?? document.body).getByText("a")).toBeDefined();
-    expect(within(items[0] ?? document.body).getByText("Alpha")).toBeDefined();
-    expect(within(items[1] ?? document.body).getByText("b")).toBeDefined();
-    expect(within(items[1] ?? document.body).getByText("×2")).toBeDefined();
-    expect(
-      within(items[0] ?? document.body)
-        .getByRole("button", { name: "Move up" })
-        .hasAttribute("disabled"),
-    ).toBe(true);
+    const across = screen.getByRole("group", { name: "Columns" });
+    fireEvent.click(within(across).getByRole("button", { name: "1" }));
+    expect(store().columnsOverride).toBe(1);
 
-    fireEvent.click(within(items[0] ?? document.body).getByRole("button", { name: "Move down" }));
-    items = screen.getAllByRole("listitem");
-    expect(items.map((item) => item.textContent)).toEqual([
-      expect.stringContaining("Beta"),
-      expect.stringContaining("Alpha"),
-    ]);
+    fireEvent.click(button(0, "Remove from the figure"));
+    expect(items().map((item) => item.textContent)).toEqual(["Alpha"]);
+    // One chart has nothing to order or arrange.
+    expect(screen.queryByRole("button", { name: "Move up" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Columns" })).toBeNull();
 
-    fireEvent.click(within(items[0] ?? document.body).getByRole("button", { name: "Remove" }));
-    expect(screen.getAllByRole("listitem")).toHaveLength(1);
-    expect(screen.getByText("Alpha")).toBeDefined();
-
-    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
     expect(screen.queryByRole("listitem")).toBeNull();
-    expect(screen.getByText(/Add a panel from the exploration view/)).toBeDefined();
-  });
-
-  it("draws the scaled page preview with the real panel traces and letters", () => {
-    render(<FigureComposerTab />);
-    act(() => {
-      useFigureComposer.getState().addPanel(panel("p0", "Alpha"));
-    });
-
-    const preview = screen.getByRole("img", { name: "Figure composer" });
-    const points = preview.querySelector("polyline")?.getAttribute("points") ?? "";
-    expect(points).toContain("50.00,0.00");
-    expect(within(preview).getByText("a")).toBeDefined();
+    expect(document.querySelector("[data-figure-empty]")).not.toBeNull();
   });
 });
 
-describe("FigureComposerTab export", () => {
-  it("exports through the save dialog and reports the path and file size", async () => {
-    saveFile.mockResolvedValue("C:\\out\\figure.tiff");
-    mockExport.mockResolvedValue({
-      export_id: "exp_1",
-      status: "succeeded",
-      output_path: "C:\\out\\figure.tiff",
-      error: null,
-      preflight: { file_size_bytes: 42000, warnings: [] },
-    });
-    render(<FigureComposerTab />);
-    act(() => {
-      useFigureComposer.getState().addPanel(panel("p0", "Alpha"));
-    });
+describe("saving", () => {
+  const job = (output_path: string) => ({ export_id: "e", status: "succeeded", output_path });
 
-    fireEvent.click(screen.getByRole("button", { name: "Export figure" }));
-    expect(await screen.findByText(/figure\.tiff/)).toBeDefined();
-    expect(saveFile).toHaveBeenCalledWith("Export figure", "figure.tiff", "tiff");
+  it("writes one file where the dialog says", async () => {
+    saveFile.mockResolvedValue("C:\\out\\figure.pdf");
+    mockExport.mockResolvedValue(job("C:\\out\\figure.pdf"));
+    open(panel("p0", "Alpha"));
+    fireEvent.click(saveButton());
+    expect(await screen.findByText(/out\\figure\.pdf/)).toBeDefined();
+    expect(saveFile).toHaveBeenCalledWith("Figure composer", "figure.pdf", "pdf");
     expect(mockExport).toHaveBeenCalledWith(
       "prj_1",
-      "tiff",
-      "C:\\out\\figure.tiff",
+      "pdf",
+      "C:\\out\\figure.pdf",
       expect.objectContaining({ template: "single", dpi: 300 }),
     );
-    expect(screen.getAllByText(/41\.0 KB/).length).toBeGreaterThan(0);
   });
 
-  it("shows an alert when the export fails", async () => {
-    saveFile.mockResolvedValue("C:\\out\\figure.tiff");
+  it("shows an alert when that fails", async () => {
+    saveFile.mockResolvedValue("C:\\out\\figure.pdf");
     mockExport.mockRejectedValue(new Error("boom"));
-    render(<FigureComposerTab />);
-    act(() => {
-      useFigureComposer.getState().addPanel(panel("p0", "Alpha"));
-    });
-
-    fireEvent.click(screen.getByRole("button", { name: "Export figure" }));
+    open(panel("p0", "Alpha"));
+    fireEvent.click(saveButton());
     expect(await screen.findByRole("alert")).toBeDefined();
-    expect(screen.queryByText(/figure\.tiff/)).toBeNull();
+    expect(screen.queryByText(/figure\.pdf/)).toBeNull();
   });
 
-  it("batch-exports every checked format to the picked folder", async () => {
+  it("writes several file types into one folder, and asks for the resolution of pictures", async () => {
     pickFolder.mockResolvedValue("C:\\out");
-    mockExportBatch.mockResolvedValue([
-      {
-        export_id: "exp_1",
-        status: "succeeded",
-        output_path: "C:\\out\\figure.tiff",
-        error: null,
-        preflight: { file_size_bytes: 2048, warnings: [] },
-      },
-      {
-        export_id: "exp_2",
-        status: "succeeded",
-        output_path: "C:\\out\\figure.pdf",
-        error: null,
-        preflight: { file_size_bytes: 2048, warnings: [] },
-      },
-      {
-        export_id: "exp_3",
-        status: "succeeded",
-        output_path: "C:\\out\\figure.svg",
-        error: null,
-        preflight: { file_size_bytes: 2048, warnings: [] },
-      },
-    ]);
-    render(<FigureComposerTab />);
-    act(() => {
-      useFigureComposer.getState().addPanel(panel("p0", "Alpha"));
-    });
-
-    fireEvent.click(screen.getByLabelText("SVG"));
-    fireEvent.click(screen.getByRole("button", { name: "Batch export" }));
-    expect(await screen.findByText(/figure\.svg/)).toBeDefined();
-    expect(pickFolder).toHaveBeenCalledWith("Batch export");
+    mockExportBatch.mockResolvedValue([]);
+    open(panel("p0", "Alpha"));
+    expect(screen.queryByLabelText(/^Resolution \(DPI\)/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "TIFF" }));
+    fireEvent.change(screen.getByLabelText(/^Resolution \(DPI\)/), { target: { value: "600" } });
+    expect(saveButton().textContent).toContain("PDF, TIFF");
+    fireEvent.click(saveButton());
+    expect(await screen.findByText(/C:\\out/)).toBeDefined();
     expect(mockExportBatch).toHaveBeenCalledWith(
       "prj_1",
       "C:\\out",
       "figure",
-      ["tiff", "pdf", "svg"],
-      expect.anything(),
+      ["pdf", "tiff"],
+      expect.objectContaining({ dpi: 600 }),
     );
-    expect(screen.getAllByText(/2\.0 KB/).length).toBeGreaterThan(0);
   });
 
-  it("does not export without a project", async () => {
+  it("does not save without a project", () => {
     useProject.setState({ project: undefined });
-    render(<FigureComposerTab />);
-    act(() => {
-      useFigureComposer.getState().addPanel(panel("p0", "Alpha"));
+    open(panel("p0", "Alpha"));
+    expect(saveButton().hasAttribute("disabled")).toBe(true);
+  });
+
+  it("reads the file size after export and warns above the maximum", async () => {
+    saveFile.mockResolvedValue("C:\\out\\figure.pdf");
+    mockExport.mockResolvedValue({
+      export_id: "e",
+      status: "succeeded",
+      output_path: "C:\\out\\figure.pdf",
+      preflight: { file_size_bytes: 2_500_000, warnings: ["FILE_SIZE_ABOVE_LIMIT"] },
     });
-    expect(screen.getByRole("button", { name: "Export figure" }).hasAttribute("disabled")).toBe(
-      true,
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Batch export" }));
-    expect(pickFolder).not.toHaveBeenCalled();
-    expect(mockExportBatch).not.toHaveBeenCalled();
+    open(panel("p0", "Alpha"));
+    fireEvent.change(screen.getByLabelText("Max file size (MB)"), { target: { value: "1" } });
+    expect(store().maxFileMb).toBe(1);
+    fireEvent.click(saveButton());
+    expect(await screen.findByText(/out\\figure\.pdf/)).toBeDefined();
+    expect(screen.getByText("2.4 MB")).toBeDefined();
+    expect(warning("FILE_SIZE_ABOVE_LIMIT")).toContain("maximum file size");
   });
 });
 
 describe("FigureComposerModal and the profile's figure style", () => {
-  const figureStyle = { journalSize: "double", dpi: 600, fileType: "pdf", font: "Arial" };
-  const modal = (open: boolean) => <FigureComposerModal open={open} onClose={() => undefined} />;
+  const figureStyle = { journalSize: "double", dpi: 600, fileType: "png", font: "Arial" };
+  const modal = (shown: boolean) => <FigureComposerModal open={shown} onClose={() => undefined} />;
 
   afterEach(() => {
     useProfiles.setState({ list: null });
   });
 
-  it("starts the export options from it once, and keeps a later choice", () => {
+  it("starts the options from it once, and keeps a later choice", () => {
     useProfiles.setState({
       list: {
         activeId: "a",
@@ -373,16 +415,12 @@ describe("FigureComposerModal and the profile's figure style", () => {
       },
     });
     const { rerender } = render(modal(true));
-    expect(useFigureComposer.getState()).toMatchObject({
-      template: "double",
-      dpi: 600,
-      format: "pdf",
-    });
+    expect(store()).toMatchObject({ template: "double", dpi: 600, formats: ["png"] });
     act(() => {
-      useFigureComposer.getState().setSettings({ dpi: 300 });
+      store().setSettings({ dpi: 300 });
     });
     rerender(modal(false));
     rerender(modal(true));
-    expect(useFigureComposer.getState().dpi).toBe(300);
+    expect(store().dpi).toBe(300);
   });
 });

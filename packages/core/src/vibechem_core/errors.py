@@ -20,9 +20,14 @@ programming errors and raise ``TypeError``/``ValueError`` instead.
 from __future__ import annotations
 
 import re
+import threading
 from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Literal
+
+WARNINGS_LOCK = threading.RLock()
+"""Held while a block's warnings are recorded: ``warnings.catch_warnings`` swaps process-wide
+state, so two threads (a run, a preview, an export) recording at once would lose warnings."""
 
 _CODE = re.compile(r"[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+")
 

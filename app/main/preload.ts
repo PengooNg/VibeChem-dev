@@ -23,6 +23,9 @@ contextBridge.exposeInMainWorld("vibechem", {
   },
   /** Folder dialog for a new or existing project: the path, or null when cancelled. */
   pickFolder: (title: string): Promise<unknown> => ipcRenderer.invoke("project:pick-folder", title),
+  /** File dialog for a project copy (.vcz): the path, or null when cancelled. */
+  pickProjectArchive: (title: string, filterName: string): Promise<unknown> =>
+    ipcRenderer.invoke("project:pick-archive", title, filterName),
   /** File dialog for data file(s) to import: the path(s), or null when cancelled. */
   pickDataFile: (
     title: string,
@@ -30,8 +33,42 @@ contextBridge.exposeInMainWorld("vibechem", {
     allFilesFilterName?: string,
   ): Promise<unknown> =>
     ipcRenderer.invoke("data:pick-file", title, filterName, allFilesFilterName),
-  /** Writes the example data set (Help → Example data) and returns its path. */
-  exampleData: (): Promise<unknown> => ipcRenderer.invoke("example:prepare"),
+  /** Writes an example dataset (Help → Example datasets; default: wheat) and returns its path. */
+  exampleData: (id?: string): Promise<unknown> => ipcRenderer.invoke("example:prepare", id),
+  example: {
+    /** What example datasets there are. */
+    list: (): Promise<unknown> => ipcRenderer.invoke("example:list"),
+    prepare: (id?: string): Promise<unknown> => ipcRenderer.invoke("example:prepare", id),
+  },
+  /** The folder of a project the user has not named yet (main/scratchProject.ts). */
+  project: {
+    createScratch: (): Promise<unknown> => ipcRenderer.invoke("project:create-scratch"),
+    adoptScratch: (scratchPath: string, targetFolder: string): Promise<unknown> =>
+      ipcRenderer.invoke("project:adopt-scratch", scratchPath, targetFolder),
+    cleanupScratch: (scratchPath: string): Promise<unknown> =>
+      ipcRenderer.invoke("project:cleanup-scratch", scratchPath),
+    /** Asks about an unsaved, untitled project: "save", "discard" or "cancel"; null: not asked. */
+    confirmUnsaved: (): Promise<unknown> => ipcRenderer.invoke("project:confirmUnsaved"),
+    /** Whether closing the window would lose an untitled project. */
+    setUnsavedScratch: (unsaved: boolean): Promise<unknown> =>
+      ipcRenderer.invoke("project:setUnsavedScratch", unsaved),
+    /** `save` runs when the user saves from the box of a closing window; true: saved, close it. */
+    onSaveBeforeClose: (save: () => Promise<boolean>): (() => void) => {
+      const handler = (): void => {
+        save().then(
+          (saved) => ipcRenderer.invoke("project:savedBeforeClose", saved),
+          () => ipcRenderer.invoke("project:savedBeforeClose", false),
+        );
+      };
+      ipcRenderer.on("project:save-before-close", handler);
+      return () => {
+        ipcRenderer.removeListener("project:save-before-close", handler);
+      };
+    },
+    /** Shows the folder of a project in the file manager. */
+    showInFolder: (projectPath: string): Promise<unknown> =>
+      ipcRenderer.invoke("project:showInFolder", projectPath),
+  },
   /** Path of a file the user dropped on the window (for the local engine); "" when it has none. */
   pathForFile: (file: File): string => webUtils.getPathForFile(file),
   /** File dialog for a saved model package (.vcm): the path, or null when cancelled. */
@@ -80,6 +117,8 @@ contextBridge.exposeInMainWorld("vibechem", {
     ) as Promise<boolean>,
   /** Keeps changed computing settings for the next engine start (R79). */
   saveSettings: (values: unknown): Promise<unknown> => ipcRenderer.invoke("settings:save", values),
+  /** The settings kept on this machine, those of the app and of the engine. */
+  readSettings: (): Promise<unknown> => ipcRenderer.invoke("settings:read"),
   /** Whether the update check is on, and the newer version it found (checks if a day passed). */
   updateStatus: (): Promise<unknown> => ipcRenderer.invoke("update:status"),
   /** Turns the daily update check on or off. */
@@ -96,6 +135,20 @@ contextBridge.exposeInMainWorld("vibechem", {
     return () => {
       ipcRenderer.removeListener("menu:command", handler);
     };
+  },
+  /** Calls `listener` with the menu to draw, now and after every change (Windows, Linux). */
+  onAppMenu: (listener: (menu: unknown) => void): (() => void) => {
+    const handler = (_event: unknown, menu: unknown): void => {
+      listener(menu);
+    };
+    ipcRenderer.on("menu:show", handler);
+    return () => {
+      ipcRenderer.removeListener("menu:show", handler);
+    };
+  },
+  /** Does what a click on this item of the native menu does. */
+  pickMenuItem: (id: string): void => {
+    ipcRenderer.send("menu:pick", id);
   },
   /** Which commands the native menu shows as enabled and checked, and its undo labels. */
   syncMenuState: (state: unknown): void => {
@@ -134,15 +187,10 @@ contextBridge.exposeInMainWorld("vibechem", {
     update: (id: string, patch: unknown): Promise<unknown> =>
       ipcRenderer.invoke("profiles:update", id, patch),
     remove: (id: string): Promise<unknown> => ipcRenderer.invoke("profiles:delete", id),
+    rename: (id: string, name: string): Promise<unknown> =>
+      ipcRenderer.invoke("profiles:rename", id, name),
     exportProfile: (id: string): Promise<unknown> => ipcRenderer.invoke("profiles:export", id),
     importProfile: (): Promise<unknown> => ipcRenderer.invoke("profiles:import"),
-  },
-  /** The user's translation file: chosen in a dialog of the main process, kept on this computer. */
-  translations: {
-    pickAndLoad: (language: string): Promise<unknown> =>
-      ipcRenderer.invoke("translations:pick-and-load", language),
-    get: (): Promise<unknown> => ipcRenderer.invoke("translations:get"),
-    clear: (): Promise<unknown> => ipcRenderer.invoke("translations:clear"),
   },
   /** What there is to restore after a crash, or null. */
   recoveryStatus: (): Promise<unknown> => ipcRenderer.invoke("recovery:status"),
@@ -158,6 +206,10 @@ contextBridge.exposeInMainWorld("vibechem", {
   /** Hands a problem report to the browser or the mail program. */
   openReport: (target: "github" | "email", report: unknown): Promise<unknown> =>
     ipcRenderer.invoke("problem:open", target, report),
+});
+
+ipcRenderer.on("window:full-screen", (_event, on: unknown) => {
+  document.documentElement.toggleAttribute("data-full-screen", on === true); // index.css `.titlebar`
 });
 
 // The native menu is in the main process; tell it the page's language, now and on every change.

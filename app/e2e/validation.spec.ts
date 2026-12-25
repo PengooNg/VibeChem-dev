@@ -49,7 +49,7 @@ test("a missing wire is named, then metrics show without scrolling and the valid
 
     await window.getByRole("button", { name: "Run", exact: true }).click();
     await expect(window.getByRole("alert")).toContainText(
-      "Cannot run. PLS regression: the input “spectra” is not connected.",
+      "Cannot run. PLS regression: This block needs spectra, but nothing is connected there. Connect a block that gives it.",
     );
 
     await window.getByRole("alert").getByRole("button", { name: "Dismiss" }).click();
@@ -117,7 +117,8 @@ test("a missing wire is named, then metrics show without scrolling and the valid
     await expect(async () => {
       for (const at of [0.5, 0.35, 0.65, 0.25, 0.75, 0.45, 0.55]) {
         await window.mouse.move(area.x + area.width * at, area.y + area.height * (1 - at));
-        if (/ · Measured .* · Predicted /.test(await plot.innerText())) return;
+        const read = await plot.locator("[data-readout]").innerText();
+        if (/\S+\s+Measured\s+[\d.]+\s+Predicted\s+[\d.]+/.test(read)) return;
       }
       throw new Error("no point read out");
     }).toPass({ timeout: 10_000 });

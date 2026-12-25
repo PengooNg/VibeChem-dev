@@ -384,6 +384,8 @@ def test_property_operations_never_mutate_and_stay_read_only(
         ({"metadata": {1: np.zeros(N)}}, "metadata column names must be strings"),
         ({"metadata": {"o": np.array([[1], [2], [3], [4]], dtype=object).ravel()}}, "dtype"),
         ({"row_index": np.array([0, 1, 2, 2**63 + 5], dtype=np.uint64)}, "int64"),
+        ({"classes": ["a", "a\0", "b", "b"]}, "NUL"),
+        ({"group_ids": ["g", "g\0", "h", "h"]}, "NUL"),
     ],
 )
 def test_invalid_inputs_found_in_review_are_rejected(overrides: dict[str, Any], match: str) -> None:

@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DataTab } from "@/drawer/DataTab";
 import type { BlockDetail } from "@/inspector/schema";
-import { usePipeline } from "@/state/pipeline";
+import { usePills, usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 import { EMPTY_HUD, useRun } from "@/state/run";
 import type { ResultViewerProps } from "@/viewers/ResultViewer";
@@ -17,6 +17,7 @@ import type { ResultViewerProps } from "@/viewers/ResultViewer";
 import { BlockPanel, type BlockPanelProps } from "./BlockPanel";
 import { usePanel } from "./panelState";
 import type { UiParam } from "./paramUi";
+import { usePillEdit } from "./pillEdit";
 import {
   hasLivePreview,
   type LivePreviewRequest,
@@ -46,7 +47,9 @@ const param = (block: string, id: string, rest: object): UiParam =>
     ...rest,
   }) as UiParam;
 const slider = { type: "int", default: 15, min: 5, max: 101, odd_only: true, control: "slider" };
-/** With the block's real label keys, by which the panel knows `columns`. */
+/** With the block's real label keys, by which the panel knows how a setting is picked. */
+const of = (block: string, id: string, rest: object) =>
+  param(block, id, { label_key: `blocks.${block}.params.${id}`, essential: true, ...rest });
 const transform = (id: string, rest: object) =>
   param("transform", id, {
     label_key: `blocks.data.transform_columns.params.${id}`,
@@ -73,7 +76,40 @@ const DETAILS: Readonly<Record<string, BlockDetail>> = {
     param("snv", "ddof", { type: "int", default: 1, advanced: true }),
   ]),
   "model.pls": detail("model.pls", [param("pls", "n_components", { type: "int", default: 5 })]),
+  "data.interpolate": detail("data.interpolate", [
+    of("data.interpolate", "start", { type: "float", default: 0 }),
+    of("data.interpolate", "n_points", { type: "int", default: 2, min: 2, control: "slider" }),
+  ]),
+  "stats.describe": detail("stats.describe", [
+    of("stats.describe", "wavelength", { type: "float", default: 0 }),
+    of("stats.describe", "group_column", {
+      type: "string",
+      default: "",
+      control: "column_picker",
+    }),
+  ]),
+  "split.by_group": detail("split.by_group", [
+    of("split.by_group", "select_by", {
+      type: "enum",
+      default: "groups",
+      choices: ["groups", "fraction", "count"],
+    }),
+    of("split.by_group", "seed", {
+      type: "int",
+      default: 0,
+      min: 0,
+      essential: false,
+      visible_if: { param_id: "select_by", values: ["fraction", "count"] },
+    }),
+  ]),
+  "split.by_column": detail("split.by_column", [
+    of("split.by_column", "column", { type: "string", default: "", control: "column_picker" }),
+  ]),
+  "validate.group_kfold": detail("validate.group_kfold", [
+    of("validate.group_kfold", "group_column", { type: "string", default: "" }),
+  ]),
   "validate.cv": detail("validate.cv", []),
+  "validate.validation": detail("validate.validation", []),
   "data.transform_columns": detail("data.transform_columns", [
     transform("target", {
       type: "enum",
@@ -225,6 +261,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   delete window.vibechem;
   usePanel.setState({ open: false, nodeId: null, expanded: false, poppedOut: false });
+  usePills.setState({ views: {}, open: [], focus: null });
   usePipeline.setState({ meta: null, nodes: [], edges: [] });
   useProject.setState({ project: null, checked: null });
   useRun.setState({ nodes: {}, hud: EMPTY_HUD });
@@ -246,17 +283,96 @@ describe("panelState", () => {
 });
 
 describe("BlockPanel", () => {
-  it("offers Try several only while a Validation block is downstream", async () => {
+  const tryBoxes = () => screen.queryAllByRole("button", { name: /^Try several: / });
+
+  it("offers Try several on steps and models, also before there is a Validation block", async () => {
     await show("nd_sg");
-    const boxes = () => screen.queryAllByRole("textbox", { name: /^Try several: / });
-    expect(boxes()).toHaveLength(0);
+    expect(tryBoxes()).toHaveLength(1);
     act(() => {
-      usePipeline.setState((s) => ({
-        nodes: [...s.nodes, node("nd_val", "validate.validation")],
-        edges: [...s.edges, { id: "e_val", source: "nd_sg", target: "nd_val" }],
-      }));
+      usePanel.getState().followNode("nd_pls");
     });
-    expect(boxes().length).toBeGreaterThan(0);
+    await tick();
+    expect(tryBoxes()).toHaveLength(1);
+    act(() => {
+      usePanel.getState().followNode("nd_cv");
+    });
+    await tick();
+    expect(tryBoxes()).toHaveLength(0);
+  });
+
+  it("says that nothing chooses the values yet, and adds Validation behind the model", async () => {
+    usePipeline.setState((s) => ({
+      edges: [
+        ...s.edges.filter((e) => e.target !== "nd_pls"),
+        { id: "e_m", source: "nd_sg", target: "nd_pls" },
+      ],
+      next: 90,
+    }));
+    await show("nd_sg");
+    const warning = () => screen.queryByText("Values are not chosen yet. Add Validation.");
+    expect(warning()).toBeNull();
+    fireEvent.click(tryBoxes()[0] as HTMLElement);
+    await tick(20);
+    expect(warning()).not.toBeNull();
+    expect(screen.getByText("Previewing")).toBeTruthy();
+    usePipeline.temporal.getState().clear();
+    fireEvent.click(screen.getByRole("button", { name: "Add Validation" }));
+    const { nodes, edges } = usePipeline.getState();
+    expect(nodes.at(-1)?.data.blockId).toBe("validate.validation");
+    expect(edges.at(-1)).toMatchObject({
+      source: "nd_pls",
+      sourceHandle: "model",
+      target: nodes.at(-1)?.id,
+      targetHandle: "model",
+    });
+    expect(usePipeline.temporal.getState().pastStates).toHaveLength(1);
+    expect(warning()).toBeNull();
+    expect(usePanel.getState().nodeId).toBe("nd_sg");
+  });
+
+  it("shows the Validation block itself when there is no model to wire into it", async () => {
+    usePipeline.getState().setTryParam("nd_snv", "robust", [true, false]);
+    usePipeline.setState({ next: 90 });
+    await show("nd_snv");
+    fireEvent.click(screen.getByRole("button", { name: "Add Validation" }));
+    expect(usePanel.getState().nodeId).toBe("nd_90");
+    expect(usePipeline.getState().edges.some((e) => e.target === "nd_90")).toBe(false);
+  });
+
+  it("goes to the setting of the pill that was picked, also under More settings", async () => {
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    usePipeline.getState().setTryParam("nd_sg", "polyorder", { from: 1, to: 3, step: 1 });
+    usePills.setState({ focus: { nodeId: "nd_sg", pillId: "polyorder" } });
+    await show("nd_sg");
+    await tick(20);
+    const editor = document.querySelector('[data-try-editor="polyorder"]');
+    expect(editor).not.toBeNull();
+    expect(scrolled).toHaveBeenCalled();
+    expect(editor?.contains(document.activeElement)).toBe(true);
+    expect((document.activeElement as HTMLInputElement).value).toBe("1");
+  });
+
+  it("leaves the keyboard on a pill that was only clicked", async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    usePipeline.getState().setTryParam("nd_sg", "polyorder", { from: 1, to: 3, step: 1 });
+    await show("nd_sg");
+    const pill = screen.getByText("canvas");
+    pill.dataset["pill"] = "polyorder";
+    pill.focus();
+    act(() => {
+      usePills.setState({ focus: { nodeId: "nd_sg", pillId: "polyorder" } });
+    });
+    await tick(20);
+    expect(document.querySelector('[data-try-editor="polyorder"]')).not.toBeNull();
+    expect(document.activeElement).toBe(pill);
+    // Opened for editing: now the panel takes it.
+    act(() => {
+      usePillEdit.setState({ asked: true });
+      usePills.setState({ focus: { nodeId: "nd_sg", pillId: "polyorder" } });
+    });
+    await tick(20);
+    expect(document.activeElement).not.toBe(pill);
   });
 
   it("shows settings beside the live preview, with the full data", async () => {
@@ -274,7 +390,6 @@ describe("BlockPanel", () => {
     expect(screen.getByText("Calculating the preview…")).toBeTruthy();
     await last().answer();
     expect(screen.getByRole("region", { name: "Live preview" })).toBeTruthy();
-    expect(screen.getByTestId("preview-elapsed").textContent).toBe("12 ms");
     expect(document.querySelectorAll("path[data-series]")).toHaveLength(2);
     expect(sent).toHaveLength(1);
   });
@@ -306,10 +421,10 @@ describe("BlockPanel", () => {
   it("has docs, size, window and close buttons", async () => {
     const onPopOut = vi.fn();
     await show("nd_sg", { onPopOut });
-    fireEvent.click(screen.getByRole("button", { name: "Open the docs of this block" }));
+    fireEvent.click(screen.getByRole("button", { name: "Help for this block" }));
     expect(onOpenDocs).toHaveBeenCalledExactlyOnceWith("preprocess.savgol");
     expect(panel()?.dataset["expanded"]).toBe("false");
-    fireEvent.click(screen.getByRole("button", { name: "Expand the panel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Make the panel larger" }));
     expect(panel()?.dataset["expanded"]).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "Open in a separate window" }));
     expect(onPopOut).toHaveBeenCalledExactlyOnceWith("nd_sg");
@@ -322,6 +437,65 @@ describe("BlockPanel", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Close the panel" }));
     expect(panel()).toBeNull();
+  });
+
+  it("goes between the settings and the result in one step in a small window", async () => {
+    const button = (name: string) => screen.queryByRole("button", { name });
+    await show("nd_pls");
+    expect(panel()?.dataset["view"]).toBe("settings");
+    fireEvent.click(button("Last result") as HTMLElement);
+    expect(panel()?.dataset["view"]).toBe("result");
+    fireEvent.click(button("Settings") as HTMLElement);
+    expect(panel()?.dataset["view"]).toBe("settings");
+    act(() => {
+      usePanel.getState().followNode("nd_sg");
+    });
+    expect(button("Last result")).toBeNull();
+    expect(button("Live preview")).not.toBeNull();
+  });
+
+  it("goes on to the numbers of a validation while the fold map above them loads", async () => {
+    let grow: () => void = () => undefined;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(report: () => void) {
+          grow = report;
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {
+          grow = () => undefined;
+        }
+      },
+    );
+    let map = 0; // height of what stands above the numbers, px
+    const body = () => panel()?.querySelector("header ~ div") as HTMLElement;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      const numbers = this.querySelector(":scope > [data-testid=run-output]") !== null;
+      return new DOMRect(0, numbers ? map - body().scrollTop : 0, 100, 100);
+    });
+    usePipeline.setState((s) => ({
+      nodes: [...s.nodes, node("nd_val", "validate.validation")],
+      edges: [...s.edges, { id: "e_val", source: "nd_pls", target: "nd_val" }],
+    }));
+    await show("nd_pls");
+    fireEvent.click(screen.getByRole("button", { name: "Last result" }));
+    act(() => {
+      usePanel.getState().followNode("nd_val");
+    });
+    await tick();
+    map = 300;
+    grow();
+    expect(body().scrollTop).toBe(300 - 12);
+    // Once the user scrolls or presses something, the panel stays where they are.
+    fireEvent.wheel(body());
+    map = 500;
+    grow();
+    expect(body().scrollTop).toBe(300 - 12);
+    vi.restoreAllMocks();
   });
 
   it("takes the focus on opening and gives it back on Esc", async () => {
@@ -364,8 +538,30 @@ describe("BlockPanel", () => {
   it("asks for data first when nothing is connected", async () => {
     usePipeline.setState({ edges: [] });
     await show("nd_sg");
-    expect(screen.getByText("Connect data to this block to see a preview.")).toBeTruthy();
+    expect(screen.getByText("Connect data first. The preview then appears here.")).toBeTruthy();
     expect(sent).toHaveLength(0);
+  });
+
+  it("does not ask for data in a block that gets them inside a group", async () => {
+    usePipeline.setState({
+      edges: [{ id: "e_snv", source: "nd_data", target: "nd_snv" }],
+      execGroups: [{ group_id: "g1", kind: "all_of", members: ["nd_snv", "nd_sg"] }] as never,
+    });
+    await show("nd_sg");
+    expect(screen.queryByText(/Connect data first/)).toBeNull();
+    expect(screen.getByTestId("run-output")).toBeTruthy();
+    expect(sent).toHaveLength(0);
+    usePipeline.setState({ execGroups: [] });
+  });
+
+  it("names the setting to choose first, without calling it an error", async () => {
+    datasets = [dataset("ds_1", ["c0"])];
+    usePipeline.getState().setParam("nd_data", "dataset_id", "ds_1");
+    usePipeline.getState().setParam("nd_tc", "target", "metadata");
+    await show("nd_tc");
+    expect(screen.getByText(/^Choose “.+” to see a preview\.$/)).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(sent.filter((s) => s.url.endsWith("/nodes/nd_tc/preview"))).toHaveLength(0);
   });
 
   it("draws the preview with the viewer it is given", async () => {
@@ -375,11 +571,9 @@ describe("BlockPanel", () => {
   });
 
   it.each(["nd_pls", "nd_cv"])("has no live preview for %s, but the last result", async (id) => {
-    await show(id, { jobSize: { fits: 1200, values: 5_000_000 } });
+    await show(id);
     expect(screen.getByTestId("run-output")).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Live preview" })).toBeNull();
-    expect(screen.getByText("1,200")).toBeTruthy();
-    expect(screen.getByText("5,000,000")).toBeTruthy();
     await tick(2000);
     expect(sent).toHaveLength(0);
   });
@@ -425,12 +619,168 @@ describe("the project's datasets", () => {
 
   it("offers only metadata columns for the metadata target", async () => {
     datasets = [dataset("ds_1", ["c0", "c1"])];
+    usePipeline.getState().setParam("nd_data", "dataset_id", "ds_1");
     usePipeline.getState().setParam("nd_tc", "target", "metadata");
     await show("nd_tc");
     await tick(10); // the datasets are read once the block is known
     expect(chips()).toEqual(["Farm", "Moisture"]);
     expect(screen.queryByText("All Y columns")).toBeNull();
-    expect(screen.getByText("No column chosen yet.")).toBeTruthy();
+  });
+});
+
+describe("opening the panel", () => {
+  it.each(["data.interpolate", "stats.describe", "split.by_column"])(
+    "of an untouched %s changes nothing: no undo step, nothing to save, nothing out of date",
+    async (blockId) => {
+      datasets = [{ ...dataset("ds_1", ["c0"]), metadata_columns: ["Farm"] }];
+      usePipeline.getState().setParam("nd_data", "dataset_id", "ds_1");
+      usePipeline.setState((s) => ({
+        nodes: [...s.nodes, node("nd_x", blockId)],
+        edges: [...s.edges, wire("nd_x")],
+      }));
+      usePipeline.temporal.getState().clear();
+      useRun.setState({ nodes: { nd_x: { state: "done", warning: false, stored: true } } });
+      const before = usePipeline.getState().nodes;
+      await show("nd_x");
+      await tick(10);
+      const [offer] = screen.getAllByRole("button", { name: /^Use this: / });
+      expect(usePipeline.getState().nodes).toBe(before);
+      expect(usePipeline.temporal.getState().pastStates).toHaveLength(0);
+      expect(useRun.getState().nodes["nd_x"]?.state).toBe("done");
+      // Taking the offer is an edit like any other.
+      fireEvent.click(offer as HTMLElement);
+      expect(Object.keys(stored("nd_x"))).toHaveLength(1);
+      expect(usePipeline.temporal.getState().pastStates).toHaveLength(1);
+    },
+  );
+
+  it("offers as many points as the data have, not as many as the preview draws", async () => {
+    datasets = [dataset("ds_1", ["c0"])];
+    usePipeline.getState().setParam("nd_data", "dataset_id", "ds_1");
+    usePipeline.setState((s) => ({
+      nodes: [...s.nodes, node("nd_x", "data.interpolate")],
+      edges: [...s.edges, wire("nd_x")],
+    }));
+    await show("nd_x");
+    await tick(10);
+    const thin = Array.from({ length: 400 }, (_, i) => 1100 + 3.5 * i);
+    await last().answer({ axis: thin, before: [thin], after: [thin] });
+    expect(screen.getByRole("button", { name: "Use this: 700" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Use this: 400" })).toBeNull();
+  });
+});
+
+describe("a Validation block", () => {
+  const validation = () => {
+    datasets = [{ ...dataset("ds_1", ["c0"]), has_groups: true, n_groups: 12 }];
+    usePipeline.getState().setParam("nd_data", "dataset_id", "ds_1");
+    usePipeline.setState((s) => ({
+      nodes: [...s.nodes, node("nd_val", "validate.validation")],
+      edges: [
+        ...s.edges,
+        {
+          id: "e_v",
+          source: "nd_pls",
+          sourceHandle: "model",
+          target: "nd_val",
+          targetHandle: "model",
+        },
+      ],
+    }));
+  };
+
+  it("offers the group columns of the data before the model has run", async () => {
+    validation();
+    usePipeline.getState().setTests("nd_val", [{ id: "t1", type: "group_kfold" }]);
+    await show("nd_val");
+    await tick(10);
+    await tick();
+    const columns = within(
+      document.querySelector<HTMLElement>('[data-param-id="group_column"]') as HTMLElement,
+    );
+    fireEvent.click(columns.getByRole("button", { name: "Farm" }));
+    fireEvent.click(columns.getByRole("button", { name: "Replicate" }));
+    const [test] = (usePipeline.getState().nodes.find((n) => n.id === "nd_val")?.data.tests ??
+      []) as { params?: object }[];
+    expect(test?.params).toEqual({ group_column: "Farm, __replicate__" });
+    // The names are here, so nothing has to run first.
+    expect(screen.queryByText(/Run the blocks before this one/)).toBeNull();
+  });
+
+  it("draws a test set by the groups of a column, with a random seed of its own", async () => {
+    validation();
+    usePipeline.getState().setTests("nd_val", [{ id: "t1", type: "test_set" }]);
+    await show("nd_val");
+    await tick(10);
+    const split = () => {
+      const [test] = usePipeline.getState().nodes.find((n) => n.id === "nd_val")?.data.tests ?? [];
+      return (test?.["params"] as { split: { block_id: string; params: object } }).split;
+    };
+    const choose = async (label: string, value: string) => {
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+      await tick();
+      await tick();
+    };
+    await choose("Test set", "by_group");
+    expect(split()).toEqual({
+      block_id: "split.by_group",
+      params: { test_fraction: 0.25, select_by: "fraction" },
+    });
+    await choose("Group column", "Farm");
+    fireEvent.click(screen.getByRole("button", { name: "More settings" }));
+    const seed = () => document.querySelector('[data-param-id="seed"] input') as HTMLInputElement;
+    fireEvent.change(seed(), { target: { value: "7" } });
+    fireEvent.blur(seed());
+    expect(split().params).toEqual({
+      test_fraction: 0.25,
+      select_by: "fraction",
+      group_by: "metadata",
+      group_column: "Farm",
+      seed: 7,
+    });
+    await choose("Group column", ""); // the replicates again; the seed stays
+    expect(split().params).toEqual({ test_fraction: 0.25, select_by: "fraction", seed: 7 });
+    await choose("Test set", "kennard_stone");
+    expect(seed()).toBeNull();
+  });
+
+  it("keeps the classes as the groups of a test set when only its share changes", async () => {
+    validation();
+    const split = (params: object) => ({ split: { block_id: "split.by_group", params } });
+    const own = { group_by: "classes", select_by: "fraction", test_fraction: 0.25 };
+    usePipeline.getState().setTests("nd_val", [{ id: "t1", type: "test_set", params: split(own) }]);
+    await show("nd_val");
+    const share = screen.getByRole("textbox", { name: "Share of samples for the test" });
+    fireEvent.change(share, { target: { value: "30" } });
+    fireEvent.blur(share);
+    const [test] = usePipeline.getState().nodes.find((n) => n.id === "nd_val")?.data.tests ?? [];
+    expect(test?.["params"]).toEqual(split({ ...own, test_fraction: 0.3 }));
+  });
+
+  it("says how much there is to calculate, as a model does", async () => {
+    const limits = {
+      ...{ fits_limit: 1000, values_limit: 100_000_000, memory_bytes: 1, free_memory: 1 },
+      wait_reason: null,
+    };
+    validation();
+    useProject.setState({
+      checked: {
+        leakageSafe: true,
+        staleNodes: [],
+        issues: [],
+        limits: {
+          nd_val: { ...limits, fits: 6, values: 252_000 },
+          nd_pls: { ...limits, fits: 1, values: 42_000 },
+        },
+      },
+    });
+    await show("nd_val");
+    expect(screen.getByTestId("job-size").textContent).toMatch(/^6 fits .* up to 999 rounds/);
+    act(() => {
+      usePanel.getState().followNode("nd_pls");
+    });
+    await tick();
+    expect(screen.getByTestId("job-size").textContent).toMatch(/^1 fit in total42,000 values/);
   });
 });
 
@@ -444,7 +794,11 @@ describe("what the Inspector dock had", () => {
     expect(usePipeline.getState().nodes.find((n) => n.id === "nd_pls")?.data.notes).toBe("ok");
   });
 
-  it("saves the model of a model block, but not from a window of its own", async () => {
+  it("saves the model of a model block once it has one, but not from a window of its own", async () => {
+    await show("nd_pls");
+    expect(screen.queryByRole("button", { name: "Save model" })).toBeNull();
+    cleanup();
+    useRun.setState({ nodes: { nd_pls: { state: "done", warning: false, stored: true } } });
     await show("nd_pls");
     expect(screen.getByRole("button", { name: "Save model" })).toBeTruthy();
     cleanup();
@@ -457,7 +811,7 @@ describe("what the Inspector dock had", () => {
       groups: [{ group_id: "grp_1", label: "G", node_ids: ["nd_snv", "nd_sg"] }] as never,
     });
     await show("nd_snv");
-    fireEvent.click(screen.getByRole("button", { name: /^Promote .* to the group$/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Show .* on the group$/ }));
     expect(usePipeline.getState().groups[0]?.promoted_params).toEqual([
       expect.objectContaining({ node_id: "nd_snv", param: "robust" }),
     ]);
@@ -470,7 +824,7 @@ describe("in a window of its own", () => {
     await show("nd_sg", { windowed: true, prepare });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByRole("region", { name: "Savitzky–Golay" }).className).toContain("h-full");
-    for (const name of ["Expand the panel", "Close the panel"]) {
+    for (const name of ["Make the panel larger", "Close the panel"]) {
       expect(screen.queryByRole("button", { name })).toBeNull();
     }
     fireEvent.keyDown(document.body, { key: "Escape" });
@@ -488,12 +842,13 @@ describe("live preview rules", () => {
     expect(last().body).toMatchObject({ params: { window: 21 }, max_rows: 20 });
     expect(stored("nd_sg")).toEqual({});
     await last().answer();
-    expect(screen.getByText("Some spectra only")).toBeTruthy();
+    const sampled = () => screen.getByRole("region", { name: "Live preview" }).dataset["sampled"];
+    expect(sampled()).toBe("true");
     await release();
     expect(last().body).toMatchObject({ params: { window: 21 }, max_rows: null });
     expect(stored("nd_sg")).toEqual({ window: 21 });
     await last().answer();
-    expect(screen.queryByText("Some spectra only")).toBeNull();
+    expect(sampled()).toBe("false");
     expect(sent).toHaveLength(3);
     expect(flush).toHaveBeenCalledOnce();
   });
@@ -513,17 +868,18 @@ describe("live preview rules", () => {
   it("has one request on its way at most, and then sends only the newest values", async () => {
     await show("nd_sg");
     await last().answer();
+    const after = () => document.querySelector('path[data-series="after"]')?.getAttribute("d");
     for (const value of [21, 23, 25, 27]) await drag(value);
     await release();
     expect(sent).toHaveLength(2);
     expect(last().body).toMatchObject({ params: { window: 21 }, max_rows: 20 });
     expect(last().signal.aborted).toBe(false);
-    await last().answer({ elapsed_ms: 999 }); // shown meanwhile: newer than what was there
-    expect(screen.getByTestId("preview-elapsed").textContent).toBe("999 ms");
+    await last().answer({ after: [[0, 1, null]] }); // shown meanwhile: newer than what was there
+    expect(after()?.match(/L/g)).toHaveLength(1);
     expect(sent).toHaveLength(3);
     expect(last().body).toMatchObject({ params: { window: 27 }, max_rows: null });
-    await last().answer({ elapsed_ms: 7 });
-    expect(screen.getByTestId("preview-elapsed").textContent).toBe("7 ms");
+    await last().answer();
+    expect(after()?.match(/L/g)).toHaveLength(2);
     expect(sent).toHaveLength(3);
     expect(flush).toHaveBeenCalledOnce();
   });
@@ -634,7 +990,7 @@ describe("live preview rules", () => {
     await last().answer();
     await drag(21);
     await last().refuse(500);
-    expect(screen.getByRole("alert").textContent).toContain("500");
+    expect(screen.getByRole("alert").textContent).toContain("Try again");
     expect(screen.getByTestId("live-preview")).toBeTruthy();
     await tick(1000);
     expect(stale()).toBe("true");

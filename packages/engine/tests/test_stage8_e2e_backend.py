@@ -429,7 +429,7 @@ def test_report_files_of_one_result(ran: Ran, tmp_path: Path) -> None:
     assert "](./r_assets/fig_01.svg)" in markdown
 
     text = ran.report(tmp_path / "r.txt", "txt", "nd_cv")
-    assert "rmsecv" in text
+    assert "RMSECV" in text
     assert "<" not in text
     assert sorted(p.name for p in tmp_path.iterdir()) == ["r.html", "r.md", "r.txt", "r_assets"]
     # without a scope: the named result alone, as before Stage 8
@@ -499,7 +499,7 @@ def test_leak_alert_stays_in_the_file_when_warnings_are_left_out(
     monkeypatch.setattr(exports_module, "decode", leaky)
     with_all = ran.report(tmp_path / f"a.{fmt}", fmt, "nd_cv")
     without = ran.report(tmp_path / f"b.{fmt}", fmt, "nd_cv", include_warnings=False)
-    assert "WARNING" in with_all
-    assert "WARNING" not in without
+    assert TEXT["en"]["section_warnings"] in with_all
+    assert TEXT["en"]["section_warnings"] not in without
     for report in (with_all, without):
         assert LEAK in report.replace("\\", "")

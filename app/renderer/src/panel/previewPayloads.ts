@@ -4,6 +4,7 @@
 import type { TFunction } from "i18next";
 
 import type { Schemas } from "@/api/client";
+import { codedText } from "@/api/errorText";
 import { signalLabel } from "@/plots/units";
 import type { BoxSummary, PlotSeriesData, TableData, ViewerPayload } from "@/viewers/types";
 
@@ -72,11 +73,42 @@ function boxesOf({ columns, rows }: Schemas["TablePreview"]): PlotGroup[] {
 }
 type PlotGroup = Extract<PlotSeriesData, { plot: "box" }>["groups"][number];
 
-function table({ columns, rows }: Schemas["TablePreview"]): TableData {
-  return { columns: columns.map((label, i) => ({ id: String(i), label })), rows };
+/** Columns that repeat a setting. */
+const ECHOES = new Set(["test", "method", "alternative", "alpha", "confidence", "ss_type"]);
+
+/** The name of a number or column of a statistic; a column of the user stays as it is. */
+function statisticName(name: string, t: TFunction): string {
+  const own = t(`metrics.statistics.${name}`, { defaultValue: name });
+  return t(`panel.preview.columns.${name}`, { defaultValue: own });
 }
 
-/** What a statistic found, its groups as boxes, its numbers and its table. */
+function table(
+  { columns, rows }: Schemas["TablePreview"],
+  ofStatistic: boolean,
+  t: TFunction,
+): TableData {
+  const shown = columns.flatMap((name, i) =>
+    ofStatistic && ECHOES.has(name) ? [] : [{ name, i }],
+  );
+  return {
+    columns: shown.map(({ name, i }) => ({
+      id: String(i),
+      label: ofStatistic ? statisticName(name, t) : name,
+    })),
+    rows: rows.map((row) =>
+      shown.map(({ name, i }) => {
+        const cell = row[i] ?? null;
+        if (ofStatistic && name === "group" && cell === "all" && rows.length === 1) {
+          return t("panel.preview.all");
+        }
+        if (!ofStatistic || name !== "reject_h0") return cell;
+        return t(String(cell).toLowerCase() === "true" ? "panel.preview.yes" : "panel.preview.no");
+      }),
+    ),
+  };
+}
+
+/** The groups of a statistic as boxes, its numbers and its table. */
 function statistics(preview: LivePreviewResponse, t: TFunction): ViewerPayload[] {
   const { stats } = preview;
   const given: PlotGroup[] = (stats?.groups ?? []).map(({ label, values, ...summary }) => ({
@@ -87,16 +119,18 @@ function statistics(preview: LivePreviewResponse, t: TFunction): ViewerPayload[]
   const groups = given.length > 0 || preview.table == null ? given : boxesOf(preview.table);
   const metrics = Object.entries(stats?.metrics ?? {});
   return [
-    ...(stats?.summary
-      ? [{ kind: "text" as const, data: { tone: "info" as const, verdict: stats.summary } }]
-      : []),
     ...(groups.length > 0
       ? [
           {
             kind: "plot" as const,
             data: {
               plot: "box" as const,
-              groups,
+              // Without a grouping the engine calls the one group "all".
+              groups: groups.map((g) =>
+                groups.length === 1 && g.label === "all"
+                  ? { ...g, label: t("panel.preview.all") }
+                  : g,
+              ),
               xLabel: t("panel.preview.group", { defaultValue: "Group" }),
               yLabel: t("panel.preview.value", { defaultValue: "Value" }),
             },
@@ -110,11 +144,7 @@ function statistics(preview: LivePreviewResponse, t: TFunction): ViewerPayload[]
             data: {
               items: metrics.map(([id, value]) => ({
                 id,
-                // `metrics.names.p_value` is the p-value of a permutation test.
-                label:
-                  id === "p_value"
-                    ? t("panel.preview.p_value", { defaultValue: "p-value" })
-                    : t(`metrics.names.${id}`, { defaultValue: id }),
+                label: statisticName(id, t),
                 value,
               })),
             },
@@ -161,7 +191,7 @@ function split(counts: Schemas["SplitPreview"], t: TFunction): ViewerPayload[] {
 function warning({ code, params }: Schemas["CodedWarning"], t: TFunction): ViewerPayload {
   // `vibechem_core.errors.message_key`: the first word of the code is the area.
   const [area = "", ...name] = code.toLowerCase().split("_");
-  const verdict = t(`warnings.${area}.${name.join("_")}`, { ...params, defaultValue: code });
+  const verdict = codedText(`warnings.${area}.${name.join("_")}`, params, t);
   return { kind: "text", data: { tone: "warning", verdict } };
 }
 
@@ -181,7 +211,12 @@ export function previewPayloads(
     payloads.push(...split(preview.split_counts, t));
   } else if (preview.kind === "stats") payloads.push(...statistics(preview, t));
   if ((preview.kind === "stats" || preview.kind === "table") && preview.table != null) {
-    payloads.push({ kind: "table", data: table(preview.table) });
+    const { rows } = preview.table;
+    const ofStatistic = preview.kind === "stats";
+    // One line of a test is what its numbers above say.
+    if (rows.length !== 1 || Object.keys(preview.stats?.metrics ?? {}).length === 0) {
+      payloads.push({ kind: "table", data: table(preview.table, ofStatistic, t) });
+    }
   }
   payloads.push(...(preview.warnings ?? []).map((w) => warning(w, t)));
   return { payloads, lines };

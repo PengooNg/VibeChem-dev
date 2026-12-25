@@ -3,7 +3,7 @@
 import { existsSync } from "node:fs";
 import { access, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { availableParallelism, release, tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import {
@@ -44,7 +44,7 @@ import {
   type SupervisedEngine,
   superviseEngine,
 } from "./engine";
-import { prepareExampleData } from "./exampleData";
+import { EXAMPLE_DATASETS, type ExampleDatasetId, prepareExampleData } from "./exampleData";
 import {
   ABOUT_CREDITS,
   citeStrings,
@@ -59,13 +59,21 @@ import {
   NATIVE_EDITS,
   type NativeCommand,
   type NativeEdit,
+  type PageMenuItem,
+  pageMenu,
+  unsavedProjectBox,
 } from "./menu";
 import { createPopoutManager, POPOUT_KINDS, type PopoutKind } from "./popout";
 import { createProfilesStore, readProfileFile } from "./profiles";
 import { createReportPrinter, type ReportPrinter } from "./report";
 import { denyPermissions, lockNavigation, WEB_PREFERENCES } from "./security";
+import {
+  adoptScratchProject,
+  cleanupScratchProject,
+  cleanupStaleScratches,
+  createScratchProject,
+} from "./scratchProject";
 import { createSettingsStore, replaySettings } from "./settings";
-import { createTranslationsStore } from "./translations";
 import { trashPipelineCopy } from "./trashPipeline";
 import { createUpdateCheck, RELEASE_PAGE } from "./update";
 
@@ -79,6 +87,16 @@ if (!primary) app.quit();
 
 /** The window with the canvas; the pop-out windows live and die with it. */
 let mainWindow: BrowserWindow | null = null;
+
+/** The page has an untitled project with work in it: the window asks before it closes. */
+let unsavedScratch = false;
+/** A quit is under way, so closing the window goes on with it. */
+let quitting = false;
+app.on("before-quit", () => {
+  quitting = true;
+});
+/** What the page answers after "Save" in the box of a closing window: whether it is saved. */
+let onSavedBeforeClose: ((saved: boolean) => void) | null = null;
 
 /** Set once the app is ready. */
 let reports: ReportPrinter | null = null;
@@ -162,6 +180,8 @@ const menu: { language: MenuLanguage; page: WebContents | null; state?: MenuDyna
   language: "en",
   page: null,
 };
+/** The page-drawn menu last built (Windows, Linux), for a renderer that asks on mount. */
+let shownMenu: PageMenuItem[] = [];
 
 /** The report dialog of the app's page; the issue page in the browser when there is no page. */
 function reportProblem(): void {
@@ -202,6 +222,9 @@ function showMenu(): void {
     menu.state,
   );
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+  shownMenu = pageMenu(template);
+  // Windows, Linux: a window with its own title bar shows no native menu; the page draws it.
+  if (process.platform !== "darwin") menu.page?.send("menu:show", shownMenu);
 }
 
 /** Show the command state of `page`; its commands go back to it while it lives. */
@@ -276,9 +299,81 @@ const popouts = createPopoutManager({
   },
 });
 
+/**
+ * The page draws the title bar (renderer/src/ui/shell/TitleBar.tsx); the system draws its window
+ * buttons over it. They have no background of their own, so the bar's colour shows by day and
+ * night, and `--titlebar-fg`, the colour of their symbols, is white in both.
+ */
+const TITLE_BAR = {
+  titleBarStyle: "hidden",
+  titleBarOverlay: { color: "#00000000", symbolColor: "#ffffff", height: 32 },
+  trafficLightPosition: { x: 12, y: 9 }, // macOS: centred in the 32 px bar
+} as const;
+
+type UnsavedChoice = "save" | "discard" | "cancel";
+
+/** Asks what to do with the unsaved, untitled project. */
+async function askUnsaved(window: BrowserWindow | null): Promise<UnsavedChoice> {
+  const options = {
+    type: "warning" as const,
+    ...unsavedProjectBox(menu.language),
+    defaultId: 0,
+    cancelId: 2,
+    noLink: true,
+  };
+  const { response } = await (window === null
+    ? dialog.showMessageBox(options)
+    : dialog.showMessageBox(window, options));
+  return (["save", "discard"] as const)[response] ?? "cancel";
+}
+
+/**
+ * Keeps a window with an unsaved, untitled project open until the user has saved or discarded it.
+ * A discarded one stays on disk until a later start removes it: the engine still has it open.
+ */
+function guardClose(window: BrowserWindow): void {
+  let asking = false;
+  window.on("close", (event) => {
+    // Tests end the app without anyone to answer; a crashed page can save nothing.
+    if (!unsavedScratch || process.env["VIBECHEM_E2E"] === "1") return;
+    if (window.webContents.isCrashed()) return;
+    event.preventDefault();
+    const quit = quitting;
+    quitting = false; // the prevented close has ended the quit
+    if (asking) return;
+    asking = true;
+    const ask = async (): Promise<boolean> => {
+      const choice = await askUnsaved(window);
+      if (choice !== "save") return choice === "discard";
+      return new Promise((resolve) => {
+        onSavedBeforeClose = resolve;
+        window.webContents.once("render-process-gone", () => {
+          resolve(false);
+        });
+        window.webContents.send("project:save-before-close");
+      });
+    };
+    ask()
+      .then((leave) => {
+        if (!leave || window.isDestroyed()) return;
+        unsavedScratch = false;
+        if (quit) app.quit();
+        else window.close();
+      })
+      .catch((error: unknown) => {
+        console.error("[project] could not ask about the unsaved project", error);
+      })
+      .finally(() => {
+        asking = false;
+        onSavedBeforeClose = null;
+      });
+  });
+}
+
 function createWindow(): void {
   const icon = windowIconPath();
   const window = new BrowserWindow({
+    ...TITLE_BAR,
     width: 1280,
     height: 800,
     minWidth: 800, // R127 (c): the top bar keeps every control on screen at the smallest size
@@ -291,6 +386,8 @@ function createWindow(): void {
     webPreferences: { ...WEB_PREFERENCES, preload: PRELOAD },
   });
   mainWindow = window;
+  guardClose(window);
+  if (process.platform === "linux") window.setMenuBarVisibility(false);
   if (recoverySession !== null) {
     attachWindowCrashRecovery(window, { session: recoverySession });
   }
@@ -303,10 +400,19 @@ function createWindow(): void {
   });
   window.on("closed", () => {
     mainWindow = null;
+    unsavedScratch = false;
     popouts.closeAll(); // they show what the main window holds
     // A print still under way has a hidden window, which would keep the app running.
     void reports?.discard();
   });
+
+  // The title bar of the page uses the room of the window buttons while they are hidden.
+  const fullScreen = (): void => {
+    window.webContents.send("window:full-screen", window.isFullScreen());
+  };
+  window.on("enter-full-screen", fullScreen);
+  window.on("leave-full-screen", fullScreen);
+  window.webContents.on("did-finish-load", fullScreen);
 
   void window.loadURL(PAGE_URL);
 }
@@ -416,8 +522,11 @@ void app.whenReady().then(() => {
               extensions: [
                 "csv",
                 "tsv",
+                "tab",
                 "txt",
+                "dpt",
                 "xlsx",
+                "xlsm",
                 "jdx",
                 "dx",
                 "jcamp",
@@ -447,6 +556,19 @@ void app.whenReady().then(() => {
       );
     },
   );
+  ipcMain.handle("project:pick-archive", (event, title: unknown, filterName: unknown) => {
+    if (!trusted(event)) throw new Error("project:pick-archive refused for an untrusted page");
+    return pickPaths(event, {
+      ...(typeof title === "string" ? { title } : {}),
+      properties: ["openFile"],
+      filters: [
+        {
+          name: typeof filterName === "string" ? filterName : "VibeChem project archive",
+          extensions: ["vcz"],
+        },
+      ],
+    });
+  });
   ipcMain.handle("model:pick-file", (event, title: unknown, filterName: unknown) => {
     if (!trusted(event)) throw new Error("model:pick-file refused for an untrusted page");
     return pickPaths(event, {
@@ -517,6 +639,23 @@ void app.whenReady().then(() => {
   ipcMain.on("menu:sync-state", (event, state: unknown) => {
     if (trusted(event)) syncMenu(event.sender, menuState(state));
     else console.warn("[menu] ignored state from an untrusted page");
+  });
+  // A pick in the menu bar of the page: the same as a click on that item of the native menu, so
+  // the page can start nothing that is not in the menu.
+  ipcMain.on("menu:pick", (event, id: unknown) => {
+    const item =
+      trusted(event) && typeof id === "string"
+        ? Menu.getApplicationMenu()?.getMenuItemById(id)
+        : null;
+    const window = BrowserWindow.fromWebContents(event.sender);
+    if (item == null || !item.enabled || window === null) {
+      console.warn(`[menu] ignored pick ${String(id)}`);
+    } else item.click({}, window, event.sender);
+  });
+  // The menu a page that mounts later should draw now, without waiting for the next change.
+  ipcMain.handle("menu:get", (event) => {
+    if (!trusted(event)) throw new Error("menu:get refused for an untrusted page");
+    return shownMenu;
   });
   // Edit → Undo, Cut, … while a text field has the focus: Chromium's own text editing.
   ipcMain.handle("edit:native", (event, action: unknown) => {
@@ -615,6 +754,10 @@ void app.whenReady().then(() => {
     if (!trusted(event)) throw new Error("settings:save refused for an untrusted page");
     settings.save(values);
   });
+  ipcMain.handle("settings:read", (event) => {
+    if (!trusted(event)) throw new Error("settings:read refused for an untrusted page");
+    return settings.read();
+  });
   // The update check (ARCHITECTURE.md §3.9): the only request that leaves this computer.
   const updates = createUpdateCheck({
     file: join(app.getPath("userData"), "update-check.json"),
@@ -648,8 +791,38 @@ void app.whenReady().then(() => {
     });
   };
 
-  // Help → Example data: the path of the example file, written in the profile folder.
-  handle("example:prepare", () => prepareExampleData(app.getPath("userData")));
+  // Help → Example datasets & scratch (untitled) projects for instant first-run import.
+  const userData = app.getPath("userData");
+  handle("example:list", () => EXAMPLE_DATASETS);
+  handle("example:prepare", (_event, id) =>
+    prepareExampleData(userData, id as ExampleDatasetId | undefined),
+  );
+  handle("project:create-scratch", () => createScratchProject(userData));
+  handle("project:adopt-scratch", (_event, from, to) =>
+    adoptScratchProject(from as string, to as string, userData),
+  );
+  handle("project:cleanup-scratch", (_event, path) =>
+    cleanupScratchProject(path as string, userData),
+  );
+  // `null`: not asked, because a test has no one to answer the native box.
+  handle("project:confirmUnsaved", (event) =>
+    process.env["VIBECHEM_E2E"] === "1"
+      ? null
+      : askUnsaved(BrowserWindow.fromWebContents(event.sender)),
+  );
+  handle("project:setUnsavedScratch", (event, unsaved) => {
+    if (event.sender === mainWindow?.webContents) unsavedScratch = unsaved === true;
+  });
+  handle("project:savedBeforeClose", (_event, saved) => {
+    onSavedBeforeClose?.(saved === true);
+  });
+  handle("project:showInFolder", (_event, path) => {
+    if (typeof path !== "string" || !isAbsolute(path) || !existsSync(join(path, "project.json"))) {
+      throw new Error("project:showInFolder: not a project folder");
+    }
+    shell.showItemInFolder(path);
+  });
+  void cleanupStaleScratches(userData, [recoverySession?.recovery()?.lastProjectPath ?? null]);
 
   // Named sets of defaults (plan_phase7.md §3.3). profiles.ts checks every value from the page.
   const profiles = createProfilesStore(join(app.getPath("userData"), "profiles.json"));
@@ -674,6 +847,24 @@ void app.whenReady().then(() => {
     profiles.deleteProfile(id as string);
     return profileList();
   });
+  // The store cannot rename: a copy under the new name takes the place of the profile. The copy is
+  // written before the old one goes, so a failure on the way loses nothing.
+  handle("profiles:rename", (_event, id, name) => {
+    const activeId = profiles.getActiveProfile()?.id ?? null;
+    const { profile } = profiles.exportProfile(id as string);
+    const wanted = String(name).trim();
+    if (wanted === profile.name) return profileList();
+    let copy = profiles.createProfile(wanted, profile.settings);
+    profiles.deleteProfile(id as string);
+    if (copy.name !== wanted) {
+      // "ann" was taken by the "Ann" that is gone now.
+      const second = profiles.createProfile(wanted, profile.settings);
+      profiles.deleteProfile(copy.id);
+      copy = second;
+    }
+    profiles.switchProfile(activeId === id ? copy.id : activeId);
+    return profileList();
+  });
   handle("profiles:export", async (event, id) => {
     const payload = profiles.exportProfile(id as string);
     const path = await pickSavePath(event, {
@@ -690,24 +881,6 @@ void app.whenReady().then(() => {
     if (typeof path !== "string") return null;
     profiles.importProfile(readProfileFile(path));
     return profileList();
-  });
-
-  // "Load a translation file" (plan_phase7.md §11.2); translations.ts checks what is in the file.
-  const translations = createTranslationsStore(
-    join(app.getPath("userData"), "translation-override.json"),
-  );
-  handle("translations:pick-and-load", (event, language) =>
-    translations.pickAndLoad(async () => {
-      const path = await pickPaths(event, {
-        properties: ["openFile"],
-        filters: [{ name: "CSV, JSON", extensions: ["csv", "json"] }],
-      });
-      return typeof path === "string" ? path : null;
-    }, language),
-  );
-  handle("translations:get", () => translations.get());
-  handle("translations:clear", () => {
-    translations.clear();
   });
 
   // Restore after a crash, and the block to blame for an engine crash (plan_phase7.md §12.6).

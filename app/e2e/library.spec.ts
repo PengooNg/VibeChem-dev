@@ -22,16 +22,19 @@ test("every engine block is listed; search, tooltip and drag onto the canvas wor
     await expect(entries.first()).toBeVisible({ timeout: 90_000 });
     // The live registry: every block has translated strings, and rows are text only (DC-15).
     expect(await entries.count()).toBeGreaterThanOrEqual(28);
-    await expect(library.locator("[data-glyph]")).toHaveCount(0);
+    // Every row shows the drawing of its block; none is missing.
+    await expect(library.locator('[data-glyph="missing"]')).toHaveCount(0);
+    await expect(library.locator("[data-glyph]")).not.toHaveCount(0);
     await expect(library).not.toContainText("blocks.");
     // T6.01a blocks, found by title.
     const search = library.getByRole("searchbox", { name: "Search blocks" });
     await expect(search).toHaveAttribute("placeholder", "Search (/)");
 
-    // A class banner has a solid colour and folds its rows away.
+    // A class banner has a plain tint, no gradient, and folds its rows away.
     const section = library.getByRole("region", { name: "Preprocess" });
     const banner = section.getByRole("button", { name: "Preprocess" });
-    await expect(banner).toHaveCSS("background-color", /^rgb\(/);
+    await expect(banner).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(banner).toHaveCSS("background-image", "none");
     await expect(banner).toHaveAttribute("aria-expanded", "true");
     await banner.click();
     await expect(banner).toHaveAttribute("aria-expanded", "false");
@@ -63,7 +66,8 @@ test("every engine block is listed; search, tooltip and drag onto the canvas wor
     await expect(nodes).toHaveCount(0);
     const box = await canvas.boundingBox();
     if (box === null) throw new Error("canvas has no box");
-    const target = { x: box.width * 0.3, y: box.height * 0.7 };
+    // Beside the start screen, whose panel lies over the middle of an empty canvas.
+    const target = { x: 24, y: 24 };
     await savgol.dragTo(canvas, { targetPosition: target });
     await expect(nodes).toHaveCount(1);
     const dropped = canvas.getByRole("group", { name: "Savitzky–Golay", exact: true });

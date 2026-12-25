@@ -1,112 +1,125 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// app/renderer/src/jobs/ResourceMeter.tsx — the CPU · RAM (· GPU) chip of the top bar
-// (plan_phase7.md §2.2; DATA_MODEL.md §8.6). A click shows the usage, the cores and the runs.
-import * as Dialog from "@radix-ui/react-dialog";
-import * as Tooltip from "@radix-ui/react-tooltip";
-import { Fragment, useState } from "react";
+// app/renderer/src/jobs/ResourceMeter.tsx — the quiet "CPU 15% RAM 66%" of the top bar
+// (plan_phase7.md §2.2; DATA_MODEL.md §8.6). It stands out when the CPU or memory is almost full.
+// A click shows the details, the cores to use and the runs.
+import * as Popover from "@radix-ui/react-popover";
+import { Fragment, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { useShowTips } from "@/settings/appSettings";
 import { useSystemUsage } from "@/state/run";
+import { useOutsidePointerDown } from "@/ui/useOutsidePointerDown";
 
-import { clampPercent, formatUsageTooltip, ramPercent, usageLines } from "./format";
-import { JobsPanel } from "./JobsPanel";
+import { clampPercent, ramPercent, usageRows } from "./format";
+import { CoresControl, JobsPanel } from "./JobsPanel";
 
 const WARNING_THRESHOLD = 90;
 
 export function ResourceMeter() {
   const { t } = useTranslation();
   const usage = useSystemUsage((s) => s.usage);
-  const tips = useShowTips((s) => s.showStudentTips);
   const [open, setOpen] = useState(false);
-  const [tip, setTip] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  useOutsidePointerDown(open, [trigger, content], () => {
+    setOpen(false);
+  });
 
+  const cpu = usage === null ? null : clampPercent(usage.cpu_percent);
+  const ram = usage === null ? null : ramPercent(usage.ram_used_bytes, usage.ram_total_bytes);
   const gpus = usage?.gpus ?? [];
   const parts = [
-    {
-      id: "meter-cpu",
-      label: t("meter.cpu"),
-      percent: usage === null ? null : clampPercent(usage.cpu_percent),
-    },
-    {
-      id: "meter-ram",
-      label: t("meter.ram"),
-      percent: usage === null ? null : ramPercent(usage.ram_used_bytes, usage.ram_total_bytes),
-    },
+    { id: "meter-cpu", label: t("meter.cpu"), percent: cpu },
+    { id: "meter-ram", label: t("meter.ram"), percent: ram },
     ...gpus.map((gpu, i) => ({
       id: `meter-gpu-${String(i)}`,
-      label: gpus.length > 1 ? t("meter.gpu_indexed", { index: i + 1 }) : t("meter.gpu"),
+      label:
+        gpus.length > 1
+          ? t("meter.gpu_indexed", { index: i + 1, defaultValue: "GPU {{index}}" })
+          : t("meter.gpu", { defaultValue: "GPU" }),
       percent: clampPercent(gpu.util_percent),
     })),
-  ].map((part) => ({ ...part, high: part.percent !== null && part.percent > WARNING_THRESHOLD }));
-  // U18: one button with one name, which holds what the chip shows (WCAG 2.5.3).
+  ].map((part) => ({
+    ...part,
+    high: part.percent !== null && part.percent > WARNING_THRESHOLD,
+  }));
+  const warn = parts.some((part) => part.high);
+  // U18: one button with one name, which holds what it shows (WCAG 2.5.3).
   const shown = parts
-    .map(({ label, percent, high }) => {
-      if (percent === null) return `${label} —`;
-      const value = t("meter.aria_value", { label, percent });
-      return high ? `${value} (${t("meter.high_suffix")})` : value;
-    })
-    .join(" · ");
-  const name = usage === null ? `${shown} (${t("meter.waiting")})` : shown;
+    .map(({ label, percent }) => `${label} ${percent === null ? "—" : `${String(percent)}%`}`)
+    .join(" ");
+  const note =
+    usage === null ? ` (${t("meter.waiting")})` : warn ? ` (${t("meter.high_suffix")})` : "";
 
   return (
-    <Dialog.Root modal={false} open={open} onOpenChange={setOpen}>
+    <Popover.Root open={open} onOpenChange={setOpen} modal={false}>
       <div data-testid="resource-meter" className="relative shrink-0">
-        <Tooltip.Provider delayDuration={400} skipDelayDuration={150}>
-          <Tooltip.Root open={tip && tips && !open} onOpenChange={setTip}>
-            <Tooltip.Trigger asChild>
-              <Dialog.Trigger
-                aria-label={`${t("meter.group_label")}: ${name}`}
-                className="hover:bg-surface-2 focus-visible:outline-focus text-muted-foreground h-8 cursor-pointer rounded-md border px-2 text-xs whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2"
-              >
-                {parts.map(({ id, label, percent, high }, i) => (
-                  <Fragment key={id}>
-                    {i > 0 && " · "}
-                    <span
-                      data-testid={id}
-                      data-warning={high}
-                      className={high ? "text-state-warning font-semibold" : undefined}
-                    >
-                      {label} {/* 4ch holds "100%": a new value never moves the bar (C16). */}
-                      <span
-                        className={`inline-block text-right font-mono tabular-nums ${
-                          percent === null ? "w-auto px-0.5" : "w-[4ch]"
-                        }`}
-                      >
-                        {percent === null ? "—" : `${String(percent)}%`}
-                      </span>
-                    </span>
-                  </Fragment>
-                ))}
-              </Dialog.Trigger>
-            </Tooltip.Trigger>
-            <Tooltip.Portal>
-              <Tooltip.Content
-                sideOffset={6}
-                collisionPadding={8}
-                className="bg-surface text-foreground border-border z-(--z-tooltip) max-w-xl rounded-md border px-2.5 py-1.5 font-mono text-xs tabular-nums shadow-float"
-              >
-                {formatUsageTooltip(usage, t)}
-              </Tooltip.Content>
-            </Tooltip.Portal>
-          </Tooltip.Root>
-        </Tooltip.Provider>
-        <Dialog.Content
-          aria-describedby={undefined}
-          data-layer="float"
-          className="bg-surface text-foreground shadow-float absolute top-full right-0 z-(--z-popover) mt-1 max-h-[70vh] w-[min(28rem,calc(100vw-6rem))] overflow-y-auto rounded-lg border p-1 outline-none"
-        >
-          <div className="flex flex-col gap-1 p-2 text-xs">
-            <Dialog.Title className="font-semibold">{t("meter.group_label")}</Dialog.Title>
-            <ul className="text-muted-foreground font-mono tabular-nums">
-              {usageLines(usage, t).map((line, i) => (
-                <li key={i}>{line}</li>
-              ))}
-            </ul>
-          </div>
-          <JobsPanel />
-        </Dialog.Content>
+        <Popover.Trigger asChild>
+          <button
+            ref={trigger}
+            type="button"
+            aria-label={`${t("meter.group_label")}: ${shown}${note}`}
+            title={
+              warn ? `${t("meter.group_label")}: ${t("meter.high_suffix")}` : t("meter.group_label")
+            }
+            className={`hover:bg-surface-2 focus-visible:outline-focus h-8 cursor-pointer space-x-2 rounded-md border px-2 text-xs whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 ${
+              warn ? "border-state-warning" : "border-transparent"
+            }`}
+          >
+            {parts.map(({ id, label, percent, high }, i) => (
+              <Fragment key={id}>
+                {i > 0 && " "}
+                <span
+                  data-testid={id}
+                  data-warning={high}
+                  className={high ? "text-state-warning font-semibold" : "text-muted-foreground"}
+                >
+                  {label} {/* 4ch holds "100%": a new value never moves the bar (C16). */}
+                  <span className="inline-block w-[4ch] text-right font-mono tabular-nums">
+                    {percent === null ? "—" : `${String(percent)}%`}
+                  </span>
+                </span>
+              </Fragment>
+            ))}
+          </button>
+        </Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content
+            ref={content}
+            aria-labelledby={titleId}
+            onOpenAutoFocus={(event) => {
+              event.preventDefault(); // it is opened to read: no control in it is chosen yet
+              (event.currentTarget as HTMLElement).focus();
+            }}
+            data-layer="float"
+            side="bottom"
+            align="end"
+            sideOffset={6}
+            collisionPadding={8}
+            className="bg-surface text-foreground shadow-float z-(--z-popover) max-h-(--radix-popover-content-available-height) w-[min(24rem,calc(100vw-1rem))] overflow-y-auto rounded-lg border p-1 outline-none"
+          >
+            <div className="flex flex-col gap-2 p-2 text-xs">
+              <h3 id={titleId} className="font-semibold">
+                {t("meter.group_label")}
+              </h3>
+              {usage === null ? (
+                <p className="text-muted-foreground">{t("meter.waiting")}</p>
+              ) : (
+                <dl className="flex flex-col gap-1 tabular-nums">
+                  {usageRows(usage, t).map(({ label, value }, i) => (
+                    <div key={i} className="flex justify-between gap-4">
+                      <dt className="text-muted-foreground min-w-0 break-words">{label}</dt>
+                      <dd className="shrink-0">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+              <CoresControl />
+            </div>
+            <JobsPanel />
+          </Popover.Content>
+        </Popover.Portal>
       </div>
-    </Dialog.Root>
+    </Popover.Root>
   );
 }

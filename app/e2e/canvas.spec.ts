@@ -43,7 +43,7 @@ test("a compatible connection is drawn; an incompatible one is refused with its 
       port("Savitzky–Golay", "target", "spectra"),
     );
     await expect(window.getByRole("alert")).toHaveText(
-      "A Model output (“model”) cannot feed a Spectra input (“spectra”).",
+      "This output gives a model, but the input needs spectra. Connect a block that gives spectra.",
     );
     await expect(edges).toHaveCount(0);
 
@@ -94,6 +94,18 @@ test("blocks are connected from beside a port, selected together, moved and dele
     // Start just right of the drawn port and release well left of the other: both miss the shapes.
     // Offsets are in port widths (10 canvas px), so they hold at any zoom the window size gives.
     const [a, b] = [await box(from), await box(to)];
+    // Esc drops the wire in hand, also over a port that would take it.
+    const wire = canvas.locator(".react-flow__connection");
+    await window.mouse.move(a.x + 1.4 * a.width, a.y + a.height / 2);
+    await window.mouse.down();
+    await window.mouse.move(b.x - 2 * b.width, b.y + b.height / 2, { steps: 12 });
+    await expect(wire).toHaveCount(1);
+    await window.keyboard.press("Escape");
+    await expect(wire).toHaveCount(0);
+    await window.mouse.up();
+    await expect(window.getByRole("listbox")).toHaveCount(0);
+    await expect(edges).toHaveCount(0);
+
     await window.mouse.move(a.x + 1.4 * a.width, a.y + a.height / 2);
     await window.mouse.down();
     await window.mouse.move(b.x - 2 * b.width, b.y + b.height / 2, { steps: 12 });
@@ -160,6 +172,9 @@ test("move, undo, redo; F fits; / focuses search; shortcuts sleep in fields and 
     const viewport = canvas.locator(".react-flow__viewport");
     const transform = () => viewport.evaluate((el) => (el as HTMLElement).style.transform);
     await expect(block).toBeVisible();
+    // Adding the first block creates the scratch project and mounts the tab bar; wait for it so
+    // the canvas height has settled before measuring F's fitted transform.
+    await expect(window.getByRole("tab").first()).toBeVisible({ timeout: 30_000 });
     const pane = await box(canvas);
     await window.mouse.click(pane.x + 5, pane.y + 5); // focus leaves the library entry
 
@@ -303,7 +318,7 @@ test("quick insert from a dropped wire, align from the selection bar, Fit from t
     await window.mouse.wheel(0, -400);
     await expect.poll(transform).not.toBe(fitted);
     await window.keyboard.press(`${modifier}+k`);
-    await expect(window.getByRole("combobox", { name: "Command palette" })).toBeFocused();
+    await expect(window.getByRole("combobox", { name: "Find a block or action" })).toBeFocused();
     await window.keyboard.type("fit all");
     await expect(picker.getByRole("option", { selected: true })).toHaveText(
       "Fit all blocks in view",

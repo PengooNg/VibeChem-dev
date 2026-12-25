@@ -68,7 +68,7 @@ class DescribeParams:
 
 class Describe(Block):
     block_id = "stats.describe"
-    version = "1.0.0"
+    version = "1.0.2"  # a constant series has SD 0 whatever the rounding
     icon = "glyph-stats-describe"
     references = ("virtanen2020scipy",)
     fitted = False
@@ -108,7 +108,8 @@ class Describe(Block):
             if n < 2:
                 raise insufficient("describe", "too_few_samples", minimum=2, found=n, group=label)
             mean = float(np.mean(vals))
-            std = float(np.std(vals, ddof=1))
+            # a rounded mean leaves an SD > 0
+            std = float(np.std(vals, ddof=1)) if float(np.ptp(vals)) > 0.0 else 0.0
             se = std / math.sqrt(n)
             t_crit = float(cast(Any, sp_stats).t.ppf(0.5 + params.confidence / 2.0, df=n - 1))
             half = t_crit * se

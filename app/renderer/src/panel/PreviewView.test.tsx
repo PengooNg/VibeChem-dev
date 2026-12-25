@@ -71,11 +71,11 @@ describe("spectra", () => {
     };
     view({});
     hover();
-    expect(screen.getByText(/Before 0.5 · After 0.4/)).toBeTruthy();
+    expect(document.body.textContent).toMatch(/Before 0\.5After 0\.4/);
     cleanup();
     view({}, false); // e.g. averaged replicates
     hover();
-    expect(screen.queryByText(/Before 0.5/)).toBeNull();
+    expect(document.body.textContent).not.toMatch(/Before 0\.5/);
     expect(keepsSamples("preprocess.snv")).toBe(true);
     expect(keepsSamples("data.average")).toBe(false);
   });
@@ -108,7 +108,7 @@ describe("the other kinds", () => {
     });
     expect(container.querySelector<HTMLElement>('[data-part="train"]')?.style.flexGrow).toBe("75");
     expect(screen.getByText("75 samples")).toBeTruthy();
-    expect(screen.getByText("25 %")).toBeTruthy();
+    expect(screen.getByText("25%")).toBeTruthy();
     expect(screen.getByText(/always stay in the same part/)).toBeTruthy();
     expect(screen.getAllByRole("cell").map((c) => c.textContent)).toEqual(["a", "c", "b", "–"]);
     expect(screen.getByText("Only the first 2 of 75 rows are loaded.")).toBeTruthy();
@@ -122,25 +122,39 @@ describe("the other kinds", () => {
         metrics: { p_value: 0.01, statistic: null },
         groups: [box("a", 5), box("b", 2000)],
       },
-      table: { columns: ["group"], rows: [["a"]] },
+      table: {
+        columns: ["test", "group", "ci_low", "reject_h0"],
+        rows: [
+          ["ttest_ind", "a", "1", "True"],
+          ["ttest_ind", "b", "2", "False"],
+        ],
+      },
     });
-    expect(screen.getByText("ttest_ind(octane): p = 0.01")).toBeTruthy();
+    expect(screen.queryByText(/ttest_ind/)).toBeNull(); // not for people
     expect(document.querySelectorAll("[data-box]")).toHaveLength(2);
     // Only 100 of the 2,000 values are sent: the box is the engine's, and no outlier is counted.
-    expect(screen.getByText("n=2,000")).toBeTruthy();
+    expect(screen.getByText("2,000 values")).toBeTruthy();
     const said = screen.getByRole("img").getAttribute("aria-label") ?? "";
-    expect(said).toContain("b · n=2000 · 1 to 5 · Q1=2 · median=3 · Q3=4");
-    expect(said.split(";")[0]).toContain("outliers=0");
-    expect(screen.getByText("p-value").nextElementSibling?.textContent).toBe("0.01");
-    expect(screen.getByRole("table")).toBeTruthy();
+    expect(said).toContain("b, Median 3, Quartiles 2 to 4, Whiskers 1 to 5, Samples 2000");
+    expect(said).not.toContain("utliers");
+    expect(screen.getByText("p-value").nextElementSibling?.textContent).toBe("0.01000");
+    expect(screen.getAllByRole("columnheader").map((c) => c.textContent)).toEqual([
+      "Group",
+      "CI, low end",
+      "Significant",
+    ]);
+    expect(screen.getAllByRole("cell").map((c) => c.textContent)).toEqual([
+      ...["a", "1", "Yes"],
+      ...["b", "2", "No"],
+    ]);
   });
 
   it("reads the boxes from a table of quartiles when the answer has no groups", () => {
-    const five = (q1: string, q3: string) => ["group", "min", q1, "median", q3, "max"];
+    const five = (q1: string, q3: string) => ["group", "n", "min", q1, "median", q3, "max"];
     for (const columns of [five("q25", "q75"), five("q1", "q3")]) {
-      view({ kind: "stats", table: { columns, rows: [["a", "0", "1", "2", "3", "4"]] } });
+      view({ kind: "stats", table: { columns, rows: [["a", "5", "0", "1", "2", "3", "4"]] } });
       expect(screen.getByRole("img").getAttribute("aria-label")).toContain(
-        "Q1=1 · median=2 · Q3=3",
+        "a, Median 2, Quartiles 1 to 3, Whiskers 0 to 4, Samples 5",
       );
       cleanup();
     }
@@ -165,8 +179,8 @@ describe("the other kinds", () => {
       "s2",
       "–",
     ]);
-    expect(screen.getByText(/Removed 2 spectrum/)).toBeTruthy();
-    expect(screen.getByText("SOME_CODE")).toBeTruthy();
+    expect(screen.getByText(/left out because of missing values: 2/)).toBeTruthy();
+    expect(screen.getByText("Check this result")).toBeTruthy(); // never a bare code
   });
 
   it("says when there is nothing to show", () => {

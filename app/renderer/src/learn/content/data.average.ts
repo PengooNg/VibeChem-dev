@@ -26,28 +26,21 @@ const averageLearn: LearnContent = {
     {
       paramId: "method",
       labelKey: "blocks.data.average.params.method",
-      defaultText: "mean",
-      rangeKey: "blocks.data.average.param_method_range",
       effectKey: "blocks.data.average.param_method_effect",
     },
     {
       paramId: "group_by",
       labelKey: "blocks.data.average.params.group_by",
-      defaultText: "group_ids",
-      rangeKey: "blocks.data.average.param_group_by_range",
       effectKey: "blocks.data.average.param_group_by_effect",
     },
     {
       paramId: "group_column",
       labelKey: "blocks.data.average.params.group_column",
-      defaultText: '""',
       effectKey: "blocks.data.average.param_group_column_effect",
     },
     {
       paramId: "class_conflict",
       labelKey: "blocks.data.average.params.class_conflict",
-      defaultText: "drop",
-      rangeKey: "blocks.data.average.param_class_conflict_range",
       effectKey: "blocks.data.average.param_class_conflict_effect",
     },
   ],

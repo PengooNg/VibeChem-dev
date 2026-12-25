@@ -92,8 +92,6 @@ const qdaLearn: LearnContent = {
     {
       paramId: "reg_param",
       labelKey: "blocks.model.qda.params.reg_param",
-      defaultText: "0.0",
-      rangeKey: "blocks.model.qda.param_reg_param_range",
       effectKey: "blocks.model.qda.param_reg_param_effect",
     },
   ],

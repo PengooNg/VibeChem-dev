@@ -9,24 +9,27 @@ import { useTranslation } from "react-i18next";
 import { cn } from "@/ui/utils";
 
 import {
+  axisLabel,
   type ColumnRole,
   type ColumnType,
   columnType,
   countColumns,
   type Draft,
   effectiveRole,
+  NUMERIC_ROLES,
   type Range,
   setRoles,
   SINGLE_ROLES,
 } from "./importData";
 
-/** Roles as the menus list them; `y` stands for both kinds of target (number or class). */
+/** Roles as the menus list them. */
 const MENU_ROLES = [
+  "features",
+  "y",
+  "class_label",
   "sample_id",
   "group_id",
   "factor",
-  "features",
-  "y",
   "info",
   "skip",
 ] as const satisfies readonly ColumnRole[];
@@ -43,6 +46,7 @@ const ROLE_COLOUR: Readonly<Record<ColumnRole, string>> = {
   skip: "var(--border)",
 };
 
+/** What a column holds, with an icon beside the word as an extra cue. */
 const TYPE_ICON: Readonly<Record<ColumnType, LucideIcon>> = {
   number: Hash,
   category: Tag,
@@ -206,7 +210,9 @@ const bandsOf = (ranges: readonly Range[], from: number, to: number): string => 
     .join(";");
 };
 
-const round = (value: number) => Number(value.toPrecision(6));
+/** A value as short as it is still useful: `2.61001` → `2.61`, `12345.6` → `12346`. */
+const short = (value: number) =>
+  String(Math.abs(value) >= 1000 ? Math.round(value) : Number(value.toPrecision(4)));
 
 export function ImportTableEditor({
   draft,
@@ -234,10 +240,9 @@ export function ImportTableEditor({
 
   const span = (from: number, to: number) =>
     Array.from({ length: to - from + 1 }, (_, i) => from + i);
+  const nameAt = (index: number) => axisLabel(columns[index]?.name ?? "");
   const label = ({ from, to }: Cell) =>
-    from === to
-      ? (columns[from]?.name ?? "")
-      : `${columns[from]?.name ?? ""} … ${columns[to]?.name ?? ""}`;
+    from === to ? nameAt(from) : `${nameAt(from)} … ${nameAt(to)}`;
 
   /** Select a column, or with Shift everything from the last one clicked to it. */
   const select = (cell: Cell, shift: boolean) => {
@@ -254,21 +259,9 @@ export function ImportTableEditor({
     setSelected(next);
     setAnchor(cell.from);
   };
-  const assign = (indices: readonly number[], value: string) => {
-    onChange((d) => setRoles(d, indices, value === "y" ? "target" : (value as ColumnRole)));
+  const assign = (indices: readonly number[], role: string) => {
+    onChange((d) => setRoles(d, indices, role as ColumnRole));
   };
-
-  const roleName = (role: ColumnRole): string =>
-    ({
-      sample_id: t("import.column_role.sample_id", { defaultValue: "ID" }),
-      group_id: t("import.column_role.group_id", { defaultValue: "Replicate" }),
-      factor: t("import.column_role.factor", { defaultValue: "Factor" }),
-      features: t("import.column_role.features", { defaultValue: "Features (X)" }),
-      y: t("import.column_role.target", { defaultValue: "Target (Y)" }),
-      class_label: t("import.column_role.target", { defaultValue: "Target (Y)" }),
-      info: t("import.column_role.info", { defaultValue: "Info" }),
-      skip: t("import.column_role.skip", { defaultValue: "Skip" }),
-    })[role];
   const typeName = (type: ColumnType): string =>
     ({
       number: t("import.type.number", { defaultValue: "number" }),
@@ -284,9 +277,12 @@ export function ImportTableEditor({
       <option
         key={role}
         value={role}
-        disabled={(count > 1 && SINGLE_ROLES.includes(role)) || (role === "features" && !numeric)}
+        title={t(`import.role_tip.${role}`)}
+        disabled={
+          (count > 1 && SINGLE_ROLES.includes(role)) || (NUMERIC_ROLES.includes(role) && !numeric)
+        }
       >
-        {roleName(role)}
+        {t(`import.column_role.${role}`)}
       </option>
     ));
 
@@ -298,10 +294,11 @@ export function ImportTableEditor({
     return (
       <select
         aria-label={label(cell)}
+        title={t(`import.role_tip.${role}`)}
         value={role}
         style={{ "--role": ROLE_COLOUR[role] } as CSSProperties}
         className={cn(
-          "text-foreground focus-visible:outline-focus h-8 w-full min-w-28 cursor-pointer rounded-md border px-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2",
+          "text-foreground focus-visible:outline-focus h-8 cursor-pointer rounded-md border px-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2",
           "border-(--role) bg-[color-mix(in_oklab,var(--role)_14%,var(--surface))]",
           role === "skip" && "bg-surface-2 text-muted-foreground",
         )}
@@ -309,105 +306,65 @@ export function ImportTableEditor({
           assign(indices, event.target.value);
         }}
       >
-        {/* The Target option carries the role in use, so the menu shows it for a class too. */}
-        {role === "class_label" ? (
-          <option value="class_label">{roleName("class_label")}</option>
-        ) : null}
-        {roleOptions(indices.length, columnType(preview, cell.from) === "number").filter(
-          (option) => !(role === "class_label" && option.key === "y"),
-        )}
+        {roleOptions(indices.length, columnType(preview, cell.from) === "number")}
       </select>
     );
   };
 
-  const stats = ({ from, to, folded }: Cell) => {
+  /** What a column holds, in one line, and what is wrong with it, if anything. */
+  const facts = ({ from, to, folded }: Cell) => {
     const type = columnType(preview, from);
-    const Icon = TYPE_ICON[type];
+    const TypeIcon = TYPE_ICON[type];
     const role = effectiveRole(draft, from);
     const own = preview.column_stats?.slice(from, to + 1) ?? [];
     const [stat] = own;
-    const lost = own.reduce((sum, s) => sum + s.n_missing, 0);
-    const share = (100 * lost) / Math.max(1, preview.n_rows * own.length);
-    const problems = folded ? [] : (stat?.problems ?? []);
-    const repeated =
-      role === "sample_id" && stat !== undefined && stat.duplicate_count > 0
-        ? stat.duplicate_count
-        : 0;
+    const empty = own.reduce((sum, s) => sum + s.n_missing, 0);
+    const cells = preview.n_rows * own.length;
+    const pct = cells > 0 ? (empty / cells) * 100 : 0;
+    const missingPct =
+      pct > 0
+        ? t("import.table.missing_pct", {
+            pct: short(pct),
+            defaultValue: "{{pct}}% missing",
+          })
+        : null;
+    const range =
+      type === "number" && stat !== undefined && stat.min !== null && stat.max !== null
+        ? `${short(stat.min)} – ${short(stat.max)}`
+        : null;
+    // Repeated IDs, an empty column and gaps in Y are said above the table, with what to do.
+    const problems = [
+      ...(empty > 0 && empty < preview.n_rows * own.length && role !== "y"
+        ? [t("import.table.empty", { count: empty })]
+        : []),
+      ...(!folded && stat?.problems.includes("constant") === true
+        ? [t("import.table.constant")]
+        : []),
+    ];
     return (
-      <div className="flex flex-col gap-0.5 font-normal">
-        <span className="inline-flex items-center gap-1 whitespace-nowrap">
-          <Icon aria-hidden size={12} className="shrink-0" />
-          {folded
-            ? t("import.table.folded", {
-                type: typeName(type),
-                total: countColumns(preview, from, to),
-                defaultValue: "{{type}} × {{total}}",
-              })
-            : typeName(type)}
+      <div className="flex flex-col gap-0.5 font-normal whitespace-nowrap tabular-nums">
+        <span className="inline-flex items-center gap-1">
+          <TypeIcon aria-hidden size={12} className="text-muted-foreground shrink-0" />
+          <span>{typeName(type)}</span>
         </span>
-        {!folded && stat !== undefined && (
-          <span className="text-muted-foreground whitespace-nowrap tabular-nums">
-            {type === "number" && stat.min !== null && stat.max !== null
-              ? `${String(round(stat.min))} – ${String(round(stat.max))}`
-              : t("import.table.levels", {
-                  count: stat.n_unique,
-                  defaultValue_one: "{{count, number}} value",
-                  defaultValue_other: "{{count, number}} values",
-                })}
+        <span className="text-muted-foreground min-h-4">
+          {folded
+            ? t("import.table.folded", { count: countColumns(preview, from, to) })
+            : stat === undefined || stat.n_unique === 0 || role === "sample_id"
+              ? null
+              : (range ?? t("import.table.levels", { count: stat.n_unique }))}
+        </span>
+        {missingPct !== null && (
+          <span data-missing-pct className="text-muted-foreground">
+            {missingPct}
           </span>
         )}
-        {own.length > 0 && (
-          <span
-            className={cn(
-              "whitespace-nowrap tabular-nums",
-              lost > 0 ? "text-state-warning" : "text-muted-foreground",
-            )}
-          >
-            {t("import.table.missing", {
-              // Never "0 %" for a column that does miss values.
-              percent: lost > 0 && share < 0.1 ? "<0.1" : String(Number(share.toFixed(1))),
-              defaultValue: "{{percent}}% missing",
-            })}
-          </span>
-        )}
-        {repeated > 0 && (
-          <span
-            title={t("import.problem.duplicate_ids", {
-              defaultValue: "The same ID is in more than one row.",
-            })}
-            className="border-state-warning text-state-warning w-fit rounded-sm border px-1 whitespace-nowrap tabular-nums"
-          >
-            {t("import.table.duplicate_ids", {
-              count: repeated,
-              defaultValue_one: "{{count, number}} duplicate ID",
-              defaultValue_other: "{{count, number}} duplicate IDs",
-            })}
-          </span>
-        )}
-        {problems
-          .filter((problem) => problem !== "duplicate_ids")
-          .map((problem) => (
-            <span
-              key={problem}
-              className="border-state-warning text-state-warning w-fit rounded-sm border px-1 whitespace-nowrap"
-            >
-              {t(`import.problem.${problem}`, { defaultValue: problem.replaceAll("_", " ") })}
+        {role !== "skip" &&
+          problems.map((problem) => (
+            <span key={problem} className="text-state-warning">
+              {problem}
             </span>
           ))}
-        {(role === "y" || role === "class_label") && !folded && (
-          <button
-            type="button"
-            disabled={role === "class_label" && type !== "number"}
-            className="text-foreground focus-visible:outline-focus hover:bg-surface-2 min-h-8 w-fit cursor-pointer rounded-md border px-2 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45"
-            onClick={() => {
-              onChange((d) => setRoles(d, [from], role === "y" ? "class_label" : "y"));
-            }}
-          >
-            {role === "y"
-              ? t("import.table.use_as_class", { defaultValue: "Use as class" })
-              : t("import.table.use_as_number", { defaultValue: "Use as number" })}
-          </button>
-        )}
       </div>
     );
   };
@@ -416,20 +373,14 @@ export function ImportTableEditor({
     "text-foreground hover:bg-surface-2 focus-visible:outline-focus min-h-8 w-fit cursor-pointer rounded-md border px-2 text-xs font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2";
 
   return (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex min-h-8 flex-wrap items-center gap-2 text-xs">
-        {selected.size === 0 ? (
-          <span className="text-muted-foreground">
-            {t("import.table.select_hint", {
-              defaultValue: "Tick columns to give several the same role. Shift-click ticks a run.",
-            })}
-          </span>
-        ) : (
+    <section aria-label={t("import.columns")} className="flex min-h-64 flex-col gap-1.5">
+      <div className="flex min-h-8 shrink-0 flex-wrap items-center gap-2 text-xs">
+        <h3 className="mr-2 font-semibold">{t("import.columns")}</h3>
+        {selected.size > 0 && (
           <>
             <select
               aria-label={t("import.table.set_selected", {
                 count: selected.size,
-                defaultValue: "Set {{count, number}} selected to …",
               })}
               value=""
               className="bg-surface text-foreground focus-visible:outline-focus h-8 cursor-pointer rounded-md border px-2 focus-visible:outline-2 focus-visible:outline-offset-2"
@@ -441,7 +392,6 @@ export function ImportTableEditor({
               <option value="" disabled>
                 {t("import.table.set_selected", {
                   count: selected.size,
-                  defaultValue: "Set {{count, number}} selected to …",
                 })}
               </option>
               {roleOptions(
@@ -456,7 +406,7 @@ export function ImportTableEditor({
                 setSelected(new Set());
               }}
             >
-              {t("import.table.clear_selection", { defaultValue: "Clear" })}
+              {t("import.table.clear_selection")}
             </button>
           </>
         )}
@@ -466,80 +416,54 @@ export function ImportTableEditor({
         role="region"
         tabIndex={0}
         aria-label={t("import.preview")}
-        className="focus-visible:outline-focus max-h-[50vh] overflow-auto rounded-md border focus-visible:outline-2 focus-visible:outline-offset-2"
+        className="focus-visible:outline-focus min-h-0 overflow-auto rounded-md border focus-visible:outline-2 focus-visible:outline-offset-2"
       >
         <table className="min-w-full border-separate border-spacing-0 text-xs">
           <thead className="sticky top-0">
             <tr>
-              <th scope="row" className="bg-surface-2 border-b px-2 py-1 text-left font-medium">
-                {t("import.table.role", { defaultValue: "Role" })}
-              </th>
-              {cells.map((cell) => {
-                const name = label(cell);
-                return (
-                  <th
-                    key={cell.from}
-                    className={cn(
-                      "border-b border-l px-1.5 py-1 text-left",
-                      selected.has(cell.from)
-                        ? "bg-[color-mix(in_oklab,var(--focus)_15%,var(--surface))]"
-                        : "bg-surface-2",
-                    )}
-                  >
-                    <div className="flex items-center gap-1">
-                      <label className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center">
-                        <input
-                          type="checkbox"
-                          aria-label={t("import.table.select_column", {
-                            name,
-                            defaultValue: "Select {{name}}",
-                          })}
-                          checked={selected.has(cell.from)}
-                          className="accent-primary focus-visible:outline-focus size-4 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2"
-                          onChange={(event) => {
-                            select(cell, (event.nativeEvent as unknown as MouseEvent).shiftKey);
-                          }}
-                        />
-                      </label>
-                      {roleSelect(cell)}
-                    </div>
-                  </th>
-                );
-              })}
-            </tr>
-            <tr>
-              <th
-                scope="row"
-                className="bg-surface border-b px-2 py-1 text-left align-top font-medium"
-              >
-                {t("import.table.type", { defaultValue: "Type" })}
-              </th>
+              <td className="bg-surface-2 border-b" />
               {cells.map((cell) => {
                 const name = label(cell);
                 return (
                   <th
                     key={cell.from}
                     scope="col"
-                    title={name}
+                    title={cell.folded ? name : columns[cell.from]?.name}
                     className={cn(
                       "border-b border-l px-2 py-1 text-left align-top",
                       selected.has(cell.from)
                         ? "bg-[color-mix(in_oklab,var(--focus)_15%,var(--surface))]"
-                        : "bg-surface",
+                        : "bg-surface-2",
                     )}
                     onClick={(event) => {
                       if (event.shiftKey) select(cell, true);
                     }}
                   >
-                    <span
-                      className={cn(
-                        "block max-w-40 truncate font-semibold",
-                        isAxisValue(columns[cell.from]?.name ?? "") && "font-mono tabular-nums",
-                      )}
-                    >
-                      {cell.folded ? `∿ ${name}` : name}
-                    </span>
-                    {stats(cell)}
+                    <label className="flex min-h-8 cursor-pointer items-center gap-2">
+                      <input
+                        type="checkbox"
+                        aria-label={t("import.table.select_column", { name })}
+                        title={t("import.table.select_hint")}
+                        checked={selected.has(cell.from)}
+                        className="accent-primary focus-visible:outline-focus size-4 shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2"
+                        onChange={(event) => {
+                          select(cell, (event.nativeEvent as unknown as MouseEvent).shiftKey);
+                        }}
+                        onClick={(event) => {
+                          event.stopPropagation(); // the header must not select it again
+                        }}
+                      />
+                      <span
+                        className={cn(
+                          "max-w-40 truncate font-semibold",
+                          isAxisValue(columns[cell.from]?.name ?? "") && "tabular-nums",
+                        )}
+                      >
+                        {name}
+                      </span>
+                    </label>
+                    {roleSelect(cell)}
+                    <div className="mt-1">{facts(cell)}</div>
                     {cell.run !== undefined && (
                       <button
                         type="button"
@@ -554,9 +478,7 @@ export function ImportTableEditor({
                           );
                         }}
                       >
-                        {cell.folded
-                          ? t("import.table.expand", { defaultValue: "Expand" })
-                          : t("import.table.fold", { defaultValue: "Fold" })}
+                        {cell.folded ? t("import.table.expand") : t("import.table.fold")}
                       </button>
                     )}
                     {cell.hidden !== undefined && (
@@ -576,7 +498,6 @@ export function ImportTableEditor({
                       >
                         {t("import.table.show_more", {
                           count: cell.hidden,
-                          defaultValue: "Show more ({{count, number}} hidden)",
                         })}
                       </button>
                     )}
@@ -605,7 +526,6 @@ export function ImportTableEditor({
                           label={t("import.table.spectrum", {
                             row: r + 1,
                             range: label(cell),
-                            defaultValue: "Spectrum of row {{row}}, {{range}}",
                           })}
                         />
                       </td>
@@ -640,10 +560,9 @@ export function ImportTableEditor({
         >
           {t("import.table.show_more", {
             count: all.length - cells.length,
-            defaultValue: "Show more ({{count, number}} hidden)",
           })}
         </button>
       )}
-    </div>
+    </section>
   );
 }

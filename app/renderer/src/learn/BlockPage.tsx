@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// app/renderer/src/learn/BlockPage.tsx — one method's page, in the order of plan_phase7.md §11.1:
-// what it does and when (not) to use it, animation, what each setting changes, the formula folded
-// away, references. Empty `animation` and `demo` slots are omitted from the DOM.
+// app/renderer/src/learn/BlockPage.tsx — one method's page, in the reading order of UI_GUIDE.md §7:
+// animation, what it does, when to use it, what each setting changes, what to watch out for, then
+// the formula and the references, both folded away. Empty slots are omitted from the DOM.
 import { ChevronRight } from "lucide-react";
-import { type ComponentType, useEffect, useState } from "react";
+import { type ComponentType, type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Glyph } from "@/canvas/glyphs/Glyph";
 import { GLYPHS } from "@/canvas/glyphs/glyphs";
+import type { ParamSpec } from "@/inspector/schema";
 import { useBlockDetail } from "@/inspector/useBlockDetail";
 import { useBlocks } from "@/library/useBlocks";
+import { SchemaFacts } from "@/panel/FieldRow";
+import { paramLabel, schemaFacts } from "@/panel/paramUi";
 
 import { AnimationSlot } from "./AnimationSlot";
 import { MathFormula } from "./MathFormula";
@@ -38,6 +41,30 @@ function LazyDemoSlot({ loader }: { loader: LearnDemo }) {
     <div data-motion="explain" data-learn-slot="demo" className="my-2">
       <Comp reducedMotion={prefersReducedMotion()} />
     </div>
+  );
+}
+
+/** A section for the few readers who need it, folded away until opened. */
+function Folded({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <details className="group border-t">
+      <summary className="focus-visible:outline-focus hover:bg-surface-2 flex min-h-8 cursor-pointer list-none items-center gap-1 rounded-md focus-visible:outline-2 focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden">
+        <ChevronRight aria-hidden size={16} className="shrink-0 group-open:rotate-90" />
+        <h3 className={HEADING}>{title}</h3>
+      </summary>
+      <div className="flex flex-col gap-2 pb-2.5">{children}</div>
+    </details>
+  );
+}
+
+/** Default, bounds and unit of a setting; nothing until the engine has sent its schema. */
+function SettingFacts({ param }: { param: ParamSpec | undefined }) {
+  const { t } = useTranslation("common");
+  if (param === undefined) return null;
+  return (
+    <dd>
+      <SchemaFacts facts={schemaFacts(param, t)} />
+    </dd>
   );
 }
 
@@ -87,6 +114,12 @@ export function BlockPage({ blockId }: { blockId: string }) {
   const classKey = summary?.block_class ?? GLYPHS[blockId]?.cls ?? "data";
   const classLabel = tCommon(`library.class.${classKey}`, { defaultValue: classKey });
   const animation = findLearnAnimation(content);
+  // Defaults, bounds and units come from the engine's own schema, so they cannot go out of date.
+  const specs = new Map((detail.data?.params ?? []).map((p) => [p.param_id, p]));
+  // The page of a plot explains no setting itself: those are listed from the schema, folded away.
+  const others = [...specs.values()].filter(
+    (p) => !content.params.some((note) => note.paramId === p.param_id),
+  );
   // References come from the block's `references` metadata only (F-75; never invented).
   const refIds =
     detail.data !== undefined && detail.data.references.length > 0
@@ -103,119 +136,109 @@ export function BlockPage({ blockId }: { blockId: string }) {
         <span className="shrink-0" style={{ color: `var(--block-${classKey})` }}>
           <Glyph name={blockId} size={20} />
         </span>
-        <div className="flex min-w-0 flex-1 items-baseline justify-between gap-2">
-          <h2 className="text-foreground truncate text-base font-semibold">{title}</h2>
-          <span className="text-muted-foreground shrink-0 text-xs">{classLabel}</span>
-        </div>
+        <h2 className="text-foreground min-w-0 flex-1 text-base font-semibold text-balance">
+          {title}
+        </h2>
+        <span className="text-muted-foreground shrink-0 text-xs">{classLabel}</span>
       </header>
-
-      <section className="flex flex-col gap-1.5">
-        <h3 className={HEADING}>
-          {t("panel.sections.what", { defaultValue: "What it does and when to use it" })}
-        </h3>
-        <p className={PROSE}>{t(content.intro.overviewKey)}</p>
-        <p className={PROSE}>
-          <span className="font-semibold">
-            {t("panel.use_for", { defaultValue: "Use it for" })}:{" "}
-          </span>
-          {t(content.intro.popoverUseKey)}
-        </p>
-        {content.limits.length > 0 && (
-          <>
-            <h4 className="text-foreground mt-1 text-xs font-semibold">
-              {t("panel.watch_out", { defaultValue: "Watch out" })}
-            </h4>
-            <ul className={`${PROSE} flex list-disc flex-col gap-1 pl-4`}>
-              {content.limits.map((key) => (
-                <li key={key}>{t(key)}</li>
-              ))}
-            </ul>
-          </>
-        )}
-      </section>
 
       {animation !== undefined && <AnimationSlot loader={animation} />}
       {content.demo !== undefined && <LazyDemoSlot loader={content.demo} />}
 
+      <section className="flex flex-col gap-1.5">
+        <h3 className={HEADING}>{t("panel.sections.what")}</h3>
+        <p className={PROSE}>{t(content.intro.overviewKey)}</p>
+      </section>
+
+      <section className="flex flex-col gap-1.5">
+        <h3 className={HEADING}>{t("panel.use_for")}</h3>
+        <p className={PROSE}>{t(content.intro.popoverUseKey)}</p>
+      </section>
+
       {content.params.length > 0 && (
         <section className="flex flex-col gap-1.5">
-          <h3 className={HEADING}>
-            {t("panel.sections.settings", { defaultValue: "What each setting changes" })}
-          </h3>
+          <h3 className={HEADING}>{t("panel.sections.settings")}</h3>
           <dl className="flex flex-col gap-2">
             {content.params.map((param) => (
               <div key={param.paramId} className="flex flex-col gap-0.5">
-                <dt className="text-foreground text-xs font-semibold">
+                <dt className="text-foreground text-[13px] font-medium">
                   {tCommon(param.labelKey, { defaultValue: param.paramId })}
                 </dt>
                 <dd className="font-read text-foreground text-[14px] leading-[1.55]">
                   {t(param.effectKey)}
                 </dd>
-                <dd className="text-muted-foreground flex flex-wrap gap-x-2 font-mono text-xs tabular-nums">
-                  <span>
-                    {t("panel.param.default")}: {param.defaultText}
-                  </span>
-                  {param.rangeKey !== undefined && (
-                    <span>
-                      {t("panel.param.range")}: {t(param.rangeKey)}
-                    </span>
-                  )}
-                  {param.unitKey !== undefined && (
-                    <span>
-                      {t("panel.param.unit")}: {t(param.unitKey)}
-                    </span>
-                  )}
-                </dd>
+                <SettingFacts param={specs.get(param.paramId)} />
               </div>
             ))}
           </dl>
         </section>
       )}
-
-      {content.math.length > 0 && (
-        <details className="group border-y">
-          <summary className="focus-visible:outline-focus flex min-h-8 cursor-pointer list-none items-center gap-1 rounded-md focus-visible:outline-2 focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden">
-            <ChevronRight aria-hidden size={16} className="shrink-0 group-open:rotate-90" />
-            <h3 className={HEADING}>{t("panel.sections.formula", { defaultValue: "Formula" })}</h3>
-          </summary>
-          <div className="flex flex-col gap-2 pb-2.5">
-            {content.math.map((item) => (
-              <div key={item.tex} className="flex flex-col gap-2">
-                <div className="overflow-x-auto py-2 text-center">
-                  <MathFormula tex={item.tex} display={item.display ?? true} />
-                </div>
-                {item.symbols.length > 0 && (
-                  <dl className="flex flex-col gap-1 text-xs">
-                    {item.symbols.map((sym) => (
-                      <div key={sym.symbol} className="flex items-baseline gap-2">
-                        <dt className="text-foreground shrink-0 font-mono">
-                          <MathFormula tex={sym.symbol} display={false} />
-                        </dt>
-                        <dd className="text-muted-foreground leading-relaxed">
-                          {t(sym.meaningKey)}
-                        </dd>
-                      </div>
-                    ))}
-                  </dl>
-                )}
+      {others.length > 0 && (
+        <Folded title={t("panel.sections.settings")}>
+          <dl className="flex flex-col gap-2">
+            {others.map((param) => (
+              <div key={param.param_id} className="flex flex-col gap-0.5">
+                <dt className="text-foreground text-[13px] font-medium">
+                  {paramLabel(param, tCommon)}
+                </dt>
+                <dd className="font-read text-foreground text-[14px] leading-[1.55]">
+                  {tCommon(param.tooltip_key, { defaultValue: "" })}
+                </dd>
+                <SettingFacts param={param} />
               </div>
             ))}
-          </div>
-        </details>
+          </dl>
+        </Folded>
       )}
 
-      {refIds.length > 0 && (
+      {content.limits.length > 0 && (
         <section className="flex flex-col gap-1.5">
-          <h3 className={HEADING}>{t("panel.sections.references")}</h3>
-          <ol className="font-read text-muted-foreground flex flex-col gap-1 text-[13px] leading-[1.55]">
-            {refIds.map((refId, index) => (
-              <li key={refId} className="flex gap-1.5">
-                <span className="font-mono text-xs tabular-nums">[{String(index + 1)}]</span>
-                <span>{t(`refs.${refId}`, { defaultValue: refId })}</span>
-              </li>
+          <h3 className={HEADING}>{t("panel.watch_out")}</h3>
+          <ul className={`${PROSE} flex list-disc flex-col gap-1 pl-4`}>
+            {content.limits.map((key) => (
+              <li key={key}>{t(key)}</li>
             ))}
-          </ol>
+          </ul>
         </section>
+      )}
+
+      {(content.math.length > 0 || refIds.length > 0) && (
+        <div>
+          {content.math.length > 0 && (
+            <Folded title={t("panel.sections.formula")}>
+              {content.math.map((item) => (
+                <div key={item.tex} className="flex flex-col gap-2">
+                  <div className="overflow-x-auto py-2 text-center">
+                    <MathFormula tex={item.tex} display={item.display ?? true} />
+                  </div>
+                  {item.symbols.length > 0 && (
+                    <dl className="flex flex-col gap-1 text-xs">
+                      {item.symbols.map((sym) => (
+                        <div key={sym.symbol} className="flex items-baseline gap-2">
+                          <dt className="text-foreground shrink-0 font-mono">
+                            <MathFormula tex={sym.symbol} display={false} />
+                          </dt>
+                          <dd className="text-muted-foreground leading-relaxed">
+                            {t(sym.meaningKey)}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                  )}
+                </div>
+              ))}
+            </Folded>
+          )}
+          {refIds.length > 0 && (
+            <Folded title={t("panel.sections.references")}>
+              <ul className="font-read text-muted-foreground flex flex-col gap-1.5 text-[13px] leading-[1.55]">
+                {refIds.map((refId) => (
+                  <li key={refId}>{t(`refs.${refId}`, { defaultValue: refId })}</li>
+                ))}
+              </ul>
+            </Folded>
+          )}
+        </div>
       )}
     </article>
   );

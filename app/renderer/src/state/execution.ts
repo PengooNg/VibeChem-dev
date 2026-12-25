@@ -2,12 +2,14 @@
 // app/renderer/src/state/execution.ts — execution toolbar actions, auto-run lane, topological
 // next-block lookup, and canvas focus requests (TASKS.md T4.09b; UI_GUIDE.md §5, §8).
 import type { Edge } from "@xyflow/react";
+import { toast } from "sonner";
 import { create } from "zustand";
 
 import { EngineRequestError, getEngineConnection, request } from "@/api/client";
 import { pollExport } from "@/api/exportPoll";
 import { ranManually } from "@/hints/hintsState";
-import i18next from "@/i18n";
+import i18next, { type Language, LANGUAGES } from "@/i18n";
+import { fileBasename } from "@/predict/predictData";
 
 import { selectedTargets, useCanvasView } from "./canvasView";
 import { type PipelineNode, usePipeline } from "./pipeline";
@@ -19,8 +21,10 @@ export type RunLane = "manual" | "auto";
 interface ExecutionState {
   /** Auto-run light blocks on edit/connect (default on, UI_GUIDE.md §8). */
   autoRun: boolean;
-  /** Active manual run id; Stop is enabled only while a manual run is active. */
+  /** Active manual run id: no second one starts meanwhile. */
   manualRunId: string | null;
+  /** Active auto-run id. Stop is enabled while a run of either lane is active. */
+  autoRunId: string | null;
   /** Request to pan/centre the canvas on a node (from ProgressPill click). */
   focusNodeRequest: { nodeId: string; seq: number } | null;
   /** Last explicit execution error (auto-run validation errors are quiet). */
@@ -41,6 +45,7 @@ interface ExecutionState {
 export const useExecution = create<ExecutionState>()((set) => ({
   autoRun: true,
   manualRunId: null,
+  autoRunId: null,
   focusNodeRequest: null,
   error: null,
   refusalKey: null,
@@ -65,22 +70,22 @@ export const useExecution = create<ExecutionState>()((set) => ({
   },
 }));
 
-// Clear manualRunId once that run reaches a terminal status or project closes.
-useRun.subscribe((state) => {
-  const activeId = useExecution.getState().manualRunId;
-  if (activeId === null) return;
-  const job = state.jobs[activeId];
-  if (
-    job !== undefined &&
-    (job.status === "succeeded" || job.status === "failed" || job.status === "cancelled")
-  ) {
-    useExecution.setState({ manualRunId: null });
-  }
+/** Whether the engine has said that a run is over. */
+function isOver(runId: string): boolean {
+  const status = useRun.getState().jobs[runId]?.status;
+  return status === "succeeded" || status === "failed" || status === "cancelled";
+}
+
+// Clear the id of a run once it reaches a terminal status or the project closes.
+useRun.subscribe(() => {
+  const { manualRunId, autoRunId } = useExecution.getState();
+  if (manualRunId !== null && isOver(manualRunId)) useExecution.setState({ manualRunId: null });
+  if (autoRunId !== null && isOver(autoRunId)) useExecution.setState({ autoRunId: null });
 });
 
 useProject.subscribe((s, before) => {
   if (s.project?.project_id !== before.project?.project_id) {
-    useExecution.setState({ manualRunId: null, error: null, refusalKey: null });
+    useExecution.setState({ manualRunId: null, autoRunId: null, error: null, refusalKey: null });
   }
 });
 
@@ -90,16 +95,6 @@ usePipeline.subscribe((s, before) => {
     useExecution.setState({ error: null, refusalKey: null });
   }
 });
-
-/** Format elapsed seconds as fixed-width `MM:SS.d` (e.g. `00:04.2`, `00:12.8`). */
-export function formatClock(seconds: number): string {
-  const safe = Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
-  const tenths = Math.floor(safe * 10);
-  const mins = Math.floor(tenths / 600);
-  const secs = Math.floor((tenths % 600) / 10);
-  const frac = tenths % 10;
-  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}.${String(frac)}`;
-}
 
 /**
  * First stale or uncomputed computing block in topological order ("Run next block", UI_GUIDE §8).
@@ -183,8 +178,11 @@ export async function startRun(options: {
     });
     // An accepted run, of either lane, ends an earlier refusal.
     useExecution.setState({ error: null, refusalKey: null });
-    if (lane === "manual") {
-      useExecution.setState({ manualRunId: res.run_id });
+    // A short run can be over before the engine's answer to its start arrives.
+    if (!isOver(res.run_id)) {
+      useExecution.setState(
+        lane === "manual" ? { manualRunId: res.run_id } : { autoRunId: res.run_id },
+      );
     }
     return res.run_id;
   } catch (error) {
@@ -227,8 +225,8 @@ export function explainRunRefusal(kind: "all" | "selected"): string | null {
 }
 
 /**
- * Stop: cancel the active manual run (or a specific runId) and switch Auto-run off, so the next
- * edit does not start the work again. The same for the top bar, the menu and a block's own Stop.
+ * Stop: cancel the active run (or a specific runId) and switch Auto-run off, so the next edit does
+ * not start the work again. The same for the top bar, the menu and a block's own Stop.
  */
 export async function cancelActiveRun(runId?: string): Promise<void> {
   if (useExecution.getState().autoRun) {
@@ -239,6 +237,7 @@ export async function cancelActiveRun(runId?: string): Promise<void> {
   const targetId =
     runId ??
     useExecution.getState().manualRunId ??
+    useExecution.getState().autoRunId ??
     Object.values(useRun.getState().jobs).find(
       (j) => j.status === "queued" || j.status === "running",
     )?.runId;
@@ -259,10 +258,26 @@ export function safeFileName(name: string, fallback: string): string {
   return name.replace(/[^a-zA-Z0-9._-]+/g, "_").replace(/^_+|_+$/g, "") || fallback;
 }
 
-/** Current UI language limited to the report export locales, falling back to `en`. */
-export function uiLanguage(): "en" | "ja" | "vi" {
-  const lng = i18next.language;
-  return lng === "ja" || lng === "vi" ? lng : "en";
+/** Current UI language, which the engine also writes reports in; `en` when it is not one of ours. */
+export function uiLanguage(): Language {
+  return LANGUAGES.find((language) => language === i18next.language) ?? "en";
+}
+
+/** Says that a file was written; a failure shows under the app bar instead. */
+function toastSaved(path: string): void {
+  toast.success(i18next.t("predict.saved_model", { file: fileBasename(path) }));
+}
+
+/** The exports under way, from the choice of the file on: a second click must not write it twice. */
+const exporting = new Set<"vcz" | "py">();
+async function onlyOnce<T>(kind: "vcz" | "py", work: () => Promise<T>): Promise<T | null> {
+  if (exporting.has(kind)) return null;
+  exporting.add(kind);
+  try {
+    return await work();
+  } finally {
+    exporting.delete(kind);
+  }
 }
 
 /** Download the current pipeline document as a `.vcp.json` file. */
@@ -277,11 +292,15 @@ export function exportPipelineJson(): boolean {
   link.download = `${safeName}.vcp.json`;
   link.click();
   URL.revokeObjectURL(url);
+  toastSaved(link.download);
   return true;
 }
 
 /** Export the open project as a `.vcz` archive via `POST /projects/{id}/exports` (DATA_MODEL §2.9). */
-export async function exportProjectVcz(dialogTitle: string): Promise<string | null> {
+export const exportProjectVcz = (dialogTitle: string): Promise<string | null> =>
+  onlyOnce("vcz", () => writeProjectVcz(dialogTitle));
+
+async function writeProjectVcz(dialogTitle: string): Promise<string | null> {
   const project = useProject.getState().project;
   if (project === null) return null;
   if (window.vibechem === undefined) {
@@ -313,6 +332,7 @@ export async function exportProjectVcz(dialogTitle: string): Promise<string | nu
     if (Array.isArray(warnings) && warnings.includes("LINKED_FILES_SKIPPED")) {
       useExecution.setState({ refusalKey: "warnings.linked.files_skipped" });
     }
+    toastSaved(outputPath);
     return res.export_id;
   } catch (error) {
     useExecution.setState({ error: error as Error });
@@ -321,7 +341,10 @@ export async function exportProjectVcz(dialogTitle: string): Promise<string | nu
 }
 
 /** Export the whole pipeline as a runnable Python script (DATA_MODEL §2.9; T6.14b). */
-export async function exportPython(dialogTitle: string): Promise<string | null> {
+export const exportPython = (dialogTitle: string): Promise<string | null> =>
+  onlyOnce("py", () => writePython(dialogTitle));
+
+async function writePython(dialogTitle: string): Promise<string | null> {
   const project = useProject.getState().project;
   const meta = usePipeline.getState().meta;
   if (project === null || meta === null) return null;
@@ -347,7 +370,9 @@ export async function exportPython(dialogTitle: string): Promise<string | null> 
         options: {},
       },
     });
-    return await pollExport(c, project.project_id, job);
+    const written = await pollExport(c, project.project_id, job);
+    toastSaved(written);
+    return written;
   } catch (error) {
     useExecution.setState({ error: error as Error });
     return null;

@@ -13,7 +13,8 @@ export type LivePreviewResponse = Schemas["LivePreviewResponse"];
 export const DRAG_ROWS = 20;
 /** How long the last preview stays as it is while a new one is on its way. */
 export const HOLD_MS = 1000;
-const WIDTH = 400;
+/** Longer spectra come thinned to about this many points (`decimate_minmax` of api/preview.py). */
+export const PREVIEW_WIDTH = 400;
 
 const PREVIEW_CLASSES = ["preprocess.", "split.", "stats."];
 const PREVIEW_DATA_BLOCKS = new Set([
@@ -136,7 +137,7 @@ export function useLivePreview(options: LivePreviewOptions): LivePreviewState {
       "/api/v1/projects/{project_id}/pipelines/{pipeline_id}/nodes/{node_id}/preview",
       {
         path: { project_id: projectId, pipeline_id: pipelineId, node_id: nodeId },
-        body: { params, max_rows: maxRows, width: WIDTH },
+        body: { params, max_rows: maxRows, width: PREVIEW_WIDTH },
         fetchFn: (url, init) =>
           fetch(url, {
             ...init,

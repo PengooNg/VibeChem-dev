@@ -43,7 +43,14 @@ def test_default_algorithm_is_simpls(gasoline: SpectralDataset) -> None:
     assert params().algorithm == PLSParams().algorithm == "simpls"
     assert PLS().fit(gasoline, params(n_components=4)).values["algorithm"] == "simpls"
     # the results of a default fit changed, so the version did too (cache/__init__.py result_key)
-    assert PLS.version == "1.2.0"
+    assert PLS.version == "1.3.0"
+
+
+def test_default_is_a_fixed_lv_count(gasoline: SpectralDataset) -> None:
+    """DC-18: without validation nothing can choose the LV count, so PLS does not search one."""
+    assert (params().n_components_mode, params().n_components) == ("fixed", 5)
+    state = PLS().fit(gasoline, params())
+    assert (state.values["n_components_mode"], state.values["n_components"]) == ("fixed", 5)
 
 
 @pytest.mark.parametrize("scale", [False, True])

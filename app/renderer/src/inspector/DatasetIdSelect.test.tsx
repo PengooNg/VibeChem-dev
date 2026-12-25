@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/inspector/DatasetIdSelect.test.tsx — export polling, xlsx save dialog,
 // metadata merge column picker and alert rendering for `data.dataset.dataset_id`; the ports and wires
-// that follow a new dataset; the columns offered for `group_column`.
+// that follow a new dataset.
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -38,6 +38,7 @@ const DATASET_PARAM: ParamSpec = {
 function renderField(value = "ds_1", onChange = vi.fn()) {
   return render(
     <ParamField
+      nodeId={null}
       param={DATASET_PARAM}
       value={value}
       allValues={{ dataset_id: value }}
@@ -154,9 +155,9 @@ describe("DatasetIdSelect (export polling & metadata merge UX)", () => {
       expect(screen.getByText(/Honey/)).toBeTruthy();
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Merge metadata…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add metadata from a file…" }));
     await waitFor(() => {
-      expect(screen.getByLabelText("Sample ID column")).toBeTruthy();
+      expect(screen.getByLabelText("Match samples by")).toBeTruthy();
     });
     // Numeric sample IDs must not pass for a spectral axis: the table is never turned.
     expect(mockRequest).toHaveBeenCalledWith(
@@ -171,7 +172,7 @@ describe("DatasetIdSelect (export polling & metadata merge UX)", () => {
     expect((screen.getByLabelText("temp") as HTMLInputElement).checked).toBe(true);
     expect((screen.getByLabelText("origin") as HTMLInputElement).checked).toBe(true);
 
-    fireEvent.click(screen.getByRole("button", { name: "Merge" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add metadata" }));
     await waitFor(() => {
       expect(onChange).toHaveBeenCalledWith("ds_2");
     });
@@ -284,6 +285,7 @@ describe("fields that know their block", () => {
     usePipeline.getState().setParam("data", "output_ports", "nir,ch");
     render(
       <ParamField
+        nodeId={null}
         param={DATASET_PARAM}
         value="ds_2"
         allValues={{ dataset_id: "ds_2" }}
@@ -330,49 +332,5 @@ describe("fields that know their block", () => {
     renderField();
     fireEvent.click(screen.getByRole("button", { name: "Change data source…" }));
     expect(useDataSourceChange.getState().nodeId).toBe("data");
-  });
-
-  const renderGroup = (block: string, onChange = vi.fn()) => {
-    render(
-      <ParamField
-        param={{
-          ...DATASET_PARAM,
-          param_id: "group_column",
-          label_key: `blocks.${block}.params.group_column`,
-        }}
-        value="Farm"
-        allValues={{ group_by: "metadata", group_column: "Farm" }}
-        engineErrors={[]}
-        engineWarnings={[]}
-        onChange={onChange}
-        onReset={vi.fn()}
-      />,
-    );
-    return onChange;
-  };
-
-  it("offers the columns of the dataset upstream for a combined group", async () => {
-    draw("avg");
-    const onChange = renderGroup("data.average");
-    fireEvent.click(await screen.findByRole("button", { name: "Year" }));
-    expect(onChange).toHaveBeenCalledWith("Farm, Year");
-    expect(screen.getAllByRole("button", { name: "Farm" })).toHaveLength(1);
-    // ds_2 does not feed the block: neither its column nor its replicates are offered.
-    expect(screen.queryByRole("button", { name: /Batch|Replicate/ })).toBeNull();
-  });
-
-  it("offers those of the project while no dataset is connected", async () => {
-    draw("avg");
-    usePipeline.setState({ edges: [] });
-    renderGroup("data.average");
-    expect(await screen.findByRole("button", { name: "Batch" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Replicate" })).toBeTruthy();
-  });
-
-  it("keeps a plain field for a block that takes one column", () => {
-    draw("avg");
-    renderGroup("stats.describe");
-    expect(screen.getByRole("textbox")).toBeTruthy();
-    expect(screen.queryByTestId("group-preview")).toBeNull();
   });
 });

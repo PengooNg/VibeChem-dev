@@ -5,9 +5,13 @@
 // of the §8 keys that exist so far. Every shortcut is ignored in editable fields and while an IME
 // composition (JA input) is open. `Ctrl/⌘+(Shift+)Enter` is taken before React Flow sees it: on a
 // focused block it would add the block to, or take it from, the selection. Keys of an app command run it through the command registry, like
-// the menu does (state/commands.ts).
-import { useEffect, useRef } from "react";
+// the menu does (state/commands.ts). None fires behind an open modal window.
+//
+// Also here: giving the focus back when something over the canvas closes, and what is being dragged
+// over the window, which the canvas and the start screen on top of it both need to know.
+import { useEffect, useRef, useState } from "react";
 
+import { BLOCK_DRAG_TYPE } from "@/library/dragType";
 import { type CommandId, dispatchCommand, registerCommandHandler } from "@/state/commands";
 
 export type Action =
@@ -78,6 +82,74 @@ export function shortcutFor(event: KeyboardEvent): Action | null {
   return null;
 }
 
+/** A modal window has the keys: nothing behind it may run, move or open. */
+const behindModal = () => document.querySelector('[aria-modal="true"]') !== null;
+
+/** Focus `opener` again; the canvas when it is gone, so that the keys still work. */
+export function returnFocus(opener: Element | null): void {
+  if (opener === document.body) return; // nothing had the focus
+  const canvas = document.querySelector(".react-flow")?.closest('[tabindex="-1"]') ?? null;
+  const target = opener?.isConnected === true ? opener : canvas;
+  if (target instanceof HTMLElement || target instanceof SVGElement) target.focus();
+}
+
+/** Give the focus back when this component goes, unless something else has taken it by then. */
+export function useReturnFocus(): void {
+  const [opener] = useState(() => document.activeElement);
+  useEffect(
+    () => () => {
+      const active = document.activeElement;
+      if (active === null || active === document.body) returnFocus(opener);
+    },
+    [opener],
+  );
+}
+
+/** A library entry (its id), or files from outside. */
+export type WindowDrag = { kind: "block"; id: string } | { kind: "files" };
+
+/** What is being dragged over the window now. */
+export function useWindowDrag(): WindowDrag | null {
+  const [drag, setDrag] = useState<WindowDrag | null>(null);
+  useEffect(() => {
+    const has = (event: DragEvent, type: string) =>
+      event.dataTransfer?.types.includes(type) === true;
+    // A picture dragged out of a plot says "Files" too: only what comes from outside is a file.
+    let isOurs = false;
+    // Only this event may read the data; a later one just sees its type.
+    const onStart = (event: DragEvent) => {
+      isOurs = true;
+      if (!has(event, BLOCK_DRAG_TYPE)) return;
+      setDrag({ kind: "block", id: event.dataTransfer?.getData(BLOCK_DRAG_TYPE) ?? "" });
+    };
+    const onEnter = (event: DragEvent) => {
+      if (isOurs || !has(event, "Files")) return;
+      setDrag((now) => (now?.kind === "files" ? now : { kind: "files" }));
+    };
+    const onLeave = (event: DragEvent) => {
+      // Files that leave the window send no `dragend`.
+      if (event.relatedTarget === null) setDrag((now) => (now?.kind === "files" ? null : now));
+    };
+    const onEnd = () => {
+      isOurs = false;
+      setDrag(null);
+    };
+    window.addEventListener("dragstart", onStart);
+    window.addEventListener("dragenter", onEnter);
+    window.addEventListener("dragleave", onLeave);
+    window.addEventListener("dragend", onEnd);
+    window.addEventListener("drop", onEnd, { capture: true });
+    return () => {
+      window.removeEventListener("dragstart", onStart);
+      window.removeEventListener("dragenter", onEnter);
+      window.removeEventListener("dragleave", onLeave);
+      window.removeEventListener("dragend", onEnd);
+      window.removeEventListener("drop", onEnd, { capture: true });
+    };
+  }, []);
+  return drag;
+}
+
 /**
  * Run the command of each shortcut pressed anywhere in the window, or `handlers[action]` when it is
  * the canvas's own. Fit and the shortcut sheet need the canvas, so it is their command handler.
@@ -99,7 +171,7 @@ export function useShortcuts(handlers: Record<Action, () => void>): void {
   }, []);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || ignoredKey(event)) return;
+      if (event.defaultPrevented || ignoredKey(event) || behindModal()) return;
       const action = shortcutFor(event);
       if (action === null) return;
       // A held key repeats undo/redo (as in editors), never a toggle or a jump.
@@ -112,6 +184,7 @@ export function useShortcuts(handlers: Record<Action, () => void>): void {
     const onRunKey = (event: KeyboardEvent) => {
       const action = shortcutFor(event);
       if ((action !== "run-selected" && action !== "run-all") || ignoredKey(event)) return;
+      if (behindModal()) return;
       onKey(event);
       event.preventDefault(); // also for a held key, which runs nothing
       event.stopPropagation();

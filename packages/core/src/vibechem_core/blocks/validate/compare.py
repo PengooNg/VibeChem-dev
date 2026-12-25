@@ -17,14 +17,16 @@ Compares two or more models' out-of-fold prediction tables sample by sample:
 squared errors are averaged over repeated rows of a ``sample_id``, models are
 paired on common ``sample_id``s, and every pair is tested with van der Voet's
 (1994) two-sided sign-swap randomisation test, a paired t-test and a Wilcoxon
-signed-rank test. Holm-Bonferroni adjusts all p-values across pairs.
+signed-rank test. Holm-Bonferroni adjusts all p-values across pairs. In a pipeline the
+engine names the replicate of each ``sample_id``, and the tests count a replicate once.
 """
 
 from __future__ import annotations
 
 import math
 import warnings
-from collections.abc import Sequence
+from collections import Counter
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, cast
 
@@ -44,13 +46,15 @@ from vibechem_core.blocks.stats import BLOCK_STATS_INSUFFICIENT_SAMPLES
 from vibechem_core.data import Results
 from vibechem_core.errors import BlockInputError, VibeChemWarning
 
+VALIDATION_REPLICATES_MISMATCH = "VALIDATION_REPLICATES_MISMATCH"
+
 
 @dataclass(frozen=True)
 class ModelComparisonParams:
-    y_column: str = Param("")
+    y_column: str = Param("", control="column_picker")
     alpha: float = Param(0.05, min=1e-6, max=0.5)
     n_perm: int = Param(9999, min=99, max=100000)
-    seed: int = Param(0, min=0)
+    seed: int = Param(0, min=0, advanced=True)
 
 
 def _resolve_y_column(results: Sequence[Results], requested: str) -> str:
@@ -132,6 +136,16 @@ def _aggregate_by_sample(
     return order, {sid: sq_sum[sid] / counts[sid] for sid in order}, y_true_by
 
 
+def _square_noise(
+    ids: list[str], y_true: NDArray[np.float64], y_pred: NDArray[np.float64]
+) -> float:
+    """Upper size of the rounding in a sample's mean squared error: that of the subtraction in
+    ``e``, squared with ``e``, for the largest values and the most repeated sample."""
+    rounding = 4.0 * float(np.finfo(np.float64).eps) * float(np.max(np.abs([y_true, y_pred])))
+    largest = float(np.max(np.abs(y_pred - y_true)))
+    return rounding * (2.0 * largest + rounding) * max(Counter(ids).values())
+
+
 def holm_bonferroni(p_values: Sequence[float]) -> NDArray[np.float64]:
     """Holm-Bonferroni step-down adjusted p-values, in the input order."""
     p = np.asarray(p_values, dtype=np.float64)
@@ -148,7 +162,7 @@ def holm_bonferroni(p_values: Sequence[float]) -> NDArray[np.float64]:
 
 class ModelComparison(Block):
     block_id = "validate.compare"
-    version = "1.0.0"
+    version = "1.0.2"  # counts a replicate once, warns when it cannot: no older results
     icon = "glyph-compare"
     references = ("vandervoet1994", "virtanen2020scipy")
     fitted = False
@@ -162,7 +176,14 @@ class ModelComparison(Block):
         results: Sequence[Results],
         params: ModelComparisonParams,
         rng: np.random.Generator | None = None,
+        *,
+        units: Sequence[Mapping[str, str] | None] | None = None,
     ) -> dict[str, Any]:
+        """``units`` (engine only: a ``Results`` names no replicates) gives, per entry of
+        ``results``, the replicate of each sample ID, or ``None`` when its rows name none. When
+        all entries agree, the tests compare one mean squared error per replicate, because the
+        spectra of one replicate are not independent. The RMSEs come from the same numbers, so
+        ``delta_rmse`` and the tests never point different ways."""
         # Step 1: Validate inputs and resolve the regression y column
         n_models = len(results)
         if n_models < 2:
@@ -177,9 +198,11 @@ class ModelComparison(Block):
             )
         col = _resolve_y_column(results, params.y_column)
         model_data: list[tuple[list[str], dict[str, float], dict[str, float]]] = []
+        noise: list[float] = []
         for result in results:
             ids, y_true, y_pred = _regression_arrays(result, col)
             model_data.append(_aggregate_by_sample(ids, y_true, y_pred))
+            noise.append(_square_noise(ids, y_true, y_pred))
 
         # Step 2: Pair models by common sample_id and average repeated squared errors
         common = [sid for sid in model_data[0][0] if all(sid in data[2] for data in model_data[1:])]
@@ -224,33 +247,66 @@ class ModelComparison(Block):
             np.array([data[1][sid] for sid in common], dtype=np.float64) for data in model_data
         ]
 
-        # Step 3: Pairwise van der Voet, paired t-test and Wilcoxon tests
+        # Step 3: One mean squared error per replicate, when every result puts every common
+        # sample in the same replicate; else every sample counts (never a wrong merge) and a
+        # warning says so
+        named = [[(u or {}).get(sid) for sid in common] for u in units or ()]
+        replicates = "none"
+        n_units = n_common
+        tested = e2_models
+        if any(label is not None for row in named for label in row):
+            agreed = None not in named[0] and all(row == named[0] for row in named)
+            replicates = "averaged" if agreed else "mismatch"
+        if replicates == "mismatch":
+            told = {"port_id": "results", "n_samples": n_common}
+            warnings.warn(VibeChemWarning(VALIDATION_REPLICATES_MISMATCH, told), stacklevel=2)
+        if replicates == "averaged":
+            codes = np.unique(cast(list[str], named[0]), return_inverse=True)[1]
+            size = np.bincount(codes)
+            n_units = int(size.size)
+            tested = [np.bincount(codes, weights=e2) / size for e2 in e2_models]
+            noise = [value * int(size.max()) for value in noise]
+            if n_units < 3:
+                raise BlockInputError(
+                    BLOCK_STATS_INSUFFICIENT_SAMPLES,
+                    {
+                        "test": "model_comparison",
+                        "reason": "too_few_samples",
+                        "minimum": 3,
+                        "found": n_units,
+                    },
+                )
+
+        # Step 4: Pairwise van der Voet, paired t-test and Wilcoxon tests; differences that are
+        # only rounding are 0, and differences equal but for rounding are equal
         gen = rng if rng is not None else np.random.default_rng(params.seed)
         pairs: list[dict[str, Any]] = []
         ttest_stats: list[float] = []
         mode = "exact"
         for i in range(n_models):
             for j in range(i + 1, n_models):
-                e2_a = e2_models[i]
-                e2_b = e2_models[j]
-                d = e2_a - e2_b
+                e2_a, e2_b = tested[i], tested[j]
                 rmse_a = float(math.sqrt(float(np.mean(e2_a))))
                 rmse_b = float(math.sqrt(float(np.mean(e2_b))))
+                d = e2_a - e2_b
+                d[np.abs(d) <= noise[i] + noise[j]] = 0.0
+                if float(np.ptp(d)) <= noise[i] + noise[j]:
+                    d = np.full(n_units, d[0])
                 mean_d = float(np.mean(d))
                 t_obs = abs(mean_d)
-                eps = 1e-15 * max(1.0, t_obs)
-                if n_common <= 12 and (1 << n_common) <= params.n_perm:
-                    bit = np.arange(1 << n_common)
-                    signs = np.where(((bit[:, None] >> np.arange(n_common)) & 1) == 1, 1.0, -1.0)
+                eps = 1e-12 * float(np.mean(np.abs(d)))  # rounding of the means
+                if n_units <= 12 and (1 << n_units) <= params.n_perm:
+                    bit = np.arange(1 << n_units)
+                    signs = np.where(((bit[:, None] >> np.arange(n_units)) & 1) == 1, 1.0, -1.0)
                     means = (signs * d).mean(axis=1)
                     count = int(np.count_nonzero(np.abs(means) >= t_obs - eps))
-                    p_voet = count / (1 << n_common)
+                    p_voet = count / (1 << n_units)
                     mode = "exact"
                 else:
                     count = 0
                     for start in range(0, params.n_perm, 256):
                         size = min(256, params.n_perm - start)
-                        signs = gen.choice(np.array([-1.0, 1.0]), size=(size, n_common))
+                        signs = gen.choice(np.array([-1.0, 1.0]), size=(size, n_units))
                         means = (signs * d).mean(axis=1)
                         count += int(np.count_nonzero(np.abs(means) >= t_obs - eps))
                     p_voet = (count + 1) / (params.n_perm + 1)
@@ -293,7 +349,7 @@ class ModelComparison(Block):
                     }
                 )
 
-        # Step 4: Holm-Bonferroni step-down adjustment across all pairs
+        # Step 5: Holm-Bonferroni step-down adjustment across all pairs
         voet_adj = holm_bonferroni([p["voet_p_value"] for p in pairs])
         ttest_adj = holm_bonferroni([p["ttest_p_value"] for p in pairs])
         wilcoxon_adj = holm_bonferroni([p["wilcoxon_p_value"] for p in pairs])
@@ -303,7 +359,7 @@ class ModelComparison(Block):
             pair["wilcoxon_p_adj"] = float(wilcoxon_adj[idx])
             pair["reject_voet"] = bool(voet_adj[idx] < params.alpha)
 
-        # Step 5: Build the table and statistics Results
+        # Step 6: Build the table and statistics Results
         n_pairs = len(pairs)
         table: dict[str, NDArray[Any]] = {
             "model_a": np.array([p["model_a"] for p in pairs], dtype=np.str_),
@@ -342,6 +398,8 @@ class ModelComparison(Block):
                 "n_perm": int(params.n_perm),
                 "randomisation_mode": mode,
                 "n_samples": n_common,
+                "replicates": replicates,
+                "n_replicates": n_units if replicates == "averaged" else None,
                 "pairs": pairs,
             },
         )

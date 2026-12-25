@@ -80,7 +80,7 @@ test("hover 450 ms opens Learn popover, fast sweep does not, Learn more keeps ca
     await expect(dock.getByRole("tab", { name: "Docs" })).toHaveAttribute("aria-selected", "true");
     const panel = dock.locator('[data-learn-panel="preprocess.snv"]');
     await expect(panel).toBeVisible();
-    await panel.locator("summary").click(); // the formula is folded away (plan_phase7.md §11.1)
+    await panel.locator("summary").first().click(); // the formula is folded away (UI_GUIDE §7)
     await expect(panel.locator('[data-katex-rendered="true"]').first()).toBeVisible();
     await expect(panel.locator('[data-learn-slot="animation"]')).toHaveCount(1);
     await expect(panel.locator('[data-learn-slot="demo"]')).toHaveCount(0);
@@ -109,7 +109,7 @@ test("hover 450 ms opens Learn popover, fast sweep does not, Learn more keeps ca
       await pop.getByRole("button", { name: "Learn more" }).click();
       const pilotPanel = dock.locator(`[data-learn-panel="${pilot.blockId}"]`);
       await expect(pilotPanel).toBeVisible();
-      await pilotPanel.locator("summary").click();
+      await pilotPanel.locator("summary").first().click();
       await expect(pilotPanel.locator('[data-katex-rendered="true"]').first()).toBeVisible();
       await expect(pilotPanel.locator('[data-learn-slot="animation"]')).toHaveCount(
         pilot.animations,

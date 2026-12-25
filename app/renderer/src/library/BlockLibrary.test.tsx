@@ -14,6 +14,7 @@ import {
   resetLibraryPrefs,
   useLibraryPrefs,
 } from "@/state/libraryPrefs";
+import { usePipeline } from "@/state/pipeline";
 import { INSTANT_TRANSITION, SPRING_PANEL } from "@/ui/motion";
 
 import { BlockLibrary } from "./BlockLibrary";
@@ -89,6 +90,7 @@ describe("BlockLibrary", () => {
     expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
       "Preprocess",
       "Model",
+      "Groups",
     ]);
 
     const search = screen.getByRole("searchbox", { name: "Search blocks" });
@@ -229,6 +231,30 @@ describe("BlockLibrary", () => {
     expect(recent()).toBeNull();
   });
 
+  it("closes Recent on a press elsewhere, also after its Learn card took the focus away", async () => {
+    request.mockResolvedValue({ blocks: BLOCKS });
+    useLibraryPrefs.setState({ recent: ["preprocess.snv"] });
+    renderLibrary();
+    await screen.findByRole("button", { name: "SNV" });
+    const recent = () => screen.queryByRole("region", { name: "Recent" });
+    const search = screen.getByRole("searchbox");
+    act(() => {
+      search.focus();
+    });
+    act(() => {
+      within(recent() as HTMLElement)
+        .getByRole("button", { name: "SNV" })
+        .focus();
+    });
+    const more = await screen.findByRole("button", { name: "Learn more" });
+    fireEvent.pointerDown(more); // the card belongs to the list
+    expect(recent()).not.toBeNull();
+    fireEvent.pointerDown(document.body);
+    expect(recent()).toBeNull();
+    fireEvent.click(search);
+    expect(recent()).not.toBeNull();
+  });
+
   it("has a search-only header with the short placeholder", async () => {
     request.mockResolvedValue({ blocks: BLOCKS });
     renderLibrary();
@@ -240,28 +266,84 @@ describe("BlockLibrary", () => {
     expect(screen.getAllByRole("heading").map((h) => h.textContent)).toEqual([
       "Preprocess",
       "Model",
+      "Groups",
     ]);
     expect(screen.queryByText("Drag a block onto the canvas, or click it.")).toBeNull();
     expect(screen.getByRole("complementary", { name: "Blocks" }).classList).toContain("w-60");
   });
 
-  it("colours each section banner by its class, with text-only block rows", async () => {
+  it("heads each section in neutral colours, with an icon in the colour of its class", async () => {
     request.mockResolvedValue({
-      blocks: [...BLOCKS, block("validate.kfold", "validate"), block("plots.x", "plots")],
+      blocks: [...BLOCKS, block("validate.kfold", "validate"), block("plot.x", "plot")],
     });
     renderLibrary();
     const banner = await screen.findByRole("button", { name: "Model" });
-    const color = (name: string) => screen.getByRole("button", { name }).getAttribute("style");
-    expect(color("Model")).toContain("var(--banner-model, var(--banner-data))");
-    expect(color("Validate")).toContain("var(--banner-validation, var(--banner-data))");
-    expect(color("plots")).toContain("var(--banner-plots, var(--banner-data))");
-    for (const name of ["text-white", "min-h-8", "w-full", "cursor-pointer"])
+    const color = (name: string) =>
+      screen.getByRole("button", { name }).querySelector("svg")?.parentElement?.style.color;
+    expect(color("Model")).toBe("var(--block-model, var(--block-data))");
+    expect(color("Validate")).toBe("var(--block-explore, var(--block-data))");
+    expect(color("Plot")).toBe("var(--block-select, var(--block-data))");
+    expect(color("Groups")).toBe("var(--block-split, var(--block-data))");
+    expect(banner.getAttribute("style")).toBeNull();
+    for (const name of ["bg-surface-2", "text-foreground", "min-h-8", "w-full", "border-y"])
       expect(banner.classList).toContain(name);
-    for (const name of ["SNV", "PLS regression", "PLS-DA"])
-      expect(screen.getByRole("button", { name }).querySelector("svg")).toBeNull();
+    expect(banner.querySelector("svg")?.getAttribute("width")).toBe("14");
+    // One icon per section, each its own, before the label.
+    const icons = ["Preprocess", "Validate", "Model", "Groups", "Plot"].map(
+      (name) => screen.getByRole("button", { name }).querySelector("svg")?.innerHTML,
+    );
+    expect(new Set(icons).size).toBe(5);
+    expect(icons).not.toContain(undefined);
   });
 
-  it("lists Validation, ISO 12099 and Compare, not the single tests (DC-15)", async () => {
+  it("shows the glyph of every block in its class tint, in all lists", async () => {
+    request.mockResolvedValue({ blocks: BLOCKS });
+    useLibraryPrefs.setState({ favorites: ["model.pls"], recent: ["preprocess.snv"] });
+    renderLibrary();
+    const glyphIn = (list: string, name: string) =>
+      within(screen.getByRole("region", { name: list }))
+        .getByRole("button", { name })
+        .querySelector("svg[data-glyph]");
+    await screen.findByRole("region", { name: "Model" });
+    act(() => {
+      screen.getByRole("searchbox").focus();
+    });
+    expect(glyphIn("Model", "PLS-DA")?.getAttribute("data-glyph")).toBe("model.plsda");
+    expect(glyphIn("Favourites", "PLS regression")?.getAttribute("data-glyph")).toBe("model.pls");
+    expect(glyphIn("Recent", "SNV")?.parentElement?.getAttribute("style")).toContain(
+      "var(--block-preprocess)",
+    );
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "pls" } });
+    expect(glyphIn("Model", "PLS regression")).not.toBeNull();
+  });
+
+  it("lists the groups like blocks: add, drag, search and fold", async () => {
+    request.mockResolvedValue({ blocks: BLOCKS });
+    usePipeline.setState({ nodes: [], execGroups: [] });
+    const onAdd = renderLibrary();
+    const section = await screen.findByRole("region", { name: "Groups" });
+    expect([...section.querySelectorAll("li")].map((li) => li.textContent)).toEqual([
+      "Best of",
+      "One of",
+      "All of",
+    ]);
+    const row = within(section).getByRole("button", { name: "One of" });
+    const setData = vi.fn();
+    fireEvent.dragStart(row, { dataTransfer: { setData } });
+    expect(setData).toHaveBeenCalledWith(BLOCK_DRAG_TYPE, "group:one_of");
+    fireEvent.dragEnd(row);
+    fireEvent.click(row);
+    expect(usePipeline.getState().execGroups.map((g) => g.kind)).toEqual(["one_of"]);
+    expect(onAdd).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "best of" } });
+    expect(screen.getAllByRole("listitem")[0]?.textContent).toBe("Best of");
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Groups" }));
+    expect(useLibraryPrefs.getState().collapsedSections).toEqual(["groups"]);
+  });
+
+  it("lists Validation, ISO 12099 and Compare, and the tests as entries of their own (DC-15)", async () => {
     request.mockResolvedValue({
       blocks: [
         ...BLOCKS,
@@ -274,11 +356,79 @@ describe("BlockLibrary", () => {
     useLibraryPrefs.setState({ favorites: ["validate.kfold"] });
     renderLibrary();
     const section = await screen.findByRole("region", { name: "Validate" });
-    expect(section.querySelectorAll("li")).toHaveLength(3);
-    expect(screen.queryByRole("region", { name: "Favourites" })).toBeNull();
-    expect(screen.queryByRole("button", { name: /k-fold/i })).toBeNull();
-    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "k-fold" } });
-    expect(screen.queryByRole("button", { name: /^k-fold/i })).toBeNull();
+    const titles = [...section.querySelectorAll("li")].map((li) => li.textContent);
+    expect(titles).toHaveLength(3 + 7);
+    for (const title of [
+      "5-fold CV",
+      "Repeated k-fold",
+      "Group k-fold",
+      "Leave-one-out",
+      "Monte Carlo",
+      "Test set",
+      "Permutation",
+    ]) {
+      expect(titles).toContain(title);
+    }
+    expect(screen.queryByRole("region", { name: "Favourites" })).toBeNull(); // the old block's id
+    expect(screen.queryByRole("button", { name: "k-fold CV" })).toBeNull();
+  });
+
+  it("drags and adds a test as test:<type>", async () => {
+    request.mockResolvedValue({ blocks: [block("validate.validation", "validate")] });
+    const onAdd = renderLibrary();
+    const entry = await screen.findByRole("button", { name: "5-fold CV" });
+    const setData = vi.fn();
+    fireEvent.dragStart(entry, { dataTransfer: { setData, effectAllowed: "" } });
+    expect(setData).toHaveBeenCalledWith(BLOCK_DRAG_TYPE, "test:kfold");
+    fireEvent.dragEnd(entry);
+    fireEvent.click(entry);
+    expect(onAdd).toHaveBeenCalledWith("test:kfold");
+  });
+
+  it("finds blocks by their short name, marks the match and works from the keyboard", async () => {
+    request.mockResolvedValue({ blocks: BLOCKS });
+    const onAdd = renderLibrary();
+    await screen.findByRole("button", { name: "SNV" });
+    const search = screen.getByRole<HTMLInputElement>("searchbox");
+    act(() => {
+      search.focus();
+    });
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(onAdd).not.toHaveBeenCalled(); // nothing was searched
+
+    fireEvent.change(search, { target: { value: "PLSR" } });
+    const hit = screen.getByRole("button", { name: /^PLS regression/ });
+    expect(hit.querySelector("mark")?.textContent).toBe("PLSR");
+    fireEvent.change(search, { target: { value: "regr" } });
+    expect(hit.textContent).toBe("PLS regression");
+    expect(hit.querySelector("mark")?.textContent).toBe("regr");
+    fireEvent.keyDown(search, { key: "Enter", isComposing: true });
+    expect(onAdd).not.toHaveBeenCalled();
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(onAdd).toHaveBeenCalledExactlyOnceWith("model.pls");
+
+    fireEvent.keyDown(search, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(hit);
+    act(() => {
+      search.focus();
+    });
+    fireEvent.keyDown(search, { key: "Escape" });
+    expect(search.value).toBe("");
+    expect(screen.getByRole("region", { name: "Recent" })).toBeDefined();
+    fireEvent.keyDown(search, { key: "Escape" });
+    expect(screen.queryByRole("region", { name: "Recent" })).toBeNull();
+  });
+
+  it("folds the favourites and remembers it", async () => {
+    request.mockResolvedValue({ blocks: BLOCKS });
+    useLibraryPrefs.setState({ favorites: ["model.pls"] });
+    renderLibrary();
+    const section = await screen.findByRole("region", { name: "Favourites" });
+    const heading = within(section).getByRole("button", { name: "Favourites" });
+    expect(heading.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(heading);
+    expect(heading.getAttribute("aria-expanded")).toBe("false");
+    expect(JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? "[]")).toEqual(["favorites"]);
   });
 
   it("lists one scaling block, found by the old names", async () => {
@@ -488,7 +638,7 @@ describe("BlockLibrary", () => {
   it("shows an engine failure and loads again on retry", async () => {
     request.mockRejectedValueOnce(new Error("down")).mockResolvedValue({ blocks: BLOCKS });
     renderLibrary();
-    expect((await screen.findByRole("alert")).textContent).toContain("Cannot reach the engine");
+    expect((await screen.findByRole("alert")).textContent).toContain("try again");
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("button", { name: "SNV" })).toBeDefined();
   });

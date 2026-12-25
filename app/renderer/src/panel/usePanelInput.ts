@@ -32,8 +32,6 @@ export function usePanelInput(nodeId: string): {
   connected: boolean;
   inputKey: string;
   datasets: readonly Dataset[];
-  /** The names of their Y columns. */
-  yColumns: readonly string[];
   /** The names of their factor and other metadata columns. */
   metadataColumns: readonly string[];
 } {
@@ -57,7 +55,6 @@ export function usePanelInput(nodeId: string): {
     connected: upstream.length > 0,
     inputKey: JSON.stringify([graph, done, version]),
     datasets,
-    yColumns: [...new Set(datasets.flatMap((d) => d.y_columns))],
     metadataColumns: [
       ...new Set(datasets.flatMap((d) => [...d.factor_columns, ...d.metadata_columns])),
     ],

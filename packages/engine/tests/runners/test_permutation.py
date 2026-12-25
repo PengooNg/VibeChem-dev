@@ -19,6 +19,7 @@ from vibechem_core.reference_datasets import load_reference_dataset
 from vibechem_engine.cache import ResultCache
 from vibechem_engine.compiler import PIPELINE_LEAKAGE, compile_pipeline
 from vibechem_engine.executor import ProcessExecutor, default_workers
+from vibechem_engine.pipeline import Pipeline
 from vibechem_engine.runners import run_pipeline
 
 from .test_runners import ThreadExecutor
@@ -213,6 +214,42 @@ def test_real_relation_gives_minimum_p_value_and_random_y_is_not_significant() -
     assert rand_run.status == "succeeded"
     rand_res = cast(Results, rand_run.output("perm", "results"))
     assert rand_res.metrics["p_value"] > 0.05
+
+
+@pytest.mark.parametrize("in_validation", [False, True])
+def test_triplicates_do_not_make_a_random_y_significant(in_validation: bool) -> None:
+    """R143 a: with nothing to find, ``p_value_train`` was at most 0.05 in nearly every run."""
+    doc = _perm_pipeline(
+        n_permutations=19,
+        folds_block="validate.group_kfold",
+        model_params={"n_components": 2, "n_components_mode": "fixed"},
+    )
+    if in_validation:
+        folds = {"type": "group_kfold", "params": {"k": 5}}
+        test = {"id": "p", "type": "permutation", "params": {"n_permutations": 19, "folds": folds}}
+        doc["nodes"] = [n for n in doc["nodes"] if n["node_id"] in ("src", "mdl")]
+        doc["nodes"].append({"node_id": "perm", "block_id": "validate.validation", "params": {}, "tests": [test]})  # fmt: skip
+        doc["edges"] = [e for e in doc["edges"] if e["edge_id"] in ("e_pm", "e_sm")]
+    alarms = 0
+    for seed in range(12):
+        rng = np.random.default_rng(seed)
+        x = np.repeat(rng.normal(size=(15, 8)), 3, axis=0) + rng.normal(0, 0.1, (45, 8))
+        data = SpectralDataset(
+            x,
+            Axis(np.arange(8) + 1000.0, "nm"),
+            signal_unit="absorbance",
+            sample_ids=[f"s{i}" for i in range(45)],
+            row_index=np.arange(45, dtype=np.int64),
+            source_id="ds_1",
+            group_ids=[f"g{i // 3}" for i in range(45)],
+            y=np.repeat(rng.normal(size=15), 3)[:, None],
+            y_columns=["noise"],
+            y_units=[""],
+        )
+        run = Pipeline(doc).run({"ds_1": data}, seed=seed, executor=ThreadExecutor())
+        assert run.status == "succeeded", dict(run.errors)
+        alarms += cast(Results, run.output("perm", "results")).metrics["p_value_train"] <= 0.05
+    assert alarms <= 3  # 0.6 expected
 
 
 def test_identical_results_on_one_core_and_all_cores(tmp_path: Path) -> None:

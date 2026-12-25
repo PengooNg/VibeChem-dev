@@ -21,7 +21,7 @@ def group_codes(spectra: SpectralDataset) -> NDArray[np.intp]:
     (METHODS.md: a missing group label is a node error).
     """
     labels = spectra.group_ids
-    if labels is None or "" in labels:
+    if labels is None or any(not label.strip() for label in labels):
         raise BlockInputError(
             BLOCK_INPUT_REQUIREMENT_MISSING, {"port_id": "spectra", "requirement": "groups"}
         )

@@ -72,8 +72,6 @@ const ridgeLearn: LearnContent = {
     {
       paramId: "alpha",
       labelKey: "blocks.model.ridge.params.alpha",
-      defaultText: "0.001",
-      rangeKey: "blocks.model.ridge.param_alpha_range",
       effectKey: "blocks.model.ridge.param_alpha_effect",
     },
   ],

@@ -239,8 +239,11 @@ def test_fold_block_and_cv_become_one_validation_node(
     new = _upgraded(tmp_path, doc)
     val = _nodes(new)["nd_val"]
     assert set(_nodes(new)) == {"nd_src", "nd_pre", "nd_pls", "nd_val"}
-    assert (val["block_id"], val["block_version"]) == ("validate.validation", "1.0.0")
-    assert val["tests"] == [{"id": "t1", "type": kind, "params": params}]
+    assert (val["block_id"], val["block_version"]) == (
+        "validate.validation",
+        ValidationBlock.version,
+    )
+    assert val["tests"] == [{"id": "t1", "type": kind, "params": params, "seed_node": "nd_folds"}]
     assert parse_tests(val["tests"])[0].params == params
     assert (val["params"], val["label"], val["notes"], val["auto_run"]) == (
         {"lv_rule": "one_se"}, "CV", "keep", False,
@@ -259,7 +262,7 @@ def test_nested_cv_becomes_a_test_inside_a_test(tmp_path: Path) -> None:
     val = _nodes(_upgraded(tmp_path, doc))["nd_val"]
     assert val["params"] == {"aggregation": "fold_mean"}
     assert val["tests"] == [
-        {"id": "t1", "type": "kfold", "params": {"k": 4},
+        {"id": "t1", "type": "kfold", "params": {"k": 4}, "seed_node": "nd_folds",
          "inner": {"id": "t2", "type": "venetian", "params": {"k": 3}}}
     ]  # fmt: skip
     default = _nodes(_upgraded(tmp_path, _search("validate.nested_cv")))["nd_val"]
@@ -294,7 +297,8 @@ def test_grid_search_slots_become_one_of_groups(tmp_path: Path) -> None:
     want = candidate_chains(DEFAULT_SEARCH_SPACE, default_registry())
     assert _group_chains(new) == [[(o.block_id, dict(o.params)) for o in chain] for chain in want]
     # A search has one set of folds: they choose and judge, as before
-    assert _nodes(new)["nd_val"]["tests"] == [{"id": "t1", "type": "kfold", "params": {"k": 4}}]
+    test = {"id": "t1", "type": "kfold", "params": {"k": 4}, "seed_node": "nd_folds"}
+    assert _nodes(new)["nd_val"]["tests"] == [test]
     # Wires: every option of a slot feeds every option of the next
     first, second = new["groups"][0]["members"], new["groups"][1]["members"]
     assert {(a, "spectra", b, "spectra") for a in first for b in second} <= _wires(new)
@@ -417,12 +421,6 @@ def _run(doc: dict[str, Any]) -> Results:
     registry = default_registry()
     if ValidationBlock.block_id not in registry:
         registry.register(ValidationBlock)
-    # The hook-up the engine still needs: it reads the tests from ``params``
-    nodes = [
-        {**n, "params": {**n["params"], "tests": n["tests"]}} if "tests" in n else n
-        for n in doc["nodes"]
-    ]
-    doc = {**doc, "nodes": nodes}
     raw = load_reference_dataset("gasoline_nir")
     data = SpectralDataset(
         raw.spectra[:, ::8], Axis(raw.axis[::8], "nm"), signal_unit="absorbance",
@@ -437,15 +435,22 @@ def _run(doc: dict[str, Any]) -> Results:
     return cast(Results, run.output("nd_val", "results"))
 
 
-@pytest.mark.parametrize("block_id", ["validate.cv", "validate.nested_cv"])
-def test_converted_pipeline_gives_the_same_numbers(block_id: str) -> None:
-    """With unshuffled folds. Shuffled folds are seeded from the node id, which changes."""
+@pytest.mark.parametrize("rule", ["global_min", "van_der_voet"])  # the second draws signs
+@pytest.mark.parametrize("shuffle", [False, True])
+@pytest.mark.parametrize("block_id", ["validate.cv", "validate.nested_cv", "validate.grid_search"])
+def test_converted_pipeline_gives_the_same_numbers(block_id: str, shuffle: bool, rule: str) -> None:
+    """Shuffled folds too: random draws follow a node id, which ``seed_node`` keeps (audit F09)."""
     doc = _search(block_id)
-    doc["nodes"][3]["params"] = {"k": 5, "shuffle": False}
+    doc["nodes"][3]["params"] = {"k": 5, "shuffle": shuffle, "seed": 3}
+    doc["nodes"][4]["params"] = {**doc["nodes"][4]["params"], "lv_rule": rule}
     if block_id == "validate.nested_cv":
-        doc["nodes"][4]["params"] = {
-            "inner_folds": {"block_id": "validate.kfold", "params": {"k": 3, "shuffle": False}}
-        }
+        inner = {"block_id": "validate.kfold", "params": {"k": 3, "shuffle": shuffle}}
+        doc["nodes"][4]["params"]["inner_folds"] = inner
+    if block_id == "validate.grid_search":
+        space: list[list[dict[str, Any] | None]] = [
+            [None, {"block_id": "preprocess.snv", "params": {}}]
+        ]
+        doc["nodes"][4]["params"] |= {"search_space": space, "n_jobs": 1}
     new = upgrade_to_validation_v3(doc).model_dump(mode="json")
     assert _nodes(new)["nd_val"]["block_id"] == "validate.validation"
     got, want = _run(new), _run(doc)

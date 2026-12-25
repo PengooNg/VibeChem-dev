@@ -46,14 +46,11 @@ export function AnimationStage<T extends string = string>({
       data-ended={ended ? "true" : "false"}
       data-step={String(step)}
       data-reduced-motion={reducedMotion ? "true" : "false"}
-      className={cn(
-        "bg-surface flex w-full min-w-0 flex-col gap-2 rounded-lg border p-3",
-        className,
-      )}
+      className={cn("flex w-full min-w-0 flex-col gap-2", className)}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-foreground text-[13px] font-semibold">{title}</span>
-        <span className="bg-surface-2 text-muted-foreground rounded-sm border px-1.5 py-0.5 text-[11px] font-medium">
+        <span className="bg-surface-2 text-muted-foreground rounded-sm px-1.5 py-0.5 text-xs">
           {t("animations.illustrative", { defaultValue: "Illustrative" })}
         </span>
       </div>
@@ -91,14 +88,12 @@ export function AnimationStage<T extends string = string>({
         </div>
       )}
 
-      <div className="bg-background w-full min-w-0 overflow-hidden rounded-md border">
-        {children}
-      </div>
+      <div className="bg-background w-full min-w-0 overflow-hidden rounded-md">{children}</div>
 
       <figcaption className="font-read text-foreground min-h-[2.6em] text-[13px] leading-[1.45] text-pretty">
-        <span className="text-muted-foreground mr-1.5 font-mono text-[11px] tabular-nums">
+        <span className="text-muted-foreground mr-1.5 text-xs tabular-nums">
           {t("animations.step_short", {
-            defaultValue: "Step {{current}}/{{total}}",
+            defaultValue: "Step {{current}} of {{total}}",
             current: step + 1,
             total: stepCount,
           })}
@@ -106,12 +101,12 @@ export function AnimationStage<T extends string = string>({
         {caption}
       </figcaption>
 
-      <div className="flex flex-wrap items-center gap-1.5 border-t pt-2">
+      <div className="flex flex-wrap items-center gap-1.5">
         {reducedMotion ? (
           <>
             <div
               role="group"
-              aria-label={t("animations.step_selector", { defaultValue: "Static steps" })}
+              aria-label={t("animations.step_selector")}
               className="flex flex-wrap items-center gap-1"
             >
               {Array.from({ length: stepCount }, (_, idx) => {
@@ -190,9 +185,6 @@ export function AnimationStage<T extends string = string>({
               }}
               className="focus-visible:outline-focus min-h-8 min-w-[6rem] flex-1 cursor-pointer accent-[var(--primary)] focus-visible:outline-2 focus-visible:outline-offset-2"
             />
-            <span className="text-muted-foreground min-w-[4.5ch] text-right font-mono text-xs tabular-nums">
-              {step + 1}/{stepCount}
-            </span>
           </>
         )}
       </div>

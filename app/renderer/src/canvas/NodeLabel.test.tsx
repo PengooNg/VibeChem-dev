@@ -85,7 +85,6 @@ describe("LibraryNode card name", () => {
     expect(screen.getByText("Octane model")).toBeDefined();
     expect(screen.queryByText("PLS regression")).toBeNull();
     expect(screen.getByTestId("block-widget").title).toContain("PLS regression");
-    expect(screen.getByTestId("block-widget").title).toContain("Octane model");
   });
 
   it("shows the short title when defined and keeps the full block title in the tooltip", () => {

@@ -12,7 +12,7 @@ const statsDescribeLearn: LearnContent = {
   },
   math: [
     {
-      tex: String.raw`\bar{x} = \frac{1}{n}\sum_{i=1}^{n} x_i, \qquad s = \sqrt{\frac{1}{n - 1}\sum_{i=1}^{n}(x_i - \bar{x})^2}, \qquad \mathrm{SE} = \frac{s}{\sqrt{n}}, \qquad \mathrm{CI}_{1-c} = \bar{x} \pm t_{1-(1-c)/2,\,n-1}\,\mathrm{SE}`,
+      tex: String.raw`\bar{x} = \frac{1}{n}\sum_{i=1}^{n} x_i, \qquad s = \sqrt{\frac{1}{n - 1}\sum_{i=1}^{n}(x_i - \bar{x})^2}, \qquad \mathrm{SE} = \frac{s}{\sqrt{n}}, \qquad \mathrm{CI}_{c} = \bar{x} \pm t_{1-(1-c)/2,\,n-1}\,\mathrm{SE}`,
       display: true,
       symbols: [
         {
@@ -36,7 +36,7 @@ const statsDescribeLearn: LearnContent = {
           meaningKey: "blocks.stats.describe.sym.SE",
         },
         {
-          symbol: String.raw`\mathrm{CI}_{1-c}`,
+          symbol: String.raw`\mathrm{CI}_{c}`,
           meaningKey: "blocks.stats.describe.sym.CI",
         },
         {
@@ -92,40 +92,31 @@ const statsDescribeLearn: LearnContent = {
     {
       paramId: "target",
       labelKey: "blocks.stats.describe.params.target",
-      defaultText: "y",
-      rangeKey: "blocks.stats.describe.param_target_range",
       effectKey: "blocks.stats.describe.param_target_effect",
     },
     {
       paramId: "column",
       labelKey: "blocks.stats.describe.params.column",
-      defaultText: '""',
       effectKey: "blocks.stats.describe.param_column_effect",
     },
     {
       paramId: "wavelength",
       labelKey: "blocks.stats.describe.params.wavelength",
-      defaultText: "0.0",
       effectKey: "blocks.stats.describe.param_wavelength_effect",
     },
     {
       paramId: "group_by",
       labelKey: "blocks.stats.describe.params.group_by",
-      defaultText: "all",
-      rangeKey: "blocks.stats.describe.param_group_by_range",
       effectKey: "blocks.stats.describe.param_group_by_effect",
     },
     {
       paramId: "group_column",
       labelKey: "blocks.stats.describe.params.group_column",
-      defaultText: '""',
       effectKey: "blocks.stats.describe.param_group_column_effect",
     },
     {
       paramId: "confidence",
       labelKey: "blocks.stats.describe.params.confidence",
-      defaultText: "0.95",
-      rangeKey: "blocks.stats.describe.param_confidence_range",
       effectKey: "blocks.stats.describe.param_confidence_effect",
     },
   ],

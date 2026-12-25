@@ -93,7 +93,7 @@ import os
 import threading
 import time
 import warnings
-from collections.abc import Collection, Generator, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Generator, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, cast
 
@@ -110,8 +110,10 @@ from vibechem_core.blocks.validate import (
     ValidationParams,
     ValidationTest,
 )
+from vibechem_core.blocks.validate.compare import ModelComparison
 from vibechem_core.blocks.validate.cv import FoldRun
 from vibechem_core.blocks.validate.grid_search import Chain, chain_label
+from vibechem_core.blocks.validate.iso12099 import ISO12099Test
 from vibechem_core.blocks.validate.nested_cv import InnerChoice
 from vibechem_core.blocks.validate.permutation import (
     PermutationBaseline,
@@ -178,7 +180,9 @@ from vibechem_engine.runners.validation import (
     fixed_path,
     model_pipeline,
     model_run,
+    replicates,
     search_outcome,
+    seed_names,
     steps_before,
     validation_registry,
     with_target,
@@ -513,9 +517,15 @@ def _steps(
     cancel: threading.Event | None = None,
     source_warnings: Mapping[str, tuple[Warning, ...]] | None = None,
     given: Mapping[str, TaskOutput] | None = None,
+    seed_name: Callable[[str], str] = str,
 ) -> _Steps[PipelineRun]:
     """:func:`run_pipeline` as a generator: yields each scheduler stage, gets its result.
-    ``given``: top-level tasks that an earlier part of the run has done."""
+    ``given``: top-level tasks that an earlier part of the run has done. ``seed_name``: the
+    name a task or node draws its seed under (:func:`~.validation.seed_names`)."""
+
+    def named_seed(root: int, name: str) -> int:
+        return _named_seed(root, seed_name(name))
+
     if any(i.severity == "error" for i in compiled.issues):
         raise ValueError(f"pipeline has errors: {sorted({i.code for i in compiled.issues})}")
     if compiled.resolver is not None:
@@ -603,6 +613,11 @@ def _steps(
                 inputs.append((key, deps.index(i.task_id), i.output))
             else:
                 values[key] = done[i.task_id].values[i.output]
+        if node["block_id"] == ModelComparison.block_id:
+            values["units"] = [_judged_replicates(i.task_id, compiled, by_id, done) for i in task.inputs]  # fmt: skip
+        elif node["block_id"] == ISO12099Test.block_id:
+            [judged] = task.inputs
+            values["units"] = _judged_replicates(judged.task_id, compiled, by_id, done)
         replay: tuple[ReplayStep, ...] | VibeChemError = ()
         if task.kind == "run" and node["block_id"] == TEST_SET:
             try:
@@ -629,7 +644,7 @@ def _steps(
         for t in tasks:
             if cancelled():
                 return "cancelled"
-            own[t.task_id] = _named_seed(seed, t.task_id)
+            own[t.task_id] = named_seed(seed, t.task_id)
             if t.node_id in owner or not hit(t, own[t.task_id]):  # a candidate is never stored
                 stage[t.task_id] = t
         if not stage:
@@ -762,9 +777,9 @@ def _steps(
                 local = {t.task_id: t for t in ft.tasks}
                 names = shared_names(node_id, fold, ft)
                 own = {
-                    t: _named_seed(fold_roots[owner[node_id]], names[t])
+                    t: named_seed(fold_roots[owner[node_id]], names[t])
                     if t in names
-                    else _named_seed(fold_roots[node_id], t)
+                    else named_seed(fold_roots[node_id], t)
                     for t in local
                 }
                 chains.append(chained(local, own, local, fold, names)[0])
@@ -836,9 +851,9 @@ def _steps(
     # Stage 3 order and seeds
     validation = [n for n in compiled.fold_plans if n not in searches and f"{n}:run" not in skip]
     stage3 = validation + list(searches)
-    node_seeds = {n: _named_seed(seeds[2], n) for n in stage3}
-    fold_roots = {n: _named_seed(seeds[1], n) for n in stage3}
-    inner_seeds = {n: _named_seed(seeds[4], n) for n in nested}
+    node_seeds = {n: named_seed(seeds[2], n) for n in stage3}
+    fold_roots = {n: named_seed(seeds[1], n) for n in stage3}
+    inner_seeds = {n: named_seed(seeds[4], n) for n in nested}
     # entries stored before T6.06c lack details.selections: never serve them
     selecting = any(n["block_id"].startswith(_SELECT) for n in pipeline["nodes"])
 
@@ -869,7 +884,7 @@ def _steps(
         for task in first:
             if cancelled():
                 return failed("cancelled")
-            plan_key(task, _named_seed(seeds[0], task.task_id))
+            plan_key(task, named_seed(seeds[0], task.task_id))
         for node_id in validation:
             if cancelled():
                 return failed("cancelled")
@@ -915,7 +930,7 @@ def _steps(
 
     # Stage 1a: the tests of every validate.validation node, one sub-run per model
     for node_id, checked in compiled.validations.items():
-        task, node_seed = by_id[f"{node_id}:run"], _named_seed(seeds[2], node_id)
+        task, node_seed = by_id[f"{node_id}:run"], named_seed(seeds[2], node_id)
         if task.task_id in skip or task.task_id in done:
             continue
         if cancelled():
@@ -974,6 +989,7 @@ def _steps(
                 seed,
                 searches[node_id].branches,
                 cancel,
+                seed_name,
             )
         except Exception as exc:  # noqa: BLE001  (a node error of the nested node)
             if cancelled():  # the inner runs stopped on the cancel: not a node error
@@ -1206,6 +1222,7 @@ def _inner_runs(
     seed: int,
     branches: list[tuple[Chain, str]],
     cancel: threading.Event | None,
+    seed_name: Callable[[str], str],
 ) -> _Steps[tuple[list[InnerChoice], list[Warning]]]:
     """Per outer fold: the inner search's choice, from a sub-run on the fold's training
     rows of the fold source stream (METHODS.md#nested-cv steps 1-2); and the inner
@@ -1228,7 +1245,7 @@ def _inner_runs(
     for fold, fold_seed in zip(folds.folds, task_seeds(seed, len(folds.folds)), strict=True):
         rows = fold_rows(data, fold, "train")  # a sub-run sees only its outer training rows
         sources = {**reused, source[0]: {**reused[source[0]], source[1]: rows}}
-        subs.append(_guarded(_steps(inner, doc, registry, sources, executor, sharer, root_seed=fold_seed, cancel=cancel)))  # fmt: skip
+        subs.append(_guarded(_steps(inner, doc, registry, sources, executor, sharer, root_seed=fold_seed, cancel=cancel, seed_name=seed_name)))  # fmt: skip
 
     def trains_on_one_class(fold: Fold, exc: BlockInputError) -> bool:
         target = (
@@ -1462,7 +1479,7 @@ class _Tests:
         if rows is not None:
             node_id, port_id = plan.source
             sources[node_id] = {**sources[node_id], port_id: rows}
-        sub = yield from _steps(compiled, doc, self.registry, sources, self.executor, self.sharer, root_seed=self.root_seed, cancel=self.cancel)  # fmt: skip
+        sub = yield from _steps(compiled, doc, self.registry, sources, self.executor, self.sharer, root_seed=self.root_seed, cancel=self.cancel, seed_name=seed_names(plan, tests))  # fmt: skip
         if sub.status != "succeeded":
             # task order, not completion order: the reported error never depends on timing
             order = {t.task_id: i for i, t in enumerate(compiled.tasks)}
@@ -1612,9 +1629,34 @@ def _validate(
     values = {"model": [r.model for r in runs if r.model is not None], "model_runs": runs}
     out = execute_task(node_seed, _Spec(registry.get(VALIDATION), "run", node.get("params", {}), (), values, None, None))  # fmt: skip
     results = cast(Results, out.values["results"])
-    results = replace(results, details=comparison(results, tested, seconds))
+    source, port_id = plan.source
+    units = replicates(done[f"{source}:run"].values[port_id])
+    results = replace(results, details=comparison(results, tested, seconds, units))
     unique = {str(w): w for w in (*(w for x in tested for w in x.warnings), *out.warnings)}
     return TaskOutput({**out.values, "results": results}, tuple(unique.values()))
+
+
+def _judged_replicates(
+    task_id: str,
+    compiled: CompiledPipeline,
+    by_id: Mapping[str, Task],
+    done: Mapping[str, TaskOutput],
+) -> dict[str, str] | None:
+    """The replicate of each row that the validation or test-set task ``task_id`` judged, by
+    sample ID: from the ``Spectra`` its folds index, or its own test ``spectra``. ``None`` when
+    those rows name no replicates."""
+    node_id = task_id.split(":", 1)[0]
+    if (plan := compiled.fold_plans.get(node_id)) is not None:
+        at = plan.source.task_id, plan.source.output
+    elif (checked := compiled.validations.get(node_id)) is not None:
+        at = f"{checked.source[0]}:run", checked.source[1]
+    else:
+        spectra = [i for i in by_id[task_id].inputs if i.port_id == "spectra"]
+        if not spectra:
+            return None
+        at = spectra[0].task_id, spectra[0].output
+    out = done.get(at[0])
+    return None if out is None else replicates(out.values.get(at[1]))
 
 
 def _named_seed(root: int, name: str) -> int:

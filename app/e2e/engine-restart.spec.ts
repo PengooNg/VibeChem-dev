@@ -60,10 +60,10 @@ test("killing the engine shows a notice, restarts it and reopens the project", a
       (globalThis as unknown as { vibechemCrashEngine: () => void }).vibechemCrashEngine();
     });
 
-    await expect(window.getByText("The engine stopped. Restarting it…")).toBeVisible();
     await expect(
-      window.getByText(/The engine was restarted and your project is open again/),
-    ).toBeVisible({
+      window.getByText("Calculations stopped unexpectedly. Starting them again…"),
+    ).toBeVisible();
+    await expect(window.getByText(/Calculations work again/)).toBeVisible({
       timeout: 120_000,
     });
     const canvas = window.locator(".react-flow");

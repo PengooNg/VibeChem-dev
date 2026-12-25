@@ -17,7 +17,7 @@ from typing import Any
 
 import numpy as np
 
-from vibechem_core.block import BLOCK_PARAM_INVALID, parse_params
+from vibechem_core.block import BLOCK_PARAM_INVALID, BlockMeta, parse_params
 from vibechem_core.blocks import default_registry
 from vibechem_core.blocks.data.dataset import DATASET_PORT, dataset_output_ports
 from vibechem_core.data import Results, SpectralDataset
@@ -30,6 +30,7 @@ from vibechem_engine.graph import (
     GraphIssue,
     known_metas,
     target_issues,
+    unchosen_lv_issues,
     unsupervised_model_issues,
 )
 from vibechem_engine.ports import edge_rule, is_compatible
@@ -96,7 +97,7 @@ class Pipeline:
 
     def validate(self, contents: Mapping[str, Collection[str]] | None = None) -> list[GraphIssue]:
         """Every problem found without running: blocks, versions, parameters, ports, cycles,
-        implicit conversions, leakage, unsupervised models in validation blocks.
+        implicit conversions, leakage, unsupervised models in validation blocks, LV counts nobody chose.
 
         ``contents`` says what each dataset has (``"y"``, ``"classes"``), by ``dataset_id``;
         with it, a block that needs a target its dataset lacks is an issue too. A dataset
@@ -104,6 +105,12 @@ class Pipeline:
 
         Raises ``ValueError`` when the document is malformed (as ``compile_pipeline`` does).
         """
+        return self.validate_with_status(contents)[0]
+
+    def validate_with_status(
+        self, contents: Mapping[str, Collection[str]] | None = None
+    ) -> tuple[list[GraphIssue], bool]:
+        """Like :meth:`validate`, also returning whether the compiler's leakage rules ran (R80)."""
         issues: list[GraphIssue] = []
         nodes_by_id: dict[str, Mapping[str, Any]] = {}
         for node in self.document["nodes"]:
@@ -111,7 +118,7 @@ class Pipeline:
             if node["block_id"] not in self.registry:
                 continue  # PIPELINE_BLOCK_UNKNOWN comes from the graph rules
             meta = self.registry.meta(node["block_id"])
-            issues += _version_issues(node, meta.version)
+            issues += _version_issues(node, meta)
             try:
                 parse_params(
                     self.registry.get(node["block_id"]).params_type, node.get("params", {})
@@ -124,11 +131,14 @@ class Pipeline:
         issues += [i for i in compiled.issues if i not in issues]
         issues += self._conversion_issues()
         issues += unsupervised_model_issues(self.document, self.registry)
+        issues += unchosen_lv_issues(self.document, self.registry)
         known = contents or {}
         sources = {
             n["node_id"]: known[d] for n in self._sources() if (d := _dataset_id(n)) in known
         }
-        return issues + target_issues(self.document, self.registry, sources)
+        return issues + target_issues(
+            self.document, self.registry, sources
+        ), compiled.leakage_checked
 
     def _promoted_param_issues(
         self, nodes_by_id: Mapping[str, Mapping[str, Any]]
@@ -256,8 +266,10 @@ def _targets(data: SpectralDataset) -> set[str]:
     return {name for name, found in present.items() if found}
 
 
-def _version_issues(node: Mapping[str, Any], installed: str) -> list[GraphIssue]:
-    """R71 c: another MAJOR version is an error, another MINOR/PATCH a warning."""
+def _version_issues(node: Mapping[str, Any], meta: BlockMeta) -> list[GraphIssue]:
+    """R71 c: another MAJOR version is an error, another MINOR/PATCH a warning, unless nothing
+    since the found one changed results (``results_version``, Quan 2026-12-25)."""
+    installed = meta.version
     found = node.get("block_version")
     if found is None or found == installed:
         return []  # documents built in Python may leave the version out
@@ -268,11 +280,17 @@ def _version_issues(node: Mapping[str, Any], installed: str) -> list[GraphIssue]
     }
     if found.partition(".")[0] != installed.partition(".")[0]:
         return [GraphIssue(PIPELINE_BLOCK_VERSION_MISMATCH, node["node_id"], params=params)]
+    if _semver(meta.results_version) <= _semver(found) <= _semver(installed):
+        return []
     return [
         GraphIssue(
             PIPELINE_BLOCK_VERSION_CHANGED, node["node_id"], params=params, severity="warning"
         )
     ]
+
+
+def _semver(version: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in version.split("."))
 
 
 def results_of(run: PipelineRun, pipeline: Pipeline) -> dict[str, Results]:

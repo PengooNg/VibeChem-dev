@@ -4,15 +4,16 @@
 // plan_phase7.md §2.3).
 //
 // The active tab sits in a notch that flows into the canvas and glides to the next active tab.
-// Click shows a pipeline; double-click or the menu renames it; a drag or Alt+←/→ moves it; × or a
-// middle click removes it (asked first unless it is empty). Tabs shrink from 176 to 96 px; those
+// Click shows a pipeline; double-click, F2 or the menu renames it; a drag or Alt+←/→ moves it; × or
+// a middle click removes it (asked first unless it is empty). ←, →, Home and End move the focus
+// only, because showing a pipeline saves and loads: Enter or Space shows it. Tabs shrink from 176 to 96 px; those
 // that still do not fit go to the menu at the end. A tab whose run is running or failed carries a
 // small mark (UI_GUIDE.md §2.3 colours).
 import * as ContextMenu from "@radix-ui/react-context-menu";
 import * as Dialog from "@radix-ui/react-dialog";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { ChevronDown, Plus, X } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { ChevronDown, Pencil, Plus, X } from "lucide-react";
+import { motion } from "motion/react";
 import {
   type PointerEvent as ReactPointerEvent,
   useCallback,
@@ -21,6 +22,7 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
 
 import { useProject } from "@/state/project";
 import { useRun } from "@/state/run";
@@ -40,6 +42,7 @@ import {
 } from "@/state/tabs";
 import { Button } from "@/ui/Button";
 import { INSTANT_TRANSITION, SPRING_GLIDE } from "@/ui/motion";
+import { useEffectiveReducedMotion } from "@/ui/useEffectiveReducedMotion";
 
 import { TemplateMenu } from "./TemplateMenu";
 import { truncateMiddle } from "./truncateMiddle";
@@ -47,6 +50,8 @@ import { truncateMiddle } from "./truncateMiddle";
 /** Sizes in px. A tab narrower than `MIN_TAB` has no readable label left (U03). */
 const MIN_TAB = 96;
 const MAX_TAB = 176;
+/** A tab is never narrower than its close button with some of its name. */
+const CLOSE_WIDTH = 48;
 const BAR_HEIGHT = 40;
 /** Radius of the notch's corners and of the fillets that join it to the canvas. */
 const NOTCH_R = 8;
@@ -64,20 +69,49 @@ const ITEM = `flex min-h-8 cursor-pointer items-center gap-2 rounded-sm px-2 tex
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 const tabElementId = (id: string) => `canvas-tab-${id}`;
 
-/** Which tabs fit in a bar `width` px wide, and how wide each is; the active one always shows. */
+/**
+ * Which tabs fit in a bar `width` px wide, and how wide each is; the active one always shows. In a
+ * bar too narrow for even one readable tab it is cut, not the buttons after it.
+ */
 function fitTabs(open: readonly string[], active: string | null, width: number) {
   const room = width - NEW_WIDTH;
-  const all = open.length * MIN_TAB <= room;
+  const all = open.length <= 1 || open.length * MIN_TAB <= room;
   const rail = all ? room : room - MORE_WIDTH;
   const count = all ? open.length : Math.max(1, Math.floor(rail / MIN_TAB));
   let visible = open.slice(0, count);
   if (active !== null && open.includes(active) && !visible.includes(active))
     visible = [...visible.slice(0, -1), active];
-  return { visible, tabWidth: clamp(Math.floor(rail / visible.length), MIN_TAB, MAX_TAB) };
+  const least = clamp(Math.floor(rail), CLOSE_WIDTH, MIN_TAB);
+  return { visible, tabWidth: clamp(Math.floor(rail / visible.length), least, MAX_TAB) };
 }
+
+/** The number that tells two names apart (`Pipeline 10`). */
+const NUMBER = /^(.*\S)(\s\d{1,4})$/;
 
 /** A tab's name: one too long for it keeps its end; the full name is still read out. */
 function TabName({ name, width }: { name: string; width: number }) {
+  const [, text, number] = NUMBER.exec(name) ?? [];
+  if (text !== undefined && number !== undefined) {
+    return (
+      <span className="min-w-0 flex-1 overflow-hidden text-left whitespace-nowrap">
+        <span
+          className="inline-block truncate align-bottom"
+          style={{ maxWidth: `calc(100% - ${String(number.length - 0.5)}ch)` }}
+        >
+          {text}
+        </span>
+        {number}
+      </span>
+    );
+  }
+  return (
+    <span className="min-w-0 flex-1 overflow-hidden [mask-image:linear-gradient(to_right,black_calc(100%-8px),transparent)] text-left whitespace-nowrap">
+      <ShortName name={name} width={width} />
+    </span>
+  );
+}
+
+function ShortName({ name, width }: { name: string; width: number }) {
   // About 7 px a character, after the padding and the close button.
   const short = truncateMiddle(name, Math.floor((width - 44) / 7));
   if (short === name) return name;
@@ -175,14 +209,16 @@ function Mark({ state }: { state: TabMark | undefined }) {
       aria-label={label}
       title={label}
       className={`size-2 shrink-0 rounded-full ${
-        state === "running" ? "bg-primary motion-safe:animate-pulse" : "bg-state-error"
+        state === "running" ? "bg-primary" : "bg-state-error"
       }`}
     />
   );
 }
 
-function Rename({ tab, onDone }: { tab: Tab; onDone: () => void }) {
+function Rename({ tab, onDone }: { tab: Tab; onDone: (byKey: boolean) => void }) {
   const { t } = useTranslation();
+  /** Enter or Esc ended it: the tab gets the focus back. */
+  const byKey = useRef(false);
   return (
     <input
       autoFocus
@@ -193,10 +229,13 @@ function Rename({ tab, onDone }: { tab: Tab; onDone: () => void }) {
       }}
       onBlur={(event) => {
         void rename(tab.pipeline_id, event.target.value);
-        onDone();
+        onDone(byKey.current);
       }}
       onKeyDown={(event) => {
         if (event.nativeEvent.isComposing) return; // JA: Enter confirms the composition
+        event.stopPropagation(); // no key typed here is a shortcut
+        if (event.key !== "Enter" && event.key !== "Escape") return;
+        byKey.current = true;
         if (event.key === "Enter") event.currentTarget.blur();
         if (event.key === "Escape") {
           event.currentTarget.value = tab.name; // blur then writes the old name: no change
@@ -211,10 +250,13 @@ function Rename({ tab, onDone }: { tab: Tab; onDone: () => void }) {
 /** Asks before a pipeline with blocks goes; Cancel has the focus, Esc cancels. */
 function CloseDialog({
   tab,
+  running,
   onCancel,
   onConfirm,
 }: {
   tab: Tab;
+  /** A calculation of this pipeline is still under way. */
+  running: boolean;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
@@ -239,13 +281,18 @@ function CloseDialog({
             }}
             className="bg-surface text-foreground shadow-float flex w-full max-w-md origin-center flex-col gap-3 rounded-lg border p-5 transition-[opacity,scale] duration-200 ease-(--ease-out) outline-none motion-reduce:transition-none starting:scale-[0.96] starting:opacity-0"
           >
-            <Dialog.Title className="text-sm font-semibold">{t("tabs.close_item")}</Dialog.Title>
+            <Dialog.Title className="text-sm font-semibold">
+              {t("tabs.confirm.title", { name: tab.name })}
+            </Dialog.Title>
             <Dialog.Description className="text-[13px] break-words">
-              {t("tabs.confirm.message", {
-                name: tab.name,
-                defaultValue:
-                  "Close {{name}}? Its pipeline goes to the bin. Unsaved results are lost.",
-              })}
+              {t("tabs.confirm.message")}
+              {running && (
+                <strong className="mt-2 block font-semibold">
+                  {t("tabs.confirm.running", {
+                    defaultValue: "A calculation is still running in it. Closing stops it.",
+                  })}
+                </strong>
+              )}
             </Dialog.Description>
             <div className="mt-2 flex justify-end gap-2">
               <Button onClick={onCancel}>
@@ -256,7 +303,7 @@ function CloseDialog({
                 onClick={onConfirm}
                 className="bg-state-error hover:bg-state-error dark:text-background border-transparent text-white hover:opacity-90"
               >
-                {t("tabs.confirm.close", { defaultValue: "Close" })}
+                {t("tabs.close_item")}
               </Button>
             </div>
           </Dialog.Content>
@@ -274,10 +321,25 @@ function focusTab(id: string): void {
   )?.focus();
 }
 
-/** The tabs that do not fit; picking one shows it, which also brings it into the bar. */
-function MoreTabs({ tabs }: { tabs: readonly Tab[] }) {
+const ITEM_BUTTON = `text-muted-foreground flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-sm outline-none data-[highlighted]:bg-surface-2 data-[highlighted]:text-foreground ${FOCUS}`;
+
+/**
+ * The tabs that do not fit; picking one shows it, which also brings it into the bar. Beside each
+ * name are its own Rename and Close.
+ */
+function MoreTabs({
+  tabs,
+  onRename,
+  onClose,
+}: {
+  tabs: readonly Tab[];
+  onRename: (tab: Tab) => void;
+  onClose: (tab: Tab) => void;
+}) {
   const { t } = useTranslation();
   const jobs = useRun((s) => s.jobs);
+  /** Rename and Close put the focus in a field or a dialog: the closing menu must not take it. */
+  const movesFocus = useRef(false);
   const label = t("tabs.more", { n: tabs.length, defaultValue: "More pipelines: {{n}}" });
   return (
     <DropdownMenu.Root modal={false}>
@@ -296,19 +358,52 @@ function MoreTabs({ tabs }: { tabs: readonly Tab[] }) {
           align="end"
           sideOffset={4}
           collisionPadding={8}
+          onCloseAutoFocus={(event) => {
+            if (movesFocus.current) event.preventDefault();
+            movesFocus.current = false;
+          }}
           data-layer="float"
           className="menu-pop bg-surface text-foreground shadow-float z-(--z-popover) max-h-(--radix-dropdown-menu-content-available-height) max-w-80 min-w-44 overflow-y-auto rounded-lg border p-1"
         >
           {tabs.map((tab) => (
-            <DropdownMenu.Item
-              key={tab.pipeline_id}
-              textValue={tab.name}
-              onSelect={() => void activate(tab.pipeline_id)}
-              className={ITEM}
-            >
-              <Mark state={tabMark(jobs, tab.pipeline_id)} />
-              <span className="min-w-0 break-words">{tab.name}</span>
-            </DropdownMenu.Item>
+            <DropdownMenu.Group key={tab.pipeline_id} aria-label={tab.name} className="flex">
+              <DropdownMenu.Item
+                textValue={tab.name}
+                onSelect={() => void activate(tab.pipeline_id)}
+                className={`${ITEM} min-w-0 flex-1`}
+              >
+                <Mark state={tabMark(jobs, tab.pipeline_id)} />
+                <span className="min-w-0 break-words">{tab.name}</span>
+              </DropdownMenu.Item>
+              {/* `textValue`: typing a letter finds the names, not these. */}
+              <DropdownMenu.Item
+                textValue=" "
+                aria-label={t("tabs.rename_named", {
+                  name: tab.name,
+                  defaultValue: "Rename {{name}}",
+                })}
+                title={t("tabs.rename")}
+                onSelect={() => {
+                  movesFocus.current = true;
+                  onRename(tab);
+                }}
+                className={ITEM_BUTTON}
+              >
+                <Pencil aria-hidden size={14} />
+              </DropdownMenu.Item>
+              <DropdownMenu.Item
+                textValue=" "
+                aria-label={t("tabs.close", { name: tab.name })}
+                title={t("tabs.close_item")}
+                onSelect={() => {
+                  movesFocus.current = true;
+                  onClose(tab);
+                }}
+                className={ITEM_BUTTON}
+              >
+                <X aria-hidden size={14} />
+              </DropdownMenu.Item>
+            </DropdownMenu.Group>
           ))}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
@@ -321,11 +416,20 @@ export function CanvasTabs() {
   const { all, open, active } = useTabs();
   const jobs = useRun((s) => s.jobs);
   const project = useProject((s) => s.project);
-  const reduced = useReducedMotion() === true;
+  const reduced = useEffectiveReducedMotion();
   const keyboard = useKeyboardInput();
   const [bar, barWidth] = useWidth();
   const [renaming, setRenaming] = useState<string | null>(null);
   const [closing, setClosing] = useState<Tab | null>(null);
+  /** The tab the arrows went to; Tab stops at it, else at the active one. */
+  const [focused, setFocused] = useState<string | null>(null);
+  /** The tab renamed with the keyboard, which gets the focus once it is drawn again. */
+  const renamed = useRef<string | null>(null);
+  useEffect(() => {
+    if (renaming !== null || renamed.current === null) return;
+    focusTab(renamed.current);
+    renamed.current = null;
+  }, [renaming]);
   /** The tab being dragged and how far, in px. */
   const [drag, setDrag] = useState<{ id: string; dx: number } | null>(null);
   /** Whether the current press became a drag: its click must not show the tab. */
@@ -390,10 +494,26 @@ export function CanvasTabs() {
     refocus.current = true;
     void close(id);
   };
+  const isRunning = (id: string) => tabMark(jobs, id) === "running";
   const requestClose = (tab: Tab) => {
     if (all.length <= 1) return;
-    if (isTabEmpty(tab.pipeline_id)) closeNow(tab.pipeline_id);
+    if (isTabEmpty(tab.pipeline_id) && !isRunning(tab.pipeline_id)) closeNow(tab.pipeline_id);
     else setClosing(tab);
+  };
+
+  const showAndRename = (id: string) => {
+    void activate(id).then(() => {
+      setRenaming(id);
+    });
+  };
+  const tabStop = [focused, active].find((id) => id !== null && visible.includes(id)) ?? visible[0];
+  /** The tab that ←, →, Home or End goes to from tab `id`, round the ends. */
+  const keyTarget = (key: string, id: string): string | undefined => {
+    const at = visible.indexOf(id);
+    if (key === "ArrowLeft") return visible.at(at - 1);
+    if (key === "ArrowRight") return visible[(at + 1) % visible.length];
+    if (key === "Home") return visible[0];
+    return key === "End" ? visible.at(-1) : undefined;
   };
 
   return (
@@ -409,7 +529,14 @@ export function CanvasTabs() {
             <Notch width={tabWidth} />
           </motion.div>
         )}
-        <div role="tablist" aria-label={t("tabs.label")} className="relative h-10">
+        <div
+          role="tablist"
+          aria-label={t("tabs.label")}
+          className="relative h-10"
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setFocused(null);
+          }}
+        >
           {visible.flatMap(tabOf).map((tab) => {
             const id = tab.pipeline_id;
             const selected = id === active;
@@ -434,7 +561,8 @@ export function CanvasTabs() {
                     {renaming === id ? (
                       <Rename
                         tab={tab}
-                        onDone={() => {
+                        onDone={(byKey) => {
+                          if (byKey) renamed.current = id;
                           setRenaming(null);
                         }}
                       />
@@ -444,6 +572,10 @@ export function CanvasTabs() {
                         role="tab"
                         id={tabElementId(id)}
                         aria-selected={selected}
+                        tabIndex={id === tabStop ? 0 : -1}
+                        onFocus={() => {
+                          setFocused(id);
+                        }}
                         title={tab.name}
                         onPointerDown={(event) => {
                           startDrag(event, id);
@@ -463,23 +595,32 @@ export function CanvasTabs() {
                             requestClose(tab);
                             return;
                           }
+                          if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+                          if (event.key === "F2" && !event.altKey) {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            setRenaming(id);
+                            return;
+                          }
+                          if (!event.altKey) {
+                            const to = keyTarget(event.key, id);
+                            if (to === undefined) return;
+                            event.preventDefault();
+                            event.stopPropagation(); // the canvas moves its blocks with these
+                            document.getElementById(tabElementId(to))?.focus();
+                            return;
+                          }
                           const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-                          if (!event.altKey || by === undefined) return;
+                          if (by === undefined) return;
                           event.preventDefault();
                           reorderTabs(moved(visible, id, target(id, by * tabWidth)));
                         }}
-                        className={`flex h-8 min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md pl-2.5 text-[13px] ${
+                        className={`flex h-8 min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md pl-2.5 text-[13px] font-medium ${
                           closable ? "pr-8" : "pr-2.5"
-                        } ${FOCUS} ${
-                          selected
-                            ? "font-semibold"
-                            : "text-muted-foreground hover:bg-surface-2 font-medium"
-                        }`}
+                        } ${FOCUS} ${selected ? "" : "text-muted-foreground hover:bg-surface-2"}`}
                       >
                         <Mark state={tabMark(jobs, id)} />
-                        <span className="min-w-0 flex-1 overflow-hidden [mask-image:linear-gradient(to_right,black_calc(100%-8px),transparent)] text-left whitespace-nowrap">
-                          <TabName name={tab.name} width={tabWidth} />
-                        </span>
+                        <TabName name={tab.name} width={tabWidth} />
                       </button>
                     )}
                   </motion.div>
@@ -493,9 +634,7 @@ export function CanvasTabs() {
                     <ContextMenu.Item
                       className={ITEM}
                       onSelect={() => {
-                        void activate(id).then(() => {
-                          setRenaming(id);
-                        });
+                        showAndRename(id);
                       }}
                     >
                       {t("tabs.rename")}
@@ -503,7 +642,20 @@ export function CanvasTabs() {
                     <ContextMenu.Item className={ITEM} onSelect={() => void duplicate(id)}>
                       {t("tabs.duplicate")}
                     </ContextMenu.Item>
-                    <ContextMenu.Item className={ITEM} onSelect={() => void saveAsTemplate(id)}>
+                    <ContextMenu.Item
+                      className={ITEM}
+                      onSelect={() => {
+                        void saveAsTemplate(id).then((saved) => {
+                          if (!saved) return; // the app bar says why
+                          toast.success(
+                            t("tabs.template_saved", {
+                              name: tab.name,
+                              defaultValue: "“{{name}}” is saved as a template.",
+                            }),
+                          );
+                        });
+                      }}
+                    >
                       {t("tabs.save_as_template")}
                     </ContextMenu.Item>
                     {all.length > 1 && (
@@ -562,7 +714,15 @@ export function CanvasTabs() {
           </div>
         )}
       </div>
-      {hidden.length > 0 && <MoreTabs tabs={hidden} />}
+      {hidden.length > 0 && (
+        <MoreTabs
+          tabs={hidden}
+          onRename={(tab) => {
+            showAndRename(tab.pipeline_id);
+          }}
+          onClose={requestClose}
+        />
+      )}
       <div className="ml-2 flex shrink-0 items-center">
         <Button
           aria-label={t("tabs.new")}
@@ -577,6 +737,7 @@ export function CanvasTabs() {
       {closing !== null && (
         <CloseDialog
           tab={closing}
+          running={isRunning(closing.pipeline_id)}
           onCancel={() => {
             setClosing(null);
           }}

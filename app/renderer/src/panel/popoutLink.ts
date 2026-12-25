@@ -17,10 +17,19 @@ import {
   useDataSourceChange,
 } from "@/data/importData";
 import { useDrawer } from "@/drawer/drawerState";
+import { showNode } from "@/drawer/nodes";
 import { downstreamNodeIds, sameValue } from "@/inspector/schema";
 import { useLearn } from "@/learn/state";
+import { type FigurePanel, useFigureComposer } from "@/plots/figureComposer";
+import { useAppPrefs, type Prefs } from "@/settings/appSettings";
 import { useEngineStatus } from "@/state/engineStatus";
-import { type Group, type PipelineMeta, type PipelineNode, usePipeline } from "@/state/pipeline";
+import {
+  type ExecGroup,
+  type Group,
+  type PipelineMeta,
+  type PipelineNode,
+  usePipeline,
+} from "@/state/pipeline";
 import { type Checked, flush, type Project, useProject } from "@/state/project";
 import { type HudState, markStale, type NodeRun, useRun } from "@/state/run";
 
@@ -56,8 +65,12 @@ interface Shared {
   nodes: PipelineNode[];
   edges: Edge[];
   groups: Group[];
+  /** Executable groups (Best of / One of / All of) keep their members in a pop-out. */
+  execGroups: ExecGroup[];
   runs: Readonly<Record<string, NodeRun>>;
   hud: HudState;
+  /** Number format and appearance preferences of the app. */
+  prefs: Prefs;
   /** The block of the Block panel. */
   panelNodeId: string | null;
   datasetsVersion: number;
@@ -91,7 +104,10 @@ type Message =
   | { type: "flushed"; id: string; failure?: SaveFailure }
   | { type: "docs"; blockId: string }
   | { type: "change-source"; nodeId: string }
-  | { type: "datasets-changed" };
+  | { type: "datasets-changed" }
+  | { type: "focus-node"; nodeId: string }
+  | { type: "add-figure-panel"; panel: FigurePanel }
+  | { type: "open-figure-composer" };
 
 function openChannel(): { post: (message: Message) => void; channel: BroadcastChannel } {
   const channel = new BroadcastChannel(CHANNEL);
@@ -116,7 +132,7 @@ const toError = ({ message, status, problem }: SaveFailure): Error =>
 
 function shared(): Shared {
   const { project, checked } = useProject.getState();
-  const { meta, nodes, edges, groups } = usePipeline.getState();
+  const { meta, nodes, edges, groups, execGroups } = usePipeline.getState();
   const { nodes: runs, hud } = useRun.getState();
   return {
     project,
@@ -125,8 +141,10 @@ function shared(): Shared {
     nodes,
     edges,
     groups,
+    execGroups,
     runs,
     hud,
+    prefs: useAppPrefs.getState(),
     panelNodeId: usePanel.getState().nodeId,
     datasetsVersion: useDatasetsVersion.getState().version,
     engine: useEngineStatus.getState().generation,
@@ -147,6 +165,13 @@ const setPoppedOut = (kind: PopoutKind, out: boolean): void => {
 const report = (error: unknown): void => {
   console.error("[popout]", error);
 };
+
+/** Open the figure composer in the main window; the commands module loads lazily (import cycle). */
+function openFigureComposer(): void {
+  void import("@/state/commands").then(({ dispatchCommand }) => {
+    dispatchCommand("file.export_figure");
+  });
+}
 
 /** Show `kind` in a window of its own; the tab leaves the main window once it is open. */
 export async function popOut(kind: PopoutKind, nodeId?: string): Promise<void> {
@@ -246,6 +271,15 @@ export function usePopoutHost(): void {
         case "datasets-changed":
           notifyDatasetsChanged();
           break;
+        case "focus-node":
+          showNode(data.nodeId);
+          break;
+        case "add-figure-panel":
+          useFigureComposer.getState().addPanel(data.panel);
+          break;
+        case "open-figure-composer":
+          openFigureComposer();
+          break;
       }
     };
 
@@ -256,6 +290,7 @@ export function usePopoutHost(): void {
       usePanel,
       useDatasetsVersion,
       useEngineStatus,
+      useAppPrefs,
     ];
     const stops = [
       ...stores.map((store) => store.subscribe(changed)),
@@ -289,7 +324,33 @@ export interface PopoutLink {
    */
   flush: () => Promise<void>;
   openDocs: (blockId: string) => void;
+  /** Select a block and centre the canvas on it in the main window. */
+  focusNode: (nodeId: string) => void;
+  /** Add a panel to the main window's Figure Composer. */
+  addFigurePanel: (panel: FigurePanel) => void;
+  openFigureComposer: () => void;
   close: () => void;
+}
+
+/** The connection of the pop-out window this script runs in, if any. */
+let activeLink: PopoutLink | null = null;
+
+/** Focus a block where the canvas is: here in the main window, or there from a pop-out. */
+export function requestFocusNode(nodeId: string): void {
+  if (activeLink !== null) activeLink.focusNode(nodeId);
+  else showNode(nodeId);
+}
+
+/** Add a panel to the Figure Composer of the main window (or this one when it is the main window). */
+export function requestAddFigurePanel(panel: FigurePanel): void {
+  if (activeLink !== null) activeLink.addFigurePanel(panel);
+  else useFigureComposer.getState().addPanel(panel);
+}
+
+/** Open the Figure Composer in the main window (or this one when it is the main window). */
+export function requestOpenFigureComposer(): void {
+  if (activeLink !== null) activeLink.openFigureComposer();
+  else openFigureComposer();
 }
 
 /** Copies the main window's stores into this window's, and sends back what the user edits here. */
@@ -326,8 +387,10 @@ export function connectPopout(
       nodes: next.nodes.map((n) => ({ ...n, selected: n.id === focus })),
       edges: next.edges,
       groups: next.groups,
+      execGroups: next.execGroups ?? [],
     });
     useRun.setState({ nodes: next.runs, hud: next.hud });
+    if (next.prefs !== undefined) useAppPrefs.setState(next.prefs);
     useDatasetsVersion.setState({ version: next.datasetsVersion });
     useEngineStatus.setState({ generation: next.engine });
     if (kind === "panel") usePanel.setState({ open: true, nodeId: focus });
@@ -388,7 +451,7 @@ export function connectPopout(
   ];
   post({ type: "hello" });
 
-  return {
+  const link: PopoutLink = {
     flush: () =>
       new Promise((resolve, reject) => {
         const id = crypto.randomUUID();
@@ -407,9 +470,21 @@ export function connectPopout(
     openDocs: (blockId) => {
       post({ type: "docs", blockId });
     },
+    focusNode: (nodeId) => {
+      post({ type: "focus-node", nodeId });
+    },
+    addFigurePanel: (panel) => {
+      post({ type: "add-figure-panel", panel });
+    },
+    openFigureComposer: () => {
+      post({ type: "open-figure-composer" });
+    },
     close: () => {
       for (const stop of stops) stop();
+      if (activeLink === link) activeLink = null;
       channel.close();
     },
   };
+  activeLink = link;
+  return link;
 }

@@ -209,3 +209,29 @@ def test_n_points_below_two_is_rejected_by_parse_params() -> None:
         "reason": "below_min",
         "value": 1,
     }
+
+
+@pytest.mark.parametrize("fill_mode", ["nan", "edge", "extrapolate"])
+@pytest.mark.parametrize("kind", ["linear", "nearest", "cubic"])
+def test_an_end_point_off_by_a_rounding_error_is_the_end(kind: str, fill_mode: str) -> None:
+    """Audit F06: the whole last column became NaN."""
+    source = make_dataset(
+        [400.0, 1000.0, 2000.0, 3000.0, 4000.0],
+        [[1.0, 2.0, 5.0, 3.0, 7.0], [1.0, np.nan, 5.0, 3.0, 7.0]],  # fast path, NaN path
+    )
+    target = axis_dataset([np.nextafter(400.0, 0.0), 2000.0, 4000.0 * (1 + 5e-10)])
+    out = interp(source, target, kind=kind, fill_mode=fill_mode)
+    np.testing.assert_allclose(out.X, [[1.0, 5.0, 7.0]] * 2, rtol=1e-12)
+    np.testing.assert_array_equal(out.axis.values, target.axis.values)
+
+
+def test_an_end_at_zero_has_a_tolerance_too() -> None:
+    """Audit R7: a relative tolerance is 0 there, so -1e-17 gave NaN."""
+    out = interp(make_dataset([0.0, 1.0, 2.0], [[3.0, 4.0, 5.0]]), axis_dataset([-1e-17, 1.0, 2.0]))
+    np.testing.assert_array_equal(out.X, [[3.0, 4.0, 5.0]])
+
+
+def test_a_point_further_out_than_a_rounding_error_stays_nan() -> None:
+    source = make_dataset([400.0, 4000.0], [[1.0, 7.0]])
+    out = interp(source, axis_dataset([400.0 * (1 - 1e-8), 4000.0 * (1 + 1e-8)]))
+    assert np.isnan(out.X).all()

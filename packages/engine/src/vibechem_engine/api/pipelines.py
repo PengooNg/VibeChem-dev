@@ -21,8 +21,7 @@ from __future__ import annotations
 import logging
 import math
 from collections.abc import Callable, Mapping
-from dataclasses import asdict
-from datetime import UTC, datetime
+from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -49,19 +48,15 @@ from vibechem_engine.formats import (
     save_pipeline,
     save_template,
 )
+from vibechem_engine.formats._files import timestamp
 from vibechem_engine.formats._files import validate as validate_document
 from vibechem_engine.formats.migrations import migrate
 from vibechem_engine.graph import (
-    PIPELINE_BLOCK_UNKNOWN,
-    PIPELINE_CYCLE,
-    PIPELINE_INPUT_MULTIPLE_EDGES,
-    PIPELINE_PORT_TYPE_MISMATCH,
     PIPELINE_PORT_UNKNOWN,
-    PIPELINE_REQUIRED_INPUT_MISSING,
     GraphIssue,
 )
 from vibechem_engine.ids import new_id
-from vibechem_engine.pipeline import DATASET_BLOCK, Pipeline
+from vibechem_engine.pipeline import DATASET_BLOCK, PIPELINE_BLOCK_VERSION_CHANGED, Pipeline
 from vibechem_engine.project import not_writable
 from vibechem_engine.project.datasets import DATASET_NOT_FOUND, dataset_info
 from vibechem_engine.templates import instantiate
@@ -81,15 +76,6 @@ PIPELINE_NOT_FOUND = "PIPELINE_NOT_FOUND"
 PIPELINE_REVISION_CONFLICT = "PIPELINE_REVISION_CONFLICT"
 
 _LEAKAGE_CODES = {PIPELINE_LEAKAGE, PIPELINE_FOLDS_SOURCE_MISMATCH}
-# Graph rules: when one fails, compile_pipeline returns before the leakage rules run.
-_GRAPH_CODES = {
-    PIPELINE_BLOCK_UNKNOWN,
-    PIPELINE_CYCLE,
-    PIPELINE_INPUT_MULTIPLE_EDGES,
-    PIPELINE_PORT_TYPE_MISMATCH,
-    PIPELINE_PORT_UNKNOWN,
-    PIPELINE_REQUIRED_INPUT_MISSING,
-}
 
 
 class CreatePipeline(BaseModel):
@@ -106,10 +92,6 @@ class SaveAsTemplate(BaseModel):
 
     model_config = ConfigDict(extra="forbid", strict=True)
     name: Annotated[str, Field(min_length=1)]
-
-
-def _now() -> str:
-    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _file(path: Path, pipeline_id: str) -> Path:
@@ -142,7 +124,12 @@ def _contents(path: Path, project: ProjectFile, pipeline: PipelineFile) -> dict[
         try:
             info = dataset_info(path, dataset_id)
             has = {"y": info["y_columns"], "classes": info["class_columns"]}
-        except (OSError, KeyError, ValueError):  # not judged; a run reports the damaged dataset
+        except (
+            OSError,
+            KeyError,
+            TypeError,
+            ValueError,
+        ):  # not judged; a run reports the damaged dataset
             _log.warning("validate: cannot read dataset %s metadata", dataset_id, exc_info=True)
             continue
         contents[dataset_id] = {target for target, columns in has.items() if columns}
@@ -167,7 +154,7 @@ def dataset_port_issues(
             has = {o["port_id"] for o in dataset_info(path, dataset_id)["outputs"]}
         except ParamError:
             continue  # an issue of the graph rules
-        except (OSError, KeyError, ValueError):
+        except (OSError, KeyError, TypeError, ValueError):
             _log.warning("validate: cannot read dataset %s metadata", dataset_id, exc_info=True)
             continue
         where: dict[str, ErrorParam] = {"direction": "output", "edge_id": None}
@@ -183,8 +170,7 @@ def _validation(
     pipeline: PipelineFile, contents: Mapping[str, set[str]], port_issues: list[GraphIssue]
 ) -> dict[str, Any]:
     try:
-        checked = Pipeline(pipeline)
-        issues = checked.validate(contents) if contents else checked.validate()
+        issues, leakage_checked = Pipeline(pipeline).validate_with_status(contents)
     except ValueError as exc:  # a graph the file schema accepts but the compiler cannot read
         raise ApiError(
             422,
@@ -192,14 +178,26 @@ def _validation(
             "Malformed pipeline",
             {"pipeline_id": pipeline.pipeline_id, "reason": str(exc)},
         ) from exc
-    issues = [*issues, *port_issues]
+    issues = _one_version_note([*issues, *port_issues])
     errors = {i.code for i in issues if i.severity == "error"}
     return {
         "valid": not errors,
         "issues": [i.to_dict() for i in issues],
-        # true only when the leakage rules ran and found nothing (§2.6)
-        "leakage_safe": not errors & (_GRAPH_CODES | _LEAKAGE_CODES),
+        # true only when the leakage rules ran and found nothing (§2.6, R80)
+        "leakage_safe": leakage_checked and not errors & {PIPELINE_PORT_UNKNOWN, *_LEAKAGE_CODES},
     }
+
+
+def _one_version_note(issues: list[GraphIssue]) -> list[GraphIssue]:
+    """The blocks whose results may differ from those of the version that made them, as one issue
+    of the pipeline instead of one per block (Quan 2026-12-25)."""
+    changed = [i for i in issues if i.code == PIPELINE_BLOCK_VERSION_CHANGED]
+    if not changed:
+        return issues
+    note = replace(
+        changed[0], node_id=None, params={"node_ids": [i.node_id for i in changed if i.node_id]}
+    )
+    return [*(i for i in issues if i.code != PIPELINE_BLOCK_VERSION_CHANGED), note]
 
 
 def _limits_out(limits: Mapping[str, NodeLimits]) -> dict[str, dict[str, Any]]:
@@ -252,7 +250,7 @@ def make_pipelines_router(session: Session, stale_nodes: StaleNodes) -> APIRoute
                         404, DATASET_NOT_FOUND, "Unknown dataset", {"dataset_id": body.dataset_id}
                     )
                 content = instantiate(template, body.dataset_id)
-            stamp = _now()
+            stamp = timestamp()
             pipeline = PipelineFile(
                 format_version=3,
                 pipeline_id=new_id("ppl"),
@@ -319,7 +317,7 @@ def make_pipelines_router(session: Session, stale_nodes: StaleNodes) -> APIRoute
                 update={
                     "revision": stored.revision + 1,
                     "created_at": stored.created_at,
-                    "updated_at": _now(),
+                    "updated_at": timestamp(),
                 }
             )
             _save(session, path, saved)

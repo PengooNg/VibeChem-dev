@@ -24,6 +24,7 @@ import {
   type XYSeries,
 } from "./explorationData";
 import { type Linear, linear, traceLine, tracePlan } from "./lineTrace";
+import type { ReadoutData } from "./readout";
 import { nearestPointIndex } from "./scatterData";
 import { chartFont, colourCount, titleGap } from "./figureStyle";
 import { type PaletteName, paletteColour, scaleColour, viridis } from "./palette";
@@ -81,7 +82,7 @@ export interface ExplorationChartSpec {
   summary: string;
   x: Float64Array;
   y: Float64Array;
-  readouts: readonly string[];
+  readouts: readonly ReadoutData[];
   xRange: [number, number];
   yRange: [number, number];
   points?: XYPoint[];
@@ -98,7 +99,7 @@ export interface ExplorationChartSpec {
   xDirection?: 1 | -1;
   /** Named lines, drawn instead of the single line of `x` and `y`. */
   lines?: readonly ChartLine[];
-  lineReadout?: (line: ChartLine, index: number) => string;
+  lineReadout?: (line: ChartLine, index: number) => ReadoutData;
   /** x counts something (folds, latent variables): its ticks are whole numbers only (F-15). */
   integerX?: boolean;
   /** Draw every (x, y) as a point of its own, alone or on the line. */
@@ -112,6 +113,8 @@ export interface ExplorationChart extends ViewHandle {
   plot: uPlot;
   /** Mark the points of these rows. */
   setSelected: (rows: readonly number[]) => void;
+  /** The row of the nearest scatter point to a position in chart CSS pixels, or `null`. */
+  rowAt: (pos: { x: number; y: number }, radius?: number) => number | null;
   destroy: () => void;
 }
 
@@ -211,7 +214,7 @@ export function createExplorationChart(
   element: HTMLElement,
   spec: ExplorationChartSpec,
   size: { width: number; height: number },
-  onReadout: (text: string | null) => void,
+  onReadout: (readout: ReadoutData | null) => void,
   options: {
     locked?: boolean;
     onArea?: (area: PlotArea) => void;
@@ -647,7 +650,7 @@ export function createExplorationChart(
         onReadout(
           line === undefined
             ? (spec.readouts[next] ?? null)
-            : (spec.lineReadout?.(line, next) ?? line.label),
+            : (spec.lineReadout?.(line, next) ?? { name: line.label, values: [] }),
         );
         u.redraw(false, false);
       },
@@ -684,6 +687,23 @@ export function createExplorationChart(
     setSelected: (rows) => {
       selected = new Set(rows);
       plot.redraw(false, false);
+    },
+    rowAt: ({ x, y }, radius = 14) => {
+      // The caller gives a position in the chart root; valToPos is relative to the plot area.
+      const ratio = window.devicePixelRatio || 1;
+      const [left, top] = [plot.bbox.left / ratio, plot.bbox.top / ratio];
+      let best: { distance: number; row: number } | null = null;
+      for (const point of spec.points ?? []) {
+        if (!Number.isInteger(point.row)) continue;
+        const distance = Math.hypot(
+          plot.valToPos(point.x, "x") - (x - left),
+          plot.valToPos(point.y, "y") - (y - top),
+        );
+        if (distance <= radius && (best === null || distance < best.distance)) {
+          best = { distance, row: point.row };
+        }
+      }
+      return best?.row ?? null;
     },
     setLocked: controls.setLocked,
     reset: () => {

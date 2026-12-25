@@ -17,10 +17,9 @@ import importlib.resources
 import io
 import json
 import math
-import os
 import re
-import tempfile
 import threading
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
 from functools import cache
 from pathlib import Path
@@ -36,6 +35,8 @@ from pydantic import (
     model_validator,
 )
 
+from vibechem_engine.formats import _files
+
 if TYPE_CHECKING:  # matplotlib and Pillow load lazily: importing them delays engine start-up
     from matplotlib.axes import Axes
     from matplotlib.figure import Figure
@@ -43,6 +44,8 @@ if TYPE_CHECKING:  # matplotlib and Pillow load lazily: importing them delays en
 
 __all__ = [
     "FIGURE_FORMATS",
+    "MAX_LEGEND_ENTRIES",
+    "MAX_PANEL_SERIES",
     "FigureSpec",
     "FigureWarning",
     "JournalPreset",
@@ -51,7 +54,6 @@ __all__ = [
     "ResolvedFigure",
     "Series",
     "journal_presets",
-    "recommended_formats",
     "render_figure",
     "write_atomic",
     "write_figure",
@@ -62,6 +64,8 @@ TEMPLATE_WIDTHS: dict[str, float] = {"single": 85.0, "one_and_half": 130.0, "dou
 MEGABYTE = 1048576
 DEFAULT_TEXT_PT_MIN = 6.0
 MAX_COLUMNS = 4
+MAX_PANEL_SERIES = 500
+MAX_LEGEND_ENTRIES = 12
 
 # matplotlib is not thread-safe: every rcParams change and render holds this lock.
 _RENDER_LOCK = threading.Lock()
@@ -100,11 +104,6 @@ def journal_presets() -> dict[str, JournalPreset]:
     return TypeAdapter(dict[str, JournalPreset]).validate_json(resource.read_bytes())
 
 
-def recommended_formats(content: Literal["vector", "raster"]) -> tuple[str, ...]:
-    """Best formats for plots (``vector``) or images and spectral maps (``raster``)."""
-    return ("pdf", "svg") if content == "vector" else ("tiff", "png")
-
-
 class Series(_Strict):
     """One x/y series (1 to 1 000 000 finite points, equal lengths)."""
 
@@ -122,10 +121,10 @@ class Series(_Strict):
 
 
 class Panel(_Strict):
-    """One panel: a line or scatter plot of 1 to 12 series."""
+    """One panel: a line or scatter plot of 1 to 500 series."""
 
     kind: Literal["line", "scatter"]
-    series: list[Series] = Field(min_length=1, max_length=12)
+    series: list[Series] = Field(min_length=1, max_length=MAX_PANEL_SERIES)
     x_label: str | None = None
     y_label: str | None = None
     title: str | None = None
@@ -158,6 +157,9 @@ class FigureSpec(_Strict):
     share_x: bool = False
     share_y: bool = False
     shared_legend: bool = False
+    colours: list[Annotated[str, Field(pattern=r"^#[0-9A-Fa-f]{6}$")]] | None = Field(
+        default=None, min_length=1, max_length=12
+    )
     journal: str | None = None
     panels: list[Panel] = Field(min_length=1, max_length=12)
     provenance: bool = False
@@ -281,12 +283,39 @@ def _size_warnings(spec: FigureSpec, resolved: ResolvedFigure) -> list[FigureWar
     return found
 
 
+# Japanese and Chinese text (DejaVu Sans has none): the first installed font of each system.
+_CJK_FONTS = (
+    ("Yu Gothic", "Hiragino Sans", "Noto Sans CJK JP", "Noto Sans JP"),
+    ("Microsoft YaHei", "PingFang SC", "Heiti SC", "Noto Sans CJK SC", "Noto Sans SC"),
+)
+
+
+@cache
+def _cjk_fonts() -> list[str]:
+    from matplotlib.font_manager import get_font_names  # noqa: PLC0415 — lazy: slow
+
+    installed = set(get_font_names())
+    found = [next((name for name in names if name in installed), None) for names in _CJK_FONTS]
+    return [name for name in found if name is not None]
+
+
+def can_draw(text: str) -> bool:
+    """Whether a font of this computer has every letter of ``text`` (else a figure shows boxes)."""
+    from matplotlib.font_manager import (  # noqa: PLC0415 — lazy: slow
+        findfont,  # pyright: ignore[reportUnknownVariableType]
+        get_font,  # pyright: ignore[reportUnknownVariableType]
+    )
+
+    fonts = [get_font(findfont(name)) for name in ("DejaVu Sans", *_cjk_fonts())]
+    return all(any(font.get_char_index(ord(c)) for font in fonts) for c in text if c.strip())
+
+
 def _rc_params(spec: FigureSpec) -> dict[RcKeyType, Any]:
     return {
         "pdf.fonttype": 42,
         "ps.fonttype": 42,
         "svg.fonttype": "path",
-        "font.family": "DejaVu Sans",
+        "font.family": ["DejaVu Sans", *_cjk_fonts()],  # the next one draws what one lacks
         "font.size": spec.font_pt,
         "axes.titlesize": spec.font_pt,
         "axes.labelsize": spec.font_pt,
@@ -310,6 +339,47 @@ def _shared_styles(spec: FigureSpec) -> dict[str, int]:
     return {label: index for index, label in enumerate(dict.fromkeys(labels))}
 
 
+def _fitted_name(name: str, room: float) -> str:
+    """``name`` in at most ``room`` font sizes of width, cut in the middle: names of a group often
+    differ at the end only."""
+
+    def width(text: str) -> float:  # Japanese and Chinese characters are square
+        return sum(1.0 if ord(char) > 0x2E80 else 0.62 for char in text)
+
+    kept = len(name)
+    short = name
+    while width(short) > room and kept > 2:
+        kept -= 1
+        short = f"{name[: kept - kept // 2].rstrip()}…{name[len(name) - kept // 2 :].lstrip()}"
+    return short
+
+
+def _panel_legend(ax: Axes, *, font_pt: float, cell_pt: tuple[float, float]) -> None:
+    """The legend right of the plot, in at most 40 % of the panel's width and in its height, so
+    that the plot keeps its room; "…" stands for the names that do not fit."""
+    from matplotlib.lines import Line2D  # noqa: PLC0415 — lazy: slow
+
+    handles, labels = ax.get_legend_handles_labels()
+    rows = max(2, int((cell_pt[1] / font_pt - 2.5) / 1.35))
+    if len(labels) > rows:
+        handles, labels = (
+            [*handles[: rows - 1], Line2D([], [], linestyle="")],
+            [*labels[: rows - 1], "…"],
+        )
+    width = cell_pt[0] / font_pt
+    sample = 2.0 if width > 25 else 1.0  # the length of the line beside a name
+    room = max(3.0, 0.4 * width - sample - 1.6)
+    ax.legend(
+        handles,
+        [_fitted_name(label, room) for label in labels],
+        loc="upper left",
+        bbox_to_anchor=(1.02, 1.0),
+        borderaxespad=0.0,
+        labelspacing=0.3,
+        handlelength=sample,
+    )
+
+
 def _draw_panel(
     ax: Axes,
     panel: Panel,
@@ -319,15 +389,24 @@ def _draw_panel(
     label: str | None,
     invert_x: bool,
     shared_styles: dict[str, int],
+    colours: Sequence[str],
+    cell_pt: tuple[float, float],
 ) -> None:
     marker_area = (line_pt * 2.5) ** 2
-    labelled = False
+    labels = [series.label for series in panel.series if series.label]
+    names = {label: number for number, label in enumerate(dict.fromkeys(labels))}
+    show_legend = 1 <= len(names) <= MAX_LEGEND_ENTRIES
+    # One colour per name when a legend explains it: lines with the same name are one group.
+    styles = shared_styles or (names if show_legend and len(names) < len(labels) else {})
+    listed: set[str] = set()
     for index, series in enumerate(panel.series):
-        text = series.label if series.label else None
-        number = shared_styles.get(series.label or "", index)
-        # A series the shared legend does not name is grey: it must not pass for a named one.
-        colour = "0.6" if shared_styles and text is None else f"C{number % 10}"
-        dash = number // 10 if shared_styles else 0  # a second cue once the ten colours repeat
+        name = series.label or None
+        number = styles.get(name or "", index)
+        # A series that the legend does not name is grey: it must not pass for a named one.
+        colour = "0.6" if styles and name is None else colours[number % len(colours)]
+        dash = number // len(colours) if styles else 0  # a second cue once the colours repeat
+        text = name if show_legend and name not in listed else None
+        listed.add(name or "")
         if panel.kind == "line":
             ax.plot(series.x, series.y, label=text, color=colour, linestyle=_DASHES[dash % 4])
         else:
@@ -339,9 +418,8 @@ def _draw_panel(
                 color=colour,
                 marker=_MARKERS[dash % 4],
             )
-        labelled = labelled or text is not None
-    if labelled and not shared_styles:
-        ax.legend()
+    if show_legend and not shared_styles:
+        _panel_legend(ax, font_pt=font_pt, cell_pt=cell_pt)
     ax.xaxis.set_inverted(invert_x)  # not invert_xaxis(): on a shared axis that toggles
     if panel.x_label is not None:
         ax.set_xlabel(panel.x_label)
@@ -427,8 +505,13 @@ def _encode(fig: Figure, spec: FigureSpec, fmt: str) -> bytes:
     raise ValueError(f"Unknown figure format: {fmt}")
 
 
-def render_figure(spec: FigureSpec, fmt: str) -> tuple[bytes, Preflight]:
-    """Render ``spec`` to ``fmt`` (``svg``/``png``/``pdf``/``eps``/``tiff``) and preflight it."""
+def render_figure(
+    spec: FigureSpec, fmt: str, *, equal_line: bool = False
+) -> tuple[bytes, Preflight]:
+    """Render ``spec`` to ``fmt`` (``svg``/``png``/``pdf``/``eps``/``tiff``) and preflight it.
+
+    ``equal_line`` draws the line y = x in every panel (predicted against measured values).
+    """
     if fmt not in FIGURE_FORMATS:
         raise ValueError(f"Unknown figure format: {fmt}")
     import matplotlib as mpl  # noqa: PLC0415 — lazy: slows engine start-up
@@ -455,6 +538,8 @@ def render_figure(spec: FigureSpec, fmt: str) -> tuple[bytes, Preflight]:
                 ),
             )
             styles = _shared_styles(spec) if spec.shared_legend else {}
+            if len(styles) > MAX_LEGEND_ENTRIES:
+                styles = {}  # too many names for one legend: each panel keeps its own
             drawn: list[Axes] = []
             for index, panel in enumerate(spec.panels):
                 row, col = divmod(index, resolved.columns)
@@ -470,10 +555,19 @@ def render_figure(spec: FigureSpec, fmt: str) -> tuple[bytes, Preflight]:
                     # one shared axis has one direction: the first panel's
                     invert_x=(spec.panels[0] if spec.share_x else panel).invert_x,
                     shared_styles=styles,
+                    colours=spec.colours or [f"C{number}" for number in range(10)],
+                    cell_pt=(
+                        resolved.width_mm / resolved.columns / 25.4 * 72,
+                        resolved.height_mm / resolved.rows / 25.4 * 72,
+                    ),
                 )
+                if equal_line:
+                    ax = grid[row][col]
+                    start = max(ax.get_xlim()[0], ax.get_ylim()[0])
+                    ax.axline((start, start), slope=1, color="0.6", zorder=0)
                 drawn.append(grid[row][col])
             _outer_labels_only(drawn, resolved.columns, spec)
-            if spec.shared_legend:
+            if styles:
                 _shared_legend(fig, drawn)
             for index in range(len(spec.panels), resolved.rows * resolved.columns):
                 row, col = divmod(index, resolved.columns)
@@ -504,20 +598,9 @@ def render_figure(spec: FigureSpec, fmt: str) -> tuple[bytes, Preflight]:
 
 
 def write_atomic(path: Path, data: bytes) -> None:
-    """Write ``data`` to ``path`` atomically (temporary file in the same folder, then replace)."""
+    """``formats._files.write_atomic``, after making the folder of ``path`` if it is missing."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}-", suffix=".tmp", dir=path.parent)
-    tmp_path = Path(tmp_name)
-    try:
-        with os.fdopen(fd, "wb") as handle:
-            handle.write(data)
-        tmp_path.replace(path)
-    except BaseException:
-        tmp_path.unlink(missing_ok=True)
-        raise
-
-
-_write_atomic = write_atomic  # previous private name kept working
+    _files.write_atomic(path, data)
 
 
 def write_figure(spec: FigureSpec, fmt: str, out_path: Path) -> Preflight:

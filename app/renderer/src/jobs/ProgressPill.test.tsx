@@ -37,7 +37,7 @@ afterEach(() => {
 });
 
 describe("pillText against recorded event stream", () => {
-  it("formats Running, ETA, Done, and Stopped at per event", () => {
+  it("names the running block and its place, then how the run ended", () => {
     const t = i18n.t.bind(i18n);
     const events: EngineEvent[] = [
       ev("run.started", {
@@ -63,16 +63,16 @@ describe("pillText against recorded event stream", () => {
 
     let view: RunView = EMPTY;
     for (const e of events.slice(0, 5)) view = applyEvent(view, e, PROJECT);
-    expect(pillText(view.hud, "SNV", 4.2, t)).toBe("Running · SNV · 1 / 3 · 00:04.2");
+    expect(pillText(view.hud, "SNV", t)).toBe("Running SNV, 2 of 3");
 
     const progressEvent = events[5];
     expect(progressEvent).toBeDefined();
     if (progressEvent === undefined) return;
     view = applyEvent(view, progressEvent, PROJECT);
-    expect(pillText(view.hud, "SNV", 4.2, t)).toBe("Running · SNV · 1 / 3 · 00:04.2 · ETA 41 s");
+    expect(pillText(view.hud, "SNV", t)).toBe("Running SNV, 2 of 3 · about 41 s left");
 
     for (const e of events.slice(6)) view = applyEvent(view, e, PROJECT);
-    expect(pillText(view.hud, "PLS", 12.8, t)).toBe("Done · 3 blocks · 00:12.8");
+    expect(pillText(view.hud, "PLS", t)).toBe("Done in 13 s");
 
     let failed = applyEvent(
       EMPTY,
@@ -95,12 +95,37 @@ describe("pillText against recorded event stream", () => {
       }),
       PROJECT,
     );
-    expect(pillText(failed.hud, "PLS", 1, t)).toBe("Stopped at PLS");
+    expect(pillText(failed.hud, "PLS", t)).toBe("Stopped at PLS");
   });
 });
 
 describe("ProgressPill component", () => {
-  it("names the running search node, and shows no full bar or zero ETA while running", () => {
+  it("says that a run started and how it ended, but not every step between (R127 (e))", () => {
+    vi.useFakeTimers();
+    const hud = (more: object) => {
+      act(() => {
+        useRun.setState({ ...EMPTY, hud: { ...EMPTY_HUD, runId: "run_1", ...more } });
+      });
+    };
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ProgressPill onFocusNode={vi.fn()} onOpenJobs={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    const region = screen.getByTestId("run-announce"); // there before its first message
+    expect(region.getAttribute("aria-live")).toBe("polite");
+    expect(region.textContent).toBe("");
+    hud({ kind: "running", startedAtMs: Date.now(), runNodes: ["nd_1"] });
+    expect(region.textContent).toBe("Running");
+    hud({ kind: "running", runNodes: ["nd_1", "nd_2"], doneNodes: ["nd_1"] });
+    expect(region.textContent).toBe("Running");
+    hud({ kind: "done", durationS: 3, runNodes: ["nd_1"], doneNodes: ["nd_1"] });
+    expect(region.textContent).toBe("Done in 3 s");
+    hud({ kind: "error", failedNodeId: "nd_1" });
+    expect(region.textContent).toBe("Failed");
+  });
+
+  it("names the running search node, and shows no full bar or zero time left while running", () => {
     usePipeline.setState({
       nodes: [
         {
@@ -130,7 +155,7 @@ describe("ProgressPill component", () => {
     );
     const pill = screen.getByTestId("progress-pill");
     expect(pill.textContent).toContain("My search");
-    expect(pill.textContent).not.toContain("ETA");
+    expect(pill.title).not.toContain("left");
     expect(pill.querySelector('[style*="width"]')).toBeNull(); // indeterminate bar
     usePipeline.setState({ nodes: [] });
   });
@@ -158,11 +183,40 @@ describe("ProgressPill component", () => {
       </QueryClientProvider>,
     );
     const pill = screen.getByTestId("progress-pill");
-    expect(pill.textContent).toContain("Out of memory");
-    expect(pill.title).toContain("Out of memory");
+    expect(pill.textContent).toMatch(/out of memory/i);
+    expect(pill.title).toMatch(/out of memory/i);
     fireEvent.click(pill);
     expect(onFocusNode).not.toHaveBeenCalled();
     expect(onOpenJobs).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the live elapsed clock while running, not only in a hover title", () => {
+    vi.useFakeTimers();
+    const now = Date.now();
+    useRun.setState({
+      ...EMPTY,
+      hud: {
+        ...EMPTY_HUD,
+        kind: "running",
+        runId: "run_1",
+        startedAtMs: now,
+        runNodes: ["nd_1"],
+        doneNodes: [],
+        etaS: 41,
+      },
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ProgressPill onFocusNode={vi.fn()} onOpenJobs={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    act(() => {
+      vi.advanceTimersByTime(3000);
+    });
+    const pill = screen.getByTestId("progress-pill");
+    expect(pill.textContent).toContain("about 41 s left");
+    expect(screen.getByTestId("pill-elapsed").textContent).toBe("00:03.0");
+    usePipeline.setState({ nodes: [] });
   });
 
   it("focuses the running node on first click, opens Jobs on second click, and hides Done after 4 s", () => {
@@ -206,7 +260,7 @@ describe("ProgressPill component", () => {
         hud: { ...s.hud, kind: "done", durationS: 3.2, doneNodes: ["nd_src", "nd_pls"] },
       }));
     });
-    expect(screen.getByTestId("progress-pill").textContent).toContain("Done · 2 blocks · 00:03.2");
+    expect(screen.getByTestId("progress-pill").textContent).toBe("Done in 3 s");
 
     act(() => {
       vi.advanceTimersByTime(4100);

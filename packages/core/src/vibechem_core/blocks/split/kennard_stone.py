@@ -90,7 +90,14 @@ class PanelSplitParams(SplitParams):
 class KennardStoneParams(PanelSplitParams):
     start: str = Param("most_distant", choices=("most_distant", "nearest_mean"), preview=True)
     space: str = Param("x", choices=("x", "pca"), preview=True)
-    variance: float = Param(0.99, min=0.01, max=1.0, visible_if=("space", ("pca",)), preview=True)
+    variance: float = Param(
+        0.99,
+        min=0.01,
+        max=1.0,
+        visible_if=("space", ("pca",)),
+        control="slider",
+        preview=True,
+    )
 
 
 class SpaceParams(Protocol):
@@ -216,7 +223,9 @@ def farthest(
             return vibechem_native.ks_farthest(*_kernel_inputs(gram, Y, n), *scale)
         # C++ exceptions arrive as these; the reference gives the same value up to rounding
         except (RuntimeError, ValueError, TypeError) as exc:
-            logger.warning("native ks_farthest failed, using the NumPy reference: %r", exc)
+            logger.warning(
+                "native ks_farthest failed, using the NumPy reference: %r", exc, exc_info=True
+            )
     return _farthest_numpy(rows, n)
 
 
@@ -296,7 +305,9 @@ def ks_select(
             return vibechem_native.ks_order(*inputs, first, n_select, tie=tol), "native"
         # C++ exceptions arrive as these; the reference gives the same order up to rounding
         except (RuntimeError, ValueError, TypeError) as exc:
-            logger.warning("native Kennard-Stone failed, using the NumPy reference: %r", exc)
+            logger.warning(
+                "native Kennard-Stone failed, using the NumPy reference: %r", exc, exc_info=True
+            )
     return ks_order(rows, to_mean, start, p)[:n_select], "numpy"
 
 

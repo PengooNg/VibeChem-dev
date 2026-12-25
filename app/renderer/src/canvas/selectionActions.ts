@@ -5,10 +5,10 @@ import type { BlockSummary } from "@/library/useBlocks";
 import {
   endBatch,
   type ExecGroup,
-  fitsExecGroup,
-  parentGroup,
+  membersFor,
   type PipelineNode,
   startBatch,
+  startWithTest,
   usePipeline,
   VALIDATION_BLOCK,
 } from "@/state/pipeline";
@@ -21,18 +21,14 @@ export const EXEC_KINDS: readonly ExecGroup["kind"][] = ["best_of", "one_of", "a
 /** Clear space left of and between blocks placed by this file, canvas px. */
 const GAP = 60;
 
-/** How many of the blocks would be members of a new group of this kind (`addExecGroup`). */
+/** How many members a new group of this kind round the blocks would have (`addExecGroup`). */
 export function membersOf(
   kind: ExecGroup["kind"],
   blocks: readonly PipelineNode[],
   groups: readonly ExecGroup[],
 ): number {
-  const axis = kind === "one_of" ? "y" : "x";
-  return blocks
-    .filter((n) => parentGroup(n.id, groups) === null)
-    .sort((a, b) => a.position[axis] - b.position[axis])
-    .reduce<PipelineNode[]>((all, n) => (fitsExecGroup(kind, n, all) ? [...all, n] : all), [])
-    .length;
+  const ids = blocks.map((n) => n.id);
+  return membersFor(kind, ids, blocks, groups).members.length;
 }
 
 const modelPort = (node: PipelineNode, blocks: readonly BlockSummary[]) =>
@@ -58,10 +54,20 @@ export function addValidation(
   blocks: readonly BlockSummary[],
   compatibility: readonly Compatibility[],
 ): string | null {
+  const selected = usePipeline.getState().nodes.filter((n) => n.selected === true);
+  return addValidationFor(selected, blocks, compatibility);
+}
+
+/** The same for the models among `wanted`; `test` is what the new block runs instead of its default. */
+export function addValidationFor(
+  wanted: readonly PipelineNode[],
+  blocks: readonly BlockSummary[],
+  compatibility: readonly Compatibility[],
+  test?: string,
+): string | null {
   const { nodes, add } = usePipeline.getState();
-  const selected = nodes.filter((n) => n.selected === true);
-  if (!canValidate(selected, blocks)) return null;
-  const models = selected.filter((n) => modelPort(n, blocks) !== undefined);
+  if (!canValidate(wanted, blocks)) return null;
+  const models = wanted.filter((n) => modelPort(n, blocks) !== undefined);
   const port = blocks.find((b) => b.block_id === VALIDATION_BLOCK)?.inputs[0]?.port_id ?? "";
   const at = {
     x: Math.max(...models.map((n) => n.position.x)) + CARD_WIDTH + GAP,
@@ -85,6 +91,7 @@ export function addValidation(
     const now = usePipeline.getState();
     if (refusal(wire, now.nodes, now.edges, blocks, compatibility) === null) now.connect(wire);
   }
+  if (test !== undefined) startWithTest(id, test);
   const { onNodesChange, nodes: all } = usePipeline.getState();
   onNodesChange(all.map((n) => ({ type: "select", id: n.id, selected: n.id === id })));
   endBatch();

@@ -3,6 +3,8 @@
 // the registry that repaints the canvas plots when the theme changes (plan_phase7.md §4).
 import type uPlot from "uplot";
 
+import { useAppPrefs } from "@/settings/appSettings";
+
 const CATEGORICAL = [
   "#0072B2",
   "#E69F00",
@@ -89,8 +91,13 @@ const themeRedraws = new Set<() => void>();
 /** Registers a synchronous repaint for theme changes; returns the way to unregister it. */
 export function registerThemeRedraw(listener: () => void): () => void {
   themeRedraws.add(listener);
+  // The numbers on the axes are painted too: they follow the decimal sign of the settings.
+  const stop = useAppPrefs.subscribe((now, before) => {
+    if (now.decimal_sign !== before.decimal_sign) listener();
+  });
   return () => {
     themeRedraws.delete(listener);
+    stop();
   };
 }
 

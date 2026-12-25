@@ -13,7 +13,7 @@ from vibechem_core.blocks.split import BLOCK_MISSING_VALUES
 from vibechem_core.blocks.split.duplex import Duplex, DuplexParams, duplex_order
 from vibechem_core.blocks.split.kennard_stone import gram_rows
 from vibechem_core.data import Axis, SpectralDataset
-from vibechem_core.errors import BlockInputError, ParamError
+from vibechem_core.errors import BlockInputError, ParamError, VibeChemWarning
 from vibechem_core.testing import assert_reference
 
 
@@ -111,10 +111,11 @@ def test_duplex_keeps_groups_intact_when_group_aware() -> None:
     assert out["test"].n_samples == 6
     assert set(out["train"].group_ids or ()).isdisjoint(out["test"].group_ids or ())
 
-    # group_aware = False flags groups_respected = False
-    out_raw = Duplex().apply(
-        ds, parse_params(DuplexParams, {"size_by": "count", "n_test": 5, "group_aware": False})
-    )
+    # group_aware = False flags groups_respected = False and warns (R25)
+    with pytest.warns(VibeChemWarning, match="VALIDATION_GROUPS_IGNORED"):
+        out_raw = Duplex().apply(
+            ds, parse_params(DuplexParams, {"size_by": "count", "n_test": 5, "group_aware": False})
+        )
     assert out_raw["folds"].groups_respected is False
     assert out_raw["test"].n_samples == 5
 

@@ -72,6 +72,37 @@ describe("autoLayout", () => {
     }
   });
 
+  it("moves a group as one box: its blocks keep their places in it, and nothing lies on it", () => {
+    const nodes = ["data", "a", "b", "pls", "out"].map(node);
+    const box = {
+      id: "g",
+      width: 900,
+      height: 400,
+      places: { a: { x: 38, y: 36 }, b: { x: 38, y: 200 } },
+    };
+    // The wires enter at one block and leave at the other; one between two blocks inside is no way.
+    const edges = [
+      edge("e1", "data", "a"),
+      edge("e2", "a", "b"),
+      edge("e3", "b", "pls"),
+      edge("e4", "pls", "out"),
+    ];
+    const at = autoLayout(nodes, edges, [box]);
+    const [g, a, b, data, pls] = ["g", "a", "b", "data", "pls"].map((id) => at[id]) as XYPosition[];
+    if (!g || !a || !b || !data || !pls) throw new Error("not placed");
+    expect([a.x - g.x, a.y - g.y]).toEqual([38, 36]);
+    expect([b.x - g.x, b.y - g.y]).toEqual([38, 200]);
+    expect(data.x + SIZE.width).toBeLessThan(g.x);
+    expect(pls.x).toBeGreaterThan(g.x + box.width);
+  });
+
+  it("places an empty group too", () => {
+    const at = autoLayout([node("a")], [edge("e1", "a", "g")], [
+      { id: "g", width: 220, height: 112, places: {} },
+    ]); // prettier-ignore
+    expect(at["g"]?.x).toBeGreaterThan((at["a"]?.x ?? 0) + SIZE.width);
+  });
+
   it("is one undoable action through pipeline.place", () => {
     const doc: PipelineFile = {
       pipeline_id: "ppl_auto",

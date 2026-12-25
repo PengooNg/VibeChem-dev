@@ -118,7 +118,7 @@ def test_commit_writes_the_dataset_and_lists_it(project: Project) -> None:
 
     url = f"{project.url}/datasets"
     assert project.client.get(f"{url}/{dataset_id}", headers=project.auth).json() == ds
-    assert project.client.get(url, headers=project.auth).json() == {"datasets": [ds]}
+    assert project.client.get(url, headers=project.auth).json() == {"datasets": [ds], "damaged": []}
     manifest = project.client.get(project.url, headers=project.auth).json()
     assert manifest["datasets"] == [dataset_id]
     saved = json.loads((project.folder / "project.json").read_text(encoding="utf-8"))
@@ -247,16 +247,32 @@ def _with_gap(tmp_path: Path, column: int) -> Path:
     return path
 
 
-def test_nan_in_x_commits_while_nan_in_y_is_refused(project: Project, tmp_path: Path) -> None:
+def test_empty_cells_commit_in_x_and_in_y(project: Project, tmp_path: Path) -> None:
     # D4 / N1 (Quan 2026-12-14): NaN in X commits cleanly so data.impute / data.interpolate can run.
     ok = project.import_csv(_with_gap(tmp_path, 12))
     assert ok.status_code == 201
     loaded = load_dataset(project.folder, ok.json()["dataset_id"])
     assert int(np.isnan(loaded.X).sum()) == 2
 
-    # Non-finite Y is still rejected at commit.
-    body = check_error(project.import_csv(_with_gap(tmp_path, 1)), 422, "DATASET_VALUES_NOT_FINITE")
-    assert body["params"] == {"role": "y", "count": 2, "column": "octane"}
+    # Quan 2026-12-25: so do rows without a reference value; data.select leaves them out.
+    ok = project.import_csv(_with_gap(tmp_path, 1))
+    assert ok.status_code == 201
+    loaded = load_dataset(project.folder, ok.json()["dataset_id"])
+    assert loaded.y is not None
+    assert int(np.isnan(loaded.y).sum()) == 2
+    assert loaded.n_samples == ok.json()["n_samples"]
+
+
+def test_a_y_column_without_any_value_is_refused(project: Project, tmp_path: Path) -> None:
+    lines = (_with_gap(tmp_path, 1)).read_text(encoding="utf-8").splitlines()
+    rows = [line.split(",") for line in lines]
+    path = tmp_path / "no_y.csv"
+    path.write_text(
+        "\n".join(",".join([r[0], r[1] if i == 0 else "", *r[2:]]) for i, r in enumerate(rows)),
+        encoding="utf-8",
+    )
+    body = check_error(project.import_csv(path, y=["octane"], metadata=[]), 422, "REQUEST_INVALID")
+    assert [e["location"] for e in body["params"]["errors"]] == ["body.roles.y"]
 
 
 @pytest.mark.parametrize(
@@ -319,10 +335,31 @@ def test_delete_removes_the_dataset(project: Project) -> None:
     assert project.client.delete(url, headers=project.auth).status_code == 204
     assert not (project.folder / "data" / dataset_id).exists()
     assert project.client.get(f"{project.url}/datasets", headers=project.auth).json() == {
-        "datasets": []
+        "datasets": [],
+        "damaged": [],
     }
     check_error(project.client.get(url, headers=project.auth), 404, "DATASET_NOT_FOUND")
     check_error(project.client.delete(url, headers=project.auth), 404, "DATASET_NOT_FOUND")
+
+
+def test_force_delete_skips_corrupt_pipeline_scan(project: Project) -> None:
+    """R80: DELETE /datasets/{id}?force=true works even when a pipeline file is unreadable."""
+    dataset_id = project.import_csv().json()["dataset_id"]
+    created = project.client.post(
+        f"{project.url}/pipelines", json={"name": "Broken"}, headers=project.auth
+    )
+    assert created.status_code == 201
+    pipeline_id = created.json()["pipeline_id"]
+    (project.folder / "pipelines" / f"{pipeline_id}.vcp.json").write_text(
+        "{not json", encoding="utf-8"
+    )
+    deleted = project.client.delete(
+        f"{project.url}/datasets/{dataset_id}", params={"force": "true"}, headers=project.auth
+    )
+    assert deleted.status_code == 204
+    assert (
+        project.client.get(f"{project.url}/datasets", headers=project.auth).json()["datasets"] == []
+    )
 
 
 def test_dataset_routes_need_the_open_project(project: Project) -> None:

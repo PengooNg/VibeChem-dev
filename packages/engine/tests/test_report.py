@@ -6,7 +6,8 @@ from __future__ import annotations
 
 import re
 from dataclasses import replace
-from typing import Any, Literal
+from string import Formatter
+from typing import Any, get_args
 
 import numpy as np
 import pytest
@@ -14,6 +15,8 @@ from pydantic import ValidationError
 
 from vibechem_core.blocks import default_registry
 from vibechem_core.data import Results
+from vibechem_engine import figures, report
+from vibechem_engine.api.routes import Settings
 from vibechem_engine.figures import FigureSpec, render_figure
 from vibechem_engine.report import (
     ReportDataset,
@@ -25,6 +28,9 @@ from vibechem_engine.report import (
     render_report,
 )
 from vibechem_engine.report_text import TEXT
+
+# Every language the app offers: a report is written in the language of the app.
+LANGUAGES: tuple[str, ...] = get_args(Settings.model_fields["language"].annotation)
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -119,34 +125,43 @@ def _source() -> ReportSource:
 KEYS = ["barnes1989snv", "geladi1985msc"]
 
 
+def _placeholders(text: str) -> set[str]:
+    return {name for _, name, _, _ in Formatter().parse(text) if name is not None}
+
+
 def test_text_languages_have_identical_keys_and_real_translations() -> None:
-    assert set(TEXT) == {"en", "ja", "vi"}
+    assert {"en", "ja", "vi", "zh"} <= set(LANGUAGES)
+    assert set(TEXT) == set(LANGUAGES)
+    assert set(get_args(ReportOptions.model_fields["language"].annotation)) == set(LANGUAGES)
     keys = set(TEXT["en"])
     for language, table in TEXT.items():
         assert set(table) == keys, language
         for key, value in table.items():
             assert isinstance(value, str), (language, key)
             assert value.strip(), (language, key)
-    for language in ("ja", "vi"):
+            assert _placeholders(value) == _placeholders(TEXT["en"][key]), (language, key)
+    for language in set(LANGUAGES) - {"en"}:
         assert TEXT[language]["title"] != TEXT["en"]["title"]
-        assert TEXT[language]["section_provenance"] != TEXT["en"]["section_provenance"]
+        assert TEXT[language]["section_repeat"] != TEXT["en"]["section_repeat"]
         assert TEXT[language]["not_a_number"] != TEXT["en"]["not_a_number"]
 
 
 def test_metrics_outer_table_and_predictions_render_stored_values() -> None:
     html = render_report(_source(), KEYS, _options())
     source = _source()
+    titles = {"rmsecv": "RMSECV", "r2": "r2", "press": "PRESS"}
     for name, value in source.results.metrics.items():
-        match = re.search(rf"<tr><td>{re.escape(name)}</td><td[^>]*>([^<]+)</td></tr>", html)
+        match = re.search(
+            rf"<tr><td>{re.escape(titles[name])}</td><td[^>]*>([^<]+)</td></tr>", html
+        )
         assert match is not None, name
         if np.isfinite(value):
             assert float(match.group(1)) == pytest.approx(value, rel=1e-7)
         else:
             assert match.group(1) == TEXT["en"]["not_a_number"]
     assert "%" in html
-    assert TEXT["en"]["showing_rows"].format(shown=6, total=6) in html
-    assert "s1" in html
-    assert "s6" in html
+    assert TEXT["en"]["showing_rows"].split("{")[0] not in html  # every row is there
+    assert all(f">s{number}<" in html for number in range(1, 7))
     # outer-fold table: 3 rows with stored inner_rmsecv values
     outer = source.results.details["outer"]
     assert len(outer) == 3
@@ -193,17 +208,48 @@ def test_report_has_no_network_references_links_or_scripts() -> None:
         assert value.startswith("data:image/svg+xml;base64,")
 
 
-def test_all_three_languages_render_and_differ() -> None:
-    rendered: list[str] = []
-    for language in ("en", "ja", "vi"):
+def test_every_language_renders_and_differs() -> None:
+    rendered: set[str] = set()
+    for language in LANGUAGES:
         html = render_report(_source(), KEYS, _options(language=language))
         assert f'<html lang="{language}">' in html
-        assert TEXT[language]["section_provenance"] in html
-        assert TEXT[language]["title"] in html
-        rendered.append(html)
-    assert len(set(rendered)) == 3
-    assert TEXT["ja"]["section_provenance"] in rendered[1]
-    assert TEXT["vi"]["section_provenance"] in rendered[2]
+        assert TEXT[language]["section_repeat"] in html
+        assert TEXT[language]["title"].partition("{date}")[0] in html
+        rendered.add(html)
+    assert len(rendered) == len(LANGUAGES)
+
+
+def test_a_computer_without_east_asian_fonts_labels_the_chart_in_english(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """As on a plain Linux: a missing letter is a warning (an error here) and an empty box."""
+    monkeypatch.setattr(figures, "_cjk_fonts", list)
+    drawn: list[FigureSpec] = []
+
+    def spy(spec: FigureSpec, fmt: Any, **kwargs: Any) -> Any:
+        drawn.append(spec)
+        return render_figure(spec, fmt, **kwargs)
+
+    monkeypatch.setattr(report, "render_figure", spy)
+    for language in ("ja", "zh", "vi"):
+        html = render_report(_source(), KEYS, _options(language=language))
+        assert TEXT[language]["section_repeat"] in html
+    labels = [spec.panels[0].x_label or "" for spec in drawn]
+    english = TEXT["en"]["col_measured"].partition("{column}")[2]
+    assert [english in label for label in labels] == [
+        True,
+        True,
+        False,
+    ]  # Vietnamese letters are in the font we ship
+
+
+def test_a_chinese_report_asks_for_fonts_with_chinese_letter_shapes() -> None:
+    """``system-ui`` is a Japanese font on a Japanese computer: many letters would look wrong."""
+    html = render_report(_source(), KEYS, _options(language="zh"))
+    rule = re.search(r":lang\(zh\) body \{([^}]*)\}", html)
+    assert rule is not None
+    for font in ("Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC"):
+        assert font in rule.group(1)
 
 
 def test_options_can_drop_methods_and_bibliography() -> None:
@@ -212,7 +258,7 @@ def test_options_can_drop_methods_and_bibliography() -> None:
         KEYS,
         _options(include_methods_paragraph=False, include_bibliography=False),
     )
-    assert TEXT["en"]["section_methods"] not in html
+    assert f"<h2>{TEXT['en']['section_methods']}</h2>" not in html
     assert TEXT["en"]["section_bibliography"] not in html
     assert "<pre>" not in html
     assert TEXT["en"]["methods_data"].split("{")[0] not in html
@@ -335,7 +381,7 @@ def test_plot_skips_nonfinite_points_and_renders_when_none_finite() -> None:
     source = replace(base, results=replace(base.results, predictions=predictions))
     html_no_plot = render_report(source, [], _options(include_bibliography=False))
     assert "data:image/svg+xml;base64," not in html_no_plot
-    assert TEXT["en"]["section_plots"] not in html_no_plot
+    assert TEXT["en"]["plot_caption"] not in html_no_plot
 
 
 def test_predictions_table_caps_rows_at_200() -> None:
@@ -364,8 +410,8 @@ def test_report_options_are_strict() -> None:
 
 
 def test_language_literal_options_accepted() -> None:
-    lang: Literal["en", "ja", "vi"] = "ja"
-    assert _options(language=lang).language == "ja"
+    for language in LANGUAGES:
+        assert _options(language=language).language == language
 
 
 def test_a_large_plot_is_embedded_as_png_not_svg() -> None:
@@ -382,7 +428,7 @@ def test_a_large_plot_is_embedded_as_png_not_svg() -> None:
 def test_a_result_that_is_not_leakage_safe_shows_a_warning_in_every_language() -> None:
     base = _source()
     leaky = replace(base, results=replace(base.results, leakage_safe=False))
-    for lang in ("en", "ja", "vi"):
+    for lang in LANGUAGES:
         options = _options(language=lang, include_bibliography=False)
         assert TEXT[lang]["leakage_warning"] in render_report(leaky, [], options)
         assert TEXT[lang]["leakage_warning"] not in render_report(base, [], options)

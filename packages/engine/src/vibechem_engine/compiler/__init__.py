@@ -307,6 +307,7 @@ class CompiledPipeline:
     issues: tuple[GraphIssue, ...]
     validations: Mapping[str, ValidationPlan] = field(default_factory=dict[str, ValidationPlan])
     resolver: Resolver | None = None
+    leakage_checked: bool = False
 
 
 def fold_rows(data: SpectralDataset, fold: Fold, part: Part) -> SpectralDataset:
@@ -391,8 +392,8 @@ def compile_pipeline(pipeline: Mapping[str, Any], registry: Registry) -> Compile
     issues += row_leaks(metas, g.incoming, g.rank, scopes, sources)
     issues = list({(i.code, i.node_id, i.port_id): i for i in issues}.values())
     if any(i.severity == "error" for i in issues):
-        return CompiledPipeline((), {}, tuple(issues))
-    return CompiledPipeline(tuple(tasks), plans, tuple(issues), validations)
+        return CompiledPipeline((), {}, tuple(issues), leakage_checked=True)
+    return CompiledPipeline(tuple(tasks), plans, tuple(issues), validations, leakage_checked=True)
 
 
 def _compile_choices(
@@ -431,9 +432,12 @@ def _compile_choices(
             models.append(model)
         plans[node_id] = ValidationPlan(node_id, plan.source, tuple(models))
     issues = list({(i.code, i.node_id, i.port_id): i for i in issues}.values())
+    checked = first.leakage_checked and all(c.leakage_checked for c in every)
     if any(i.severity == "error" for i in issues):
-        return CompiledPipeline((), {}, tuple(issues))
-    return CompiledPipeline(first.tasks, first.fold_plans, tuple(issues), plans, resolver)
+        return CompiledPipeline((), {}, tuple(issues), leakage_checked=checked)
+    return CompiledPipeline(
+        first.tasks, first.fold_plans, tuple(issues), plans, resolver, leakage_checked=checked
+    )
 
 
 def _choice_issues(search: SearchGraph, target: str, nodes: Sequence[str]) -> list[GraphIssue]:

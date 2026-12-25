@@ -170,6 +170,39 @@ def test_graph_errors_mean_leakage_was_not_checked(pipelines: Pipelines) -> None
     assert (body["valid"], body["leakage_safe"]) == (False, False)
 
 
+def test_leakage_safe_is_false_when_group_error_prevents_leakage_check(
+    project: Project, pipelines: Pipelines
+) -> None:
+    """R80: leakage_safe comes from CompiledPipeline.leakage_checked, not a hand code list."""
+    ds_id = project.import_csv(y=["octane"]).json()["dataset_id"]
+    nodes = [
+        node("nd_src", "data.dataset", {"dataset_id": ds_id}),
+        node("nd_pls", "model.pls", {"n_components": 0}),
+        {
+            **node("nd_val", "validate.validation", {}),
+            "tests": [{"id": "t1", "type": "kfold", "params": {"k": 3}}],
+        },
+    ]
+    nodes[1]["try"] = {"n_components": [2, 3]}
+    wires = edges("src.spectra -> pls.spectra", "pls.model -> val.model")
+    body = pipelines.validate(_set(pipelines, nodes, wires)).json()
+    assert body["valid"] is False
+    assert body["leakage_safe"] is False
+
+
+def test_an_output_the_dataset_does_not_have_is_not_leakage_safe(
+    project: Project, pipelines: Pipelines
+) -> None:
+    dataset_id = project.import_csv().json()["dataset_id"]
+    nodes = [
+        node("nd_src", "data.dataset", {"dataset_id": dataset_id, "output_ports": "nir"}),
+        node("nd_snv", "preprocess.snv"),
+    ]
+    body = pipelines.validate(_set(pipelines, nodes, edges("src.nir -> snv.spectra"))).json()
+    assert [i["code"] for i in body["issues"]] == ["PIPELINE_PORT_UNKNOWN"]
+    assert (body["valid"], body["leakage_safe"]) == (False, False)
+
+
 def test_create_list_get_put_delete(project: Project, pipelines: Pipelines) -> None:
     doc = pipelines.create("First")
     assert doc["pipeline_id"].startswith("ppl_")
@@ -276,10 +309,10 @@ def test_put_refuses_a_non_decimal_if_match(pipelines: Pipelines) -> None:
 def test_a_graph_the_compiler_cannot_read_is_a_typed_error(
     pipelines: Pipelines, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def malformed(self: Any) -> Any:  # noqa: ARG001
+    def malformed(self: Any, contents: Any) -> Any:  # noqa: ARG001
         raise ValueError("validation node 'nd_cv' has refit_per_fold but no folds edge")
 
-    monkeypatch.setattr(pipeline_module.Pipeline, "validate", malformed)
+    monkeypatch.setattr(pipeline_module.Pipeline, "validate_with_status", malformed)
     doc = pipelines.create()
     body = check_error(pipelines.validate(doc["pipeline_id"]), 422, "PIPELINE_FILE_INVALID")
     assert body["params"]["pipeline_id"] == doc["pipeline_id"]

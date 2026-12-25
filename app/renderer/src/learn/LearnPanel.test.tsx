@@ -35,8 +35,10 @@ afterEach(() => {
 });
 
 const EXPECTED_SECTIONS = [
-  "What it does and when to use it",
+  "What it does",
+  "When to use it",
   "What each setting changes",
+  "Watch out",
   "Formula",
   "References",
 ];
@@ -80,7 +82,7 @@ describe("LearnPanel", () => {
       animated: false,
     },
   ])(
-    "renders the short page order with a folded formula and no empty slots for $blockId",
+    "renders the reading order with folded formula and references and no empty slots for $blockId",
     async ({ blockId, blockClass, title, references, refPattern, minFormulas, animated }) => {
       mockRequest.mockImplementation((path: string) => {
         if (path === "/blocks") return Promise.resolve({ blocks: [] });
@@ -100,9 +102,9 @@ describe("LearnPanel", () => {
       const headings = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
       expect(headings).toEqual(EXPECTED_SECTIONS);
       expect(screen.queryByText(/intuition|spectroscopy use/i)).toBeNull();
-      // Warnings stay, and the formula is folded until asked for.
-      expect(screen.getByRole("heading", { level: 4, name: "Watch out" })).toBeDefined();
+      // The formula and the references are folded until asked for.
       expect(screen.getByText("Formula").closest("details")?.open).toBe(false);
+      expect(screen.getByText("References").closest("details")?.open).toBe(false);
 
       // KaTeX renders display formulas and symbol definitions asynchronously.
       await waitFor(() => {
@@ -129,12 +131,12 @@ describe("LearnPanel", () => {
     },
   );
 
-  it("shows empty state with all three pilot guides when no block is selected", async () => {
+  it("shows the index of all pages when no block is selected", async () => {
     mockRequest.mockResolvedValue({ blocks: [] });
     const onSelect = vi.fn();
     renderPanel(null, onSelect);
 
-    expect(await screen.findByText(/Select a block/i)).toBeDefined();
+    expect(await screen.findByRole("searchbox")).toBeDefined();
     expect(screen.getByRole("button", { name: "Savitzky–Golay" })).toBeDefined();
     expect(screen.getByRole("button", { name: "PLS regression" })).toBeDefined();
     const snvButton = screen.getByRole("button", { name: "SNV" });

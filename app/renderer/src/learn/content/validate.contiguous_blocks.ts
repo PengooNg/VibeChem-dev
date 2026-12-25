@@ -42,8 +42,6 @@ const validateContiguousBlocksLearn: LearnContent = {
     {
       paramId: "k",
       labelKey: "blocks.validate.contiguous_blocks.params.k",
-      defaultText: "5",
-      rangeKey: "blocks.validate.contiguous_blocks.param_k_range",
       effectKey: "blocks.validate.contiguous_blocks.param_k_effect",
     },
   ],

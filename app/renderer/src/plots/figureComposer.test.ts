@@ -9,6 +9,7 @@ import {
   computeLivePreflight,
   exportFigure,
   exportFigureBatch,
+  figureColours,
   type FigurePanel,
   initialFigureComposerState,
   JOURNAL_PRESETS,
@@ -18,6 +19,7 @@ import {
   MAX_FIGURE_PANELS,
   panelLetter,
   RECOMMENDED_FORMATS,
+  samePanel,
   specToFigurePanel,
   TEMPLATE_WIDTHS_MM,
   useFigureComposer,
@@ -78,7 +80,6 @@ afterEach(() => {
 
 describe("figure composer store", () => {
   it("starts from the documented defaults", () => {
-    const state = useFigureComposer.getState();
     expect(initialFigureComposerState()).toEqual({
       panels: [],
       template: "single",
@@ -94,14 +95,13 @@ describe("figure composer store", () => {
       shareX: false,
       shareY: false,
       sharedLegend: false,
+      palette: "okabe_ito",
       journal: "generic",
       provenance: false,
       maxFileMb: null,
-      format: "tiff",
-      batchFormats: ["tiff", "pdf"],
+      formats: ["pdf"], // sharp at any size, which is best for plots
       lastExport: null,
     });
-    expect(state.format).toBe("tiff");
   });
 
   it("adds up to 12 panels and ignores extras", () => {
@@ -127,17 +127,25 @@ describe("figure composer store", () => {
     expect(useFigureComposer.getState().panels.map((panel) => panel.id)).toEqual(["c", "a", "b"]);
   });
 
-  it("removes a panel by id and clears all panels", () => {
-    const { addPanel, removePanel, clearPanels } = useFigureComposer.getState();
+  it("removes a panel by id", () => {
+    const { addPanel, removePanel } = useFigureComposer.getState();
     addPanel(linePanel("a"));
     addPanel(linePanel("b"));
     removePanel("a");
     expect(useFigureComposer.getState().panels.map((panel) => panel.id)).toEqual(["b"]);
-    clearPanels();
-    expect(useFigureComposer.getState().panels).toEqual([]);
   });
 
-  it("updates settings, toggles batch formats, stores the last export and resets", () => {
+  it("keeps the texts typed for a panel, which stays the same chart", () => {
+    const { addPanel, setPanelText } = useFigureComposer.getState();
+    addPanel(linePanel("a"));
+    setPanelText("a", { title: "Honey", x_label: null });
+    const [panel = linePanel("none")] = useFigureComposer.getState().panels;
+    expect(panel).toMatchObject({ title: "Honey", x_label: null, y_label: "Y" });
+    expect(samePanel(panel, linePanel("b"))).toBe(true);
+    expect(samePanel(panel, { ...linePanel("b"), series: [{ x: [0, 1], y: [1, 3] }] })).toBe(false);
+  });
+
+  it("updates settings, keeps at least one file type and resets", () => {
     const state = useFigureComposer.getState();
     state.setSettings({ template: "double", dpi: 600, fontPt: 7, provenance: true });
     expect(useFigureComposer.getState()).toMatchObject({
@@ -146,24 +154,16 @@ describe("figure composer store", () => {
       fontPt: 7,
       provenance: true,
     });
-    useFigureComposer.getState().toggleBatchFormat("tiff");
-    expect(useFigureComposer.getState().batchFormats).toEqual(["pdf"]);
-    useFigureComposer.getState().toggleBatchFormat("svg");
-    expect(useFigureComposer.getState().batchFormats).toEqual(["pdf", "svg"]);
-    const lastExport = {
-      format: "pdf" as const,
-      outputPath: "/tmp/fig.pdf",
-      fileSizeBytes: 1234,
-      warnings: ["FONT_BELOW_6PT"],
-    };
-    useFigureComposer.getState().setLastExport(lastExport);
-    expect(useFigureComposer.getState().lastExport).toEqual(lastExport);
+    state.toggleFormat("svg");
+    expect(useFigureComposer.getState().formats).toEqual(["pdf", "svg"]);
+    state.toggleFormat("pdf");
+    state.toggleFormat("svg");
+    expect(useFigureComposer.getState().formats).toEqual(["svg"]);
     useFigureComposer.getState().addPanel(linePanel("a"));
     useFigureComposer.getState().reset();
     expect(useFigureComposer.getState().panels).toEqual([]);
     expect(useFigureComposer.getState().template).toBe("single");
-    expect(useFigureComposer.getState().batchFormats).toEqual(["tiff", "pdf"]);
-    expect(useFigureComposer.getState().lastExport).toBeNull();
+    expect(useFigureComposer.getState().formats).toEqual(["pdf"]);
   });
 });
 
@@ -181,6 +181,22 @@ describe("computeLivePreflight", () => {
       rows: 1,
       warnings: [],
     });
+  });
+
+  it("warns live for a font below 6 pt and DPI below 300", () => {
+    expect(computeLivePreflight({ ...initialFigureComposerState(), fontPt: 5.5 }).warnings).toEqual(
+      ["FONT_BELOW_6PT"],
+    );
+    expect(computeLivePreflight({ ...initialFigureComposerState(), dpi: 150 }).warnings).toEqual([
+      "DPI_BELOW_300",
+    ]);
+    expect(
+      computeLivePreflight({ ...initialFigureComposerState(), fontPt: 5, dpi: 299 }).warnings,
+    ).toEqual(["FONT_BELOW_6PT", "DPI_BELOW_300"]);
+    // A journal with its own minimum replaces the generic 6 pt warning.
+    expect(
+      computeLivePreflight({ ...initialFigureComposerState(), journal: "acs", fontPt: 5 }).warnings,
+    ).toEqual([]);
   });
 
   it("uses the template widths and two columns by default", () => {
@@ -209,22 +225,9 @@ describe("computeLivePreflight", () => {
       heightMm: 50,
       columns: 3,
       rows: 2,
-      dpi: 600,
       widthPx: 2835,
       heightPx: 1181,
     });
-  });
-
-  it("warns live for a font below 6 pt and DPI below 300", () => {
-    expect(computeLivePreflight({ ...initialFigureComposerState(), fontPt: 5.5 }).warnings).toEqual(
-      ["FONT_BELOW_6PT"],
-    );
-    expect(computeLivePreflight({ ...initialFigureComposerState(), dpi: 150 }).warnings).toEqual([
-      "DPI_BELOW_300",
-    ]);
-    expect(
-      computeLivePreflight({ ...initialFigureComposerState(), fontPt: 5, dpi: 299 }).warnings,
-    ).toEqual(["FONT_BELOW_6PT", "DPI_BELOW_300"]);
   });
 });
 
@@ -252,16 +255,22 @@ describe("journal presets", () => {
   });
 
   it("turns a column into a template or a custom width", () => {
-    expect(journalColumnSettings("generic", "two")).toEqual({ template: "double" });
+    expect(journalColumnSettings("generic", "two")).toEqual({
+      journal: "generic",
+      template: "double",
+    });
     expect(journalColumnSettings("elsevier", "middle")).toEqual({
+      journal: "elsevier",
       template: "custom",
       customWidthMm: 140,
+      dpi: 1000, // line drawings
     });
     expect(journalColumnSettings("acs", "middle")).toBeNull();
     expect(journalSettings("nature")).toEqual({
       journal: "nature",
       template: "custom",
       customWidthMm: 89,
+      dpi: 300,
     });
     expect(journalSettings("mdpi")).toEqual({ journal: "mdpi", template: "custom" });
   });
@@ -280,12 +289,12 @@ describe("journal presets", () => {
     ]);
     // no published minimum: 6 pt
     expect(journalWarnings({ journal: "rsc", fontPt: 5.5 }, page)[0]?.limit).toBe(6);
+    // the generic minimum is checked by computeLivePreflight instead
     expect(journalWarnings({ journal: "generic", fontPt: 4 }, page)).toEqual([]);
-  });
-
-  it("replaces the generic 6 pt warning by the journal's own minimum", () => {
-    const state = { ...initialFigureComposerState(), journal: "acs", fontPt: 5 };
-    expect(computeLivePreflight(state).warnings).toEqual([]);
+    // a slide is not shrunk to a journal column
+    expect(
+      journalWarnings({ journal: "generic", fontPt: 7 }, { widthMm: 254, heightMm: 143 }),
+    ).toEqual([]);
   });
 
   it("recommends vector files for plots and raster files for images", () => {
@@ -297,20 +306,41 @@ describe("combined plots", () => {
   const panels = (count: number) =>
     Array.from({ length: count }, (_, index) => linePanel(`p${String(index)}`));
 
-  it("lays out a rows × columns grid that always holds every panel", () => {
-    const grid = (count: number, columnsOverride: number | null, rowsOverride: number | null) => {
+  it("lays out a grid without empty columns that holds every panel", () => {
+    const grid = (count: number, columnsOverride: number | null) => {
       const { columns, rows } = computeLivePreflight({
         ...initialFigureComposerState(),
         panels: panels(count),
         columnsOverride,
-        rowsOverride,
       });
       return [rows, columns];
     };
-    expect(grid(3, null, 1)).toEqual([1, 3]);
-    expect(grid(3, 2, 3)).toEqual([3, 2]);
-    expect(grid(5, 2, 2)).toEqual([3, 2]);
-    expect(grid(9, null, 1)).toEqual([3, 4]);
+    expect(grid(3, null)).toEqual([2, 2]);
+    expect(grid(5, 3)).toEqual([2, 3]);
+    expect(grid(2, 4)).toEqual([1, 2]);
+    const withRows = (count: number, columns: number | null, rows: number | null) => {
+      const { columns: c, rows: r } = computeLivePreflight({
+        ...initialFigureComposerState(),
+        panels: panels(count),
+        columnsOverride: columns,
+        rowsOverride: rows,
+      });
+      return [r, c];
+    };
+    expect(withRows(3, null, 1)).toEqual([1, 3]);
+    expect(withRows(3, 2, 3)).toEqual([3, 2]);
+    expect(withRows(5, 2, 2)).toEqual([3, 2]);
+    expect(withRows(9, null, 1)).toEqual([3, 4]);
+  });
+
+  it("gives the file the colours of the preview, as #rrggbb", () => {
+    const state = { ...initialFigureComposerState(), panels: panels(1) };
+    expect(figureColours(state)[0]).toBe("#0072B2");
+    for (const palette of ["okabe_ito", "tableau10", "viridis", "greys"] as const) {
+      const { colours } = buildFigureOptions({ ...state, palette }) as { colours: string[] };
+      expect(colours.length).toBeLessThanOrEqual(12);
+      for (const colour of colours) expect(colour).toMatch(/^#[0-9a-f]{6}$/i);
+    }
   });
 
   it("writes panel letters in three styles", () => {
@@ -331,6 +361,7 @@ describe("combined plots", () => {
       shareY: true,
       sharedLegend: true,
       journal: "elsevier",
+      maxFileMb: 12.5,
     });
     expect(options).toMatchObject({
       rows: 1,
@@ -340,7 +371,18 @@ describe("combined plots", () => {
       share_y: true,
       shared_legend: true,
       journal: "elsevier",
+      max_file_mb: 12.5,
     });
+    // One panel has nothing to share and needs no letter.
+    const alone = buildFigureOptions({
+      ...initialFigureComposerState(),
+      panels: panels(1),
+      shareX: true,
+      sharedLegend: true,
+    });
+    expect(alone["panel_labels"]).toBe(false);
+    expect(alone).not.toHaveProperty("share_x");
+    expect(alone).not.toHaveProperty("shared_legend");
   });
 
   it("names one series of one panel and clears the name again", () => {
@@ -409,7 +451,7 @@ describe("specToFigurePanel", () => {
     expect(specToFigurePanel(spec, "p")?.series).toEqual([{ x: [0.5, 2.5], y: [1.5, 3.5] }]);
   });
 
-  it("adds extraLines as series and caps the total at 12 series", () => {
+  it("adds extraLines as series beyond 12 and caps colours at 12", () => {
     const extraLines = Array.from({ length: 14 }, (_, index) =>
       extraLine([index, index + 1], [index + 10, index + 11]),
     );
@@ -419,10 +461,13 @@ describe("specToFigurePanel", () => {
       extraLines,
     });
     const panel = specToFigurePanel(spec, "p");
-    expect(panel?.series).toHaveLength(12);
+    expect(panel?.series).toHaveLength(15);
     expect(panel?.series[0]).toEqual({ x: [0], y: [9] });
     expect(panel?.series[1]).toEqual({ x: [0, 1], y: [10, 11] });
-    expect(panel?.series[11]).toEqual({ x: [10, 11], y: [20, 21] });
+    expect(panel?.series[14]).toEqual({ x: [13, 14], y: [23, 24] });
+    expect(
+      figureColours({ palette: "okabe_ito", panels: panel ? [panel] : [] }).length,
+    ).toBeLessThanOrEqual(12);
   });
 
   it("returns null when no finite points exist", () => {
@@ -447,7 +492,8 @@ describe("buildFigureOptions", () => {
       dpi: 300,
       font_pt: 8,
       line_pt: 1,
-      panel_labels: true,
+      panel_labels: false,
+      colours: figureColours(state),
       provenance: false,
       panels: [
         {
@@ -463,11 +509,10 @@ describe("buildFigureOptions", () => {
     expect(options).not.toHaveProperty("width_mm");
     expect(options).not.toHaveProperty("height_mm");
     expect(options).not.toHaveProperty("columns");
-    expect(options).not.toHaveProperty("max_file_mb");
     expect(JSON.stringify(options)).not.toContain('"id"');
   });
 
-  it("includes custom width, height, columns and max file size only when set", () => {
+  it("includes custom width, height and columns only when set", () => {
     const state = {
       ...initialFigureComposerState(),
       panels: [linePanel("p1")],
@@ -475,14 +520,12 @@ describe("buildFigureOptions", () => {
       customWidthMm: 140,
       customHeightMm: 90,
       columnsOverride: 1,
-      maxFileMb: 12.5,
     };
     expect(buildFigureOptions(state)).toMatchObject({
       template: "custom",
       width_mm: 140,
       height_mm: 90,
       columns: 1,
-      max_file_mb: 12.5,
     });
   });
 });

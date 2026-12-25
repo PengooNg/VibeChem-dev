@@ -81,6 +81,7 @@ def _groups(spectra: SpectralDataset, params: SNRParams) -> list[tuple[str, list
 class SNR(Block):
     block_id = "explore.snr"
     version = "1.1.0"
+    results_version = "1.0.1"  # 1.1.0 added combined groups
     icon = "glyph-snr"
     references = ()
     fitted = False

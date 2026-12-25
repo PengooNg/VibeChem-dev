@@ -38,7 +38,12 @@ from numpy.typing import NDArray
 
 from vibechem_core.block import BLOCK_INPUT_REQUIREMENT_MISSING, Block, Param, State, port
 from vibechem_core.blocks.model._classify import predict_classifier_table, simca_membership
-from vibechem_core.blocks.model.pls import PLS, PLSParams, original_y, pls_diagnostics, truncate
+from vibechem_core.blocks.model.pls import (
+    original_y,
+    pls_diagnostics,
+    predict_linear,
+    truncate,
+)
 from vibechem_core.blocks.model.plsda import PLSDA, PLSDAParams
 from vibechem_core.blocks.split import BLOCK_MISSING_VALUES
 from vibechem_core.data import Results, SpectralDataset
@@ -60,7 +65,7 @@ class TestSetParams:
 class TestSet(Block):
     __test__: ClassVar[bool] = False
     block_id = "validate.test_set"
-    version = "1.0.2"  # Stage 1.1: scaled y, unvalidated LV count; new cache keys
+    version = "1.0.3"  # every test row is judged (audit R3); new cache keys
     icon = "glyph-test-set"
     references = ("iso12099_2010", "fearn2002sep", "bellonmaurel2010rpiq", "fawcett2006roc")
     fitted = False
@@ -174,7 +179,7 @@ class TestSet(Block):
                 {"port_id": "spectra", "requirement": "y", "expected": list(columns)},
             )
         y_true = original_y(model, spectra)
-        pred_table = PLS().apply(spectra, PLSParams(), model)
+        pred_table = predict_linear(spectra, model)
         per_column = {
             col: regression_metrics(y_true[:, j], pred_table[f"y_pred_{col}"], "p")
             for j, col in enumerate(columns)

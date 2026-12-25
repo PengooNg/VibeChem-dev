@@ -4,36 +4,40 @@
 //
 // Every port keeps its own React Flow handle, on the arc at its dot, so saved edges stay as they
 // are. While a wire is being drawn, the ports it may end on take over the arc (`connection.ts`).
-import {
-  type Edge,
-  Handle,
-  type NodeProps,
-  Position,
-  useConnection,
-  useStore,
-  useUpdateNodeInternals,
-} from "@xyflow/react";
+import { Handle, type NodeProps, Position, useStore, useUpdateNodeInternals } from "@xyflow/react";
 import type { TFunction } from "i18next";
 import { Play, Square } from "lucide-react";
-import { type CSSProperties, type ReactNode, useCallback, useEffect } from "react";
+import {
+  type CSSProperties,
+  memo,
+  type ReactNode,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useTranslation } from "react-i18next";
+import { useShallow } from "zustand/react/shallow";
 
 import type { Schemas } from "@/api/client";
 import { issueText, nodeErrorText } from "@/api/errorText";
-import { isEmptyDatasetId } from "@/data/importData";
 import { WaitingBlockHint } from "@/hints/WaitingBlockHint";
 import { formatGb, formatSeconds } from "@/jobs/format";
 import { type BlockSummary, useBlocks } from "@/library/useBlocks";
+import { usePanel } from "@/panel/panelState";
+import { usePillEdit } from "@/panel/pillEdit";
 import { openBlockPanel } from "@/panel/popoutLink";
+import { addTest, testItems } from "@/panel/testKinds";
 import { cancelActiveRun, startRun, useExecution } from "@/state/execution";
 import {
   chainedEdges,
+  type ExecGroup,
+  fitsExecGroup,
   flatTests,
-  freshTestId,
-  leavesOf,
   LV_MODELS,
   openChoices,
-  outerGroup,
   pillCount,
   type PipelineNode,
   setPillsOpen,
@@ -51,29 +55,45 @@ import { useRun } from "@/state/run";
 import { cn } from "@/ui/utils";
 
 import {
+  blockFacts,
+  type BlockFacts,
+  checkByNode,
+  engineErrors,
+  failedNodes,
+  lacksData,
+  wiredPorts,
+} from "./blockFacts";
+import {
   BlockWidget,
   type PortPlace,
   type PortSide,
   type RingRunControl,
   type WidgetPort,
 } from "./BlockWidget";
+import { DIM, glyphSize, PALE, type Zoom, zoomTier } from "./cardLook";
+import { settingsText } from "./cardSummary";
 import { outputPorts, portLabel, refusal, toConnection } from "./connection";
 import { Glyph } from "./glyphs/Glyph";
 import {
   arcPath,
   arcPoint,
-  type ArcSide,
   CARD_HEIGHT,
   CARD_WIDTH,
   DOT_RADIUS,
   hitZones,
-  orderConnectedPorts,
   portSlots,
 } from "./nodeGeometry";
 import { NodeMarkers } from "./NodeMarkers";
+import { NodeSummary } from "./NodeSummary";
+import { PortDots } from "./PortDots";
+import { AddKnob } from "./stage7/AddMenu";
 import { issueStatus, type NodeStatus } from "./stage7/nodeStatus";
+import { hoverPill, leavePill, usePillHover } from "./stage7/pillHover";
+import { duplicatePill, flattenPills } from "./stage7/pillLayout";
 import { PillNodeShell, type ShellPill } from "./stage7/PillNodeShell";
+import { TryKnob } from "./stage7/TryKnob";
 import { usePortTypes } from "./usePortTypes";
+import { useWireStart } from "./wireStart";
 
 type Issue = Schemas["Issue"];
 
@@ -100,63 +120,41 @@ function handleStyle({ x, y, hit }: PortPlace): CSSProperties {
   } as CSSProperties;
 }
 
-/** Canvas scale in 1 % steps: grab zones follow the zoom, but not every wheel pixel redraws. */
-const roundScale = (scale: number) => Math.round(scale * 100) / 100;
+/**
+ * Canvas scale in 1 % steps: grab zones follow the zoom, but not every wheel pixel redraws. Above
+ * 100 % they stay as they are.
+ */
+const roundScale = (scale: number) => Math.min(1, Math.round(scale * 100) / 100);
 
-/** A dataset block without a real dataset id (including the template placeholder `"dataset"`). */
-const lacksData = (node: PipelineNode) =>
-  node.data.blockId === "data.dataset" && isEmptyDatasetId(node.data.params?.["dataset_id"]);
-
-type Graph = Pick<ReturnType<typeof usePipeline.getState>, "edges" | "execGroups">;
+/** Blocks whose handles are to be measured in the next frame. */
+const toMeasure = new Set<string>();
 
 /**
- * Required inputs without a wire, from the canvas itself, so they show and clear at once. A wire into
- * an executable group feeds all of its blocks; without one only the first block asks for it.
+ * React Flow measures handles when a block appears: tell it when dots of `id` move along an arc, come
+ * or go afterwards (`layout` changes). All blocks that change together are measured together: each measuring is a
+ * change that every block hears of.
  */
-function missingInputs(id: string, block: BlockSummary | undefined, { edges, execGroups }: Graph) {
-  const group = outerGroup(id, execGroups);
-  const mates = group === null ? [id] : leavesOf(group.group_id, execGroups);
-  const fed =
-    mates[0] !== id || edges.some((e) => mates.includes(e.target) && !mates.includes(e.source));
-  return (block?.inputs ?? []).filter(
-    (p, i) =>
-      p.required &&
-      !(group !== null && i === 0 && fed) &&
-      !edges.some((e) => e.target === id && e.targetHandle === p.port_id),
-  );
-}
-
-/** The engine's errors on a block; its missing-input ones lag behind `missingInputs`. */
-const engineErrors = (id: string, issues: readonly Issue[]) =>
-  issues.filter(
-    (i) =>
-      i.node_id === id && i.severity === "error" && i.code !== "PIPELINE_REQUIRED_INPUT_MISSING",
-  );
-
-/**
- * The locked block upstream that holds `id` up, or `null`: the nearest one that cannot run, else
- * one whose last run failed. Only that block shows the lock (§6.4, root cause only).
- */
-function heldUpBy(
-  id: string,
-  edges: readonly Edge[],
-  cannotRun: (id: string) => boolean,
-  failed: (id: string) => boolean,
-): string | null {
-  const seen = new Set([id]);
-  const visit = (at: string): string | null => {
-    for (const e of edges) {
-      if (e.target !== at || seen.has(e.source)) continue;
-      seen.add(e.source);
-      if (cannotRun(e.source)) return e.source;
-      const root = visit(e.source);
-      if (root !== null) return root;
-      if (failed(e.source)) return e.source;
+function useMeasuredHandles(id: string, layout: string): void {
+  const updateNodeInternals = useUpdateNodeInternals();
+  const measured = useRef(layout);
+  useEffect(() => {
+    if (measured.current === layout) return;
+    measured.current = layout;
+    if (toMeasure.size === 0) {
+      requestAnimationFrame(() => {
+        updateNodeInternals([...toMeasure]);
+        toMeasure.clear();
+      });
     }
-    return null;
-  };
-  return visit(id);
+    toMeasure.add(id);
+  }, [id, layout, updateNodeInternals]);
 }
+
+/** A run that is estimated to take this long says so before it starts, s. */
+const SLOW_S = 5;
+const NO_PORTS: readonly string[] = [];
+const NO_ISSUES: readonly Issue[] = [];
+const NO_FACTS: BlockFacts = { missing: [], blockedBy: undefined };
 
 /** What to connect: data, or the thing the port takes. */
 function connectText(port: BlockSummary["inputs"][number], block: BlockSummary, t: TFunction) {
@@ -168,26 +166,23 @@ function connectText(port: BlockSummary["inputs"][number], block: BlockSummary, 
       });
 }
 
-/** "1,260 fits. Limit: 500.": why the engine leaves a block to Run; `null` when it does not say. */
+/** "Too big for Auto-run: 1,260 model fits, limit 500.": why the engine leaves a block to Run; `null` when it does not say. */
 function limitText(limits: NodeLimits | undefined, t: TFunction): string | null {
   switch (limits?.wait_reason) {
     case "fits":
       return t("canvas.limit.fits", {
         fits: limits.fits,
         limit: limits.fits_limit,
-        defaultValue: "{{fits, number}} fits. Limit: {{limit, number}}.",
       });
     case "values":
       return t("canvas.limit.values", {
         values: limits.values,
         limit: limits.values_limit,
-        defaultValue: "{{values, number}} values to compute. Limit: {{limit, number}}.",
       });
     case "memory":
       return t("canvas.limit.memory", {
         needed: formatGb(limits.memory_bytes ?? 0),
         free: formatGb(limits.free_memory),
-        defaultValue: "Needs {{needed}} GB of memory; {{free}} GB are free.",
       });
     default:
       return null;
@@ -198,10 +193,56 @@ function limitText(limits: NodeLimits | undefined, t: TFunction): string | null 
 
 /** What a Validation block's tests choose and measure depends on the way that leads to it. */
 interface Way {
-  /** Groups and blocks with values to try. */
-  choices: number;
+  /** The groups on it. */
+  groups: ExecGroup["kind"][];
+  /** The settings with values to try, each with its block. */
+  tried: [blockId: string, param: string][];
   lv: boolean;
   classes: boolean;
+}
+const isOpen = ({ groups, tried }: Way) => groups.length + tried.length > 0;
+
+const PENALTY_MODELS: ReadonlySet<string> = new Set([
+  "model.ridge",
+  "model.lasso",
+  "model.elastic_net",
+]);
+/** Short names of settings whose full one ("Smoothing window") leaves no room for a second. */
+const SHORT_NAMES: Readonly<Partial<Record<string, string>>> = {
+  window: "Window",
+  deriv: "Derivative",
+  polyorder: "Degree",
+};
+/** Longer names of what is chosen do not fit beside the name of the test. */
+const NAMES_MAX = 16;
+
+/** "LV, Window", or "5 choices" where the names do not fit; `undefined` when nothing is open. */
+function choicesText(way: Way, t: TFunction): string | undefined {
+  const lv = t("canvas.pill.lv", { defaultValue: "LV" });
+  const settings = way.tried.map(([blockId, param]) => {
+    if (param === "n_components" && LV_MODELS.has(blockId)) return lv;
+    if (param === "alpha" && PENALTY_MODELS.has(blockId)) {
+      return t("canvas.pill.penalty", { defaultValue: "Penalty" });
+    }
+    const short = SHORT_NAMES[param];
+    return short === undefined
+      ? t(`blocks.${blockId}.params.${param}`, { defaultValue: param })
+      : t(`canvas.pill.short.${param}`, { defaultValue: short });
+  });
+  const names = [
+    ...(way.lv && !settings.includes(lv) ? [lv] : []),
+    ...way.groups.map((kind) => t(`canvas.exec_group.${kind}`)),
+    ...settings,
+  ];
+  if (names.length === 0) return undefined;
+  const text = names.join(", ");
+  return text.length <= NAMES_MAX && new Set(names).size === names.length
+    ? text
+    : t("canvas.pill.choices", {
+        count: names.length,
+        defaultValue_one: "{{count, number}} choice",
+        defaultValue_other: "{{count, number}} choices",
+      });
 }
 
 function testPill(test: ValidationTest, inner: boolean, way: Way, t: TFunction): ShellPill {
@@ -213,16 +254,7 @@ function testPill(test: ValidationTest, inner: boolean, way: Way, t: TFunction):
       : block === undefined
         ? t("panel.validation.from_column", { defaultValue: "From a column" })
         : t(`blocks.${block}.title`);
-  const chooses =
-    way.choices > 0
-      ? t("canvas.pill.choices", {
-          count: way.choices + (way.lv ? 1 : 0),
-          defaultValue_one: "{{count, number}} choice",
-          defaultValue_other: "{{count, number}} choices",
-        })
-      : way.lv
-        ? t("canvas.pill.lv", { defaultValue: "LV" })
-        : undefined;
+  const chooses = choicesText(way, t);
   const accuracy = t("canvas.pill.accuracy", { defaultValue: "accuracy" });
   const measures =
     test.type === "permutation"
@@ -233,7 +265,7 @@ function testPill(test: ValidationTest, inner: boolean, way: Way, t: TFunction):
           ? "RMSEP"
           : "RMSECV";
   // The same folds both choose and judge while groups or values are open and none are inside.
-  const alone = test.inner === undefined && way.choices > 0 && test.type !== "permutation";
+  const alone = test.inner === undefined && isOpen(way) && test.type !== "permutation";
   return {
     id: test.id,
     type: test.type,
@@ -252,7 +284,8 @@ function testsFrom(
   const back = (pill: ShellPill): ValidationTest[] => {
     const test = byId.get(pill.id);
     if (test === undefined) return [];
-    const own: ValidationTest = { id: test.id, type: test.type, params: test.params ?? {} };
+    const own: ValidationTest = { ...test, params: test.params ?? {} };
+    delete own.inner; // the pills say what is inside
     const [inner] = pill.inner === undefined ? [] : back(pill.inner);
     return [inner === undefined ? own : { ...own, inner }];
   };
@@ -278,16 +311,19 @@ function withStatus(
   };
 }
 
-/** The next kind of test the "+" adds, before another choice in the panel. */
-const NEXT_TESTS = [
-  { type: "kfold", params: { k: 5 } },
-  { type: "permutation", params: {} },
-  { type: "test_set", params: {} },
-] as const;
-
-/** "5, 15, 25" or "5–25 (step 10)", as the file has the values a block tries. */
-function triedText(raw: unknown, t: TFunction): string {
-  if (Array.isArray(raw)) return raw.map(String).join(", ");
+/** "5, 15, 25", "5–25 (step 10)" or "On, Off": the values a setting tries, as the panel names them. */
+function triedText(raw: unknown, labelKey: string, t: TFunction): string {
+  if (Array.isArray(raw)) {
+    return (raw as unknown[])
+      .map((value) =>
+        typeof value === "boolean"
+          ? t(value ? "inspector.on" : "inspector.off")
+          : typeof value === "string"
+            ? t(`${labelKey}.options.${value}`, { defaultValue: value })
+            : String(value),
+      )
+      .join(", ");
+  }
   const { from, to, step = 1 } = raw as { from?: number; to?: number; step?: number };
   return step === 1
     ? `${String(from)}–${String(to)}`
@@ -299,7 +335,7 @@ function triedText(raw: unknown, t: TFunction): string {
       });
 }
 
-/** The pills of a block and what editing them does. */
+/** The pills of a block, what editing them does, and what its "+" adds. */
 function usePillEditor(id: string, data: PipelineNode["data"], blocks: readonly BlockSummary[]) {
   const { t } = useTranslation();
   const validates = data.blockId === VALIDATION_BLOCK;
@@ -311,7 +347,17 @@ function usePillEditor(id: string, data: PipelineNode["data"], blocks: readonly 
       .map((e) => s.nodes.find((n) => n.id === e.source)?.data.blockId);
     const [model] = blocks.filter((b) => from.includes(b.block_id));
     return JSON.stringify({
-      choices: open.groups.length + open.tried.length,
+      groups: open.groups.flatMap(
+        (groupId) => s.execGroups.find((g) => g.group_id === groupId)?.kind ?? [],
+      ),
+      tried: s.nodes.flatMap((n) =>
+        open.tried.includes(n.id)
+          ? Object.keys(n.data.tryParams ?? {}).map((param): [string, string] => [
+              n.data.blockId,
+              param,
+            ])
+          : [],
+      ),
       lv: from.some((blockId) => LV_MODELS.has(blockId ?? "")),
       classes: model?.inputs.some((p) => p.requires?.includes("classes")) === true,
     } satisfies Way);
@@ -319,12 +365,15 @@ function usePillEditor(id: string, data: PipelineNode["data"], blocks: readonly 
   if (!validates) {
     const tried = data.tryParams ?? {};
     return {
-      pills: Object.entries(tried).map(([param, raw]): ShellPill => ({
-        id: param,
-        type: "value",
-        label: t(`blocks.${data.blockId}.params.${param}`, { defaultValue: param }),
-        value: triedText(raw, t),
-      })),
+      pills: Object.entries(tried).map(([param, raw]): ShellPill => {
+        const labelKey = `blocks.${data.blockId}.params.${param}`;
+        return {
+          id: param,
+          type: "value",
+          label: t(labelKey, { defaultValue: param }),
+          value: triedText(raw, labelKey, t),
+        };
+      }),
       onPillsChange: (pills: readonly ShellPill[]) => {
         const left = pills.flatMap((p) => (p.id in tried ? [[p.id, tried[p.id]] as const] : []));
         usePipeline.getState().setTry(id, Object.fromEntries(left) as typeof tried);
@@ -333,7 +382,6 @@ function usePillEditor(id: string, data: PipelineNode["data"], blocks: readonly 
   }
   const tests = testsOf(data);
   const { setTests } = usePipeline.getState();
-  const added = NEXT_TESTS.find(({ type }) => !tests.some((test) => test.type === type));
   const found = JSON.parse(way) as Way;
   return {
     pills: tests.map((test) => testPill(test, false, found, t)),
@@ -341,18 +389,19 @@ function usePillEditor(id: string, data: PipelineNode["data"], blocks: readonly 
       // The block needs one test at least: the last one cannot be removed.
       if (pills.length > 0) setTests(id, testsFrom(pills, tests));
     },
-    onAddPill:
-      added === undefined
-        ? undefined
-        : () => {
-            const test = { id: freshTestId(tests), ...added };
-            const all = [...tests, test];
-            // A test set cannot choose: with something open it gets folds inside.
-            const chooses = added.type === "test_set" && (found.choices > 0 || found.lv);
-            setTests(id, chooses ? withInnerFolds(all, test.id) : all);
-          },
+    onDuplicatePill: (testId: string) => {
+      setTests(id, duplicatePill(tests, testId));
+    },
     onAddInner: (testId: string) => {
       setTests(id, withInnerFolds(tests, testId));
+    },
+    adds: {
+      items: testItems(tests, t),
+      onAdd: (type: string) => {
+        const added = addTest(tests, type, isOpen(found) || found.lv);
+        setTests(id, added.tests);
+        usePills.setState({ focus: { nodeId: id, pillId: added.id } });
+      },
     },
   };
 }
@@ -410,22 +459,7 @@ function SidePorts(props: {
           className="card-arc"
           {...ARC[state]}
         />
-        {spots.map(({ port, at }) => {
-          const color = port.accepts === true ? "var(--focus)" : "var(--text-muted)";
-          return (
-            <circle
-              key={port.name}
-              data-port={side}
-              cx={at.x}
-              cy={at.y}
-              r={DOT_RADIUS}
-              fill={port.connected === true ? color : "var(--surface)"}
-              stroke={color}
-              strokeWidth={port.connected === true ? 0 : 1.4}
-              className={cn(port.connected !== true && port.accepts !== true && "free-dot")}
-            />
-          );
-        })}
+        <PortDots side={side} dots={spots} />
       </svg>
       {spots.map((spot) => {
         const zone = zones[open.indexOf(spot)];
@@ -439,80 +473,124 @@ function SidePorts(props: {
   );
 }
 
-/** Wired ports of one side, top to bottom, as one string: a drag redraws only if the order changes. */
-const useWiredPorts = (id: string, side: ArcSide) =>
-  usePipeline((s) => orderConnectedPorts(s.edges, s.nodes, id, side).join("\n"))
-    .split("\n")
-    .filter((port) => port !== "");
-
+/**
+ * React Flow draws a block again whenever it moves; its card changes only with these props. The
+ * grab zones, and how much a card shows, take a new scale after the frame of the zoom: 200 cards do
+ * not fit into one frame.
+ */
 export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
+  const scale = useDeferredValue(useStore((s) => roundScale(s.transform[2])));
+  const zoom = useDeferredValue(useStore((s) => zoomTier(s.transform[2])));
+  return <BlockCard id={id} data={data} selected={selected} scale={scale} zoom={zoom} />;
+}
+
+/** This block's share of `blockFacts`, from what the stores hold now. */
+function factsNow(id: string, blocks: readonly BlockSummary[] | undefined): BlockFacts {
+  const { nodes, edges, execGroups } = usePipeline.getState();
+  const { checked } = useProject.getState();
+  const failed = failedNodes(useRun.getState().nodes);
+  return blockFacts(nodes, edges, execGroups, blocks, checked, failed).get(id) ?? NO_FACTS;
+}
+/** What holds a block up can change with the canvas, with the engine's check and with a run. */
+function onFactsChange(listener: () => void): () => void {
+  const stops = [usePipeline, useProject, useRun].map((store) => store.subscribe(listener));
+  return () => {
+    for (const stop of stops) stop();
+  };
+}
+
+/**
+ * Reads of each store only what this block shows: a check, a run or an edit touches a few blocks,
+ * and the other 200 must not be drawn again for it.
+ */
+const BlockCard = memo(function BlockCard({
+  id,
+  data,
+  selected,
+  scale,
+  zoom,
+}: Pick<NodeProps<PipelineNode>, "id" | "data" | "selected"> & {
+  scale: number;
+  zoom: Zoom;
+}) {
   const { t } = useTranslation();
   const blocks = useBlocks().data;
   const compatibility = usePortTypes().data?.compatibility;
-  const edges = usePipeline((s) => s.edges);
-  const execGroups = usePipeline((s) => s.execGroups);
-  const run = useRun((s) => s.nodes[id]);
-  const project = useProject((s) => s.project);
-  const checked = useProject((s) => s.checked);
-  const autoRun = useExecution((s) => s.autoRun);
-  const manual = useExecution((s) => s.manualRunId !== null);
-  const scale = useStore((s) => roundScale(s.transform[2]));
-  const from = useConnection((c) =>
-    c.inProgress ? { nodeId: c.fromNode.id, id: c.fromHandle.id, type: c.fromHandle.type } : null,
-  );
-  const wiredIn = useWiredPorts(id, "left");
-  const wiredOut = useWiredPorts(id, "right");
-  // `validate` lists nodes whose results are out of date; a live run state wins.
-  const isStale = (nodeId: string) => checked?.staleNodes.includes(nodeId) === true;
-  const issues = checked?.issues ?? [];
-  const failedNodes = useRun((s) =>
-    Object.keys(s.nodes)
-      .filter((nodeId) => s.nodes[nodeId]?.state === "error")
-      .join("\n"),
-  ).split("\n");
-  const blockerId = usePipeline((s) => {
-    const cannotRun = (nodeId: string) => {
-      const node = s.nodes.find((n) => n.id === nodeId);
-      if (node === undefined) return false;
-      const block = blocks?.find((b) => b.block_id === node.data.blockId);
-      return (
-        lacksData(node) ||
-        missingInputs(nodeId, block, s).length > 0 ||
-        engineErrors(nodeId, issues).length > 0
-      );
-    };
-    const failed = (nodeId: string) => failedNodes.includes(nodeId) && !isStale(nodeId);
-    return heldUpBy(id, chainedEdges(s.edges, s.execGroups), cannotRun, failed);
-  });
-  const blockerData = usePipeline((s) => s.nodes.find((n) => n.id === blockerId)?.data);
   const block = blocks?.find((b) => b.block_id === data.blockId);
+  const run = useRun((s) => s.nodes[id]);
+  const hasProject = useProject((s) => s.project !== null);
+  const issues = useProject((s) => checkByNode(s.checked).issues.get(id) ?? NO_ISSUES);
+  const isStale = useProject((s) => checkByNode(s.checked).stale.has(id));
+  const estS = useProject((s) => s.checked?.estS?.[id] ?? null);
+  const byItself = useProject((s) =>
+    runsByItself(data.autoRun, s.checked?.limits?.[id], block?.cost),
+  );
+  const limitSays = useProject((s) => limitText(s.checked?.limits?.[id], t));
+  const from = useWireStart((s) => s.from);
+  // One result for all blocks each; the selectors below only read this block's share of it.
+  const wiredIn = usePipeline(
+    useShallow((s) => wiredPorts(s.edges, s.nodes).get(id)?.left ?? NO_PORTS),
+  );
+  const wiredOut = usePipeline(
+    useShallow((s) => wiredPorts(s.edges, s.nodes).get(id)?.right ?? NO_PORTS),
+  );
+  const missing = usePipeline(useShallow(() => factsNow(id, blocks).missing));
+  const blockedBy = useSyncExternalStore(onFactsChange, () => factsNow(id, blocks).blockedBy);
+
+  const live = run?.state ?? "idle";
+  const busy = live === "queued" || live === "running";
+  // `validate` lists nodes whose results are out of date; a live run state wins.
+  const state = isStale && !busy ? "stale" : live;
+  // Auto-run takes what is inside its limits.
+  const autoRun = useExecution((s) => s.autoRun);
+  const asksForRun = !(autoRun && byItself) && (state === "idle" || state === "stale");
+  // A manual run is told apart only where it shows.
+  const manual = useExecution((s) => (busy || asksForRun) && s.manualRunId !== null);
 
   const outputs = block === undefined ? [] : outputPorts(block, data.params);
 
-  // React Flow measures handles once: tell it when dots move along an arc, come or go.
-  const updateNodeInternals = useUpdateNodeInternals();
   const ports = outputs.map((p) => p.port_id).join();
-  const layout = `${wiredIn.join()}|${wiredOut.join()}|${String(block !== undefined)}|${ports}`;
-  useEffect(() => {
-    updateNodeInternals(id);
-  }, [id, layout, updateNodeInternals]);
+  useMeasuredHandles(
+    id,
+    `${wiredIn.join()}|${wiredOut.join()}|${String(block !== undefined)}|${ports}`,
+  );
 
   const pillView = usePills((s) => s.views[id] ?? "auto");
-  const editor = usePillEditor(id, data, blocks ?? []);
+  const { adds, ...editor } = usePillEditor(id, data, blocks ?? []);
   const onOpenChange = useCallback(
     (open: boolean) => {
       setPillsOpen(id, open);
+      if (!open) leavePill(id);
     },
     [id],
   );
+  const picked = usePills((s) => (s.focus?.nodeId === id ? s.focus.pillId : null));
+  const inPanel = usePanel((s) => s.open && s.nodeId === id);
+  /** The menu of the "+" is open. */
+  const [adding, setAdding] = useState(false);
+  // The settings to try are only asked for once the node is pointed at or has the focus.
+  const [near, setNear] = useState(false);
+  const comeNear = () => {
+    setNear(true);
+  };
   // A node that goes away, or loses its last pill, needs no room any more.
   const hasPills = pillCount(data) > 0;
   useEffect(
     () => () => {
       setPillsOpen(id, false);
+      leavePill(id);
     },
     [id, hasPills],
   );
+
+  // A pill that is removed under the pointer never says that the pointer has left it.
+  const pillIds = JSON.stringify(flattenPills(editor.pills).map(({ pill }) => pill.id));
+  useEffect(() => {
+    const { hovered } = usePillHover.getState();
+    if (hovered?.nodeId === id && !(JSON.parse(pillIds) as string[]).includes(hovered.pillId)) {
+      leavePill(id);
+    }
+  }, [id, pillIds]);
 
   if (blocks === undefined || block === undefined) return null; // the block list is still loading
 
@@ -524,7 +602,7 @@ export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
     const wire = from === null ? null : toConnection(from, { nodeId: id, id: port, type });
     if (wire === null || compatibility === undefined) return undefined;
     // Read, not subscribed: a subscription would redraw every node on every drag frame.
-    const { nodes } = usePipeline.getState();
+    const { nodes, edges } = usePipeline.getState();
     return refusal(wire, nodes, edges, blocks, compatibility) === null;
   };
   const widgetPorts = (
@@ -543,32 +621,29 @@ export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
       }));
   };
 
-  const live = run?.state ?? "idle";
-  const busy = live === "queued" || live === "running";
-  const state = isStale(id) && !busy ? "stale" : live;
   const isData = block.block_id === "data.dataset";
-  const noData = lacksData({ data } as PipelineNode);
+  const noData = lacksData(data);
 
   // Locked: what this block itself lacks. A failed run counts unless a block upstream is locked.
   const lacks = [
     ...(noData
       ? [t("canvas.lock.choose_dataset", { defaultValue: "Import or choose a dataset" })]
       : []),
-    ...missingInputs(id, block, { edges, execGroups }).map((p) => connectText(p, block, t)),
-    ...engineErrors(id, issues).map((i) => issueText(i, block.block_id, t)),
+    ...missing.map((p) => connectText(p, block, t)),
+    ...engineErrors(issues).map((i) => issueText(i, block.block_id, t)),
   ];
   const locked =
-    lacks.length === 0 && state === "error" && blockerId === null
-      ? [nodeErrorText(run?.error, t)]
+    lacks.length === 0 && state === "error" && blockedBy === undefined
+      ? [nodeErrorText(run?.error, t, block.block_id)]
       : lacks;
   const waitingFor =
-    lacks.length === 0 && blockerData !== undefined
+    lacks.length === 0 && blockedBy !== undefined
       ? t("canvas.waiting_for", {
-          name: nameOf(blockerData),
+          name: nameOf(blockedBy),
           defaultValue: "Waiting for {{name}}",
         })
       : undefined;
-  const runnable = project !== null && !isData && lacks.length === 0 && waitingFor === undefined;
+  const runnable = hasProject && !isData && lacks.length === 0 && waitingFor === undefined;
 
   const name = nameOf(data);
   const shortTitleKey = `${block.title_key.replace(/\.title$/, "")}.short_title`;
@@ -576,7 +651,7 @@ export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
     void startRun({ targets: [id], lane: "manual" });
   };
   let runControl: RingRunControl | undefined;
-  if (project !== null && !isData && busy) {
+  if (hasProject && !isData && busy) {
     runControl = {
       action: "stop",
       label: t("canvas.stop_block", { name }),
@@ -585,34 +660,25 @@ export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
       },
     };
   } else if (runnable) {
-    const estS = checked?.estS?.[id] ?? null;
     runControl = {
       action: "run",
       label:
-        estS !== null
+        estS !== null && estS >= SLOW_S
           ? t("canvas.run_block_est", { name, est: formatSeconds(estS) })
           : t("canvas.run_block", { name }),
       onTrigger: runHere,
     };
   }
-  // Auto-run takes what is inside its limits; a manual run already under way takes no second one.
-  const limits = checked?.limits?.[id];
-  const auto = autoRun && runsByItself(data.autoRun, limits, block.cost);
-  const waits = runnable && !auto && !manual && (state === "idle" || state === "stale");
+  const waits = runnable && asksForRun && !manual; // a manual run under way takes no second one
 
   const warnings = issues
-    .filter((i) => i.node_id === id && i.severity === "warning")
+    .filter((i) => i.severity === "warning")
     .map((i) => issueText(i, block.block_id, t));
 
   // A block pinned to wait, or with Auto-run off, waits whatever its size: then no limit is named.
-  const limit = autoRun && data.autoRun == null ? limitText(limits, t) : null;
+  const limit = autoRun && data.autoRun == null ? limitSays : null;
   const waitText =
-    limit === null
-      ? t("canvas.waits_for_run", {
-          name,
-          defaultValue: "{{name}} waits for Run. Click to run it.",
-        })
-      : `${limit} ${t("canvas.click_to_run", { defaultValue: "Click to run it." })}`;
+    limit === null ? t("canvas.waits_for_run", { name }) : `${limit} ${t("canvas.click_to_run")}`;
 
   const handle = (port: WidgetPort, side: PortSide, place: PortPlace) => {
     const siblings = side === "in" ? block.inputs : outputs;
@@ -630,6 +696,11 @@ export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
   };
   const inputs = widgetPorts(block.inputs, "target", wiredIn);
   const outs = widgetPorts(outputs, "source", wiredOut);
+  const hasResults =
+    run?.stored === true && state === "done" && outputs.some((p) => p.port_type === "Results");
+  const settings = zoom === "near" ? settingsText(data, t) : "";
+  const summary =
+    zoom === "near" && hasResults ? <NodeSummary id={id} fallback={settings} /> : settings;
   const markers = (
     <>
       <NodeMarkers
@@ -641,6 +712,18 @@ export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
       {waits && limit !== null && <WaitingBlockHint nodeId={id} />}
     </>
   );
+
+  const knob =
+    adds !== undefined ? (
+      <AddKnob
+        label={t("canvas.pill.add", { name, defaultValue: "Add to {{name}}" })}
+        onOpenChange={setAdding}
+        {...adds}
+      />
+    ) : near &&
+      fitsExecGroup("one_of", { id, type: "library", position: { x: 0, y: 0 }, data }, []) ? (
+      <TryKnob nodeId={id} data={data} name={name} onOpenChange={setAdding} />
+    ) : null;
 
   if (hasPills) {
     const manualRun = busy && manual;
@@ -663,6 +746,8 @@ export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
         data-testid="block-widget"
         title={[name, waitingFor].filter((line) => line !== undefined).join("\n")}
         className="block-card relative"
+        onPointerEnter={comeNear}
+        onFocus={comeNear}
       >
         <PillNodeShell
           title={name}
@@ -671,9 +756,9 @@ export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
             <span
               data-testid="node-glyph"
               className="block transition-opacity duration-(--dur-3) ease-(--ease-out) group-has-[[data-testid=ring-run-control]:focus-visible]/node:invisible group-has-[[data-testid=ring-run-control]:hover]/node:invisible motion-reduce:transition-none"
-              style={{ opacity: pale ? 0.45 : hasResult ? 1 : 0.38 }}
+              style={{ opacity: pale ? DIM : hasResult ? 1 : PALE }}
             >
-              <Glyph name={block.block_id} />
+              <Glyph name={block.block_id} size={glyphSize(zoom)} />
             </span>
           }
           view={pillView}
@@ -682,22 +767,33 @@ export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
           }}
           onOpenChange={onOpenChange}
           onOpenPanel={(pillId) => {
-            if (pillId !== undefined) usePills.setState({ focus: { nodeId: id, pillId } });
+            if (pillId !== undefined) {
+              usePills.setState({ focus: { nodeId: id, pillId } });
+              if (adds === undefined) usePillEdit.setState({ asked: true });
+            } else if (adds === undefined && picked !== null) {
+              usePills.setState({ focus: null }); // the whole block, not the last setting of it
+            }
             openBlockPanel(id);
           }}
+          onPickPill={(pillId) => {
+            usePills.setState({ focus: { nodeId: id, pillId } });
+            usePanel.getState().followNode(id);
+          }}
+          picked={selected || inPanel ? picked : null}
+          onHoverPill={({ pill, level }, over) => {
+            if (over) hoverPill({ nodeId: id, pillId: pill.id, level });
+            else leavePill(id, pill.id);
+          }}
+          knob={knob}
+          held={adding}
           {...editor}
-          pills={editor.pills.map((pill) =>
-            withStatus(
-              pill,
-              issues.filter((i) => i.node_id === id),
-              block.block_id,
-              t,
-            ),
-          )}
+          pills={editor.pills.map((pill) => withStatus(pill, issues, block.block_id, t))}
           status={status}
           running={manualRun}
           progress={live === "queued" ? 0 : run?.progress}
           selected={selected}
+          zoom={zoom}
+          summary={summary}
         >
           <SidePorts side="in" ports={inputs} {...side} />
           <SidePorts side="out" ports={outs} {...side} />
@@ -732,7 +828,7 @@ export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
     );
   }
   return (
-    <div className="relative">
+    <div className="group/node relative" onPointerEnter={comeNear} onFocus={comeNear}>
       <BlockWidget
         glyph={block.block_id}
         titleKey={block.title_key}
@@ -758,10 +854,13 @@ export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
         inputs={inputs}
         outputs={outs}
         scale={scale}
+        zoom={zoom}
+        summary={summary}
         runControl={runControl}
         portSlot={handle}
       />
+      {knob}
       {markers}
     </div>
   );
-}
+});

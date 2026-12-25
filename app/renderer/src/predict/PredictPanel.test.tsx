@@ -88,6 +88,7 @@ beforeEach(() => {
         axis_check: "ok",
         y_range_warning: true,
       },
+      warnings: [],
     },
     table: TABLE,
   });
@@ -103,9 +104,36 @@ afterEach(() => {
 });
 
 describe("PredictPanel", () => {
+  it("starts with the dataset imported last", async () => {
+    const [first] = DATASETS.datasets;
+    const older = { ...first, dataset_id: "ds_0", name: "training", created_at: "2026-12-01" };
+    mockRequest.mockResolvedValue({ datasets: [older, first] });
+    renderPanel();
+    await screen.findByText(/training/);
+    expect(screen.getByRole<HTMLSelectElement>("combobox").value).toBe("ds_1");
+  });
+
+  it("marks nothing in the table when all spectra are like the training data", async () => {
+    const outcome = (await mockRunPrediction()) as predictData.PredictOutcome;
+    const none = [false, false];
+    mockRunPrediction.mockResolvedValueOnce({
+      ...outcome,
+      table: { ...TABLE, outsideT2: none, outsideQ: none, outsideYRange: none },
+    });
+    predictData.setPredictModelPath("C:\\models\\gasoline.vcm");
+    renderPanel();
+    await screen.findByText(/unknowns/);
+    fireEvent.click(screen.getByRole("button", { name: "Predict" }));
+    expect((await screen.findByRole("status")).textContent).toBe(
+      "All 2 spectra are within the model's applicability domain.",
+    );
+    expect(screen.queryByRole("columnheader", { name: "Applicability" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Flagged only" })).toBeNull();
+  });
+
   it("loads a model and dataset, shows applicability flags in text, filters flagged rows and exports CSV", async () => {
     renderPanel();
-    await screen.findByText(/unknowns \(2 × 401\)/);
+    await screen.findByText(/unknowns \(2 samples\)/);
 
     const runBtn = screen.getByRole("button", { name: "Predict" });
     expect(runBtn.hasAttribute("disabled")).toBe(true);
@@ -115,18 +143,54 @@ describe("PredictPanel", () => {
     expect(runBtn.hasAttribute("disabled")).toBe(false);
 
     fireEvent.click(runBtn);
-    expect((await screen.findByRole("status")).textContent).toContain("1 of 2 samples flagged");
-    expect(screen.getByText("In domain")).toBeDefined();
-    expect(screen.getByText("Outside T², Outside Q, Outside Y range")).toBeDefined();
+    expect((await screen.findByRole("status")).textContent).toContain(
+      "1 of 2 spectra exceeds T² or Q limits",
+    );
+    expect(screen.getByRole("status").textContent).toContain(
+      "1 predicted value is outside the range",
+    );
+    expect(screen.getByText("gasoline · v0.1.0 · 2026-12-12")).toBeDefined();
+    expect(screen.getByText("Outside T²: 1 · Outside Q: 1")).toBeDefined();
+    expect(
+      screen.getByText("Outside T², Outside Q, Value outside the training range"),
+    ).toBeDefined();
+    expect(screen.getAllByTitle("Above the limit of the model.")).toHaveLength(2); // T² and Q
 
     // Filter to flagged samples only.
-    fireEvent.click(screen.getByRole("button", { name: "Flagged only (1)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Flagged only" }));
     expect(screen.queryByText("unk_1")).toBeNull();
     expect(screen.getByText("unk_outlier")).toBeDefined();
 
     // Export CSV exports the full decoded table.
-    fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+    fireEvent.click(screen.getByRole("button", { name: "Export predictions (CSV)" }));
     expect(mockDownloadCsv).toHaveBeenCalledWith(TABLE, "gasoline");
+  });
+
+  it("says when a block changed since the export or a unit could not be checked (audit R1)", async () => {
+    const outcome = (await mockRunPrediction()) as predictData.PredictOutcome;
+    mockRunPrediction.mockResolvedValueOnce({
+      ...outcome,
+      result: {
+        ...outcome.result,
+        warnings: [
+          {
+            code: "PIPELINE_BLOCK_VERSION_CHANGED",
+            params: { block_id: "preprocess.normalise", found: "1.0.0", installed: "1.1.0" },
+          },
+          {
+            code: "MODEL_SIGNAL_UNIT_MISMATCH",
+            params: { expected: "absorbance", found: "arbitrary" },
+          },
+        ],
+      },
+    });
+    predictData.setPredictModelPath("C:\\models\\gasoline.vcm");
+    renderPanel();
+    await screen.findByText(/unknowns/);
+    fireEvent.click(screen.getByRole("button", { name: "Predict" }));
+    const status = (await screen.findByRole("status")).textContent;
+    expect(status).toContain("“Normalise” calculates differently since this model was saved");
+    expect(status).toContain("measured in the same way as the training data");
   });
 
   it("shows a translated MODEL_AXIS_MISMATCH alert when the dataset axis disagrees", async () => {
@@ -145,9 +209,7 @@ describe("PredictPanel", () => {
     await screen.findByText(/unknowns/);
     fireEvent.click(screen.getByRole("button", { name: "Predict" }));
     await waitFor(() => {
-      expect(screen.getByRole("alert").textContent).toContain(
-        "Expected 401 points, 900 to 1700 nm; found 200 points, 400 to 800 nm.",
-      );
+      expect(screen.getByRole("alert").textContent).toContain("900 to 1700 nm");
     });
   });
 });

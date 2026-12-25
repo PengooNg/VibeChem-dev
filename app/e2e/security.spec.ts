@@ -96,8 +96,10 @@ test("the packaged page follows the Electron security checklist (TECH_STACK.md Â
         "discardReport",
         "dismissRecovery",
         "engine",
+        "example",
         "exampleData",
         "nativeEdit",
+        "onAppMenu",
         "onEngineStatus",
         "onMenuCommand",
         "onPopoutClosed",
@@ -107,9 +109,13 @@ test("the packaged page follows the Electron security checklist (TECH_STACK.md Â
         "pathForFile",
         "pickDataFile",
         "pickFolder",
+        "pickMenuItem",
         "pickModelFile",
+        "pickProjectArchive",
         "printReportPdf",
         "profiles",
+        "project",
+        "readSettings",
         "recoveryStatus",
         "reportDiagnostics",
         "reportTempPath",
@@ -121,10 +127,28 @@ test("the packaged page follows the Electron security checklist (TECH_STACK.md Â
         "setTheme",
         "setUpdateCheck",
         "syncMenuState",
-        "translations",
         "trashPipelineFile",
         "updateStatus",
       ]);
+      // The two that are groups of methods hold these and no more.
+      const groups = await page.evaluate(() => {
+        const { example, project } = (
+          globalThis as unknown as { vibechem: Record<"example" | "project", object> }
+        ).vibechem;
+        return { example: Object.keys(example).sort(), project: Object.keys(project).sort() };
+      });
+      expect(groups).toEqual({
+        example: ["list", "prepare"],
+        project: [
+          "adoptScratch",
+          "cleanupScratch",
+          "confirmUnsaved",
+          "createScratch",
+          "onSaveBeforeClose",
+          "setUnsavedScratch",
+          "showInFolder",
+        ],
+      });
     });
     await test.step("engine on 127.0.0.1 answers only with the session token", async () => {
       await expect.poll(() => health(page, true), { timeout: 90_000 }).toBe(200);

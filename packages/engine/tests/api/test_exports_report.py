@@ -23,7 +23,7 @@ from vibechem_engine import references
 from vibechem_engine.cache import ResultCache
 from vibechem_engine.figures import FigureSpec, render_figure
 from vibechem_engine.project import cache_dir
-from vibechem_engine.report import reference_keys
+from vibechem_engine.report import ReportOptions, _Names, reference_keys  # pyright: ignore[reportPrivateUsage]
 from vibechem_engine.report_text import TEXT
 from vibechem_engine.runners.cached import decode
 
@@ -229,8 +229,12 @@ def test_report_export_matches_stored_results_and_is_self_contained(
     _assert_self_contained(html)
 
     # Metrics: every stored metric appears with its stored value (relative 1e-7).
+    metric_table = _section(html, "metrics")
     for name, value in metrics.items():
-        match = re.search(rf'<tr><td>{re.escape(name)}</td><td class="num">([^<]+)</td></tr>', html)
+        title = _Names(ReportOptions()).metric(name)
+        match = re.search(
+            rf'<tr><td>{re.escape(title)}</td><td class="num">([^<]+)</td></tr>', metric_table
+        )
         assert match is not None, name
         if value is None:
             assert match.group(1) == TEXT["en"]["not_a_number"]
@@ -239,7 +243,7 @@ def test_report_export_matches_stored_results_and_is_self_contained(
 
     # Outer-fold table: one row per stored outer fold with the stored details values.
     outer_body = re.search(
-        r"<thead><tr>\s*<th>Fold</th>\s*<th>Repeat</th>.*?</thead>\s*<tbody>(.*?)</tbody>",
+        r"<thead><tr>\s*<th>Fold</th>\s*<th>Preprocessing</th>.*?</thead>\s*<tbody>(.*?)</tbody>",
         html,
         re.DOTALL,
     )
@@ -248,32 +252,28 @@ def test_report_export_matches_stored_results_and_is_self_contained(
     assert len(outer_rows) == len(outer)
     for row, entry in zip(outer_rows, outer, strict=True):
         cells = _cells(row)
-        assert len(cells) == 5
-        assert int(cells[0]) == entry["fold"]
-        assert int(cells[1]) == entry["repeat"]
-        assert cells[2] == str(entry["chain"])
-        assert int(cells[3]) == entry["n_lv"]
-        assert float(cells[4]) == pytest.approx(entry["inner_rmsecv"], rel=1e-7)
+        assert len(cells) == 4
+        assert int(cells[0]) == entry["fold"] + 1  # counted from 1, as in the app
+        assert (entry["chain"], cells[1]) == ("[]", TEXT["en"]["no_preprocessing"])
+        assert int(cells[2]) == entry["n_lv"]
+        assert float(cells[3]) == pytest.approx(entry["inner_rmsecv"], rel=1e-7)
 
-    # Predictions table: columns in stored order and every shown row equal to the stored data.
-    predictions = _section(html, "predictions")
-    assert (
-        TEXT["en"]["showing_rows"].format(shown=min(200, stored.num_rows), total=stored.num_rows)
-        in predictions
-    )
-    headers = [unescape(name) for name in re.findall(r"<th>(.*?)</th>", predictions, re.DOTALL)]
-    stored_columns = stored.column_names[:12]
-    assert headers == stored_columns
+    # Predictions table: columns in stored order and every row equal to the stored data. The row
+    # number, the one repeat and the outer LVs (in the table above) are left out.
+    predictions = _section(html, "diagnostics").partition("<h3>Predictions</h3>")[2]
+    left_out = ("row_index", "repeat", "n_lv")
+    stored_columns = [name for name in stored.column_names if name not in left_out]
+    headers = [unescape(name) for name in re.findall(r"<th(?: [^>]*)?>(.*?)</th>", predictions)]
+    names = _Names(ReportOptions())
+    assert headers == ["Sample", *(names.column(name) for name in stored_columns[1:])]
     body = re.search(r"<tbody>(.*?)</tbody>", predictions, re.DOTALL)
     assert body is not None
-    shown = min(200, stored.num_rows)
     rows = re.findall(r"<tr>(.*?)</tr>", body.group(1), re.DOTALL)
-    assert len(rows) == shown
-    expected_columns = [stored.column(name).to_pylist()[:shown] for name in stored_columns]
+    assert len(rows) == stored.num_rows
+    columns = {name: stored.column(name).to_pylist() for name in stored_columns}
+    columns["fold"] = [fold + 1 for fold in columns["fold"]]
     for index, row in enumerate(rows):
-        cells = _cells(row)
-        expected = [_format_cell(column[index]) for column in expected_columns]
-        assert cells == expected, index
+        assert _cells(row) == [_format_cell(column[index]) for column in columns.values()], index
 
     # Bibliography: exactly the cited blocks' references, formatted list + BibTeX block.
     registry = default_registry()
@@ -307,15 +307,15 @@ def test_report_export_matches_stored_results_and_is_self_contained(
     assert ris_text.count("TY  - ") == len(expected_keys)
     assert ris_text.count("ER  - ") == len(expected_keys)
 
-    # JA and VI render complete localized documents that differ from EN.
+    # JA, VI and ZH render complete localized documents that differ from EN.
     rendered = {html}
-    for language in ("ja", "vi"):
+    for language in ("ja", "vi", "zh"):
         localized = _exported_html(
             proj, doc, tmp_path / f"report-{language}.html", language=language
         )
         assert f'<html lang="{language}">' in localized
-        assert TEXT[language]["title"] in localized
-        assert TEXT[language]["section_provenance"] in localized
+        assert TEXT[language]["title"].partition("{date}")[0] in localized
+        assert TEXT[language]["section_repeat"] in localized
         assert TEXT[language]["section_methods"] in localized
         assert localized not in rendered
         rendered.add(localized)
@@ -422,4 +422,50 @@ def test_report_export_refusals(client: Any, auth: dict[str, str], tmp_path: Pat
     body = check_error(post(), 422, "REQUEST_INVALID")
     assert body["params"]["errors"][0]["location"] == "body.node_id"
     assert "Run the pipeline first" in body["params"]["errors"][0]["detail"]
+    assert not out.exists()
+
+
+@pytest.mark.parametrize("language", ["en", "ja", "vi", "zh"])
+def test_preview_before_any_run_is_a_notice_and_the_export_is_refused(
+    client: Any, auth: dict[str, str], tmp_path: Path, language: str
+) -> None:
+    """The report dialog opens on a pipeline that never ran: nothing to show is no bad request."""
+    proj = Project(client, auth, tmp_path / "new.vibechem")
+    doc = _cv_pipeline(proj, proj.import_csv().json()["dataset_id"])
+    out = tmp_path / "report.html"
+
+    def post(route: str, options: dict[str, Any], **extra: Any) -> Any:
+        body = {"pipeline_id": doc["pipeline_id"], "options": options, **extra}
+        return proj.client.post(f"{proj.url}/{route}", json=body, headers=proj.auth)
+
+    ranges: list[tuple[dict[str, Any], dict[str, Any], str]] = [
+        ({"scope": "pipeline"}, {}, "body.options.scope"),
+        ({"scope": "project"}, {}, "body.options.scope"),
+        ({"scope": "project"}, {"pipeline_id": None}, "body.options.scope"),
+        ({"scope": "single_block", "node_id": "nd_cv"}, {}, "body.options.node_id"),
+        ({"scope": "selected_blocks", "node_ids": ["nd_pls", "nd_cv"]}, {}, "body.options.node_ids"),
+        ({}, {"node_id": "nd_cv"}, "body.node_id"),
+    ]  # fmt: skip
+    for options, extra, location in ranges:
+        for fmt in ("html", "md", "txt"):
+            shown = post("exports/preview", {**options, "language": language}, format=fmt, **extra)
+            assert shown.status_code == 200, shown.text
+            html = shown.json()["html"]
+            assert TEXT[language]["no_results"] in unescape(html)
+            assert "<table" not in html
+            assert "<script" not in html
+        # a file without results is still refused
+        kind = {"kind": "report", "format": "html", "output_path": str(out)}
+        body = check_error(post("exports", options, **kind, **extra), 422, "REQUEST_INVALID")
+        assert body["params"]["errors"][0]["location"] == location, options
+
+    # a request that is wrong stays wrong
+    for options, extra in (
+        ({"scope": "single_block", "node_id": "nd_gone"}, {}),
+        ({"scope": "selected_blocks", "node_ids": ["nd_cv", "nd_gone"]}, {}),
+        ({"scope": "pipeline"}, {"node_id": "nd_gone"}),
+        ({"scope": "pipeline"}, {"pipeline_id": "ppl_gone"}),
+        ({"scope": "nope"}, {}),
+    ):
+        check_error(post("exports/preview", options, **extra), 422, "REQUEST_INVALID")
     assert not out.exists()

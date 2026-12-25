@@ -8,7 +8,7 @@ import { EngineRequestError } from "@/api/client";
 import type { PipelineFile } from "./pipeline";
 import { usePills, usePipeline } from "./pipeline";
 import { markSaved, useProject } from "./project";
-import type { JobRun, JobStatus } from "./run";
+import { type JobRun, type JobStatus, useRun } from "./run";
 import {
   activate,
   close,
@@ -54,6 +54,8 @@ const store = vi.hoisted(() => ({
   /** What `POST …/validate` answers. */
   validate: () => Promise.resolve<{ valid?: boolean }>({}),
 }));
+const toasted = vi.hoisted(() => vi.fn());
+vi.mock("sonner", () => ({ toast: { success: toasted } }));
 const runAuto = vi.hoisted(() => vi.fn(() => Promise.resolve()));
 vi.mock("./execution", () => ({ runAuto }));
 vi.mock("@/api/client", () => ({
@@ -111,6 +113,10 @@ vi.mock("@/api/client", () => ({
     if (method === "put") {
       store.docs.set(id, o.body as PipelineFile);
       return Promise.resolve(o.body);
+    }
+    if (route.endsWith("{run_id}")) {
+      store.log.push(`stop ${(o.path as { run_id?: string }).run_id ?? ""}`);
+      return Promise.resolve(undefined);
     }
     store.log.push(`delete ${id}`);
     if (store.deleteError !== null) return Promise.reject(store.deleteError);
@@ -240,6 +246,30 @@ describe("tabs", () => {
     expect(trash).toHaveBeenCalledWith("demo-project", "ppl_2", "Two");
     expect(store.log).toEqual(["trash ppl_2", "delete ppl_2"]);
     expect(useTabs.getState().open).toEqual(["ppl_1"]);
+    expect(toasted).toHaveBeenLastCalledWith("Moved Two to trash");
+  });
+
+  it("says nothing about the bin where there is none", async () => {
+    toasted.mockClear();
+    await close("ppl_2");
+    expect(store.deleted).toEqual(["ppl_2"]);
+    expect(toasted).not.toHaveBeenCalled();
+  });
+
+  it("stops the run of a closed pipeline, not those of others", async () => {
+    const job = (runId: string, pipelineId: string, status: string) => ({
+      [runId]: { runId, pipelineId, status },
+    });
+    useRun.setState({
+      jobs: {
+        ...job("run_1", "ppl_2", "succeeded"),
+        ...job("run_2", "ppl_2", "running"),
+        ...job("run_3", "ppl_1", "running"),
+      } as never,
+    });
+    await close("ppl_2");
+    expect(store.log).toEqual(["stop run_2", "delete ppl_2"]);
+    useRun.setState({ jobs: {} });
   });
 
   it("keeps the tab and shows the error when the engine cannot remove it (including 404)", async () => {

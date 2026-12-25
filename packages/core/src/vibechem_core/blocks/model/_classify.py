@@ -37,7 +37,7 @@ def class_data(
     spectra: SpectralDataset, *, min_per_class: int | None = None
 ) -> tuple[NDArray[np.float64], NDArray[np.int64], list[str], NDArray[np.str_]]:
     """Checked X, class codes, sorted class names and raw labels for a classifier fit."""
-    if spectra.classes is None:
+    if spectra.classes is None or any(not c.strip() for c in spectra.classes):
         raise BlockInputError(
             BLOCK_INPUT_REQUIREMENT_MISSING, {"port_id": "spectra", "requirement": "classes"}
         )
@@ -213,11 +213,11 @@ def _scores_for(model_type: str, state: State, X: NDArray[np.float64]) -> NDArra
         model.fit(a["X_train"], a["y_codes"])
         return np.asarray(model.predict_proba(X), dtype=np.float64)
     if model_type == "simca":
-        return 1.0 - _simca_distances(state, X)[2]
+        return 1.0 - class_distances(state, X)[2]
     raise ValueError(f"unknown classifier model_type {model_type!r}")
 
 
-def _simca_distances(
+def class_distances(
     state: State, X: NDArray[np.float64]
 ) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
     from vibechem_core.blocks.explore.pca import PCA, PCAParams  # noqa: PLC0415
@@ -266,7 +266,7 @@ def simca_distances(
     state: State, spectra: SpectralDataset
 ) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
     """Per-class T², Q and relative distance d, each ``(n, G)``, for a SIMCA state."""
-    return _simca_distances(state, _checked_X(spectra, state))
+    return class_distances(state, _checked_X(spectra, state))
 
 
 def simca_membership(state: State, scores: NDArray[np.float64]) -> dict[str, NDArray[np.bool_]]:
@@ -337,4 +337,10 @@ def truncate_classifier(state: State, n_lv: int) -> State:
     a["loadings"] = a["loadings"][:, :n_lv]
     a["sweep_coef"] = a["sweep_coef"][:n_lv, :, :n_lv]
     a["sweep_intercept"] = a["sweep_intercept"][:n_lv, :]
-    return State({**state.values, "n_components": n_lv}, a, fitted_rows=state.fitted_rows)
+    return State(
+        {**state.values, "n_components": n_lv},
+        a,
+        fitted_rows=state.fitted_rows,
+        block_id=state.block_id,
+        block_version=state.block_version,
+    )

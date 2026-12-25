@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import { type BoxGroup, boxViolin, histogramKde, paddedRange } from "@/plots/explorationData";
 import { categoricalColour } from "@/plots/palette";
+import { boxReadout, reading, readoutText } from "@/plots/readout";
 import { nearestPointIndex } from "@/plots/scatterData";
 
 import { formatNumber } from "./format";
@@ -32,7 +33,7 @@ function CategoryAxis({
     <>
       <div className="flex">
         {items.map(({ name, note }, i) => (
-          <div key={i} title={`${name} · ${note}`} className="min-w-0 flex-1 px-0.5 text-center">
+          <div key={i} title={`${name}: ${note}`} className="min-w-0 flex-1 px-0.5 text-center">
             <p className="text-foreground truncate">{name}</p>
             <p className="truncate tabular-nums">{note}</p>
           </div>
@@ -66,34 +67,32 @@ function BoxPlot({ data }: { data: PlotOf<"box"> }) {
   const boxes = useMemo(() => data.groups.map(boxOf), [data.groups]);
   const range = paddedRange(boxes.flatMap((b) => [b.lower, b.upper, ...b.outliers]));
   const line = { stroke: "var(--primary)", strokeWidth: 1.5 };
-  const read = (b: (typeof boxes)[number]) => {
-    const numbers = {
-      group: b.label,
-      count: b.count,
-      lower: formatNumber(b.lower),
-      upper: formatNumber(b.upper),
-      q1: formatNumber(b.q1),
-      median: formatNumber(b.median),
-      q3: formatNumber(b.q3),
-    };
-    return b.partial
-      ? t("viewers.plot.box_range", {
-          defaultValue:
-            "{{group}} · n={{count}} · {{lower}} to {{upper}} · Q1={{q1}} · median={{median}} · Q3={{q3}}",
-          ...numbers,
-        })
-      : t("plots.exploration.readout_box", { ...numbers, outliers: b.outliers.length });
-  };
+  const read = (b: (typeof boxes)[number]) =>
+    boxReadout(
+      { ...b, outliers: b.partial ? undefined : b.outliers.length },
+      (value) => formatNumber(value),
+      t,
+    );
+  const [at, setAt] = useState(-1);
+  const hovered = boxes[at];
   return (
     <PlotFrame
-      summary={boxes.map(read).join("; ")}
+      summary={boxes.map((b) => readoutText(read(b))).join("; ")}
+      onPointer={(pointer) => {
+        setAt(pointer === null ? -1 : Math.floor((pointer.x / WIDTH) * boxes.length));
+      }}
+      readout={hovered === undefined || hovered.count === 0 ? null : read(hovered)}
+      values={5}
       yLabel={data.yLabel}
       yMin={formatNumber(range[0])}
       yMax={formatNumber(range[1])}
       xAxis={
         <CategoryAxis
           label={data.xLabel}
-          items={boxes.map((b) => ({ name: b.label, note: `n=${formatNumber(b.count)}` }))}
+          items={boxes.map((b) => ({
+            name: b.label,
+            note: t("viewers.plot.values", { n: formatNumber(b.count) }),
+          }))}
         />
       }
     >
@@ -103,7 +102,6 @@ function BoxPlot({ data }: { data: PlotOf<"box"> }) {
         const y = (value: number) => toY(value, range);
         return (
           <g key={i} data-box={b.label}>
-            <title>{read(b)}</title>
             <line x1={centre} x2={centre} y1={y(b.upper)} y2={y(b.q3)} {...line} />
             <line x1={centre} x2={centre} y1={y(b.q1)} y2={y(b.lower)} {...line} />
             <rect
@@ -292,6 +290,17 @@ function Scatter({ data }: { data: PlotOf<"scatter"> }) {
         yMax={yTo}
         xAxis={<RangeAxis from={xFrom} to={xTo} label={data.xLabel} />}
         onPointer={setPointer}
+        readout={
+          point === undefined
+            ? null
+            : {
+                ...(point.label === undefined ? {} : { name: point.label }),
+                values: [
+                  reading(data.xLabel, formatNumber(point.x, 4)),
+                  reading(data.yLabel, formatNumber(point.y, 4)),
+                ],
+              }
+        }
       >
         {data.reference !== undefined && (
           <line
@@ -316,15 +325,6 @@ function Scatter({ data }: { data: PlotOf<"scatter"> }) {
           />
         ))}
       </PlotFrame>
-      <p className="text-muted-foreground mt-1.5 min-h-4 text-xs break-words tabular-nums">
-        {point === undefined
-          ? t("plots.exploration.hover_hint")
-          : [
-              ...(point.label === undefined ? [] : [point.label]),
-              `${data.xLabel} ${formatNumber(point.x, 4)}`,
-              `${data.yLabel} ${formatNumber(point.y, 4)}`,
-            ].join(" · ")}
-      </p>
     </>
   );
 }

@@ -42,7 +42,7 @@ const importWindow = (window: Page) => window.getByRole("dialog", { name: "Impor
 const sourceWindow = (window: Page) => window.getByRole("dialog", { name: "Change data source" });
 const importButton = (window: Page) =>
   window.getByRole("banner").getByRole("button", { name: "Import data" });
-const submit = (panel: Locator) => panel.getByRole("button", { name: "Import", exact: true });
+const submit = (panel: Locator) => panel.getByRole("button", { name: /^Import/ });
 const blocks = (window: Page) => window.locator(".react-flow__node");
 const outPort = (window: Page, id: string, port: string) =>
   nodeOnCanvas(window, id).locator(`.react-flow__handle.source[data-handleid="${port}"]`);
@@ -88,7 +88,7 @@ async function openImport(app: ElectronApplication, window: Page, path: string):
   await answerDialog(app, path);
   await importButton(window).click();
   const panel = importWindow(window);
-  await expect(panel.getByText(/^Read in/)).toBeVisible({ timeout: 30_000 });
+  await expect(submit(panel)).toBeEnabled({ timeout: 30_000 });
   return panel;
 }
 
@@ -192,7 +192,7 @@ test("the import window opens centred beside the block menu and gives the focus 
 
     // The start screen's own button is drawn anew: an Import button gets the focus, never `body`.
     await window.getByRole("main").getByRole("button", { name: "Import data" }).click();
-    await expect(panel.getByText(/^Read in/)).toBeVisible({ timeout: 30_000 });
+    await expect(submit(panel)).toBeEnabled({ timeout: 30_000 });
     await window.keyboard.press("Escape");
     await expect(panel).toHaveCount(0);
     await expect(window.locator("button:focus")).toHaveText("Import data");
@@ -211,16 +211,19 @@ test("the table edits the roles, and its spectral columns fold into sparklines",
       await expect(panel.getByText(name)).toHaveCount(0);
     }
 
-    const summary = panel.getByText(/samples × /);
-    await expect(summary).toHaveText("60 samples × 401 variables, 1 target, 0 missing");
+    const summary = panel.getByTestId("import-summary");
+    const withOctane =
+      "60 samples, 401 variables from 900 to 1700 nm. Reference value (Y): octane. 0 missing";
+    await expect(summary).toHaveText(withOctane);
+    await expect(submit(panel)).toHaveText("Import 60 samples");
     const octane = panel.getByRole("combobox", { name: "octane" });
     await expect(octane).toHaveValue("y");
-    await octane.selectOption({ label: "Info" });
+    await octane.selectOption({ label: "Metadata" });
     await expect(octane).toHaveValue("info");
-    await expect(summary).toHaveText("60 samples × 401 variables, 0 targets, 0 missing");
-    await octane.selectOption({ label: "Target (Y)" });
-    await expect(summary).toHaveText("60 samples × 401 variables, 1 target, 0 missing");
-    await octane.selectOption({ label: "Info" });
+    await expect(summary).toHaveText("60 samples, 401 variables from 900 to 1700 nm. 0 missing");
+    await octane.selectOption({ label: "Reference value (Y)" });
+    await expect(summary).toHaveText(withOctane);
+    await octane.selectOption({ label: "Metadata" });
 
     // Folded: one column for 401, with a line per row that really has a path.
     const spectra = panel.getByRole("img", { name: /^Spectrum of row \d+, 900 … 1700$/ });
@@ -229,7 +232,7 @@ test("the table edits the roles, and its spectral columns fold into sparklines",
     await expect(spectra).toHaveCount(20);
     await expect(spectra.first().locator("path")).toHaveAttribute("d", /^M[\d. ]+L/);
 
-    const expand = panel.getByRole("button", { name: "Expand" });
+    const expand = panel.getByRole("button", { name: "Show columns" });
     await expect(expand).toHaveAttribute("aria-expanded", "false");
     await expand.click();
     await expect(spectra).toHaveCount(0);
@@ -239,7 +242,7 @@ test("the table edits the roles, and its spectral columns fold into sparklines",
     await panel.getByRole("button", { name: "Show more (351 hidden)" }).click();
     await expect(panel.getByRole("combobox", { name: "1000", exact: true })).toBeAttached();
 
-    const fold = panel.getByRole("button", { name: "Fold", exact: true });
+    const fold = panel.getByRole("button", { name: "Hide columns" });
     await expect(fold).toHaveAttribute("aria-expanded", "true");
     await fold.click();
     await expect(folded).toHaveValue("features");
@@ -261,25 +264,27 @@ test("the reading rules show what was found and read the file again", async () =
     await newProject(window);
     const path = await writeHarvest(folder, { delimiter: ";", decimal: "," });
     const panel = await openImport(app, window, path);
-    const summary = panel.getByText(/samples × /);
-    const whole = "24 samples × 31 variables, 1 target, 0 missing";
+    const summary = panel.getByTestId("import-summary");
+    const whole =
+      "24 samples, 31 variables from 900 to 1200 nm. Reference value (Y): protein. 0 missing";
     await expect(summary).toHaveText(whole);
 
-    const rules = panel.getByRole("region", { name: "How the file is read" });
+    const rules = panel.getByRole("region", { name: "Reading options" });
+    await rules.getByRole("button", { name: "Reading options" }).click(); // no doubt: folded
     const chosen = (label: string) =>
       rules.getByRole("combobox", { name: label }).locator("option:checked");
-    await expect(chosen("Decimal")).toHaveText("Auto: Comma (,)");
-    await expect(chosen("Delimiter")).toHaveText("Auto: Semicolon (;)");
-    await expect(chosen("Encoding")).toHaveText("Auto: UTF-8");
+    await expect(chosen("Decimal sign")).toHaveText("Auto: Comma (,)");
+    await expect(chosen("Column separator")).toHaveText("Auto: Semicolon (;)");
+    await expect(chosen("Text encoding")).toHaveText("Auto: UTF-8");
     const orientation = rules.getByRole("group", { name: "Orientation" });
     const inRows = orientation.getByRole("button", { name: "Samples in rows" });
     await expect(inRows).toHaveAttribute("aria-pressed", "true");
 
     // The user's own role outlives a read that finds the same columns.
-    await panel.getByRole("combobox", { name: "Farm" }).selectOption({ label: "Info" });
-    await rules.getByRole("combobox", { name: "Delimiter" }).selectOption(";");
-    await expect(panel.getByText(/^Read in/)).toBeVisible({ timeout: 30_000 });
-    await expect(chosen("Delimiter")).toHaveText("Semicolon (;)");
+    await panel.getByRole("combobox", { name: "Farm" }).selectOption({ label: "Metadata" });
+    await rules.getByRole("combobox", { name: "Column separator" }).selectOption(";");
+    await expect(submit(panel)).toBeEnabled({ timeout: 30_000 });
+    await expect(chosen("Column separator")).toHaveText("Semicolon (;)");
     await expect(summary).toHaveText(whole);
     await expect(panel.getByRole("combobox", { name: "Farm" })).toHaveValue("info");
 
@@ -290,7 +295,7 @@ test("the reading rules show what was found and read the file again", async () =
     await expect(summary).toHaveText(whole, { timeout: 30_000 });
 
     // A wrong rule says so and blocks the import; Auto puts it right in the same window.
-    const encoding = rules.getByRole("combobox", { name: "Encoding" });
+    const encoding = rules.getByRole("combobox", { name: "Text encoding" });
     await encoding.selectOption("utf-16");
     await expect(panel.getByRole("alert")).toBeVisible({ timeout: 30_000 });
     await expect(submit(panel)).toBeDisabled();
@@ -335,12 +340,13 @@ test("two overlapping named ranges become two ports that feed a cross-validated 
     await expect(outPort(window, "nd_src", "spectra")).toHaveCount(1);
 
     const panel = await openImport(app, window, await writeHarvest(folder));
-    const ranges = panel.getByRole("region", { name: "Spectral ranges" });
+    const ranges = panel.getByRole("region", { name: "Spectral range" });
     const names = ranges.getByRole("textbox", { name: "Range name" });
-    await expect(names).toHaveValue("900–1200");
-    await names.fill("NIR full");
+    await expect(names).toHaveCount(0); // one range is one output: it needs no name
     await ranges.getByRole("button", { name: "Add range" }).click();
     await expect(names).toHaveCount(2);
+    await expect(names.first()).toHaveValue("900–1200");
+    await names.first().fill("NIR full");
 
     // Two ranges of one name cannot be told apart.
     await names.nth(1).fill("NIR full");
@@ -349,13 +355,11 @@ test("two overlapping named ranges become two ports that feed a cross-validated 
     await names.nth(1).fill("NIR short");
     await expect(ranges.getByRole("alert")).toHaveCount(0);
 
-    // The slider moves by column, here with the keyboard, and stays inside the first range.
-    const first = ranges.getByRole("slider", { name: "First column, NIR short" });
+    // The ends are picked from the columns of the file.
+    const first = ranges.getByRole("slider", { name: "From, NIR short" });
     await expect(first).toHaveAttribute("aria-valuetext", "1050");
-    await first.focus();
-    for (let i = 0; i < 5; i++) await first.press("ArrowRight");
+    await first.fill("24"); // a slider steps through the columns
     await expect(first).toHaveAttribute("aria-valuetext", "1100");
-    await expect(ranges.getByText("1100 … 1200", { exact: true })).toBeVisible();
     await expect(ranges.getByText("11 variables")).toBeVisible();
     await expect(ranges.getByText("31 variables")).toBeVisible();
     await submit(panel).click();
@@ -401,14 +405,14 @@ test("two overlapping named ranges become two ports that feed a cross-validated 
     await expect(nodeOnCanvas(window, "nd_cv").locator('[data-state="done"]')).toBeVisible();
     // Each port carried its own range.
     for (const [id, shape, from] of [
-      ["nd_snv", "24 × 11", "1,100"],
+      ["nd_snv", "24 × 11", "1100"],
       ["nd_full", "24 × 31", "900"],
     ] as const) {
       await expectOutputShape(window, nodeOnCanvas(window, id).getByText("SNV"), shape);
       // Both blocks have the same name in the Data tab; Results shows the selected one.
       const results = await openDrawerTab(window, "Results");
       await expect(
-        results.getByRole("img", { name: new RegExp(`Wavelength.* ${from} to 1,200;`) }),
+        results.getByText(new RegExp(`^24 spectra, Wavelength.* ${from} to 1200;`)),
       ).toBeVisible({ timeout: 30_000 });
       await closeDrawer(window);
     }
@@ -437,20 +441,20 @@ test("a double-click on a Dataset block changes its data source", async () => {
     await inspect(window, dataset, sources);
     const gasoline = sources.getByRole("button", { name: /^Gasoline NIR/ });
     await expect(gasoline).toHaveAttribute("aria-current", "true");
-    await expect(gasoline).toContainText("60 × 401");
+    await expect(gasoline).toContainText("60 samples.");
     await window.keyboard.press("Escape");
     await expect(sources).toHaveCount(0);
     await expect(nodeOnCanvas(window, "nd_src")).toBeFocused();
     await expectDataset({ app, window }, dataset, datasetId);
 
-    // "Import new source…" fills this block; it does not add a second one.
+    // "Import other data…" fills this block; it does not add a second one.
     await inspect(window, dataset, sources);
     await answerDialog(app, await writeHarvest(folder));
-    await sources.getByRole("button", { name: "Import new source…" }).click();
+    await sources.getByRole("button", { name: "Import other data…" }).click();
     const panel = importWindow(window);
     await expect(sources).toHaveCount(0);
     await panel.getByRole("button", { name: "Add files…" }).click();
-    await expect(panel.getByText(/^Read in/)).toBeVisible({ timeout: 30_000 });
+    await expect(submit(panel)).toBeEnabled({ timeout: 30_000 });
     await submit(panel).click();
     await expect(panel).toHaveCount(0, { timeout: 30_000 });
     await expect(blocks(window)).toHaveCount(2);
@@ -523,16 +527,12 @@ test("two factors combine into one group: Cultivar × Farm", async () => {
       } else {
         await groupBy.getByRole("combobox").selectOption({ label: "Metadata column" });
       }
-      const chips = panel.getByRole("group", { name: "Group by columns" });
+      const chips = panel.locator('[data-param-id="group_column"]').getByRole("group");
       for (const name of ["Cultivar", "Farm"]) {
         const chip = chips.getByRole("button", { name, exact: true });
         await chip.click();
         await expect(chip).toHaveAttribute("aria-pressed", "true");
       }
-      await expect(panel.getByTestId("group-preview")).toHaveText("Cultivar × Farm");
-      await expect(panel.locator('[data-param-id="group_column"] input')).toHaveValue(
-        "Cultivar, Farm",
-      );
       await closeBlockPanel(window);
     }
     await expect
@@ -590,7 +590,7 @@ test("axe: no violation in the import and data source windows, day and night", a
       await panel.getByRole("button", { name: "Add range" }).click();
       await panel.getByRole("checkbox", { name: "Select Farm" }).check();
       await panel.getByRole("combobox", { name: "protein" }).selectOption("skip");
-      await panel.getByRole("button", { name: "Expand" }).first().click();
+      await panel.getByRole("button", { name: "Show columns" }).first().click();
       await scan(`${theme}, import window, edited and unfolded`);
       await window.keyboard.press("Escape");
       await expect(panel).toHaveCount(0);

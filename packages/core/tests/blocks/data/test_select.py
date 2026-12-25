@@ -9,10 +9,14 @@ import dataclasses
 import numpy as np
 import pytest
 
-from vibechem_core.block import BLOCK_PARAM_INVALID, parse_params
+from vibechem_core.block import (
+    BLOCK_INPUT_REQUIREMENT_MISSING,
+    BLOCK_PARAM_INVALID,
+    parse_params,
+)
 from vibechem_core.blocks.data.select import Select, SelectParams
 from vibechem_core.data import Axis, SpectralDataset
-from vibechem_core.errors import ParamError
+from vibechem_core.errors import BlockInputError, ParamError
 
 
 def make_dataset() -> SpectralDataset:
@@ -44,6 +48,7 @@ def test_metadata_and_default_keeps_everything() -> None:
         "row_sample_ids",
         "filter_column",
         "filter_values",
+        "drop_missing_y",
         "column_mode",
         "column_ranges",
         "reason",
@@ -268,3 +273,64 @@ def test_factor_filter_needs_the_replicate_or_class_it_names(name: str) -> None:
     with pytest.raises(ParamError) as info:
         Select().apply(data, params)
     assert info.value.params["param_id"] == "filter_column"
+
+
+# ---- rows without Y (audit F23) --------------------------------------------------------
+
+
+def with_y(y: object) -> SpectralDataset:
+    values = np.asarray(y, dtype=np.float64)
+    names = [f"y{j}" for j in range(values.shape[1])]
+    return dataclasses.replace(factors(), y=values, y_columns=names, y_units=["%"] * len(names))
+
+
+NAN = float("nan")
+TWO_Y = [[1, 2], [NAN, 2], [3, NAN], [4, 2], [NAN, NAN], [6, 2]]
+
+
+def test_rows_with_any_missing_y_are_dropped_and_the_rest_stays_aligned() -> None:
+    data = with_y(TWO_Y)
+    params = parse_params(SelectParams, {"drop_missing_y": True})
+    out = Select().apply(data, params)
+    rows = [0, 3, 5]
+    assert out.sample_ids == ("s0", "s3", "s5")
+    assert out.row_index.tolist() == [10, 13, 15]
+    assert out.group_ids == ("r1", "r2", "r3")
+    assert out.classes == ("low", "high", "high")
+    assert out.y is not None
+    assert out.y.tolist() == [[1, 2], [4, 2], [6, 2]]
+    assert out.metadata is not None
+    assert out.metadata["Farm"].tolist() == ["North", "North", "South"]
+    np.testing.assert_array_equal(out.X, data.X[rows])
+    assert out.history[-1] == "Select(rows=include 3, missing_y=3, cols=all 3, reason='')"
+
+
+def test_missing_y_is_kept_by_default_and_a_complete_y_loses_nothing() -> None:
+    kept_all = Select().apply(with_y(TWO_Y), SelectParams())
+    assert kept_all.n_samples == 6
+    assert kept_all.history[-1] == "Select(rows=include 6, cols=all 3, reason='')"
+    complete = with_y([[1], [2], [3], [4], [5], [6]])
+    out = Select().apply(complete, parse_params(SelectParams, {"drop_missing_y": True}))
+    assert out.n_samples == 6
+
+
+@pytest.mark.parametrize("row_mode", ["include", "exclude"])
+def test_missing_y_is_dropped_whatever_the_row_mode(row_mode: str) -> None:
+    values = {"row_mode": row_mode, "row_sample_ids": "s0, s1, s2", "drop_missing_y": True}
+    out = Select().apply(with_y(TWO_Y), parse_params(SelectParams, values))
+    assert out.sample_ids == (("s0",) if row_mode == "include" else ("s3", "s5"))
+
+
+def test_no_row_left_with_y_and_no_y_at_all_are_coded_errors() -> None:
+    params = parse_params(SelectParams, {"drop_missing_y": True})
+    with pytest.raises(ParamError) as nothing_left:
+        Select().apply(with_y([[NAN]] * 6), params)
+    assert nothing_left.value.code == BLOCK_PARAM_INVALID
+    assert dict(nothing_left.value.params) == {
+        "param_id": "drop_missing_y",
+        "reason": "constraint",
+    }
+    with pytest.raises(BlockInputError) as no_y:
+        Select().apply(factors(), params)
+    assert no_y.value.code == BLOCK_INPUT_REQUIREMENT_MISSING
+    assert dict(no_y.value.params) == {"port_id": "spectra", "requirement": "y"}

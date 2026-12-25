@@ -14,12 +14,18 @@ from pathlib import Path
 
 import cloudpickle
 import numpy as np
+import psutil
 import pytest
 import scipy.linalg
 from numpy.typing import NDArray
 from threadpoolctl import threadpool_info, threadpool_limits
 
-from vibechem_engine.executor import MappedArray, ProcessExecutor, task_seeds
+from vibechem_engine.executor import (
+    MappedArray,
+    ProcessExecutor,
+    sweep_spill_folders,
+    task_seeds,
+)
 
 # Workers cannot import this test module (pytest --import-mode=importlib): send its
 # task functions by value.
@@ -114,3 +120,21 @@ def test_results_identical_on_1_and_3_workers_and_in_process(
     assert results[1] == reference
     assert results[3] == reference
     assert len(set(reference)) == 9  # the seeds really differ per task
+
+
+def test_folders_of_killed_engines_go_and_those_of_running_ones_stay(tmp_path: Path) -> None:
+    gone = psutil.Popen([sys.executable, "-c", ""])
+    gone.wait()
+    names = {
+        "dead": f"vibechem_run_{gone.pid}_abc",
+        "mine": f"vibechem_run_{os.getpid()}_abc",
+        "old": "vibechem_run_k2x9",  # named before the process number was in it
+        "new": "vibechem_run_w7_1",
+        "other": "somebody_else",
+    }
+    for name in names.values():
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "a.npy").write_bytes(b"0")
+    os.utime(tmp_path / names["old"], (0, 0))
+    assert sweep_spill_folders(tmp_path) == 2
+    assert {f.name for f in tmp_path.iterdir()} == {names[k] for k in ("mine", "new", "other")}

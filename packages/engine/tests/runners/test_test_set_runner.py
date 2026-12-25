@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast
 
@@ -24,6 +25,8 @@ from vibechem_engine.compiler import compile_pipeline
 from vibechem_engine.executor import ProcessExecutor
 from vibechem_engine.runners import run_pipeline
 from vibechem_engine.runners.cached import decode, encode
+
+from .test_runners import ThreadExecutor
 
 
 def _node(node_id: str, block_id: str, params: dict[str, Any]) -> dict[str, Any]:
@@ -165,6 +168,86 @@ def test_a_test_branch_that_differs_from_the_training_chain_fails_loudly() -> No
     err = run.errors["ts:run"]
     assert isinstance(err, BlockInputError)
     assert err.code == "PIPELINE_TEST_BRANCH_MISMATCH"
+
+
+_CHOICES: dict[str, dict[str, Any]] = {
+    "ids": {"row_mode": "exclude", "row_sample_ids": "s3"},
+    "factor": {"filter_column": "site", "filter_values": "N"},
+}
+
+
+def _judged(sel: dict[str, Any], *wires: str, gaps: int = 0) -> list[str]:
+    """The sample IDs that ``test`` judged; ``new`` is an external dataset of 40 rows with
+    other sample IDs, ``gaps`` of them without a Y value."""
+    site = {"site": np.array(["N", "S"] * 20)}
+    known = replace(_spectra(40), metadata=site)
+    assert known.y is not None
+    y = known.y.copy()
+    y[:gaps] = np.nan
+    new = replace(known, source_id="ds_new", sample_ids=[f"n{i}" for i in range(40)], y=y)
+    ends = [tuple(end.split(".")) for wire in wires for end in wire.split(" > ")]
+    used = {node for node, _ in ends}
+    nodes = [
+        _node("src", "data.dataset", {"dataset_id": "ds_cal"}),
+        _node("new", "data.dataset", {"dataset_id": "ds_new"}),
+        _node("sel", "data.select", sel),
+        _node("sel2", "data.select", sel),
+        _node("split", "split.random", {"test_fraction": 0.5, "seed": 3}),
+        _node("pls", "model.pls", {"n_components": 2, "n_components_mode": "fixed"}),
+        _node("test", "validate.test_set", {}),
+    ]
+    wired = [(*a, *b) for a, b in zip(ends[::2], ends[1::2], strict=True)]
+    doc = _doc([n for n in nodes if n["node_id"] in used], cast(Any, wired))
+    data = {"ds_cal": known} | ({"ds_new": new} if "new" in used else {})
+    run = Pipeline(doc).run(data, seed=5, executor=ThreadExecutor())
+    assert run.status == "succeeded", dict(run.errors)
+    table = cast(Results, run.output("test", "results")).predictions
+    assert table is not None
+    return [str(s) for s in table["sample_id"]]
+
+
+TRAIN = ("src.spectra > sel.spectra", "sel.spectra > pls.spectra", "pls.model > test.model")
+
+
+@pytest.mark.parametrize("sel", _CHOICES.values(), ids=_CHOICES)
+def test_the_choice_of_training_rows_is_not_made_among_the_test_rows(sel: dict[str, Any]) -> None:
+    """Audit R3: the replay chose the rows of an external dataset with the filter of the training
+    data (20 of 40), or failed on a sample ID that only the training data have."""
+    assert _judged(sel, *TRAIN, "new.spectra > test.spectra") == [f"n{i}" for i in range(40)]
+    after_split = _judged(
+        sel,
+        "src.spectra > split.spectra",
+        "split.train > sel.spectra",
+        "sel.spectra > pls.spectra",
+        "pls.model > test.model",
+        "split.test > test.spectra",
+    )
+    assert len(after_split) == 20
+
+
+def test_rows_removed_on_the_way_to_the_test_set_stay_removed() -> None:
+    """Audit R3: before the split, or on the test branch itself, the choice is one of test rows."""
+    before_split = (
+        "src.spectra > sel.spectra",
+        "sel.spectra > split.spectra",
+        "split.train > pls.spectra",
+        "pls.model > test.model",
+        "split.test > test.spectra",
+    )
+    north = _judged(_CHOICES["factor"], *before_split)
+    assert len(north) == 10
+    assert all(int(s[1:]) % 2 == 0 for s in north)
+    own = _judged(
+        _CHOICES["factor"], *TRAIN, "new.spectra > sel2.spectra", "sel2.spectra > test.spectra"
+    )
+    assert own == [f"n{i}" for i in range(0, 40, 2)]
+
+
+def test_test_rows_without_a_y_value_can_still_be_dropped() -> None:
+    """They cannot be judged, so ``drop_missing_y`` is no choice of training rows here."""
+    sel = {"drop_missing_y": True, **_CHOICES["factor"]}
+    judged = _judged(sel, *TRAIN, "new.spectra > test.spectra", gaps=6)
+    assert judged == [f"n{i}" for i in range(6, 40)]
 
 
 def test_a_test_branch_block_with_another_side_input_fails_loudly() -> None:

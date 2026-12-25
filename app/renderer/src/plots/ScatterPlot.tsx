@@ -7,10 +7,10 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Predictions } from "@/api/client";
-import { Button } from "@/ui/Button";
-
+import { ChartReadout } from "./ChartReadout";
 import { rebuildChart, registerThemeRedraw } from "./palette";
-import { LockViewButton, ResetZoomButton } from "./PlotButtons";
+import { SelectionBar, ViewButtons } from "./PlotButtons";
+import type { ReadoutData } from "./readout";
 import type { ScatterChart } from "./scatterChart";
 import { buildScatterSeries, type ScatterKind, type ScatterPoint } from "./scatterData";
 import { columnFormatter } from "./units";
@@ -43,7 +43,7 @@ export function ScatterPlot({
   const { t } = useTranslation();
   const container = useRef<HTMLDivElement>(null);
   const chart = useRef<ScatterChart | null>(null);
-  const [readout, setReadout] = useState<ScatterPoint | null>(null);
+  const [point, setPoint] = useState<ScatterPoint | null>(null);
   const { locked, toggle, isLocked, keep, restore } = useLockView(chart);
   const selectable = onSelectionChange !== undefined;
   const [loadFailed, setLoadFailed] = useState(false);
@@ -88,7 +88,7 @@ export function ScatterPlot({
   useEffect(() => {
     const element = container.current;
     if (element === null || series.points.length === 0) return;
-    setReadout(null);
+    setPoint(null);
     setLoadFailed(false);
     let cancelled = false;
     let built: ScatterChart | null = null;
@@ -105,7 +105,7 @@ export function ScatterPlot({
             yLabel,
             width: element.clientWidth,
             height: HEIGHT,
-            onReadout: setReadout,
+            onReadout: setPoint,
             locked: isLocked(),
             selected: latest.current.selectedIndices,
             ...(selectable
@@ -127,7 +127,7 @@ export function ScatterPlot({
         unregister = registerThemeRedraw(() => {
           current = rebuildChart(current, build);
           built = chart.current = current;
-          setReadout(null);
+          setPoint(null);
         });
         observer = new ResizeObserver(() => {
           if (element.clientWidth > 0) {
@@ -226,61 +226,31 @@ export function ScatterPlot({
           yMax: text.residual(maxY),
         });
 
+  const pair = (key: "measured" | "predicted") =>
+    [t(`plots.validation.${key}_short`), text.level(point?.[key] ?? Number.NaN)] as const;
+  const repeat = t("plots.validation.repeat", { repeat: point?.repeat });
+  const readout: ReadoutData | null =
+    point === null
+      ? null
+      : {
+          name: series.hasRepeats ? `${point.sampleId} (${repeat})` : point.sampleId,
+          values:
+            kind === "pred_vs_meas"
+              ? [pair("measured"), pair("predicted")]
+              : [
+                  pair("predicted"),
+                  [t("plots.validation.residual_short"), text.residual(point.residual)],
+                ],
+        };
+
   return (
-    <div className="bg-surface flex flex-col gap-1.5 rounded-lg border p-2">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-foreground truncate text-xs font-medium">
-          {kind === "pred_vs_meas"
-            ? t("plots.validation.pred_vs_meas")
-            : t("plots.validation.residuals")}
-        </span>
-        <div className="flex shrink-0 items-center gap-1.5">
-          <LockViewButton locked={locked} onToggle={toggle} />
-          <ResetZoomButton locked={locked} onClick={() => chart.current?.reset()} />
+    <div className="flex min-w-0 flex-col gap-1" data-scatter={kind}>
+      <div className="flex min-w-0 items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <ChartReadout readout={readout} hint={t("plots.viewer.hover_hint")} />
         </div>
+        <ViewButtons locked={locked} onLock={toggle} onReset={() => chart.current?.reset()} />
       </div>
-      <p
-        aria-live="off"
-        data-scatter-readout={kind}
-        className="text-muted-foreground min-h-4 text-xs leading-snug break-words"
-      >
-        {readout === null ? (
-          t("plots.validation.hover_hint")
-        ) : (
-          <>
-            <span className="text-foreground font-mono font-medium tabular-nums">
-              {readout.sampleId}
-            </span>
-            {series.hasRepeats && ` (${t("plots.validation.repeat", { repeat: readout.repeat })})`}
-            {" · "}
-            {kind === "pred_vs_meas" ? (
-              <>
-                {t("plots.validation.measured_short")}{" "}
-                <span className="text-foreground font-mono tabular-nums">
-                  {text.level(readout.measured)}
-                </span>
-                {" · "}
-                {t("plots.validation.predicted_short")}{" "}
-                <span className="text-foreground font-mono tabular-nums">
-                  {text.level(readout.predicted)}
-                </span>
-              </>
-            ) : (
-              <>
-                {t("plots.validation.predicted_short")}{" "}
-                <span className="text-foreground font-mono tabular-nums">
-                  {text.level(readout.predicted)}
-                </span>
-                {" · "}
-                {t("plots.validation.residual_short")}{" "}
-                <span className="text-foreground font-mono tabular-nums">
-                  {text.residual(readout.residual)}
-                </span>
-              </>
-            )}
-          </>
-        )}
-      </p>
       <div
         ref={container}
         role="img"
@@ -291,21 +261,13 @@ export function ScatterPlot({
         className="focus-visible:outline-focus w-full focus-visible:outline-2 focus-visible:outline-offset-2"
       />
       {selectable && (
-        <div className="text-muted-foreground flex flex-wrap items-center gap-2 text-xs">
-          <span className="font-mono tabular-nums">
-            {t("plots.viewer.selected_count", { count: selectedIndices.length })}
-          </span>
-          <Button
-            className="px-2 text-xs"
-            disabled={selectedIndices.length === 0}
-            onClick={() => {
-              onSelectionChange([]);
-            }}
-          >
-            {t("plots.viewer.clear_selection")}
-          </Button>
-          {t("plots.view.brush_hint", { defaultValue: "Shift+drag on the plot to select." })}
-        </div>
+        <SelectionBar
+          count={selectedIndices.length}
+          onClear={() => {
+            onSelectionChange([]);
+          }}
+          hint={t("plots.view.click_hint")}
+        />
       )}
       <p id={summaryId} className="sr-only">
         {summary}

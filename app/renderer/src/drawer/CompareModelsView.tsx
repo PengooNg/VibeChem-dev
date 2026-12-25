@@ -5,8 +5,9 @@ import { ArrowDown, ArrowUp, Copy, Download, Eye, EyeOff, Repeat } from "lucide-
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { useAppPrefs } from "@/settings/appSettings";
 import { Button } from "@/ui/Button";
-import { copyText, toTsv } from "@/viewers/format";
+import { copyText, formatNumber, toTsv, withComma } from "@/viewers/format";
 import { PlotViewer } from "@/viewers/PlotViewer";
 
 import {
@@ -27,17 +28,19 @@ import {
 const COPIED_MS = 2000;
 const LINK =
   "hover:text-primary focus-visible:outline-focus flex min-h-8 cursor-pointer items-center gap-1 text-left focus-visible:outline-2 focus-visible:-outline-offset-2";
-const NOTE = "bg-surface-2 flex flex-wrap items-center gap-2 rounded-md border p-2 text-xs";
+const NOTE = "bg-surface-2 flex flex-wrap items-center gap-2 rounded-md p-2 text-xs";
+/** Models listed at first; "Show more" adds as many. */
+const PAGE = 10;
 
 const LABEL: Record<Exclude<ColumnId, "name" | "mainError">, string> = {
-  pValue: "p vs best",
+  pValue: "p-value",
   rmsep: "RMSEP",
   r2: "R² (CV)",
-  nComponents: "Components",
+  nComponents: "LVs or components",
   bias: "Bias (CV)",
   slope: "Slope (CV)",
   rpd: "RPD (CV)",
-  permP: "Permutation p",
+  permP: "p-value, permutation test",
   runtimeS: "Run time (s)",
 };
 
@@ -83,10 +86,13 @@ const totalError = (row: ModelRow) =>
 function ModelTable({
   rows,
   caption,
+  several,
   onSelectNode,
 }: {
   rows: readonly ModelRow[];
   caption: string;
+  /** There are other tables, so this one needs its caption on screen. */
+  several: boolean;
   onSelectNode: (nodeId: string) => void;
 }) {
   const { t } = useTranslation();
@@ -96,6 +102,10 @@ function ModelTable({
   const [hidden, setHidden] = useState<readonly string[]>([]);
   const [checked, setChecked] = useState<readonly string[]>([]);
   const [copied, setCopied] = useState<"done" | "failed" | null>(null);
+  const [limit, setLimit] = useState(PAGE);
+  const comma = useAppPrefs((s) => s.decimal_sign === "comma");
+  /** A number as the user reads it; the copy keeps the point. */
+  const shown = (value: string) => (comma ? withComma(value) : value).replace("-", "−");
 
   const { column, descending } = sort ?? { column: "mainError" as const, descending: classes };
   const visible = sortRows(
@@ -161,11 +171,27 @@ function ModelTable({
       setCopied(null);
     }, COPIED_MS);
   };
-  const download = () => {
+  const download = async () => {
     const { head, body } = exported();
-    const url = URL.createObjectURL(
-      new Blob([toCsv([head, ...body])], { type: "text/csv;charset=utf-8" }),
-    );
+    const csv = toCsv([head, ...body]);
+    const title = t("right_drawer.compare.export_csv", { defaultValue: "Save as CSV" });
+    const bridge = window.vibechem;
+    if (bridge?.saveFile !== undefined) {
+      try {
+        const target = await bridge.saveFile(title, "model_comparison.csv", "csv");
+        if (target === null) return;
+        const writer = (
+          bridge as typeof bridge & {
+            writeFile?: (path: string, data: string) => Promise<void>;
+          }
+        ).writeFile;
+        if (writer !== undefined) await writer(target, csv);
+      } catch (error) {
+        console.error("[compare] CSV export failed", error);
+      }
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a");
     link.href = url;
     link.download = "model_comparison.csv";
@@ -187,6 +213,7 @@ function ModelTable({
       >
         <button
           type="button"
+          title={id === "pValue" ? t("right_drawer.compare.p_value_hint") : undefined}
           onClick={() => {
             setSort({ column: id, descending: active && !descending });
           }}
@@ -213,8 +240,8 @@ function ModelTable({
 
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
-      <h4 className="text-foreground text-xs font-semibold">{caption}</h4>
-      {verdict !== null && <p className="text-foreground text-xs">{verdict}</p>}
+      {several && <h4 className="text-foreground text-xs font-semibold">{caption}</h4>}
+      {verdict !== null && <p className="text-foreground text-sm font-medium">{verdict}</p>}
       {/* Focusable, so the keyboard can scroll it (WCAG 2.1.1). */}
       <div
         role="region"
@@ -227,8 +254,12 @@ function ModelTable({
             <tr>
               {header("name")}
               {header("mainError")}
-              <th scope="col" className="border-b px-1.5 text-left font-semibold whitespace-nowrap">
-                {t("right_drawer.compare.fold_errors", { defaultValue: "Fold errors" })}
+              <th
+                scope="col"
+                title={t("right_drawer.compare.fold_errors_hint")}
+                className="border-b px-1.5 text-left font-semibold whitespace-nowrap"
+              >
+                {t("right_drawer.compare.fold_errors", { defaultValue: "Error per fold" })}
               </th>
               {columns.slice(1).map(header)}
               <th scope="col" className="border-b">
@@ -239,7 +270,7 @@ function ModelTable({
             </tr>
           </thead>
           <tbody>
-            {visible.map((row) => (
+            {visible.slice(0, limit).map((row) => (
               <tr
                 key={row.key}
                 data-best={row === best || undefined}
@@ -253,7 +284,10 @@ function ModelTable({
                 <th scope="row" className="border-b px-1.5 py-1 text-left font-normal">
                   <div className="flex items-center gap-1">
                     {row.points.length > 0 ? (
-                      <label className="flex size-8 shrink-0 cursor-pointer items-center justify-center">
+                      <label
+                        title={t("right_drawer.compare.overlay_hint")}
+                        className="flex size-8 shrink-0 cursor-pointer items-center justify-center"
+                      >
                         <input
                           type="checkbox"
                           checked={checked.includes(row.key)}
@@ -282,7 +316,10 @@ function ModelTable({
                         {row.name}
                       </button>
                       {row.upstreamSteps.length > 0 && (
-                        <span className="text-muted-foreground block max-w-[24ch] truncate">
+                        <span
+                          title={row.upstreamSteps.join(" → ")}
+                          className="text-muted-foreground block max-w-[24ch] truncate"
+                        >
                           {row.upstreamSteps.join(" → ")}
                         </span>
                       )}
@@ -290,34 +327,42 @@ function ModelTable({
                   </div>
                 </th>
                 <td className="border-b px-1.5 text-right font-mono tabular-nums">
-                  {text(row, "mainError").replace("-", "−") || "–"}
+                  {shown(text(row, "mainError")) || "–"}
                 </td>
                 <td className="border-b px-1.5">
                   <FoldErrorStrip
                     errors={row.foldErrors}
                     total={totalError(row)}
                     max={max}
-                    label={t("right_drawer.compare.strip", {
-                      defaultValue: "{{n}} fold errors, {{low}} to {{high}}",
-                      n: row.foldErrors.length,
-                      low: Math.min(...row.foldErrors).toPrecision(3),
-                      high: Math.max(...row.foldErrors).toPrecision(3),
-                    })}
+                    label={
+                      row.foldErrors.length > 0
+                        ? t("right_drawer.compare.strip", {
+                            defaultValue: "{{n}} fold errors, {{low}} to {{high}}",
+                            n: row.foldErrors.length,
+                            low: formatNumber(Math.min(...row.foldErrors), 3, comma),
+                            high: formatNumber(Math.max(...row.foldErrors), 3, comma),
+                          })
+                        : ""
+                    }
                   />
                   {row.repeatErrors.length > 1 && (
                     <span className="text-muted-foreground block whitespace-nowrap tabular-nums">
                       {t("right_drawer.compare.spread", {
                         defaultValue: "{{n}} repeats: {{low}} to {{high}}",
                         n: row.repeatErrors.length,
-                        low: Math.min(...row.repeatErrors).toPrecision(3),
-                        high: Math.max(...row.repeatErrors).toPrecision(3),
+                        low: formatNumber(Math.min(...row.repeatErrors), 3, comma),
+                        high: formatNumber(Math.max(...row.repeatErrors), 3, comma),
                       })}
                     </span>
                   )}
                 </td>
                 {columns.slice(1).map((id) => (
                   <td key={id} className="border-b px-1.5 text-right font-mono tabular-nums">
-                    {text(row, id).replace("-", "−") || "–"}
+                    {id === "pValue" && row === best && rows.length > 1 ? (
+                      <span className="font-sans">{t("right_drawer.compare.best")}</span>
+                    ) : (
+                      shown(text(row, id)) || "–"
+                    )}
                   </td>
                 ))}
                 <td className="border-b">
@@ -341,6 +386,16 @@ function ModelTable({
         </table>
       </div>
       <div className="flex flex-wrap items-center gap-2">
+        {visible.length > limit && (
+          <Button
+            className="px-2 text-xs"
+            onClick={() => {
+              setLimit((n) => n + PAGE);
+            }}
+          >
+            {t("viewers.table.more", { n: Math.min(PAGE, visible.length - limit) })}
+          </Button>
+        )}
         {hidden.length > 0 && (
           <Button
             className="px-2 text-xs"
@@ -357,11 +412,16 @@ function ModelTable({
         )}
         <Button className="px-2 text-xs" onClick={copy}>
           <Copy aria-hidden size={14} />
-          {t("right_drawer.compare.copy_tsv", { defaultValue: "Copy TSV" })}
+          {t("right_drawer.compare.copy_tsv", { defaultValue: "Copy table" })}
         </Button>
-        <Button className="px-2 text-xs" onClick={download}>
+        <Button
+          className="px-2 text-xs"
+          onClick={() => {
+            void download();
+          }}
+        >
           <Download aria-hidden size={14} />
-          {t("right_drawer.compare.export_csv", { defaultValue: "Export CSV" })}
+          {t("right_drawer.compare.export_csv", { defaultValue: "Save as CSV" })}
         </Button>
         <span role="status" className="text-muted-foreground text-xs">
           {copied === "done"
@@ -437,6 +497,14 @@ export function CompareModelsView({
   repeatFor,
 }: CompareModelsViewProps) {
   const { t } = useTranslation();
+  const [activeGroup, setActiveGroup] = useState<string | null>(null);
+  const shown = groups.find((group) => group.id === activeGroup) ?? groups[0];
+  const groupTitle = (group: ValidationGroup, index: number) =>
+    group.name ??
+    t("right_drawer.compare.group", {
+      defaultValue: "Same folds, group {{n}}",
+      n: index + 1,
+    });
   return (
     <div className="flex min-w-0 flex-col gap-3">
       {error !== null && (
@@ -472,6 +540,36 @@ export function CompareModelsView({
         </p>
       )}
       {groups.length > 1 && (
+        <div
+          role="group"
+          aria-label={t("right_drawer.compare.choose_group", { defaultValue: "Validation block" })}
+          className="bg-surface-2 flex flex-wrap gap-0.5 self-start rounded-md p-0.5"
+        >
+          {groups.map((group, index) => {
+            const active = group.id === shown?.id;
+            const base = groupTitle(group, index);
+            const repeated = groups.filter((other, i) => groupTitle(other, i) === base).length > 1;
+            return (
+              <button
+                key={group.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => {
+                  setActiveGroup(group.id);
+                }}
+                className={`focus-visible:outline-focus min-h-8 cursor-pointer rounded-sm px-2.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 ${
+                  active
+                    ? "bg-surface text-foreground"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {repeated ? `${base} ${String(index + 1)}` : base}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {groups.length > 1 && (
         <div className={NOTE}>
           <p>
             {t("right_drawer.compare.different_folds", {
@@ -483,90 +581,90 @@ export function CompareModelsView({
           </Button>
         </div>
       )}
-      {groups.map((group, index) => {
-        const only = group.rows.length === 1 ? group.rows[0] : undefined;
-        const repeat = repeatFor([...new Set(group.rows.map((row) => row.validationNodeId))]);
-        const ran = group.rows.some((row) => row.mainError !== null);
-        const tables = [...new Set(group.rows.map((row) => `${row.taskType}|${row.yColumn}`))];
-        const title = t("right_drawer.compare.group", {
-          defaultValue: "Same folds, group {{n}}",
-          n: index + 1,
-        });
-        return (
-          <section key={group.id} aria-label={title} className="flex min-w-0 flex-col gap-2">
-            {groups.length > 1 && (
-              <h3 className="text-foreground text-sm font-semibold">{title}</h3>
-            )}
-            {!ran && (
-              <p className="text-muted-foreground text-xs">
-                {t("right_drawer.compare.not_run", {
-                  defaultValue: "Run the pipeline to compare these models.",
-                })}
-              </p>
-            )}
-            {only !== undefined && (
-              <div className={NOTE}>
-                <p>
-                  {t("right_drawer.compare.one_model", {
-                    defaultValue: "Duplicate this model to compare",
+      {shown !== undefined &&
+        (() => {
+          const group = shown;
+          const index = groups.indexOf(group);
+          const only = group.rows.length === 1 ? group.rows[0] : undefined;
+          const repeat = repeatFor([...new Set(group.rows.map((row) => row.validationNodeId))]);
+          const ran = group.rows.some((row) => row.mainError !== null);
+          const tables = [...new Set(group.rows.map((row) => `${row.taskType}|${row.yColumn}`))];
+          const title = groupTitle(group, index);
+          return (
+            <section key={group.id} aria-label={title} className="flex min-w-0 flex-col gap-2">
+              {!ran && (
+                <p className="text-muted-foreground text-xs">
+                  {t("right_drawer.compare.not_run", {
+                    defaultValue: "Run the pipeline to compare these models.",
                   })}
                 </p>
+              )}
+              {only !== undefined && (
+                <div className={NOTE}>
+                  <p>
+                    {t("right_drawer.compare.one_model", {
+                      defaultValue: "Duplicate this model to compare",
+                    })}
+                  </p>
+                  <Button
+                    className="text-xs"
+                    onClick={() => {
+                      onDuplicateModel(only.nodeId);
+                    }}
+                  >
+                    {t("right_drawer.compare.duplicate", { defaultValue: "Duplicate model" })}
+                  </Button>
+                </div>
+              )}
+              {group.rows.length > MANY_MODELS && !group.rows.some((row) => row.hasTestSet) && (
+                <p className={NOTE}>
+                  {t("right_drawer.compare.confirm_test_set", {
+                    defaultValue: "Confirm the winner on a test set.",
+                  })}
+                </p>
+              )}
+              {tables.map((key) => {
+                const rows = group.rows.filter((row) => `${row.taskType}|${row.yColumn}` === key);
+                const kind =
+                  rows[0]?.taskType === "classification"
+                    ? t("right_drawer.compare.classification", { defaultValue: "Classification" })
+                    : t("right_drawer.compare.regression", { defaultValue: "Regression" });
+                const y = rows[0]?.yColumn;
+                return (
+                  <ModelTable
+                    key={key}
+                    rows={rows}
+                    caption={tables.length > 1 && y ? `${kind}: ${y}` : kind}
+                    several={tables.length > 1}
+                    onSelectNode={onSelectNode}
+                  />
+                );
+              })}
+              {ran && (
                 <Button
-                  className="text-xs"
+                  className="self-start text-xs"
+                  disabled={repeat === null}
+                  title={
+                    repeat === null
+                      ? t("right_drawer.compare.repeat_unavailable", {
+                          defaultValue: "Use a Repeated k-fold block to repeat these folds.",
+                        })
+                      : t("right_drawer.compare.repeat_hint")
+                  }
                   onClick={() => {
-                    onDuplicateModel(only.nodeId);
+                    repeat?.();
                   }}
                 >
-                  {t("right_drawer.compare.duplicate", { defaultValue: "Duplicate model" })}
+                  <Repeat aria-hidden size={14} />
+                  {t("right_drawer.compare.repeat", {
+                    defaultValue: "Repeat {{n}} times",
+                    n: REPEATS,
+                  })}
                 </Button>
-              </div>
-            )}
-            {group.rows.length > MANY_MODELS && !group.rows.some((row) => row.hasTestSet) && (
-              <p className={NOTE}>
-                {t("right_drawer.compare.confirm_test_set", {
-                  defaultValue: "Confirm the winner on a test set.",
-                })}
-              </p>
-            )}
-            {tables.map((key) => {
-              const rows = group.rows.filter((row) => `${row.taskType}|${row.yColumn}` === key);
-              const kind =
-                rows[0]?.taskType === "classification"
-                  ? t("right_drawer.compare.classification", { defaultValue: "Classification" })
-                  : t("right_drawer.compare.regression", { defaultValue: "Regression" });
-              const y = rows[0]?.yColumn;
-              return (
-                <ModelTable
-                  key={key}
-                  rows={rows}
-                  caption={tables.length > 1 && y ? `${kind} · ${y}` : kind}
-                  onSelectNode={onSelectNode}
-                />
-              );
-            })}
-            {ran && (
-              <Button
-                className="self-start text-xs"
-                disabled={repeat === null}
-                title={
-                  repeat === null
-                    ? t("right_drawer.compare.repeat_unavailable", {
-                        defaultValue: "Use a Repeated k-fold block to repeat these folds.",
-                      })
-                    : undefined
-                }
-                onClick={() => repeat?.()}
-              >
-                <Repeat aria-hidden size={14} />
-                {t("right_drawer.compare.repeat", {
-                  defaultValue: "Repeat {{n}} times",
-                  n: REPEATS,
-                })}
-              </Button>
-            )}
-          </section>
-        );
-      })}
+              )}
+            </section>
+          );
+        })()}
     </div>
   );
 }

@@ -168,10 +168,10 @@ export async function expectDataset(
   await closeBlockPanel(window);
 }
 
-/** Open or close the Jobs panel, behind the CPU · RAM button of the top bar. */
+/** Open or close the list of runs, behind the CPU and RAM button of the top bar. */
 export async function toggleJobs(window: Page): Promise<Locator> {
   await window.getByTestId("resource-meter").locator('button[aria-haspopup="dialog"]').click();
-  return window.getByRole("region", { name: "Jobs" });
+  return window.getByRole("region", { name: "Runs" });
 }
 
 /** The Right drawer: a strip of four icons while it is closed, else a card with four tabs. */
@@ -209,13 +209,14 @@ export async function expectOutputShape(
 ) {
   await title.click();
   const name = fullName ?? (await title.innerText());
+  const [rows = "", variables = ""] = shape.split(" × ");
   const data = await openDrawerTab(window, "Data");
   await expect(
     data
-      .getByRole("region", { name: "Pipeline outputs" })
+      .getByRole("region", { name: "Results of blocks" })
       .getByRole("button")
       .filter({ has: window.getByText(name, { exact: true }) })
-      .filter({ hasText: `Size ${shape}` }),
+      .filter({ hasText: `${rows} spectra with ${variables} variables` }),
   ).toBeVisible({ timeout: 30_000 });
   await closeDrawer(window); // it lies over the blocks on the right
 }

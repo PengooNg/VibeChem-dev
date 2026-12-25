@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/data/importPresets.ts — the column setup of past imports, kept on this machine
-// (localStorage): a file with the same columns is offered the same roles and ranges in one click.
-import { COLUMN_ROLES, type ColumnRole, type Draft } from "./importData";
+// (localStorage): a file with the same columns starts with the same roles and ranges.
+import { COLUMN_ROLES, type ColumnRole, columnType, type Draft, rangeName } from "./importData";
 
 const KEY = "vibechem-import-presets";
 /** Setups kept; the oldest goes first. */
@@ -94,12 +94,16 @@ export function withPreset(draft: Draft): Draft | null {
   });
   const ranges = preset.ranges.map(({ name, from, to }, i) => ({
     id: i + 1,
-    name: name ?? `${from}–${to}`,
+    name: name ?? rangeName(from, to),
     named: name !== null,
     from: names.indexOf(from),
     to: names.indexOf(to),
   }));
   if (ranges.some((r) => r.from < 0 || r.to < r.from)) return null; // not a setup of this app
-  const next: Draft = { ...draft, columns, ranges, touched: true };
+  // The same headers over text: a reference value needs numbers.
+  if (columns.some((c, i) => c.role === "y" && columnType(draft.preview, i) !== "number")) {
+    return null;
+  }
+  const next: Draft = { ...draft, columns, ranges, touched: true, remembered: true };
   return JSON.stringify(presetOf(next)) === JSON.stringify(presetOf(draft)) ? null : next;
 }

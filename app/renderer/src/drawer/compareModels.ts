@@ -22,7 +22,7 @@ import { useRun } from "@/state/run";
 import { csvCell } from "@/ui/csv";
 
 /** Below this p-value a model counts as clearly worse than the best one. */
-export const CLEAR_P = 0.1;
+export const CLEAR_P = 0.05;
 /** More models than this and no test set: the best one may be best by luck. */
 export const MANY_MODELS = 5;
 export const REPEATS = 10;
@@ -92,6 +92,8 @@ export interface ModelRow {
 
 export interface ValidationGroup {
   id: string;
+  /** The label of the Validation block whose models these are (or of the first one sharing its folds). */
+  name?: string;
   rows: ModelRow[];
 }
 
@@ -417,24 +419,27 @@ export interface PairP {
   b: string;
   yColumn: string;
   p: number;
+  /** Mean squared error of `a` minus that of `b`, as tested: below 0, `a` is better. */
+  diff: number | null;
 }
 
 /** The pairs of a `validate.compare` table, under the node ids of its inputs. */
 export function comparePairs(compare: CompareSource, table: PredictionColumns): PairP[] {
-  const { model_a: a, model_b: b, voet_p_adj: p } = table;
+  const { model_a: a, model_b: b, voet_p_adj: p, mean_sq_err_diff: diff } = table;
   if (a === undefined || b === undefined || p === undefined) return [];
   const source = (name: unknown) => compare.inputs[Number(String(name).slice("model_".length)) - 1];
   return Array.from({ length: p.length }, (_, i) => i).flatMap((i) => {
     const [from, to, value] = [source(a[i]), source(b[i]), number(p[i])];
     return from === undefined || to === undefined || value === null
       ? []
-      : [{ a: from, b: to, yColumn: compare.yColumn, p: value }];
+      : [{ a: from, b: to, yColumn: compare.yColumn, p: value, diff: number(diff?.[i]) }];
   });
 }
 
 /**
  * Each row's p-value against the best row, where a Model comparison block tested the pair; else the
- * one the row has from its Validation block.
+ * one the row has from its Validation block. A test that points the other way gives 1, as in the
+ * engine: the best row has the lowest RMSECV over all rows, but the test compares replicates.
  */
 export function applyPValues(rows: readonly ModelRow[], pairs: readonly PairP[]): ModelRow[] {
   const best = bestRow(rows);
@@ -448,7 +453,10 @@ export function applyPValues(rows: readonly ModelRow[], pairs: readonly PairP[])
         ((pair.a === best.validationNodeId && pair.b === row.validationNodeId) ||
           (pair.b === best.validationNodeId && pair.a === row.validationNodeId)),
     );
-    return { ...row, pValue: found?.p ?? row.pValue };
+    if (found === undefined) return row;
+    const diff = found.diff ?? 0;
+    const against = found.a === best.validationNodeId ? diff > 0 : diff < 0;
+    return { ...row, pValue: against ? 1 : found.p };
   });
 }
 
@@ -461,24 +469,16 @@ export function computeComparisonVerdict(rows: readonly ModelRow[], t: TFunction
   const unclear = others.filter((row) => row.pValue !== null && row.pValue >= CLEAR_P);
   if (others.some((row) => row.pValue === null)) {
     return t("right_drawer.compare.verdict.untested", {
-      defaultValue:
-        "Not tested: add a Model comparison block to see if {{name}} is really better than the others.",
       name: best.name,
     });
   }
   if (unclear.length === others.length) {
-    return t("right_drawer.compare.verdict.none", {
-      defaultValue: "No model is clearly better than the others (p ≥ 0.10).",
-    });
+    return t("right_drawer.compare.verdict.none", { name: best.name });
   }
   if (unclear.length === 0) {
-    return t("right_drawer.compare.verdict.best", {
-      defaultValue: "{{name}} is clearly better than the others (p < 0.10).",
-      name: best.name,
-    });
+    return t("right_drawer.compare.verdict.best", { name: best.name });
   }
   return t("right_drawer.compare.verdict.some", {
-    defaultValue: "{{name}} is not clearly better than {{others}} (p ≥ 0.10).",
     name: best.name,
     others: unclear.map((row) => row.name).join(", "),
   });
@@ -568,9 +568,13 @@ export interface ParamChange {
   nodeId: string;
   paramId: string;
   value: unknown;
+  /** When the block itself changes type (k-fold -> repeated k-fold). */
+  blockId?: string;
+  /** Parameters of the replacement block. */
+  params?: Readonly<Record<string, unknown>>;
 }
 
-/** The parameter that repeats a group's folds; `null` when its blocks cannot. */
+/** The parameter or block change that repeats a group's folds; `null` when its blocks cannot. */
 export function repeatChange(
   nodes: readonly PipelineNode[],
   edges: readonly Edge[],
@@ -584,9 +588,24 @@ export function repeatChange(
   }
   const folds = edges.find((e) => e.target === validationNodeId && e.targetHandle === "folds");
   const source = nodes.find((n) => n.id === folds?.source);
-  return source?.data.blockId === "validate.repeated_kfold"
-    ? { nodeId: source.id, paramId: "repeats", value: REPEATS }
-    : null;
+  if (source?.data.blockId === "validate.repeated_kfold") {
+    return { nodeId: source.id, paramId: "repeats", value: REPEATS };
+  }
+  if (source?.data.blockId === "validate.kfold") {
+    const old = source.data.params ?? {};
+    return {
+      nodeId: source.id,
+      paramId: "repeats",
+      value: REPEATS,
+      blockId: "validate.repeated_kfold",
+      params: {
+        ...(old["k"] === undefined ? {} : { k: old["k"] }),
+        ...(old["seed"] === undefined ? {} : { seed: old["seed"] }),
+        repeats: REPEATS,
+      },
+    };
+  }
+  return null;
 }
 
 // ---- Live data ------------------------------------------------------------------------
@@ -766,7 +785,7 @@ export function useValidationComparisons(t: TFunction): Comparisons {
           key: `${source.validationNodeId}/shown`,
           nodeId: source.validationNodeId,
           name: t("right_drawer.compare.first_passed", {
-            defaultValue: "First model that passed",
+            defaultValue: "First model that ran",
           }),
           upstreamSteps: [],
           hasTestSet: false,
@@ -800,8 +819,12 @@ export function useValidationComparisons(t: TFunction): Comparisons {
         : { ...row, taskType: known.taskType, yColumn: known.yColumn, yUnit: known.yUnit },
     );
     const tables = [...new Set(filled.map((row) => `${row.taskType}|${row.yColumn}`))];
+    const names = [
+      ...new Set(own.map((row) => row.validationNodeId).filter((id) => id !== "")),
+    ].map(nameOf);
     return {
       id,
+      ...(names.length > 0 ? { name: names.join(" / ") } : {}),
       rows: tables.flatMap((table) =>
         applyPValues(
           filled.filter((row) => `${row.taskType}|${row.yColumn}` === table),

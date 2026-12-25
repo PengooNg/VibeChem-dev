@@ -209,3 +209,51 @@ def test_run_refuses_a_dataset_without_the_target(model: str, requirement: str) 
         MISSING,
         {"port_id": "spectra", "requirement": requirement},
     )
+
+
+# ---- DC-18: a searched LV count that nothing chooses -------------------------------------
+
+SEARCHED: dict[str, Any] = {"n_components": 8, "n_components_mode": "search_max"}
+UNCHOSEN = {"port_id": "model", "requirement": "validated_n_components", "n_components": 8}
+
+
+def _with_params(doc: dict[str, Any], node_id: str, params: dict[str, Any]) -> dict[str, Any]:
+    nodes = [{**n, "params": params} if n["node_id"] == node_id else n for n in doc["nodes"]]
+    return {**doc, "nodes": nodes}
+
+
+def test_a_searched_lv_count_without_validation_warns() -> None:
+    alone = _doc({"src": "data.dataset", "mdl": "model.pls"}, "src.spectra -> mdl.spectra")
+    assert _issues(alone) == []  # the default is a fixed count
+    searched = _with_params(alone, "mdl", SEARCHED)
+    assert _issues(searched) == [(MISSING, "warning", "mdl", None, UNCHOSEN)]
+    # a test set scores the model as it is: it chooses nothing
+    held_out = _with_params(_validated("model.pls", "validate.test_set"), "mdl", SEARCHED)
+    assert _issues(held_out) == [(MISSING, "warning", "mdl", None, UNCHOSEN)]
+
+
+@pytest.mark.parametrize("validator", FOLD_VALIDATORS)
+def test_a_searched_lv_count_that_folds_choose_is_no_issue(validator: str) -> None:
+    assert _issues(_with_params(_validated("model.pls", validator), "mdl", SEARCHED)) == []
+
+
+def test_a_searched_lv_count_in_a_validation_node_is_no_issue() -> None:
+    doc = _doc(
+        {"src": "data.dataset", "mdl": "model.pls", "val": "validate.validation"},
+        "src.spectra -> mdl.spectra",
+        "mdl.model -> val.model",
+        mdl=SEARCHED,
+    )
+    assert _issues(doc) == []
+    # a member of a Best of group needs no wire of its own: the group's result is validated
+    group: dict[str, Any] = {"group_id": "g1", "kind": "one_of", "members": ["mdl", "rdg"]}
+    nodes: list[dict[str, Any]] = [
+        *doc["nodes"],
+        {"node_id": "rdg", "block_id": "model.ridge", "params": {}},
+    ]
+    edges = [
+        {**doc["edges"][0], "to_node": "g1"},
+        {**doc["edges"][1], "from_node": "g1"},
+    ]
+    grouped: dict[str, Any] = {**doc, "nodes": nodes, "edges": edges, "groups": [group]}
+    assert [i for i in _issues(grouped) if i[0] == MISSING] == []

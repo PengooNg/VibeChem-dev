@@ -64,6 +64,7 @@ REFERENCE = "model.pls"
 COLUMNS = ("block", "n", "p", "setting", "fits", "seconds", "weight", "million_values")
 SNV: dict[str, Any] = {"block_id": "preprocess.snv", "params": {}}
 SETTINGS: dict[str, dict[str, Any]] = {
+    "model.pls": {"n_components": 20, "n_components_mode": "search_max"},
     "select.cars": {"n_runs": 50},
     "select.ipls": {"n_intervals": 20},
     "validate.permutation": {"n_permutations": 20},

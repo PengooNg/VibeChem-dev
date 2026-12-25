@@ -4,14 +4,27 @@
 import "@/i18n";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { getViewportForBounds } from "@xyflow/react";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { getViewportForBounds, Handle, Position, useStoreApi } from "@xyflow/react";
+import {
+  act,
+  cleanup,
+  createEvent,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useDrawer } from "@/drawer/drawerState";
+import { BLOCK_DRAG_TYPE } from "@/library/dragType";
 import { usePanel } from "@/panel/panelState";
+import { SettingsMenu } from "@/settings/SettingsMenu";
 import { useCanvasView } from "@/state/canvasView";
 import { dispatchCommand } from "@/state/commands";
 import { usePipeline } from "@/state/pipeline";
+import { useProject } from "@/state/project";
+import { useTabs } from "@/state/tabs";
 
 const port = (port_id: string, port_type: string) => ({
   port_id,
@@ -20,12 +33,48 @@ const port = (port_id: string, port_type: string) => ({
   multiple: false,
 });
 vi.mock("@/library/useBlocks", () => ({ useBlocks: () => ({ data: blocks }) }));
-vi.mock("./usePortTypes", () => ({
-  usePortTypes: () => ({ data: { compatibility: [] }, error: null }),
+vi.mock("./usePortTypes", () => {
+  const portTypes = { data: { compatibility: [] }, error: null }; // one object, as the query has it
+  return { usePortTypes: () => portTypes };
+});
+const project = vi.hoisted(() => ({ ensure: vi.fn(), openImport: vi.fn(), toast: vi.fn() }));
+vi.mock("@/state/project", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  ensureProject: project.ensure,
 }));
-vi.mock("./LibraryNode", () => ({ LibraryNode: () => null }));
+vi.mock("@/data/importData", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  openImportModal: project.openImport,
+}));
+vi.mock("sonner", () => ({ toast: { error: project.toast } }));
+const redrawn = vi.hoisted(() => ({ blocks: [] as string[], wires: [] as string[] }));
+const flowStore = vi.hoisted(() => ({ state: () => ({}) as object }));
+vi.mock("./LibraryNode", () => ({
+  LibraryNode: ({ id }: { id: string }) => {
+    redrawn.blocks.push(id);
+    flowStore.state = useStoreApi().getState;
+    return <Handle id="spectra" type="source" position={Position.Right} />;
+  },
+}));
+vi.mock("./ArcEdge", () => ({
+  ArcEdge: ({ id }: { id: string }) => {
+    redrawn.wires.push(id);
+    return null;
+  },
+}));
 
-const blocks = ["preprocess.snv", "model.pls"].map((block_id) => ({
+const validation = {
+  block_id: "validate.validation",
+  block_class: "validate",
+  title_key: "blocks.validate.validation.title",
+  tooltip_key: "blocks.validate.validation.tip",
+  search_key: "blocks.validate.validation.search",
+  cost: "heavy",
+  tier: "P0",
+  inputs: [{ ...port("model", "Model"), multiple: true }],
+  outputs: [port("results", "Results")],
+};
+const blocks = ["preprocess.snv", "model.pls", "preprocess.pareto"].map((block_id) => ({
   block_id,
   block_class: block_id.split(".")[0],
   title_key: `blocks.${block_id}.title`,
@@ -72,9 +121,11 @@ beforeEach(() => {
     unplaced: 0,
     next: 1,
   });
+  useTabs.setState({ views: {} }); // where the test before left the canvas
   useCanvasView.setState({
     entered: null,
     region: null,
+    pickedGroup: null,
     focusMode: false,
     handMode: false,
     minimapVisible: true,
@@ -82,7 +133,11 @@ beforeEach(() => {
     notes: [],
   });
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  useProject.setState({ project: null });
+  vi.clearAllMocks();
+});
 
 /** Blocks at the given places, measured, the first `selected` of them selected. */
 function draw(places: [number, number][], selected = 0) {
@@ -91,6 +146,17 @@ function draw(places: [number, number][], selected = 0) {
     nodes: s.nodes.map((n, i) => ({ ...n, measured: BLOCK, selected: i < selected })),
   }));
 }
+
+/** A port of a block, measured: jsdom has no layout to measure it in. */
+const end = (type: "source" | "target") => ({
+  id: "spectra",
+  type,
+  position: type === "source" ? Position.Right : Position.Left,
+  x: type === "source" ? BLOCK.width : 0,
+  y: BLOCK.height / 2,
+  width: 6,
+  height: 6,
+});
 
 describe("control bar", () => {
   it("zooms, and fits with a 10 % margin (F-07)", async () => {
@@ -107,23 +173,70 @@ describe("control bar", () => {
       );
     const bounds = { x: 0, y: 0, width: 1780, height: 380 };
     const { zoom: fitted } = getViewportForBounds(bounds, 1200, 700, 0.25, 1.25, 0.1);
-    await waitFor(() => {
-      expect(Number.isFinite(zoom())).toBe(true);
-    });
-    // Wait for React Flow's initial tab-fit rAF so Fit and Zoom never overlap under CPU load.
-    await new Promise((r) => setTimeout(r, 40));
-    fireEvent.click(button("Fit all blocks"));
+    // A new tab fits its blocks by itself. Each click below changes the zoom, so the next one never
+    // starts before the last one is done.
     await waitFor(() => {
       expect(zoom()).toBeCloseTo(fitted, 3);
     });
+    await new Promise((r) => setTimeout(r, 40));
     fireEvent.click(button("Zoom in"));
     await waitFor(() => {
       expect(zoom()).toBeCloseTo(fitted * 1.2, 3);
     });
-    fireEvent.click(button("Zoom out"));
+    fireEvent.click(button("Fit all blocks"));
     await waitFor(() => {
       expect(zoom()).toBeCloseTo(fitted, 3);
     });
+    fireEvent.click(button("Zoom out"));
+    await waitFor(() => {
+      expect(zoom()).toBeCloseTo(fitted / 1.2, 3);
+    });
+  });
+
+  it("leaves the view alone when the first block is dropped on an empty canvas", async () => {
+    render(<SkeletonCanvas />);
+    await act(() => new Promise((done) => setTimeout(done, 80)));
+    const view = () =>
+      document.querySelector<HTMLElement>(".react-flow__viewport")?.style.transform;
+    const before = view();
+    act(() => {
+      draw([[640, 300]]);
+    });
+    await act(() => new Promise((done) => setTimeout(done, 80)));
+    expect(view()).toBe(before);
+  });
+
+  it("puts a group from the menu where it is dropped, not round the selected block", async () => {
+    useProject.setState({ project: { project_id: "prj_1" } as never });
+    draw([[0, 0]], 1);
+    const { container } = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SkeletonCanvas />
+      </QueryClientProvider>,
+    );
+    const pane = container.querySelector(".react-flow");
+    if (pane === null) throw new Error("no canvas");
+    const viewport = () =>
+      container.querySelector<HTMLElement>(".react-flow__viewport")?.style.transform ?? "";
+    await waitFor(() => {
+      expect(viewport()).toContain("scale");
+    });
+    const at = { x: 640, y: 300 };
+    const dataTransfer = { getData: () => "group:best_of", types: [BLOCK_DRAG_TYPE] };
+    const drop = createEvent.drop(pane, { dataTransfer });
+    Object.defineProperties(drop, { clientX: { value: at.x }, clientY: { value: at.y } });
+    fireEvent(pane, drop);
+
+    const [group] = state().execGroups;
+    expect(group?.members).toEqual([]);
+    const frame = container.querySelector<HTMLElement>(`[data-id="${group?.group_id ?? ""}"]`);
+    const [, x, y, zoom] = (
+      /translate\(([-\d.]+)px, ?([-\d.]+)px\) scale\(([\d.]+)\)/.exec(viewport()) ?? []
+    ).map(Number);
+    if (x === undefined || y === undefined || zoom === undefined) throw new Error("no view");
+    expect(frame?.style.transform).toBe(
+      `translate(${String((at.x - x) / zoom)}px,${String((at.y - y) / zoom)}px)`,
+    );
   });
 
   it("tidies up as one undo entry", () => {
@@ -145,10 +258,10 @@ describe("control bar", () => {
     draw([[0, 0]]);
     render(<SkeletonCanvas />);
     const pane = () => document.querySelector(".react-flow__pane")?.classList;
-    expect(pressed("Hand tool")).toBe("false");
+    expect(pressed("Move the canvas")).toBe("false");
     expect(pane()?.contains("selection")).toBe(true); // a drag selects
-    fireEvent.click(button("Hand tool"));
-    expect(pressed("Hand tool")).toBe("true");
+    fireEvent.click(button("Move the canvas"));
+    expect(pressed("Move the canvas")).toBe("true");
     expect(pane()?.contains("draggable")).toBe(true); // a drag pans
     expect(pane()?.contains("selection")).toBe(false);
     fireEvent.click(button("Focus mode"));
@@ -158,6 +271,32 @@ describe("control bar", () => {
     fireEvent.click(button("Minimap"));
     expect(pressed("Minimap")).toBe("false");
     expect(minimap()).toBeNull();
+  });
+
+  it("has nothing to fit, tidy up or map on an empty canvas", () => {
+    render(<SkeletonCanvas />);
+    const NAMES = ["Fit all blocks", "Tidy up", "Minimap"];
+    const disabled = () => NAMES.map((name) => button(name).hasAttribute("disabled"));
+    expect(disabled()).toEqual([true, true, true]);
+    act(() => {
+      draw([[0, 0]]);
+    });
+    expect(disabled()).toEqual([false, false, false]);
+  });
+
+  it("closes the note tools on Esc, before the selection goes, and on a press elsewhere", () => {
+    draw([[0, 0]], 1);
+    render(<SkeletonCanvas />);
+    const tools = () => screen.queryByRole("button", { name: "Text box" });
+    fireEvent.click(button("Notes"));
+    fireEvent.pointerDown(button("Arrow"));
+    expect(tools()).not.toBeNull();
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(tools()).toBeNull();
+    expect(state().nodes[0]?.selected).toBe(true);
+    fireEvent.click(button("Notes"));
+    fireEvent.pointerDown(document.body);
+    expect(tools()).toBeNull();
   });
 
   it("opens the Text box and Arrow tools; Esc goes back to selecting", () => {
@@ -175,6 +314,116 @@ describe("control bar", () => {
   });
 });
 
+describe("what is dropped on the canvas", () => {
+  const show = async () => {
+    const { container } = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SkeletonCanvas />
+      </QueryClientProvider>,
+    );
+    await act(() => new Promise((done) => setTimeout(done, 60)));
+    const pane = container.querySelector(".react-flow");
+    if (pane === null) throw new Error("no canvas");
+    return pane;
+  };
+  const drop = (on: Element, dataTransfer: object) => {
+    const event = createEvent.drop(on, { dataTransfer });
+    Object.defineProperties(event, { clientX: { value: 640 }, clientY: { value: 300 } });
+    fireEvent(on, event);
+  };
+  const entry = (id: string) => ({ getData: () => id, types: [BLOCK_DRAG_TYPE] });
+  const made = { project_id: "prj_new" };
+  const settle = () => act(() => new Promise((done) => setTimeout(done, 20)));
+
+  it("waits for a project before it adds a block", async () => {
+    let open: (project: object) => void = () => undefined;
+    project.ensure.mockReturnValue(new Promise((done) => (open = done)));
+    drop(await show(), entry("preprocess.snv"));
+    expect(project.ensure).toHaveBeenCalledOnce();
+    await settle();
+    expect(state().nodes).toEqual([]);
+    open(made);
+    await settle();
+    expect(state().nodes.map((n) => n.data.blockId)).toEqual(["preprocess.snv"]);
+  });
+
+  it("adds nothing when there can be no project, and says why", async () => {
+    project.ensure.mockRejectedValue(new Error("no disk"));
+    const pane = await show();
+    drop(pane, entry("preprocess.snv"));
+    drop(pane, entry("group:one_of"));
+    await settle();
+    expect(state().nodes).toEqual([]);
+    expect(state().execGroups).toEqual([]);
+    expect(project.toast).toHaveBeenCalledTimes(2);
+  });
+
+  it("adds a block at once to the open project", async () => {
+    useProject.setState({ project: made as never });
+    drop(await show(), entry("preprocess.snv"));
+    expect(state().nodes).toHaveLength(1);
+    expect(project.ensure).not.toHaveBeenCalled();
+  });
+
+  it("imports files, in a new project when none is open", async () => {
+    project.ensure.mockResolvedValue(made);
+    project.openImport.mockResolvedValue(undefined);
+    vi.stubGlobal("vibechem", { pathForFile: (file: File) => `C:/data/${file.name}` });
+    const pane = await show();
+    const files = [new File([], "a.csv"), new File([], "b.csv")];
+    const over = createEvent.dragOver(pane, { dataTransfer: { types: ["Files"] } });
+    fireEvent(pane, over);
+    expect(over.defaultPrevented).toBe(true); // else no drop comes
+    fireEvent.dragEnter(pane, { dataTransfer: { types: ["Files"] } });
+    expect(screen.getByTestId("file-drop").textContent).toBe("Drop files here to import them");
+    drop(pane, { types: ["Files"], files, getData: () => "" });
+    expect(screen.queryByTestId("file-drop")).toBeNull();
+    await settle();
+    expect(project.openImport).toHaveBeenCalledExactlyOnceWith({
+      projectId: "prj_new",
+      paths: ["C:/data/a.csv", "C:/data/b.csv"],
+    });
+    // What has no place on the disk (a picture out of a browser) cannot be read.
+    vi.stubGlobal("vibechem", { pathForFile: () => "" });
+    drop(pane, { types: ["Files"], files, getData: () => "" });
+    expect(project.toast).toHaveBeenCalledWith(expect.stringContaining("could not be located"));
+    expect(project.openImport).toHaveBeenCalledOnce();
+    vi.stubGlobal("vibechem", undefined);
+  });
+
+  it("takes a test on a model or on Validation, and refuses it elsewhere", async () => {
+    const [snv, model, ...others] = blocks;
+    const pls = {
+      ...model,
+      inputs: [{ ...port("spectra", "Spectra"), requires: ["y"] }],
+      outputs: [port("model", "Model")],
+    };
+    blocks.splice(0, blocks.length, ...([snv, pls, validation] as unknown as typeof blocks));
+    state().add("model.pls", { x: 0, y: 0 });
+    state().add("preprocess.snv", { x: 0, y: 300 });
+    usePipeline.setState((s) => ({ nodes: s.nodes.map((n) => ({ ...n, measured: BLOCK })) }));
+    const pane = await show();
+    const on = (id: string) => pane.querySelector(`.react-flow__node[data-id="${id}"]`) as Element;
+    drop(on("nd_1"), entry("test:loo"));
+    const added = () => state().nodes.find((n) => n.data.blockId === "validate.validation");
+    expect(added()?.data.tests?.map((t) => t["type"])).toEqual(["loo"]);
+    expect(state().edges).toMatchObject([{ source: "nd_1", target: added()?.id }]);
+    await settle();
+    drop(on(added()?.id ?? ""), entry("test:permutation"));
+    expect(added()?.data.tests?.map((t) => t["type"])).toEqual(["loo", "permutation"]);
+    expect(project.toast).not.toHaveBeenCalled();
+    drop(on("nd_2"), entry("test:loo"));
+    drop(pane, entry("test:loo"));
+    expect(project.toast.mock.calls).toEqual([
+      ["Drop a test on Validation or on a model."],
+      ["Drop a test on Validation or on a model."],
+    ]);
+    expect(state().nodes).toHaveLength(3);
+    expect(project.ensure).not.toHaveBeenCalled(); // a refusal makes no project
+    blocks.splice(0, blocks.length, ...([snv, model, ...others] as typeof blocks));
+  });
+});
+
 describe("minimap (F-12)", () => {
   it("is 120 × 80 px, answers the menu command, and carries no React Flow watermark", () => {
     draw([[0, 0]]);
@@ -185,6 +434,24 @@ describe("minimap (F-12)", () => {
     act(() => void dispatchCommand("view.toggle_minimap"));
     expect(minimap()).toBeNull();
     act(() => void dispatchCommand("view.toggle_minimap"));
+    expect(minimap()).not.toBeNull();
+  });
+
+  it("stands left of the open drawer, or goes when there is no room for both", () => {
+    draw([[0, 0]]);
+    render(<SkeletonCanvas />);
+    expect(minimap()?.getAttribute("class")).not.toContain("right-[");
+    act(() => {
+      useDrawer.getState().openTab("data");
+    });
+    expect(minimap()?.getAttribute("class")).toContain("right-[24.5rem]!");
+    cleanup();
+    canvas = { width: 900, height: 700 };
+    render(<SkeletonCanvas />);
+    expect(minimap()).toBeNull();
+    act(() => {
+      useDrawer.getState().close();
+    });
     expect(minimap()).not.toBeNull();
   });
 
@@ -220,11 +487,128 @@ describe("selection bar", () => {
   });
 });
 
+describe("selection bar without room above", () => {
+  it("stands under the selected blocks instead of on them", () => {
+    draw(
+      [
+        [100, 20],
+        [500, 20],
+      ],
+      2,
+    );
+    render(<SkeletonCanvas />);
+    const bar = screen.getByRole("toolbar", { name: "Arrange selected blocks" });
+    // The blocks end at y 100: 8 px below that.
+    expect(bar.style.translate).toContain("clamp(8px, calc(108px), calc(692px - 100%))");
+    expect(bar.className).toContain("z-(--z-panel)");
+  });
+});
+
+describe("shortcut sheet", () => {
+  it("closes on a press outside and claims Esc", () => {
+    render(<SkeletonCanvas />);
+    const open = () => {
+      fireEvent.keyDown(document.body, { key: "?" });
+      return screen.getByRole("dialog", { name: "Keyboard shortcuts" });
+    };
+    fireEvent.pointerDown(open());
+    expect(screen.queryByRole("dialog")).not.toBeNull();
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    open();
+    expect(fireEvent.keyDown(document.body, { key: "Escape" })).toBe(false); // prevented
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("gives the focus back to what had it", () => {
+    draw([[0, 0]]);
+    render(<SkeletonCanvas />);
+    const opener = button("Zoom in");
+    opener.focus();
+    fireEvent.keyDown(opener, { key: "?" });
+    expect(document.activeElement).toBe(button("Close shortcuts"));
+    fireEvent.click(button("Close shortcuts"));
+    expect(document.activeElement).toBe(opener);
+  });
+});
+
+describe("wires", () => {
+  const show = async () => {
+    draw([
+      [0, 0],
+      [400, 0],
+    ]);
+    usePipeline.setState((s) => ({
+      nodes: s.nodes.map((n) => ({ ...n, handles: [end("source"), end("target")] })),
+      edges: [
+        {
+          id: "eg_9",
+          source: "nd_1",
+          sourceHandle: "spectra",
+          target: "nd_2",
+          targetHandle: "spectra",
+        },
+      ],
+    }));
+    render(<SkeletonCanvas />);
+    return waitFor(() => {
+      const wire = document.querySelector(".react-flow__edge");
+      if (wire === null) throw new Error("no wire");
+      return wire;
+    });
+  };
+
+  it("are announced with what they carry", async () => {
+    expect((await show()).getAttribute("aria-label")).toBe(
+      "Connection from SNV to SNV: Spectra and Y → Spectra and Y",
+    );
+  });
+
+  it("open Edit links on Enter and from their menu, which can also take them away", async () => {
+    const wire = await show();
+    fireEvent.keyDown(wire, { key: "Enter" });
+    const cancel = async () => {
+      expect(await screen.findByRole("dialog", { name: "Edit links" })).toBeDefined();
+      fireEvent.click(button("Cancel"));
+      await waitFor(() => {
+        expect(document.activeElement).toBe(wire); // the focus comes back to the wire
+      });
+    };
+    await cancel();
+    fireEvent.contextMenu(wire);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Edit links…" }));
+    await cancel();
+    fireEvent.contextMenu(wire);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Disconnect" }));
+    expect(state().edges).toEqual([]);
+    act(() => {
+      usePipeline.temporal.getState().undo();
+    });
+    expect(state().edges).toHaveLength(1);
+  });
+
+  it("open Edit links on a double-click, also when only one pair of ports fits", async () => {
+    fireEvent.doubleClick(await show());
+    fireEvent.click(await screen.findByRole("button", { name: /^Disconnect Spectra/ }));
+    expect(state().edges).toHaveLength(1); // not before Done
+    fireEvent.click(button("Done"));
+    expect(state().edges).toEqual([]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
 describe("palette", () => {
   const pick = async () => {
     fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
     fireEvent.click(await screen.findByRole("option", { name: /PLS regression/ }));
   };
+
+  it("does not offer blocks that a newer one replaces", async () => {
+    render(<SkeletonCanvas />);
+    fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
+    expect(await screen.findByRole("option", { name: /PLS regression/ })).toBeDefined();
+    expect(screen.queryByRole("option", { name: /pareto/i })).toBeNull();
+  });
 
   it("puts a block in the middle of the view", async () => {
     render(<SkeletonCanvas />);
@@ -327,8 +711,12 @@ describe("the Block panel", () => {
     act(() => {
       state().onNodesChange([{ type: "select", id: "nd_2", selected: true }]);
     });
+    act(() => {
+      useCanvasView.getState().setFocusMode(true);
+    });
     act(() => void dispatchCommand("block.open_settings"));
     expect(panel()).toMatchObject({ open: true, nodeId: "nd_2" });
+    expect(useCanvasView.getState().focusMode).toBe(false);
     act(() => {
       state().onNodesChange([{ type: "remove", id: "nd_2" }]);
     });
@@ -352,6 +740,126 @@ describe("the Block panel", () => {
   });
 });
 
+describe("Esc clears the selection (audit F16)", () => {
+  const selected = () => state().nodes.filter((n) => n.selected === true).length;
+  const esc = (target: Element = document.body, more = {}) =>
+    fireEvent.keyDown(target, { key: "Escape", ...more });
+  const show = () => {
+    draw(
+      [
+        [0, 0],
+        [400, 0],
+      ],
+      2,
+    );
+    render(<SkeletonCanvas />);
+  };
+  beforeEach(() => {
+    usePanel.getState().closePanel();
+  });
+
+  it("after Select all, wherever the focus is; blocks, wires and the region", () => {
+    show();
+    act(() => {
+      state().connect({
+        source: "nd_1",
+        sourceHandle: "spectra",
+        target: "nd_2",
+        targetHandle: "spectra",
+      });
+      state().onEdgesChange(
+        state().edges.map((e) => ({ type: "select", id: e.id, selected: true })),
+      );
+      useCanvasView.setState({ region: { kind: "frame", id: "frm_1" } });
+    });
+    esc();
+    expect(selected()).toBe(0);
+    expect(state().edges.some((e) => e.selected === true)).toBe(false);
+    expect(useCanvasView.getState().region).toBeNull();
+    act(() => void dispatchCommand("edit.select_all"));
+    expect(selected()).toBe(2);
+    esc(button("Zoom in"));
+    expect(selected()).toBe(0);
+  });
+
+  it("not while typing or composing", () => {
+    show();
+    const field = document.body.appendChild(document.createElement("input"));
+    esc(field);
+    field.remove();
+    esc(document.body, { isComposing: true });
+    expect(selected()).toBe(2);
+  });
+
+  it("not before the palette, the shortcut sheet, the panel or a menu is closed", async () => {
+    show();
+    fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
+    esc(await screen.findByRole("combobox"));
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(selected()).toBe(2);
+    fireEvent.keyDown(document.body, { key: "?" });
+    esc();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(selected()).toBe(2);
+    act(() => {
+      usePanel.getState().openPanel("nd_1");
+    });
+    esc();
+    expect(selected()).toBe(2);
+    act(() => {
+      usePanel.getState().closePanel();
+    });
+    // The settings menu closes on the same key.
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SettingsMenu />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(button("Settings"));
+    esc();
+    expect(screen.queryByRole("group", { name: "Settings" })).toBeNull();
+    expect(selected()).toBe(2);
+    // A floating hint does not use the key.
+    const hint = document.body.appendChild(document.createElement("div"));
+    hint.dataset.layer = "float";
+    esc();
+    hint.remove();
+    expect(selected()).toBe(0);
+  });
+
+  it("leaves a group first", () => {
+    show();
+    act(() => {
+      useCanvasView.getState().enter(state().group(["nd_1", "nd_2"], "G") ?? "");
+    });
+    esc();
+    expect(useCanvasView.getState().entered).toBeNull();
+    expect(selected()).toBe(2);
+    esc();
+    expect(selected()).toBe(0);
+  });
+});
+
+describe("Esc while a wire is drawn", () => {
+  it("claims the key, so that an open Block panel stays", () => {
+    draw([[0, 0]]);
+    usePipeline.setState((s) => ({
+      nodes: s.nodes.map((n) => ({ ...n, handles: [end("source")] })),
+    }));
+    render(<SkeletonCanvas />);
+    const port = document.querySelector(".react-flow__handle");
+    if (port === null) throw new Error("no port");
+    document.elementFromPoint = () => port;
+    fireEvent.mouseDown(port, { button: 0, clientX: 5, clientY: 5 });
+    fireEvent.mouseMove(document, { clientX: 40, clientY: 40 });
+    expect(document.querySelector(".react-flow__connection")).not.toBeNull();
+    // `false`: the key was claimed (`preventDefault`).
+    expect(fireEvent.keyDown(document.body, { key: "Escape" })).toBe(false);
+    expect(document.querySelector(".react-flow__connection")).toBeNull();
+    Reflect.deleteProperty(document, "elementFromPoint"); // jsdom has none
+  });
+});
+
 describe("Block menu commands on the canvas", () => {
   it("renames the selected block, and opens the data source only when App offers it", () => {
     draw([[0, 0]], 1);
@@ -372,5 +880,92 @@ describe("Block menu commands on the canvas", () => {
       expect(dispatchCommand("block.change_source")).toBe(true);
     });
     expect(open).toHaveBeenCalledWith("nd_1");
+  });
+});
+
+describe("many blocks (audit F21)", () => {
+  it.each(["", "with a group"])(
+    "redraws only the block that changes, and its wires %s",
+    (group) => {
+      draw(Array.from({ length: 40 }, (_, i) => [200 * (i % 10), 120 * Math.floor(i / 10)]));
+      const ids = state().nodes.map((n) => n.id);
+      const [moved = "", mate = ""] = ids.slice(20);
+      usePipeline.setState((s) => ({
+        nodes: s.nodes.map((n) => ({ ...n, handles: [end("source"), end("target")] })),
+        edges: ids.slice(1).map((id, i) => ({
+          id: `to-${id}`,
+          source: ids[i] ?? "",
+          sourceHandle: "spectra",
+          target: id,
+          targetHandle: "spectra",
+        })),
+      }));
+      if (group !== "") state().addExecGroup("best_of", ids.slice(0, 2));
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <SkeletonCanvas />
+        </QueryClientProvider>,
+      );
+      expect(new Set(redrawn.blocks).size).toBe(40);
+      expect(new Set(redrawn.wires).size).toBeGreaterThan(35);
+      redrawn.blocks = [];
+      redrawn.wires = [];
+      act(() => {
+        state().onNodesChange([
+          { type: "position", id: moved, position: { x: 30, y: 700 }, dragging: true },
+        ]);
+      });
+      expect(redrawn.blocks).toEqual([moved]);
+      expect(redrawn.wires).toEqual([`to-${moved}`, `to-${mate}`]);
+      redrawn.wires = [];
+      act(() => {
+        state().setParam(moved, "ddof", 0);
+      });
+      expect(redrawn.wires).toEqual([]);
+      redrawn.blocks = [];
+      redrawn.wires = [];
+      act(() => {
+        state().onEdgesChange([{ type: "remove", id: `to-${moved}` }]);
+      });
+      expect(redrawn.wires).toEqual([]);
+      redrawn.blocks = [];
+      act(() => {
+        usePanel.getState().openPanel(moved);
+        usePanel.getState().closePanel();
+      });
+      expect(redrawn.blocks).toEqual([]);
+      expect(redrawn.wires).toEqual([]);
+    },
+  );
+
+  it("gives React Flow the same handlers after a change: a new one wakes every block", () => {
+    draw([
+      [0, 0],
+      [200, 0],
+    ]);
+    render(<SkeletonCanvas />);
+    const before = { ...flowStore.state() };
+    act(() => {
+      state().setParam("nd_1", "ddof", 0);
+    });
+    const now = flowStore.state();
+    const changed = Object.entries(before)
+      .filter(([name, value]) => typeof value === "function" && now[name as never] !== value)
+      .map(([name]) => name);
+    expect(before).toHaveProperty("onConnectEnd", expect.any(Function));
+    expect(changed).toEqual([]);
+  });
+});
+
+describe("connections behind block cards", () => {
+  it("keeps the edges layer at z-index 0 without raising it over block cards", async () => {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const css = fs.readFileSync(path.resolve(import.meta.dirname, "../index.css"), "utf8");
+    const nodesRule = /\.react-flow\s+\.react-flow__nodes\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    const edgesRule = /\.react-flow\s+\.react-flow__edges\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(nodesRule).toMatch(/z-index:\s*auto/);
+    expect(edgesRule).toMatch(/z-index:\s*0\b/);
+    expect(edgesRule).not.toMatch(/z-index:\s*[1-9]/);
   });
 });

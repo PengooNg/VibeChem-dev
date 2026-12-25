@@ -281,7 +281,7 @@ test("Jobs panel under the resource meter shows progress, cancels a long run whi
 
     // The top bar shows the run; a first click on its pill finds the running block, a second one
     // opens the runs.
-    const jobsSection = window.getByRole("region", { name: "Jobs" });
+    const jobsSection = window.getByRole("region", { name: "Runs" });
     const pill = window.getByTestId("progress-pill");
     await expect(pill).toBeVisible({ timeout: 15_000 });
     await meter.click(); // close the panel, so that the pill is what opens it
@@ -289,12 +289,12 @@ test("Jobs panel under the resource meter shows progress, cancels a long run whi
     await pill.click();
     await pill.click();
 
-    // Jobs panel shows live progress and Cancel button.
+    // The list of runs shows live progress and a Stop button.
     await expect(jobsSection.getByRole("progressbar")).toBeVisible({ timeout: 15_000 });
-    const cancelButton = jobsSection.getByRole("button", { name: "Cancel" });
+    const cancelButton = jobsSection.getByRole("button", { name: "Stop" });
     await expect(cancelButton).toBeVisible({ timeout: 15_000 });
 
-    // Cancel the run and verify the UI stays responsive immediately after clicking Cancel.
+    // Stop the run and verify the UI stays responsive immediately after the click.
     await cancelButton.click();
     const search = window.getByRole("searchbox", { name: "Search blocks" });
     await search.fill("SNV");
@@ -303,10 +303,10 @@ test("Jobs panel under the resource meter shows progress, cancels a long run whi
     // Typing in the library closed the panel: open it again.
     await expect(jobsSection).toHaveCount(0);
     await meter.click();
-    await expect(jobsSection.getByText("Cancelled", { exact: true })).toBeVisible({
+    await expect(jobsSection.getByText(/^Stopped in /)).toBeVisible({
       timeout: 30_000,
     });
-    await expect(jobsSection.getByRole("button", { name: "Cancel" })).toHaveCount(0);
+    await expect(jobsSection.getByRole("button", { name: "Stop" })).toHaveCount(0);
 
     // Confirm engine reports cancelled status and restore default CPU cores setting.
     const finalSnapshot = (await fetch(`${apiBase}/projects/${projectId}/runs/${runId}`, {

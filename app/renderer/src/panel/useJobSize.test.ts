@@ -1,93 +1,98 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The job size of model and validation blocks: the counts of `vibechem_engine/api/limits.py`.
-import { describe, expect, it } from "vitest";
+// app/renderer/src/panel/useJobSize.test.ts — how far a validation runs by itself, from the counts the
+// engine sends (`vibechem_engine/api/limits.py`).
+import { renderHook } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
 
-import type { Dataset } from "@/drawer/useDatasets";
-import type { BlockDetail } from "@/inspector/schema";
+import { usePipeline } from "@/state/pipeline";
+import { type NodeLimits, useProject } from "@/state/project";
 
-import { jobSizeOf } from "./useJobSize";
+import { roundsWithin, useJobSize } from "./useJobSize";
 
-const DATASETS = [
-  {
-    dataset_id: "ds_1",
-    n_samples: 60,
-    n_variables: 700,
-    outputs: [{ port_id: "mir", n_variables: 100 }],
-  },
-  { dataset_id: "ds_2", n_samples: 9000, n_variables: 9000, outputs: [] },
-] as unknown as Dataset[];
-const detail = (...params: object[]) => ({ params }) as unknown as Pick<BlockDetail, "params">;
-const SPACE = [
-  [null, { block_id: "preprocess.snv" }],
-  [{}, {}, {}],
-];
-const edge = (source: string, target: string, targetHandle: string, sourceHandle = "spectra") => ({
-  id: `${source}-${target}`,
-  source,
-  target,
-  sourceHandle,
-  targetHandle,
+/** 60 samples of 700 points: 42,000 values for each fit. */
+const limits = (fits: number, rest: Partial<NodeLimits> = {}): NodeLimits => ({
+  fits,
+  values: fits * 42_000,
+  fits_limit: 1000,
+  values_limit: 100_000_000,
+  memory_bytes: 1,
+  free_memory: 1,
+  wait_reason: null,
+  ...rest,
 });
 
-/** Data → SNV → PLS → a validation block with 4 folds. */
-const size = (
-  target: string,
-  own?: Pick<BlockDetail, "params">,
-  { params = {}, folds = { blockId: "validate.kfold", params: { k: 4 } }, port = "spectra" } = {},
-) =>
-  jobSizeOf(
-    target === "model.pls" ? "nd_pls" : "nd_v",
-    {
-      nd_data: { blockId: "data.dataset", params: { dataset_id: "ds_1" } },
-      nd_other: { blockId: "data.dataset", params: { dataset_id: "ds_2" } },
-      nd_snv: { blockId: "preprocess.snv" },
-      nd_pls: { blockId: "model.pls" },
-      nd_folds: folds,
-      nd_v: { blockId: target, params },
-    },
-    [
-      edge("nd_data", "nd_snv", "spectra", port),
-      edge("nd_snv", "nd_pls", "spectra"),
-      edge("nd_pls", "nd_v", "model", "model"),
-      edge("nd_folds", "nd_v", "folds", "folds"),
-    ],
-    DATASETS,
-    own,
-  );
-
-describe("jobSizeOf", () => {
-  it("counts one fit for a model, of the output that is wired", () => {
-    expect(size("model.pls")).toEqual({ fits: 1, values: 42_000 });
-    expect(size("model.pls", undefined, { port: "mir" })).toEqual({ fits: 1, values: 6000 });
+describe("roundsWithin", () => {
+  it("counts folds up to the first limit that is met", () => {
+    const folds = [{ id: "t1", type: "kfold", params: { k: 4 } }];
+    expect(roundsWithin(limits(5), folds)).toBe(999);
+    // 100 million values are 2380 fits of this size, 238 of one ten times larger.
+    expect(roundsWithin(limits(5, { values: 5 * 420_000 }), folds)).toBe(237);
   });
 
-  it("counts the folds and the final fit of a validation", () => {
-    expect(size("validate.cv", detail())).toEqual({ fits: 5, values: 210_000 });
-    const fits = (blockId: string, params = {}) =>
-      size("validate.cv", detail(), { folds: { blockId, params: params as { k: number } } })?.fits;
-    expect(fits("validate.repeated_kfold", { k: 3 })).toBe(16);
-    expect(fits("validate.monte_carlo")).toBe(21);
-    expect(fits("validate.loo")).toBe(61);
+  it("counts the rounds of a permutation test, each with all its folds", () => {
+    const test = { id: "t1", type: "permutation", params: { n_permutations: 10 } };
+    expect(roundsWithin(limits(51, { fits_limit: 2000 }), [test])).toBe(399);
   });
 
-  it("multiplies by permutations and by searched combinations, defaults included", () => {
-    const n = { param_id: "n_permutations", default: 100 };
-    expect(size("validate.permutation", detail(n))?.fits).toBe(401);
-    expect(size("validate.permutation", detail(n), { params: { n_permutations: 10 } })?.fits).toBe(
-      41,
-    );
-    const space = { param_id: "search_space", default: SPACE };
-    expect(size("validate.grid_search", detail(space))?.fits).toBe(25);
-    const inner = { param_id: "inner_folds", default: { block_id: "validate.kfold", params: {} } };
-    expect(size("validate.nested_cv", detail(space, inner))?.fits).toBe(5 * (5 * 6 + 1));
+  const [one, two] = [
+    { id: "t1", type: "kfold", params: { k: 4 } },
+    { id: "t2", type: "kfold" },
+  ];
+
+  it("counts with combinations, several models and folds inside folds", () => {
+    // Two combinations: 2 fits a fold and the last one.
+    expect(roundsWithin(limits(9), [one])).toBe(499);
+    // Two models of one and of three combinations: 4 x 4 + 2.
+    expect(roundsWithin(limits(18), [one], 2)).toBe(249);
+    // (4 + 1) x (5 x 3 + 1) = 80 fits; one more outer fold is 16 more.
+    expect(roundsWithin(limits(80), [{ ...one, inner: two }])).toBe(61);
+    // A test set chooses with the folds inside it.
+    expect(roundsWithin(limits(16), [{ id: "t1", type: "test_set", inner: two }])).toBe(333);
   });
 
-  it("is unknown without folds, and for a block that fits nothing", () => {
-    const folds = { blockId: "data.select", params: { k: 1 } };
-    expect(size("validate.cv", detail(), { folds })).toBeNull();
-    expect(size("validate.test_set", detail())).toBeNull();
-    expect(
-      jobSizeOf("nd_1", { nd_1: { blockId: "model.pls" } }, [], DATASETS, undefined),
-    ).toBeNull();
+  it("counts the test with the most fits beside the others", () => {
+    // 5 fits of the first test stay, the 6 of the second one may grow.
+    expect(roundsWithin(limits(11), [one, two])).toBe(994);
+    // Less room than now: with 3 folds the other test had the most fits, under a limit of its own.
+    expect(roundsWithin(limits(11, { fits_limit: 9 }), [one, two])).toBeNull();
+  });
+
+  it("says nothing where the data decide the fits, or nothing limits them", () => {
+    expect(roundsWithin(limits(10), [one])).toBeNull(); // no whole number of combinations
+    expect(roundsWithin(limits(61), [{ id: "t1", type: "loo" }])).toBeNull();
+    expect(roundsWithin(limits(66), [one, { id: "t2", type: "loo" }])).toBeNull();
+    expect(roundsWithin(limits(2), [{ id: "t1", type: "test_set" }])).toBeNull();
+    expect(roundsWithin(limits(5, { fits_limit: null }), [one])).toBeNull();
+    expect(roundsWithin(limits(5, { fits: null }), [one])).toBeNull();
+  });
+});
+
+describe("useJobSize", () => {
+  afterEach(() => {
+    usePipeline.setState({ nodes: [] });
+    useProject.setState({ checked: null });
+  });
+  const size = (blockId: string, counted?: NodeLimits) => {
+    usePipeline.setState({
+      nodes: [{ id: "nd_1", type: "library", position: { x: 0, y: 0 }, data: { blockId } }],
+    });
+    useProject.setState({
+      checked: {
+        leakageSafe: true,
+        staleNodes: [],
+        issues: [],
+        ...(counted === undefined ? {} : { limits: { nd_1: counted } }),
+      },
+    });
+    return renderHook(() => useJobSize("nd_1")).result.current;
+  };
+
+  it("is what the engine counted, for models and validations only", () => {
+    expect(size("model.pls", limits(1))).toEqual({ fits: 1, values: 42_000, rounds: null });
+    // Without tests of its own: 5 folds.
+    expect(size("validate.validation", limits(6))).toMatchObject({ fits: 6, rounds: 999 });
+    expect(size("preprocess.snv", limits(1))).toBeNull();
+    expect(size("model.pls")).toBeNull();
+    expect(size("model.pls", limits(1, { fits: null }))).toBeNull();
   });
 });

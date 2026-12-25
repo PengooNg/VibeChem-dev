@@ -100,9 +100,9 @@ describe("TemplateMenu", () => {
     expect(pls.querySelectorAll("svg rect")).toHaveLength(4);
     expect(pca.querySelectorAll("svg rect")).toHaveLength(3);
     expect(own.querySelectorAll("svg rect")).toHaveLength(4);
-    expect(pls.textContent).toContain("How well do spectra predict a measured value?");
-    expect(pca.textContent).toContain("Do my samples form groups or outliers?");
-    expect(own.textContent).toContain("5 blocks");
+    expect(pls.textContent).toContain("nested cross-validation estimates the error");
+    expect(pca.textContent).toContain("SNV then PCA to see structure and outliers.");
+    expect(own.textContent).toBe("<b>My PLS</b>");
   });
 
   it("closes on Esc and gives the focus back to its button", async () => {
