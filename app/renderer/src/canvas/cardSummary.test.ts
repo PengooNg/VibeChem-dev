@@ -49,6 +49,19 @@ describe("metricText", () => {
     expect(metricText({ metrics: { rmsecv: 1.5 } }, t)).toBe("RMSECV 1.5");
   });
 
+  it("gives the number of the first test, whatever else there is", () => {
+    const models = [model(0.3, { rmsep: 0.4, perm_p: 0.0099 })];
+    expect(metricText({ kind: "test_set", models }, t)).toBe("RMSEP 0.4");
+    expect(metricText({ kind: "permutation", models }, t)).toBe("p-value 0.0099");
+    expect(metricText({ kind: "nested_cv", models }, t)).toBe("RMSECV 0.3");
+    const classes = [model(null, { accuracy: 0.9, accuracy_p: 0.8 })];
+    expect(metricText({ kind: "test_set", models: classes }, t)).toBe("accuracy 0.8");
+    expect(metricText({ kind: "kfold", models: classes }, t)).toBe("accuracy 0.9");
+    expect(metricText({ kind: "permutation", permutation: { p_value: 0.05 } }, t)).toBe(
+      "p-value 0.05",
+    );
+  });
+
   it("is empty without results", () => {
     expect(metricText(undefined, t)).toBe("");
     expect(metricText({ models: [] }, t)).toBe("");

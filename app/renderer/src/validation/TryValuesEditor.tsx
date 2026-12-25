@@ -17,9 +17,10 @@ import {
 import { FIELD, FOCUS } from "@/panel/FieldRow";
 import { NumberField } from "@/panel/NumberControls";
 import { optionText, paramLabel, unitText } from "@/panel/paramUi";
+import { rangeOver, singlesOf, spelledRange } from "@/panel/tryHelpers";
 import { useInputFacts } from "@/panel/useInputFacts";
 import { OptionCheck } from "@/plots/PlotOptions";
-import { tryCount, type TryValues, usePipeline } from "@/state/pipeline";
+import { LV_MODELS, tryCount, type TryValues, usePipeline } from "@/state/pipeline";
 import { cn } from "@/ui/utils";
 
 import {
@@ -62,6 +63,12 @@ function Editor({ nodeId, param, allValues, label, onChanged }: TryValuesEditorP
   const stored = usePipeline(
     (s) => s.nodes.find((n) => n.id === nodeId)?.data.tryParams?.[paramId],
   ) as TryValues | undefined;
+  /** One fit gives the errors of every number of LVs, so more of them cost nothing. */
+  const isFree = usePipeline(
+    (s) =>
+      paramId === "n_components" &&
+      LV_MODELS.has(s.nodes.find((n) => n.id === nodeId)?.data.blockId ?? ""),
+  );
   /** One ticked choice is nothing to compare, so it waits here for a second one. */
   const [waiting, setWaiting] = useState<readonly Choice[] | null>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -80,14 +87,15 @@ function Editor({ nodeId, param, allValues, label, onChanged }: TryValuesEditorP
 
   if (stored === undefined && waiting === null) {
     return (
-      <div ref={root} className="flex">
+      <div ref={root} data-try-editor={paramId} className="flex">
         <button
           type="button"
           aria-label={heading}
           onClick={() => {
             refocus("input");
             const current = allValues[paramId];
-            if (!isNumber) setWaiting([current as Choice]);
+            if (param.type === "bool") save([true, false]);
+            else if (!isNumber) setWaiting([current as Choice]);
             else {
               save(
                 proposeTry(
@@ -159,6 +167,7 @@ function Editor({ nodeId, param, allValues, label, onChanged }: TryValuesEditorP
   return (
     <div
       ref={root}
+      data-try-editor={paramId}
       role="group"
       aria-label={heading}
       className="bg-surface-2 min-w-0 rounded-md px-2 pb-2"
@@ -167,6 +176,19 @@ function Editor({ nodeId, param, allValues, label, onChanged }: TryValuesEditorP
         <span aria-hidden className="text-foreground text-xs">
           {label}
         </span>
+        {stored !== undefined && (
+          <span
+            data-testid="try-size"
+            className="text-muted-foreground min-w-0 flex-1 text-xs tabular-nums"
+          >
+            {isFree
+              ? t("inspector.try_free", { defaultValue: "1 fit tests all LV" })
+              : t("inspector.try_times", {
+                  n: tryCount(stored),
+                  defaultValue: "×{{n, number}} values",
+                })}
+          </span>
+        )}
         <button type="button" onClick={stop} className={cn(LINK, "-mr-1.5")}>
           <X aria-hidden size={14} />
           {t("inspector.try_stop")}
@@ -206,6 +228,8 @@ function NumberValues({
   const storedRange = asRange(stored);
   const range = problem?.range ?? storedRange;
   const list = storedRange === null ? [...(stored as readonly number[])] : [];
+  /** From so many values of a range only some became single ones. */
+  const [shortened, setShortened] = useState<{ from: number; over: string } | null>(null);
 
   /** Stores the values when they can be used; says why not otherwise. */
   const store = (text: string, entered: TryRange | null = null): boolean => {
@@ -226,34 +250,46 @@ function NumberValues({
         : fieldErrorText(wrong, param, t);
 
   const add = () => {
-    if (typed.trim() !== "" && store([...list, typed].join(", "))) setTyped("");
+    if (typed.trim() === "") return;
+    const text = spelledRange(typed);
+    const result = parseTry(text, param, allValues);
+    // A range adds each of its values; anything else is read together with the values there are.
+    const added = "values" in result ? asRange(result.values ?? undefined) : null;
+    const more = added === null ? [text] : numbersOf(added, MAX_TRY_VALUES);
+    if (added === null && text.includes("..") && "error" in result) {
+      setRefused({ error: result.error, range: null, over: formatTry(stored) });
+    } else if (store([...list, ...more].join(", "))) setTyped("");
   };
   return (
     <div className="flex min-w-0 flex-col gap-1">
       {range !== null ? (
-        <div className="grid grid-cols-3 gap-2">
-          {(["from", "to", "step"] as const).map((part) => (
-            <div key={part} className="min-w-0">
-              <label
-                id={`${id}-${part}-label`}
-                htmlFor={`${id}-${part}`}
-                className="text-muted-foreground text-xs"
-              >
-                {t(`inspector.try_${part}`)}
-              </label>
-              <NumberField
-                id={`${id}-${part}`}
-                value={range[part]}
-                hasError={error !== null}
-                unit={unit}
-                onCommit={(value) => {
-                  if (value === null) return;
-                  const next = { ...range, [part]: value };
-                  store(formatTry(next), next);
-                }}
-              />
-            </div>
-          ))}
+        <div className="flex min-w-0 items-end gap-2">
+          <div className="grid min-w-0 flex-1 grid-cols-3 gap-2">
+            {(["from", "to", "step"] as const).map((part) => (
+              <div key={part} className="min-w-0">
+                <label
+                  id={`${id}-${part}-label`}
+                  htmlFor={`${id}-${part}`}
+                  className="text-muted-foreground text-xs"
+                >
+                  {t(`inspector.try_${part}`)}
+                </label>
+                <NumberField
+                  id={`${id}-${part}`}
+                  value={range[part]}
+                  hasError={error !== null}
+                  onCommit={(value) => {
+                    if (value === null) return;
+                    const next = { ...range, [part]: value };
+                    store(formatTry(next), next);
+                  }}
+                />
+              </div>
+            ))}
+          </div>
+          {unit !== "" && (
+            <span className="text-muted-foreground shrink-0 text-xs leading-8">{unit}</span>
+          )}
         </div>
       ) : (
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
@@ -312,6 +348,16 @@ function NumberValues({
           {errorText(error)}
         </p>
       )}
+      {shortened !== null && shortened.over === formatTry(stored) && (
+        <p role="status" className="text-muted-foreground text-xs tabular-nums">
+          {t("inspector.try_shortened", {
+            n: list.length,
+            total: shortened.from,
+            defaultValue:
+              "Kept {{n, number}} of {{total, number}} values, with the first and the last.",
+          })}
+        </p>
+      )}
       {range !== null && error === null && (
         <p className="text-muted-foreground text-xs tabular-nums">{triesText(range, t)}</p>
       )}
@@ -321,21 +367,12 @@ function NumberValues({
           setRefused(null);
           if (storedRange !== null) {
             const count = tryCount(storedRange);
-            onSave(
-              count > LISTED * 4
-                ? [storedRange.from, storedRange.to]
-                : numbersOf(storedRange, count),
-            );
+            const singles = singlesOf(storedRange);
+            setShortened(singles.length < count ? { from: count, over: formatTry(singles) } : null);
+            onSave(singles);
             return;
           }
-          const sorted = list.toSorted((a, b) => a - b);
-          const gaps = sorted.slice(1).map((v, i) => v - (sorted[i] ?? v));
-          const next = {
-            from: sorted[0] ?? 0,
-            to: sorted.at(-1) ?? 0,
-            step: Number(Math.min(...gaps).toPrecision(10)),
-          };
-          store(formatTry(next));
+          store(formatTry(rangeOver(list, param)));
         }}
         className={cn(LINK, "-ml-1.5 self-start")}
       >

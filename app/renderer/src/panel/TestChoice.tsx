@@ -39,6 +39,8 @@ export interface TestSetChoice {
   share: number;
   /** For `from_column`. */
   column: string;
+  /** For `by_group`: the column that names the groups; without one the replicates are the groups. */
+  group_column?: string;
 }
 
 export interface FoldChoice {
@@ -89,17 +91,21 @@ function Select<T extends string>(props: {
 }
 
 function ColumnSelect(props: {
+  label?: string;
+  /** What no column means; by default that one must be chosen. */
+  none?: string;
   columns: readonly string[];
   value: string;
   onChange: (column: string) => void;
 }) {
   const { t } = useTranslation();
-  const none = t("panel.validation.choose_column", { defaultValue: "Choose a column" });
+  const none =
+    props.none ?? t("panel.validation.choose_column", { defaultValue: "Choose a column" });
   // A column the data no longer has stays visible instead of looking like another one.
   const names = [...new Set([props.value, ...props.columns])].filter((name) => name !== "");
   return (
     <Select
-      label={t("panel.validation.column", { defaultValue: "Column" })}
+      label={props.label ?? t("panel.validation.column", { defaultValue: "Column" })}
       value={props.value}
       options={[["", none], ...names.map((name) => [name, name] as const)]}
       onChange={props.onChange}
@@ -206,12 +212,25 @@ export function TestSetSettings({
           }}
         />
       ) : (
-        <ShareSlider
-          share={choice.share}
-          onChange={(share) => {
-            onChange({ ...choice, share });
-          }}
-        />
+        <>
+          {choice.method === "by_group" && (
+            <ColumnSelect
+              label={t("panel.validation.group_column", { defaultValue: "Group column" })}
+              none={t("panel.column.replicate", { defaultValue: "Replicate" })}
+              columns={columns}
+              value={choice.group_column ?? ""}
+              onChange={(group_column) => {
+                onChange({ ...choice, group_column });
+              }}
+            />
+          )}
+          <ShareSlider
+            share={choice.share}
+            onChange={(share) => {
+              onChange({ ...choice, share });
+            }}
+          />
+        </>
       )}
     </>
   );

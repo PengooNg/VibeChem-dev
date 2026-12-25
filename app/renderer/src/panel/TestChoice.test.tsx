@@ -89,6 +89,20 @@ describe("settings", () => {
     expect(onTestSetChange.mock.calls).toEqual([[{ ...TEST_SET, share: 0.35 }]]);
   });
 
+  it("asks which column names the groups, beside the share", () => {
+    const onChange = vi.fn();
+    const byGroup = { ...TEST_SET, method: "by_group" } as const;
+    render(<TestSetSettings choice={byGroup} columns={["Farm"]} onChange={onChange} />);
+    const column = screen.getByLabelText<HTMLSelectElement>("Group column");
+    expect([column.value, column.selectedOptions[0]?.textContent]).toEqual(["", "Replicate"]);
+    expect(screen.getByRole("slider")).toBeDefined();
+    fireEvent.change(column, { target: { value: "Farm" } });
+    expect(onChange).toHaveBeenCalledWith({ ...byGroup, group_column: "Farm" });
+    cleanup();
+    render(<TestSetSettings choice={TEST_SET} columns={["Farm"]} onChange={onChange} />);
+    expect(screen.queryByLabelText("Group column")).toBeNull();
+  });
+
   it("asks for the column instead of a share, and keeps one the data lost", () => {
     const onTestSetChange = vi.fn();
     const testSet = { method: "from_column", share: 0.25, column: "gone" } as const;

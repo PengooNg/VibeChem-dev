@@ -5,11 +5,15 @@
 // Presentational. Until the first click the pills open while the pointer rests on the node; a click
 // then folds or opens them for good, a double click opens them and the panel. Without pills it is a
 // plain card. The canvas node puts its port handles in `children`.
-import { Plus } from "lucide-react";
+//
+// A click on a pill picks it, a double click opens its panel. Dragging one does what Alt + arrows do:
+// the pills show the outcome on the way, and it counts once the pill is let go.
+import { X } from "lucide-react";
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from "motion/react";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
   useEffect,
   useRef,
@@ -23,10 +27,12 @@ import { cn } from "@/ui/utils";
 import { Glyph } from "../glyphs/Glyph";
 import { GLYPHS } from "../glyphs/glyphs";
 import { CARD_HEIGHT } from "../nodeGeometry";
+import { Knob } from "./AddMenu";
 import { type NodeStatus, worstStatus } from "./nodeStatus";
 import {
   applyPillKey,
   countVisiblePills,
+  dragPill,
   type FlatPill,
   flattenPills,
   type Pill,
@@ -65,10 +71,20 @@ export interface PillNodeShellProps {
   onOpenChange?: (open: boolean) => void;
   /** Opens the Block panel, at a pill if one is given. */
   onOpenPanel: (pillId?: string) => void;
-  /** Pills moved, nested or removed with the keyboard. */
+  /** A click picks a pill; without this it opens the panel, as a double click does. */
+  onPickPill?: (pillId: string) => void;
+  /** The pill that is picked. */
+  picked?: string | null;
+  /** The pointer or the focus comes to a pill (`true`) or leaves it. */
+  onHoverPill?: (pill: FlatPill<ShellPill>, over: boolean) => void;
+  /** Pills moved, nested or removed. */
   onPillsChange?: (pills: readonly ShellPill[]) => void;
-  /** Leave out when there is nothing more to try: the knob is then hidden. */
-  onAddPill?: () => void;
+  /** Ctrl/⌘ + D: the copy gets the id `duplicatePill` gives it. */
+  onDuplicatePill?: (pillId: string) => void;
+  /** The "+" at the lower edge; nothing when there is nothing more to add. */
+  knob?: ReactNode;
+  /** Its menu is open: the pills stay as they are, wherever the pointer is. */
+  held?: boolean;
   onAddInner?: (pillId: string) => void;
   status?: NodeStatus;
   running?: boolean;
@@ -86,31 +102,9 @@ const HOVER_MS = 150;
 /** A second click within this time makes a double click. */
 const CLICK_MS = 220;
 const DRAG_THRESHOLD_PX = 3;
+/** A pill pressed and moved further than this is dragged. */
+const PILL_DRAG_PX = 4;
 const FOCUS_RING = "focus-visible:outline-focus focus-visible:outline-2";
-
-/** A round "+" on the outline: 16 px drawn, 32 px to hit. */
-function Knob(props: { label: string; onPress: () => void; className: string }) {
-  return (
-    <button
-      type="button"
-      aria-label={props.label}
-      title={props.label}
-      onClick={(event) => {
-        event.stopPropagation();
-        props.onPress();
-      }}
-      className={cn(
-        "nodrag bg-surface text-foreground border-node-border hover:bg-focus hover:border-focus hover:text-primary-foreground absolute grid size-4 scale-50 cursor-pointer place-items-center rounded-full border opacity-0 after:absolute after:-inset-2 after:content-['']",
-        "transition-[scale,opacity,background-color] duration-(--dur-2) ease-(--ease-out) motion-reduce:transition-none",
-        "focus-visible:scale-100 focus-visible:opacity-100 focus-visible:outline-offset-2",
-        FOCUS_RING,
-        props.className,
-      )}
-    >
-      <Plus aria-hidden size={10} strokeWidth={2.5} />
-    </button>
-  );
-}
 
 /** Folder-tree lines left of a pill: ├ or └, one step further in for an inner pill. */
 function TreeLines({ level, last, first }: { level: 0 | 1; last: boolean; first: boolean }) {
@@ -138,27 +132,60 @@ function PillRow(props: {
   first: boolean;
   /** No top-level pill follows. */
   last: boolean;
-  onOpen: () => void;
+  picked: boolean;
+  dragged: boolean;
+  /** It can be moved, nested and removed. */
+  editable: boolean;
+  onClick: (event: ReactMouseEvent) => void;
+  onDoubleClick: (event: ReactMouseEvent) => void;
   onKeyDown: (event: ReactKeyboardEvent) => void;
+  onPointerDown: (event: ReactPointerEvent<HTMLElement>) => void;
+  onHover: (over: boolean) => void;
   onAddInner?: () => void;
+  onRemove?: () => void;
 }) {
   const { t } = useTranslation();
   const { pill, level } = props.flat;
   const { progress } = pill;
+  const value =
+    progress === undefined ? pill.value : `${String(progress.done)} / ${String(progress.total)}`;
   return (
-    <li className="group/pill relative flex items-center" style={{ height: PILL_HEIGHT }}>
+    <li
+      data-dragged={props.dragged || undefined}
+      className="group/pill data-dragged:bg-surface-2 relative flex items-center rounded-md"
+      style={{ height: PILL_HEIGHT }}
+      onPointerEnter={() => {
+        props.onHover(true);
+      }}
+      onPointerLeave={() => {
+        props.onHover(false);
+      }}
+    >
       <button
         type="button"
         data-pill={pill.id}
         data-level={level}
-        onClick={(event) => {
-          event.stopPropagation();
-          props.onOpen();
-        }}
+        aria-current={props.picked ? "true" : undefined}
+        aria-keyshortcuts={
+          props.editable
+            ? "Alt+ArrowUp Alt+ArrowDown Alt+ArrowRight Alt+ArrowLeft Control+D Delete"
+            : undefined
+        }
+        onClick={props.onClick}
+        onDoubleClick={props.onDoubleClick}
         onKeyDown={props.onKeyDown}
+        onPointerDown={props.onPointerDown}
+        onFocus={() => {
+          props.onHover(true);
+        }}
+        onBlur={() => {
+          props.onHover(false);
+        }}
         className={cn(
-          "hover:bg-surface-2 absolute inset-x-0.5 inset-y-[3px] flex cursor-pointer items-center gap-1.5 rounded-md pr-2 text-left text-[11.5px] focus-visible:-outline-offset-1",
+          "hover:bg-surface-2 aria-[current=true]:bg-surface-2 absolute inset-x-0.5 inset-y-[3px] flex cursor-pointer items-center gap-1.5 rounded-md pr-2 text-left text-[11.5px] focus-visible:-outline-offset-1",
           FOCUS_RING,
+          props.editable && "nodrag nopan touch-none",
+          props.dragged && "cursor-grabbing",
           pill.status !== undefined && "pr-7",
         )}
         // One tree step is 14 px: only the text moves in, the pill keeps its width.
@@ -167,13 +194,46 @@ function PillRow(props: {
         <span className="min-w-0 flex-1 truncate" title={pill.label}>
           {pill.label}
         </span>
-        <span className="text-muted-foreground max-w-[55%] shrink-0 truncate font-mono text-[11px] tabular-nums">
-          {progress === undefined
-            ? pill.value
-            : `${String(progress.done)} / ${String(progress.total)}`}
+        <span
+          className="text-muted-foreground max-w-[65%] shrink-0 truncate font-mono text-[11px] tabular-nums"
+          title={value}
+        >
+          {value}
         </span>
       </button>
       <TreeLines level={level} first={props.first} last={props.last} />
+      {props.onRemove !== undefined && (
+        <button
+          type="button"
+          // The keyboard has Delete on the pill itself.
+          tabIndex={-1}
+          data-remove={pill.id}
+          aria-label={t("canvas.pill.remove", {
+            name: pill.label,
+            defaultValue: "Remove {{name}}",
+          })}
+          title={t("canvas.pill.remove", { name: pill.label, defaultValue: "Remove {{name}}" })}
+          onClick={(event) => {
+            event.stopPropagation();
+            props.onRemove?.();
+          }}
+          onDoubleClick={(event) => {
+            event.stopPropagation();
+          }}
+          className={cn(
+            "nodrag nopan bg-surface-2 text-muted-foreground hover:text-foreground pointer-events-none absolute grid size-4 cursor-pointer place-items-center rounded-sm opacity-0 after:absolute after:inset-x-0 after:-inset-y-1.5 after:content-['']",
+            "transition-opacity duration-(--dur-1) group-hover/pill:pointer-events-auto group-hover/pill:opacity-100 motion-reduce:transition-none",
+            // Clear of the badge and of the knob, whose hit areas reach into the pill (C1b).
+            pill.status !== undefined
+              ? "right-9"
+              : props.onAddInner === undefined
+                ? "right-2"
+                : "right-6",
+          )}
+        >
+          <X aria-hidden size={11} strokeWidth={2.25} />
+        </button>
+      )}
       {pill.status !== undefined && (
         <StatusBadge status={pill.status} className="absolute right-1.5 size-4" />
       )}
@@ -183,7 +243,7 @@ function PillRow(props: {
             name: pill.label,
             defaultValue: "Add inner folds to {{name}}",
           })}
-          onPress={props.onAddInner}
+          onClick={props.onAddInner}
           className="-right-2 group-hover/pill:scale-100 group-hover/pill:opacity-100"
         />
       )}
@@ -198,7 +258,10 @@ export function PillNodeShell(props: PillNodeShellProps) {
   const [hovered, setHovered] = useState(false);
   const flat = flattenPills(pills);
   const { shown, hidden, rows } = countVisiblePills(flat.length);
-  const open = rows > 0 && (view === "open" || (view === "auto" && hovered));
+  /** The pill being dragged, and the pills as they would be if it were let go now. */
+  const [drag, setDrag] = useState<{ id: string; pills: readonly ShellPill[] } | null>(null);
+  const held = hovered || props.held === true || drag !== null;
+  const open = rows > 0 && (view === "open" || (view === "auto" && held));
 
   // ---- Morph: one number drives the outline, the size and the pills ----
   const morph = useMotionValue(open ? 1 : 0);
@@ -298,18 +361,114 @@ export function PillNodeShell(props: PillNodeShellProps) {
     // Never the canvas's business as well: Delete there removes the whole node.
     event.preventDefault();
     event.stopPropagation();
-    if (event.repeat && (action === "open" || action === "remove")) return;
+    if (event.repeat && (action === "open" || action === "remove" || action === "duplicate"))
+      return;
     if (action === "open") {
       openPanel(id);
       return;
     }
     const edited = applyPillKey(pills, id, action);
-    if (edited === pills || props.onPillsChange === undefined) return;
+    if (edited === pills) return;
+    if (action === "duplicate") {
+      const copy = flattenPills(edited).find(({ pill }) =>
+        flat.every((f) => f.pill.id !== pill.id),
+      );
+      refocus.current = copy?.pill.id ?? id;
+      props.onDuplicatePill?.(id);
+      return;
+    }
+    if (props.onPillsChange === undefined) return;
     const left = flattenPills(edited);
     const index = flat.findIndex(({ pill }) => pill.id === id);
     refocus.current =
       action === "remove" ? ((left[index] ?? left[left.length - 1])?.pill.id ?? "") : id;
     props.onPillsChange(edited);
+  };
+
+  // ---- Dragging a pill ----
+  /** The press became a drag: the click that ends it is none. */
+  const wasDragged = useRef(false);
+  const stopDrag = useRef<(() => void) | undefined>(undefined);
+  useEffect(
+    () => () => {
+      stopDrag.current?.();
+    },
+    [],
+  );
+  const onPillPress = (event: ReactPointerEvent<HTMLElement>, id: string) => {
+    wasDragged.current = false;
+    const { onPillsChange } = props;
+    if (event.button !== 0 || onPillsChange === undefined) return;
+    const { clientX: x, clientY: y, currentTarget: at } = event;
+    // The canvas may be zoomed; the pills are measured in card px.
+    const drawn = at.offsetHeight > 0 ? at.getBoundingClientRect().height / at.offsetHeight : 1;
+    const scale = drawn > 0 ? drawn : 1;
+    let now = pills;
+    stopDrag.current?.();
+    // On the window: the pill's element moves among the others on the way.
+    const listening = new AbortController();
+    const { signal } = listening;
+    const end = () => {
+      listening.abort();
+      setDrag(null);
+    };
+    stopDrag.current = end;
+    window.addEventListener(
+      "pointermove",
+      (move) => {
+        const [dx, dy] = [move.clientX - x, move.clientY - y];
+        if (!wasDragged.current && Math.hypot(dx, dy) <= PILL_DRAG_PX) return;
+        wasDragged.current = true;
+        now = dragPill(pills, id, dx / scale, dy / scale);
+        setDrag({ id, pills: now });
+      },
+      { signal },
+    );
+    window.addEventListener(
+      "pointerup",
+      () => {
+        end();
+        if (now === pills) return;
+        refocus.current = id;
+        onPillsChange(now);
+      },
+      { signal },
+    );
+    window.addEventListener("pointercancel", end, { signal });
+    window.addEventListener(
+      "keydown",
+      (key) => {
+        if (key.key !== "Escape") return;
+        key.stopPropagation();
+        key.preventDefault();
+        end();
+      },
+      { signal, capture: true },
+    );
+  };
+  const onPillClick = (event: ReactMouseEvent, id: string) => {
+    if (wasDragged.current) {
+      wasDragged.current = false;
+      event.stopPropagation();
+      return;
+    }
+    if (props.onPickPill === undefined) {
+      event.stopPropagation();
+      openPanel(id);
+      return;
+    }
+    // On to the canvas, which picks the node and lets an open panel follow it.
+    if (view !== "open") onViewChange("open");
+    props.onPickPill(id);
+  };
+  const onRemove = ({ pill, level }: FlatPill<ShellPill>) => {
+    const { onPillsChange } = props;
+    // The last test stays; a value can go, and so can a test inside another one.
+    if (onPillsChange === undefined) return undefined;
+    if (pill.type !== "value" && level === 0 && pills.length < 2) return undefined;
+    return () => {
+      onPillsChange(applyPillKey(pills, pill.id, "remove"));
+    };
   };
 
   // ---- State ----
@@ -326,7 +485,8 @@ export function PillNodeShell(props: PillNodeShellProps) {
   const selected = props.selected === true;
   const { zoom = "middle" } = props;
   const run = { d: outline, fill: "none", strokeWidth: 3, pathLength: 100 };
-  const lastTop = flat.reduce((last, { level }, i) => (level === 0 ? i : last), 0);
+  const drawn = drag === null ? flat : flattenPills(drag.pills);
+  const lastTop = drawn.reduce((last, { level }, i) => (level === 0 ? i : last), 0);
   const cls = GLYPHS[props.glyph ?? ""]?.cls ?? "data";
 
   return (
@@ -432,15 +592,29 @@ export function PillNodeShell(props: PillNodeShellProps) {
             clipPath: "inset(-8px -24px 0 -24px)",
           }}
         >
-          {flat.slice(0, shown).map((item, i) => (
+          {drawn.slice(0, shown).map((item, i) => (
             <PillRow
               key={item.pill.id}
               flat={item}
               first={i === 0}
               last={i >= lastTop}
-              onOpen={() => {
-                openPanel(item.pill.id);
+              picked={props.picked === item.pill.id}
+              dragged={drag?.id === item.pill.id}
+              editable={props.onPillsChange !== undefined}
+              onClick={(event) => {
+                onPillClick(event, item.pill.id);
               }}
+              onDoubleClick={(event) => {
+                event.stopPropagation();
+                if (props.onPickPill !== undefined) openPanel(item.pill.id);
+              }}
+              onPointerDown={(event) => {
+                onPillPress(event, item.pill.id);
+              }}
+              onHover={(over) => {
+                props.onHoverPill?.(item, over);
+              }}
+              onRemove={onRemove(item)}
               onKeyDown={(event) => {
                 onPillKey(event, item.pill.id);
               }}
@@ -475,13 +649,7 @@ export function PillNodeShell(props: PillNodeShellProps) {
           )}
         </motion.ul>
       )}
-      {props.onAddPill !== undefined && (
-        <Knob
-          label={t("canvas.pill.add", { name: props.title, defaultValue: "Add to {{name}}" })}
-          onPress={props.onAddPill}
-          className="-bottom-2 left-1/2 -ml-2 group-hover/node:scale-100 group-hover/node:opacity-100"
-        />
-      )}
+      {props.knob}
       {status !== undefined && <StatusBadge status={status} className="absolute -top-2 -right-2" />}
       {props.children}
     </motion.div>

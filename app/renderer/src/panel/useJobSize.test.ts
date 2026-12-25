@@ -34,15 +34,34 @@ describe("roundsWithin", () => {
     expect(roundsWithin(limits(51, { fits_limit: 2000 }), [test])).toBe(399);
   });
 
-  it("says nothing where the fits do not grow with one number, or nothing limits them", () => {
-    const [one, two] = [
-      { id: "t1", type: "kfold", params: { k: 4 } },
-      { id: "t2", type: "kfold" },
-    ];
-    expect(roundsWithin(limits(9), [one])).toBeNull(); // two combinations
-    expect(roundsWithin(limits(11), [one, two])).toBeNull();
-    expect(roundsWithin(limits(5), [{ ...one, inner: two }])).toBeNull();
+  const [one, two] = [
+    { id: "t1", type: "kfold", params: { k: 4 } },
+    { id: "t2", type: "kfold" },
+  ];
+
+  it("counts with combinations, several models and folds inside folds", () => {
+    // Two combinations: 2 fits a fold and the last one.
+    expect(roundsWithin(limits(9), [one])).toBe(499);
+    // Two models of one and of three combinations: 4 x 4 + 2.
+    expect(roundsWithin(limits(18), [one], 2)).toBe(249);
+    // (4 + 1) x (5 x 3 + 1) = 80 fits; one more outer fold is 16 more.
+    expect(roundsWithin(limits(80), [{ ...one, inner: two }])).toBe(61);
+    // A test set chooses with the folds inside it.
+    expect(roundsWithin(limits(16), [{ id: "t1", type: "test_set", inner: two }])).toBe(333);
+  });
+
+  it("counts the test with the most fits beside the others", () => {
+    // 5 fits of the first test stay, the 6 of the second one may grow.
+    expect(roundsWithin(limits(11), [one, two])).toBe(994);
+    // Less room than now: with 3 folds the other test had the most fits, under a limit of its own.
+    expect(roundsWithin(limits(11, { fits_limit: 9 }), [one, two])).toBeNull();
+  });
+
+  it("says nothing where the data decide the fits, or nothing limits them", () => {
+    expect(roundsWithin(limits(10), [one])).toBeNull(); // no whole number of combinations
     expect(roundsWithin(limits(61), [{ id: "t1", type: "loo" }])).toBeNull();
+    expect(roundsWithin(limits(66), [one, { id: "t2", type: "loo" }])).toBeNull();
+    expect(roundsWithin(limits(2), [{ id: "t1", type: "test_set" }])).toBeNull();
     expect(roundsWithin(limits(5, { fits_limit: null }), [one])).toBeNull();
     expect(roundsWithin(limits(5, { fits: null }), [one])).toBeNull();
   });

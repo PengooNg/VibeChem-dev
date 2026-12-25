@@ -381,7 +381,8 @@ describe("pills on the canvas", () => {
         inner: { id: "t2", type: "kfold", params: { k: 5 } },
       },
     ]);
-    fireEvent.click(val.getByRole("button", { name: /^Add to/ }));
+    fireEvent.pointerDown(val.getByRole("button", { name: /^Add to/ }), { button: 0 });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Permutation" }));
     expect(find("nd_3")?.data.tests?.map((test) => [test["id"], test["type"]])).toEqual([
       ["t1", "kfold"],
       ["t3", "permutation"],
@@ -784,6 +785,103 @@ describe("the panel of Validation", () => {
       params: { k: 5 },
     });
     expect(screen.queryByRole("button", { name: "Add 5 folds inside" })).toBeNull();
+  });
+
+  it("adds, moves, nests and removes tests, each as one step of Undo", async () => {
+    withGroup();
+    await showPanel();
+    const types = () =>
+      find("nd_5")?.data.tests?.map((test) =>
+        [test["type"], (test["inner"] as { type: string } | undefined)?.type]
+          .filter((type) => type !== undefined)
+          .join(">"),
+      );
+    const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
+    const add = async (name: string) => {
+      fireEvent.pointerDown(button("Add test"), { button: 0 });
+      fireEvent.click(await screen.findByRole("menuitem", { name }));
+    };
+    expect(button("Remove").disabled).toBe(true); // the only test
+    expect(screen.queryByRole("button", { name: "Move up" })).toBeNull();
+    // The group is open, so the test set gets folds to choose with.
+    await add("Test set");
+    expect(types()).toEqual(["kfold", "test_set>kfold"]);
+    expect(button("Move down").disabled).toBe(true);
+    fireEvent.click(button("Move up"));
+    expect(types()).toEqual(["test_set>kfold", "kfold"]);
+    fireEvent.click(button("Remove inner folds"));
+    expect(types()).toEqual(["test_set", "kfold"]);
+    expect(screen.getByText("Test set cannot choose — add folds inside.")).toBeDefined();
+    fireEvent.click(button("Add inner folds"));
+    expect(types()).toEqual(["test_set>kfold", "kfold"]);
+    await add("Permutation");
+    expect(screen.queryByRole("button", { name: "Add inner folds" })).toBeNull();
+    fireEvent.click(button("Remove"));
+    expect(types()).toEqual(["test_set>kfold", "kfold"]);
+    expect(undoSteps()).toBe(6);
+  });
+
+  it("sketches the tests until a run has made the folds", async () => {
+    withGroup();
+    act(() => {
+      state().setTests("nd_5", [
+        { id: "t1", type: "kfold", params: { k: 4 } },
+        { id: "t2", type: "test_set" },
+      ]);
+    });
+    await showPanel();
+    expect(screen.getByTestId("fold-plan").textContent).toMatch(/^4 folds will run\. 25 % of/);
+  });
+
+  it("shows the test set beside the folds, from the samples the model gets", async () => {
+    draw(
+      [
+        DATA,
+        node("nd_4", "model.pls", 200),
+        node("nd_5", "validate.validation", 400, 0, {
+          tests: [
+            { id: "t1", type: "kfold", params: { k: 2 } },
+            { id: "t2", type: "test_set" },
+          ],
+        }),
+      ],
+      [wire("nd_1", "nd_4"), wire("nd_4", "nd_5", "model")],
+    );
+    const answer = engine.request.getMockImplementation() as (...args: unknown[]) => unknown;
+    engine.request.mockImplementation((...args: unknown[]) =>
+      args[2] === "/api/v1/projects/{project_id}/datasets"
+        ? Promise.resolve({
+            datasets: [
+              {
+                dataset_id: "ds_1",
+                result_key: "res_data",
+                n_samples: 6,
+                n_variables: 2,
+                axis: { unit: "nm", min: 1, max: 2, step: 1 },
+                y_columns: [],
+                class_columns: [],
+                factor_columns: [],
+                metadata_columns: [],
+                has_groups: false,
+              },
+            ],
+          })
+        : answer(...args),
+    );
+    const folds = engine.requestArrow.getMockImplementation() as (...args: unknown[]) => unknown;
+    engine.requestArrow.mockImplementation((...args: unknown[]) =>
+      JSON.stringify(args).includes("res_data")
+        ? Promise.resolve(
+            tableToIPC(tableFromArrays({ row_index: Int32Array.from([10, 11, 12, 13, 14, 15]) })),
+          )
+        : folds(...args),
+    );
+    summary = results([model("nd_4")]);
+    ran("nd_4", "nd_5");
+    await showPanel();
+    expect(
+      await screen.findByRole("img", { name: /2 folds down, 6 samples across, 2 of them/ }),
+    ).toBeDefined();
   });
 
   it("says when a calculation is too large to start by itself", async () => {

@@ -89,6 +89,37 @@ it("says what to do only when a large calculation waits", () => {
   expect(container.textContent).toBe("");
 });
 
+describe("before a run", () => {
+  const plan = () => screen.getByTestId("fold-plan");
+
+  it("says how many folds and what share of the samples will run, over a sketch", () => {
+    const container = show({ map: null, plan: { folds: 4, testShare: 0.25 } });
+    expect(plan().textContent).toMatch(
+      /^4 folds will run\. 25 % of the samples are held out as the test set\./,
+    );
+    expect(screen.getByRole("img", { name: /^Sketch/ })).toBeDefined();
+    expect(cells(container, "test")).toHaveLength(8); // two bands in each of four rows
+    expect(cells(container, "test")[0]).toEqual([30, 0, 10]);
+    expect(cells(container, "validation")).toHaveLength(4);
+  });
+
+  it("does not make up what the data decide", () => {
+    show({ map: null, plan: { folds: null, testShare: null } });
+    expect(plan().textContent).toMatch(
+      /^The number of folds depends on the data\. A column says which samples are the test set\./,
+    );
+    cleanup();
+    show({ map: null, plan: { folds: 0, testShare: 0.4 } });
+    expect(plan().textContent).toMatch(/^40 % of the samples/);
+  });
+
+  it("gives way to the folds of the run", () => {
+    show({ plan: { folds: 2, testShare: 0 } });
+    expect(screen.queryByTestId("fold-plan")).toBeNull();
+    expect(screen.getByRole("img", { name: /2 folds down/ })).toBeDefined();
+  });
+});
+
 it("says on one line how much there is to calculate, also before a run", () => {
   show({ map: null, job: { fits: 6, values: 252_000, rounds: 999 } });
   expect(screen.getByTestId("job-size").textContent).toBe(
@@ -146,6 +177,10 @@ describe("results", () => {
     ).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "Add 5 folds inside" }));
     expect(onAddInner).toHaveBeenCalledTimes(1);
+    cleanup();
+    show({ onAddInner, testSetChooses: true });
+    expect(screen.getByText("Test set cannot choose — add folds inside.")).toBeDefined();
+    expect(screen.queryByText(/The same folds choose/)).toBeNull();
     cleanup();
     show();
     expect(screen.queryByText(/The same folds choose/)).toBeNull();

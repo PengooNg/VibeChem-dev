@@ -41,19 +41,44 @@ export function settingsText({ blockId, params }: PipelineNode["data"], t: TFunc
     .join(" · ");
 }
 
-/** The main error in a stored Results summary; "" when it has none. */
+/**
+ * The main number in a stored Results summary; "" when it has none. The first test gives it, and
+ * `kind` is that test's; what it lacks is taken from the others.
+ */
 export function metricText(summary: object | undefined, t: TFunction): string {
   const models = comparisonOf(summary) ?? [];
   const best = models.find((m) => m.is_best) ?? models[0];
-  const { metrics = {} } = (summary ?? {}) as { metrics?: Record<string, unknown> };
-  const rows = [
+  const {
+    kind,
+    metrics = {},
+    permutation,
+  } = (summary ?? {}) as {
+    kind?: string;
+    metrics?: Record<string, unknown>;
+    permutation?: { p_value?: unknown } | null;
+  };
+  const accuracy = t("canvas.pill.accuracy", { defaultValue: "accuracy" });
+  const { accuracy_p: testAccuracy } = (best ?? {}) as { accuracy_p?: unknown };
+  const folds = [
     ["RMSECV", best?.rmsecv ?? metrics["rmsecv"]],
+    [accuracy, best?.accuracy ?? metrics["accuracy_cv"]],
+  ] as const;
+  const testSet = [
     ["RMSEP", best?.rmsep ?? metrics["rmsep"]],
+    [accuracy, testAccuracy ?? metrics["accuracy_p"]],
+  ] as const;
+  const shuffled = [
     [
-      t("canvas.pill.accuracy", { defaultValue: "accuracy" }),
-      best?.accuracy ?? metrics["accuracy_cv"],
+      t("canvas.pill.p_value", { defaultValue: "p-value" }),
+      best?.perm_p ?? permutation?.p_value ?? metrics["p_value"],
     ],
   ] as const;
+  const rows =
+    kind === "test_set"
+      ? [...testSet, ...folds]
+      : kind === "permutation"
+        ? [...shuffled, ...folds, ...testSet]
+        : [...folds, ...testSet];
   for (const [name, value] of rows) {
     if (typeof value === "number" && Number.isFinite(value)) return `${name} ${short(value)}`;
   }

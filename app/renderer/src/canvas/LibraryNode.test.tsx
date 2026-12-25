@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Schemas } from "@/api/client";
 import type { BlockSummary } from "@/library/useBlocks";
+import { usePanel } from "@/panel/panelState";
 import { useExecution } from "@/state/execution";
 import { type PipelineNode, usePills, usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
@@ -76,6 +77,7 @@ const BLOCKS = vi.hoisted(() => {
   return [
     block("data.dataset", "light", [], [["spectra", "Spectra"]]),
     block("preprocess.snv", "light", [input("spectra", "Spectra")], [["spectra", "Spectra"]]),
+    block("preprocess.despike", "light", [input("spectra", "Spectra")], [["spectra", "Spectra"]]),
     block(
       "model.pls",
       "heavy",
@@ -105,8 +107,14 @@ const BLOCKS = vi.hoisted(() => {
 
 vi.mock("@/library/useBlocks", () => ({ useBlocks: () => ({ data: BLOCKS }) }));
 vi.mock("./usePortTypes", () => ({ usePortTypes: () => ({ data: { compatibility: [] } }) }));
+const details = vi.hoisted(() => vi.fn<(blockId: string | null) => object | undefined>());
+vi.mock("@/inspector/useBlockDetail", () => ({
+  useBlockDetail: (blockId: string | null) => ({ data: details(blockId) }),
+}));
+vi.mock("@/panel/useInputFacts", () => ({ useInputFacts: () => ({}) }));
 
 import { LibraryNode } from "./LibraryNode";
+import { usePillHover } from "./stage7/pillHover";
 import { announceWire, useWireStart } from "./wireStart";
 
 const node = (
@@ -641,6 +649,211 @@ describe("many blocks (audit F21)", () => {
       usePipeline.getState().setParam("other", "n_components", 6);
     });
     expect(xyflow.drawn).not.toHaveBeenCalled();
+  });
+});
+
+describe("what a pill says", () => {
+  const VALIDATION = node("val", "validate.validation");
+  const TO_VAL = wire("pls", "model", "val", "model");
+  /** The right text of the only test, for what is open before Validation. */
+  const right = (over: Partial<ReturnType<typeof usePipeline.getState>>) => {
+    usePipeline.setState({ nodes: [...CHAIN, VALIDATION], edges: [...WIRES, TO_VAL], ...over });
+    show("val");
+    const text = document.querySelector("[data-pill] span + span")?.textContent;
+    cleanup();
+    usePipeline.setState({ execGroups: [] });
+    return text;
+  };
+  const chain = (snv: object, model = node("pls", "model.pls")) => [
+    ...CHAIN.slice(0, 1),
+    node("snv", "preprocess.savgol", { tryParams: snv as never }),
+    model,
+    VALIDATION,
+  ];
+
+  it("names what the test chooses while the names fit, else counts it", () => {
+    expect(right({})).toBe("RMSECV");
+    expect(right({ nodes: chain({ window: [5, 7] }) })).toBe("LV, Window");
+    expect(right({ nodes: chain({ window: [5, 7], deriv: [0, 1], mode: ["a", "b"] }) })).toBe(
+      "4 choices",
+    );
+    const ridge = node("pls", "model.ridge", { tryParams: { alpha: [1, 10] } });
+    expect(right({ nodes: [...CHAIN.slice(0, 2), ridge, VALIDATION] })).toBe("Penalty");
+    // Values to try of the LVs are the same choice as the LVs.
+    const pls = node("pls", "model.pls", { tryParams: { n_components: [1, 2] } });
+    expect(right({ nodes: [...CHAIN.slice(0, 2), pls, VALIDATION] })).toBe("LV");
+    const oneOf = { group_id: "g", kind: "one_of" as const, members: ["snv"], folded: false };
+    expect(right({ execGroups: [oneOf] })).toBe("LV, One of");
+  });
+
+  it("names choices and switches as the panel does", () => {
+    usePipeline.setState({
+      nodes: [
+        node("snv", "preprocess.despike", {
+          tryParams: { method: ["whitaker_hayes", "coca_lopez"], robust: [true, false] },
+        }),
+      ],
+      edges: [],
+    });
+    show("snv");
+    const texts = [...document.querySelectorAll("[data-pill] span + span")].map(
+      (el) => el.textContent,
+    );
+    expect(texts).toEqual(["Sudden jumps (Whitaker–Hayes), Narrow peaks (Coca-López)", "On, Off"]);
+  });
+});
+
+describe("the + of a block", () => {
+  function Shown({ id }: { id: string }) {
+    const data = usePipeline((s) => s.nodes.find((n) => n.id === id)?.data);
+    const props = { id, data, selected: false } as unknown as Parameters<typeof LibraryNode>[0];
+    return <LibraryNode {...props} />;
+  }
+  const dataOf = (id: string) => usePipeline.getState().nodes.find((n) => n.id === id)?.data;
+  const openMenu = (name: string) => {
+    fireEvent.pointerDown(screen.getByRole("button", { name }), { button: 0 });
+    return screen.getAllByRole("menuitem").map((el) => el.textContent);
+  };
+  const pick = (name: string) => {
+    fireEvent.click(screen.getByRole("menuitem", { name }));
+  };
+  beforeEach(() => {
+    usePills.setState({ views: {}, open: [], focus: null });
+    details.mockReset();
+  });
+
+  it("lists every kind of test, and a test set only once", () => {
+    usePipeline.setState({ nodes: [node("val", "validate.validation")], edges: [] });
+    render(<Shown id="val" />);
+    const kinds = [
+      "5-fold CV",
+      "Repeated k-fold",
+      "Group k-fold",
+      "Venetian blinds",
+      "Contiguous blocks",
+      "Leave-one-out",
+      "Monte Carlo",
+      "From a column",
+      "Test set",
+      "Permutation",
+    ];
+    expect(openMenu("Add to Validation")).toEqual(kinds);
+    pick("Test set");
+    expect(dataOf("val")?.tests).toEqual([
+      { id: "t1", type: "kfold", params: { k: 5 } },
+      { id: "t2", type: "test_set", params: {} }, // nothing is open: it needs no folds inside
+    ]);
+    expect(usePills.getState().focus).toEqual({ nodeId: "val", pillId: "t2" });
+    expect(openMenu("Add to Validation")[8]).toBe("Test setAlready added");
+    expect(screen.getByRole("menuitem", { name: /^Test set/ }).getAttribute("aria-disabled")).toBe(
+      "true",
+    );
+    pick("Monte Carlo");
+    expect(dataOf("val")?.tests?.map((test) => test["type"])).toEqual([
+      "kfold",
+      "test_set",
+      "monte_carlo",
+    ]);
+  });
+
+  it("puts folds inside a new test set while the LVs are to be chosen", () => {
+    usePipeline.setState({
+      nodes: [...CHAIN, node("val", "validate.validation")],
+      edges: [...WIRES, wire("pls", "model", "val", "model")],
+    });
+    render(<Shown id="val" />);
+    openMenu("Add to Validation");
+    pick("Test set");
+    expect(dataOf("val")?.tests?.[1]).toMatchObject({
+      type: "test_set",
+      inner: { type: "kfold", params: { k: 5 } },
+    });
+  });
+
+  it("offers the settings a step does not try yet, once the pointer is there", () => {
+    const param = (param_id: string, rest: object) => ({
+      param_id,
+      label_key: `x.${param_id}`,
+      advanced: false,
+      ...rest,
+    });
+    details.mockReturnValue({
+      params: [
+        param("robust", { type: "bool", default: false }),
+        param("mode", { type: "enum", default: "a", choices: ["a", "b", "c"] }),
+        param("name", { type: "string", default: "" }),
+      ],
+    });
+    usePipeline.setState({ nodes: [node("snv", "preprocess.snv")], edges: [] });
+    render(<Shown id="snv" />);
+    const name = "Try several values in SNV";
+    expect(screen.queryByRole("button", { name })).toBeNull();
+    expect(details).not.toHaveBeenCalled();
+    fireEvent.pointerEnter(screen.getByTestId("block-widget").parentElement as HTMLElement);
+    expect(openMenu(name)).toEqual(["Robust", "Mode"]);
+    pick("Mode");
+    expect(dataOf("snv")?.tryParams).toEqual({ mode: ["a", "b"] });
+    expect(screen.getByTestId("pill-node").dataset["open"]).toBe("true");
+    expect(openMenu(name)).toEqual(["Robust"]);
+    pick("Robust");
+    expect(dataOf("snv")?.tryParams).toEqual({ mode: ["a", "b"], robust: [true, false] });
+    expect(screen.queryByRole("button", { name })).toBeNull(); // nothing is left to try
+  });
+
+  it("is not on a block that cannot try values", () => {
+    details.mockReturnValue({ params: [] });
+    show("data");
+    fireEvent.pointerEnter(screen.getByTestId("block-widget").parentElement as HTMLElement);
+    expect(details).not.toHaveBeenCalled();
+  });
+
+  it("copies a test under a new id, and says which pill is pointed at until it is gone", () => {
+    const tests = [{ id: "t1", type: "kfold", params: { k: 4 }, seed_node: "nd_folds" }];
+    usePipeline.setState({
+      nodes: [node("val", "validate.validation", { tests } as never)],
+      edges: [],
+    });
+    usePills.setState({ views: { val: "open" } });
+    render(<Shown id="val" />);
+    const pill = (id: string) => document.querySelector(`[data-pill="${id}"]`) as HTMLElement;
+    fireEvent.keyDown(pill("t1"), { key: "d", ctrlKey: true });
+    expect(dataOf("val")?.tests).toEqual([tests[0], { ...tests[0], id: "t2" }]);
+    fireEvent.pointerEnter(pill("t2").closest("li") as HTMLElement);
+    expect(usePillHover.getState().hovered).toEqual({ nodeId: "val", pillId: "t2", level: 0 });
+    fireEvent.click(document.querySelector('[data-remove="t2"]') as HTMLElement);
+    expect(dataOf("val")?.tests).toEqual(tests);
+    expect(usePillHover.getState().hovered).toBeNull();
+  });
+
+  it("picks a pill with a click: an open panel follows, a closed one stays closed", () => {
+    const tests = [
+      { id: "t1", type: "kfold" },
+      { id: "t2", type: "loo" },
+    ];
+    usePipeline.setState({
+      nodes: [node("val", "validate.validation", { tests } as never)],
+      edges: [],
+    });
+    usePills.setState({ views: { val: "open" } });
+    render(<Shown id="val" />);
+    const second = document.querySelector('[data-pill="t2"]') as HTMLElement;
+    fireEvent.click(second, { detail: 1 });
+    expect(usePills.getState().focus).toEqual({ nodeId: "val", pillId: "t2" });
+    expect(usePanel.getState().open).toBe(false);
+    act(() => {
+      usePanel.getState().openPanel("other");
+    });
+    fireEvent.click(second, { detail: 1 });
+    expect(usePanel.getState().nodeId).toBe("val");
+    expect(second.getAttribute("aria-current")).toBe("true");
+    act(() => {
+      usePanel.getState().closePanel();
+    });
+    fireEvent.doubleClick(second);
+    expect(usePanel.getState()).toMatchObject({ open: true, nodeId: "val" });
+    act(() => {
+      usePanel.getState().closePanel();
+    });
   });
 });
 

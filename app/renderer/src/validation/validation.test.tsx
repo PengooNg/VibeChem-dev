@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // "Try several" and the settings of an executable group, on the real pipeline store.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render as mount, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render as mount, screen } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -197,6 +197,70 @@ describe("TryValuesEditor", () => {
     enter("Add a value", "");
     fireEvent.click(screen.getByRole("button", { name: "Choose a range" }));
     expect(tried()).toEqual({ window: { from: 5, to: 37, step: 2 } });
+  });
+
+  it("reads a range typed in words, and adds its values to the single ones", () => {
+    show(WINDOW);
+    act(() => {
+      state().setTryParam("nd_1", "window", [7, 9]);
+    });
+    enter("Add a value", "5 to 25 step 10");
+    expect(tried()).toEqual({ window: [7, 9, 5, 15, 25] });
+    const field = enter("Add a value", "25 to 5");
+    expect(screen.getByRole("alert").textContent).toContain("larger than “From”");
+    expect(field.value).toBe("25 to 5");
+    expect(tried()).toEqual({ window: [7, 9, 5, 15, 25] });
+  });
+
+  it("keeps both ends between a range and single values, and says when it leaves some out", () => {
+    show(WINDOW);
+    act(() => {
+      state().setTryParam("nd_1", "window", [5, 11, 37]);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Choose a range" }));
+    expect(tried()).toEqual({ window: { from: 5, to: 37, step: 2 } });
+    act(() => {
+      state().setTryParam("nd_1", "window", { from: 3, to: 101, step: 2 });
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Choose single values" }));
+    const singles = tried()?.["window"] as number[];
+    expect([singles.length, singles[0], singles.at(-1)]).toEqual([32, 3, 101]);
+    expect(screen.getByRole("status").textContent).toBe(
+      "Kept 32 of 50 values, with the first and the last.",
+    );
+  });
+
+  it("says how much more there is to fit, and that LVs cost nothing", () => {
+    show(WINDOW);
+    expect(screen.queryByTestId("try-size")).toBeNull();
+    start();
+    expect(screen.getByTestId("try-size").textContent).toBe("×5 values");
+    cleanup();
+    usePipeline.setState({
+      nodes: [
+        {
+          id: "nd_1",
+          type: "library",
+          position: { x: 0, y: 0 },
+          data: { blockId: "model.pls", tryParams: { n_components: { from: 1, to: 20, step: 1 } } },
+        },
+      ],
+    });
+    show(spec({ param_id: "n_components", min: 1 }));
+    expect(screen.getByTestId("try-size").textContent).toBe("1 fit tests all LV");
+  });
+
+  it("shows the unit once beside the range", () => {
+    show(spec({ param_id: "width", type: "float", unit: "nm", min: 0, max: 100 }));
+    start();
+    expect(screen.getAllByText("nm")).toHaveLength(1);
+  });
+
+  it("tries on and off at once", () => {
+    show(spec({ param_id: "robust", label_key: "x.robust", type: "bool", default: false }));
+    start();
+    expect(tried()).toEqual({ robust: [true, false] });
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("starts choices from the one in use and stores them once there are two", () => {

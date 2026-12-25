@@ -46,8 +46,10 @@ import {
   applyCombination,
   chainedEdges,
   type ChosenStep,
+  fitsExecGroup,
   flatTests,
   leavesOf,
+  LV_MODELS,
   openChoices,
   type PipelineNode,
   TEST_BLOCKS,
@@ -64,12 +66,15 @@ import { markStale, useRun } from "@/state/run";
 import { Button } from "@/ui/Button";
 import { CrashGuard } from "@/ui/CrashGuard";
 import { cn } from "@/ui/utils";
+import { canTry } from "@/validation/tryValues";
 import { TryValuesEditor } from "@/validation/TryValuesEditor";
 import { ResultViewer } from "@/viewers/ResultViewer";
 
+import { addValidation } from "./addValidation";
 import { CuratedField } from "./CuratedControls";
 import { usePanel } from "./panelState";
 import { controlOf, paramLabel, splitParams } from "./paramUi";
+import { usePillEdit } from "./pillEdit";
 import { PickerInputContext, useBlockInput } from "./pickers/pickerInput";
 import { Proposal } from "./pickers/Proposal";
 import { mustChoose, pickerOf, readsValues } from "./pickers/settingKinds";
@@ -82,6 +87,7 @@ import {
   type TestSetChoice,
   TestSetSettings,
 } from "./TestChoice";
+import { TestTools } from "./TestTools";
 import { extentOf, type SpectrumGuide } from "./spectraPath";
 import {
   hasLivePreview,
@@ -92,11 +98,12 @@ import {
   useLivePreview,
 } from "./useLivePreview";
 import { factsOfSpectrum, useInputFacts } from "./useInputFacts";
-import { useJobSize } from "./useJobSize";
-import { usePanelInput } from "./usePanelInput";
+import { foldCount, useJobSize } from "./useJobSize";
+import { upstreamOf, usePanelInput } from "./usePanelInput";
 import {
   type CombinationResult,
   type FoldMapData,
+  type FoldPlan,
   JobSummary,
   ValidationFoldMap,
 } from "./ValidationFoldMap";
@@ -476,8 +483,8 @@ function Body({
   const running = useExecution((s) => s.manualRunId !== null);
   const hasResult = failed?.stored === true;
 
-  // "Try several": only a step or a model in front of a Validation block has something to compare
-  // (`_try_issues` of graph/groups.py).
+  // "Try several": a step or a model (`_try_issues` of graph/groups.py). Only a Validation block after
+  // it compares the values; until there is one, the panel says so.
   const compared = usePipeline(
     (s) =>
       /^(preprocess|data|select|model)\./.test(blockId) &&
@@ -486,21 +493,62 @@ function Body({
       ),
   );
 
+  const triesValues = compared || fitsExecGroup("one_of", node, []);
+  const tried = node.data.tryParams ?? {};
+  const blocks = useBlocks().data ?? [];
+
+  // A pill of the block was picked on the canvas: show its setting. The focus follows, unless the pill
+  // was only clicked and still has it.
+  const target = usePills((s) => (s.focus?.nodeId === nodeId ? s.focus : null));
+  const pill = blockId === VALIDATION_BLOCK ? null : target;
+  useEffect(() => {
+    if (pill === null) return undefined;
+    // After "More settings" has opened, and after the panel took the focus itself.
+    const frame = requestAnimationFrame(() => {
+      const editors = scroller.current?.querySelectorAll<HTMLElement>("[data-try-editor]") ?? [];
+      const editor = [...editors].find((el) => el.dataset["tryEditor"] === pill.pillId);
+      const { asked } = usePillEdit.getState();
+      usePillEdit.setState({ asked: false });
+      if (editor === undefined) return;
+      editor.scrollIntoView({ block: "nearest" });
+      if (!asked && document.activeElement?.closest("[data-pill]") != null) return;
+      (editor.querySelector<HTMLElement>("input") ?? editor.querySelector("button"))?.focus({
+        preventScroll: true,
+      });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }, [pill]);
+
   const field = (param: ParamSpec) => {
-    const own = compared ? (
-      <div key={param.param_id} className="flex min-w-0 flex-col gap-1">
-        {withPoints(param)}
-        <TryValuesEditor
-          nodeId={nodeId}
-          param={param}
-          allValues={values}
-          label={t("panel.try_several")}
-          onChanged={changed}
-        />
-      </div>
-    ) : (
-      withPoints(param)
-    );
+    const isTried = tried[param.param_id] !== undefined;
+    const own =
+      canTry(param) && (triesValues || isTried) ? (
+        <div key={param.param_id} className="flex min-w-0 flex-col gap-1">
+          {isTried && (
+            <span className="text-muted-foreground text-xs">
+              {t("panel.previewing", { defaultValue: "Previewing" })}
+            </span>
+          )}
+          {/* While several values are tried, the one above is only what the preview shows. */}
+          <div
+            data-previewing={isTried || undefined}
+            className="transition-opacity duration-(--dur-1) focus-within:opacity-100 hover:opacity-100 motion-reduce:transition-none data-previewing:opacity-70"
+          >
+            {withPoints(param)}
+          </div>
+          <TryValuesEditor
+            nodeId={nodeId}
+            param={param}
+            allValues={values}
+            label={t("panel.try_several")}
+            onChanged={changed}
+          />
+        </div>
+      ) : (
+        withPoints(param)
+      );
     if (group === undefined || windowed) return own;
     const pinned = (group.promoted_params ?? []).some(
       (p) => p.node_id === nodeId && p.param === param.param_id,
@@ -580,6 +628,7 @@ function Body({
   // The tests have controls of their own, not a field of JSON text.
   const fields = validates ? params.filter((p) => p.param_id !== "tests") : params;
   const { main, more } = splitParams(fields.filter((p) => isVisible(p, values, params)));
+  const reveal = pill !== null && more.some((p) => p.param_id === pill.pillId) ? pill : null;
   const moreHasProblem =
     more.some(
       (p) =>
@@ -621,11 +670,33 @@ function Body({
           {params.length === 0 && !validates && (
             <p className="text-muted-foreground text-xs">{t("inspector.no_params")}</p>
           )}
+          {!compared && Object.keys(tried).length > 0 && (
+            <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <p className="text-muted-foreground min-w-0 flex-1 basis-40 text-xs">
+                {t("panel.try_no_validation", {
+                  defaultValue: "Values are not chosen yet. Add Validation.",
+                })}
+              </p>
+              {/* Another window cannot add a block to the canvas. */}
+              {!windowed && (
+                <Button
+                  className="text-xs"
+                  onClick={() => {
+                    const added = addValidation(nodeId, blocks);
+                    // Without a model there is nothing to wire: its own panel says what it lacks.
+                    if (!added.wired) usePanel.getState().openPanel(added.id);
+                  }}
+                >
+                  {t("panel.add_validation", { defaultValue: "Add Validation" })}
+                </Button>
+              )}
+            </div>
+          )}
           <PickerInputContext value={input}>
             {validates && <TestSettings node={node} columns={metadataColumns} changed={changed} />}
             {main.map(field)}
           </PickerInputContext>
-          <MoreSettings problem={moreHasProblem}>
+          <MoreSettings problem={moreHasProblem} reveal={reveal}>
             <PickerInputContext value={input}>
               {validates && <TestParams node={node} part="more" changed={changed} />}
               {more.map(field)}
@@ -713,12 +784,19 @@ function useEditedTest(node: PipelineNode): ValidationTest | undefined {
 function useTestParams(node: PipelineNode) {
   const edited = useEditedTest(node);
   const issues = useProject((s) => s.checked?.issues ?? NO_ISSUES);
-  // A test set and folds from a column have settings of their own.
-  const ownBlock = node.data.blockId === VALIDATION_BLOCK && edited?.type !== "test_set";
-  const blockId = ownBlock ? TEST_BLOCKS[edited?.type ?? ""] : undefined;
+  // Folds from a column have settings of their own, and so has a test set, but for its random seed.
+  const split = edited?.type === "test_set" ? splitOf(edited) : null;
+  const blockId =
+    node.data.blockId !== VALIDATION_BLOCK
+      ? undefined
+      : split === null
+        ? TEST_BLOCKS[edited?.type ?? ""]
+        : split.block_id;
   const detail = useBlockDetail(blockId ?? null).data;
   const params = (blockId === undefined ? undefined : detail?.params) ?? [];
-  const values = resolvedValues(params, edited?.params);
+  const stored = split === null ? edited?.params : split.params;
+  const values = resolvedValues(params, stored);
+  const shown = params.filter((p) => isVisible(p, values, params));
   // The engine names the test at fault, and the setting of it in `value`.
   const problems = (paramId: string, severity: Issue["severity"]) =>
     issues.filter(
@@ -730,9 +808,12 @@ function useTestParams(node: PipelineNode) {
     );
   return {
     edited,
+    stored,
     values,
     problems,
-    ...splitParams(params.filter((p) => isVisible(p, values, params))),
+    ...(split === null
+      ? splitParams(shown)
+      : { main: [], more: shown.filter((p) => p.param_id === "seed") }),
   };
 }
 
@@ -745,9 +826,11 @@ function TestParams({
   part: "main" | "more";
   changed: () => void;
 }) {
-  const { edited, values, problems, ...parts } = useTestParams(node);
+  const { edited, stored, values, problems, ...parts } = useTestParams(node);
   if (edited === undefined) return null;
-  const save = (params: ValidationTest["params"]) => {
+  const save = (own: NonNullable<ValidationTest["params"]>) => {
+    const params =
+      edited.type === "test_set" ? { split: { ...splitOf(edited), params: own } } : own;
     const tests = withTest(testsOf(node.data), edited.id, { ...edited, params });
     usePipeline.getState().setTests(node.id, tests);
     changed();
@@ -763,10 +846,10 @@ function TestParams({
       engineWarnings={problems(p.param_id, "warning")}
       onChange={(value) => {
         if (sameValue(value, values[p.param_id])) return;
-        save({ ...edited.params, [p.param_id]: value });
+        save({ ...stored, [p.param_id]: value });
       }}
       onReset={() => {
-        const rest = Object.entries(edited.params ?? {}).filter(([id]) => id !== p.param_id);
+        const rest = Object.entries(stored ?? {}).filter(([id]) => id !== p.param_id);
         save(Object.fromEntries(rest));
       }}
     />
@@ -787,6 +870,15 @@ function TestSettings({
   const { t } = useTranslation();
   const tests = testsOf(node.data);
   const edited = useEditedTest(node);
+  const chooses = usePipeline((s) => {
+    const open = openChoices(node.id, s);
+    const isLv = (id: string) =>
+      LV_MODELS.has(s.nodes.find((n) => n.id === id)?.data.blockId ?? "");
+    return (
+      open.groups.length + open.tried.length > 0 ||
+      chainedEdges(s.edges, s.execGroups).some((e) => e.target === node.id && isLv(e.source))
+    );
+  });
   if (edited === undefined) return null;
   const replace = (test: ValidationTest) => {
     usePipeline.getState().setTests(node.id, withTest(tests, edited.id, test));
@@ -830,6 +922,16 @@ function TestSettings({
           ))}
         </div>
       )}
+      <TestTools
+        tests={tests}
+        edited={edited}
+        chooses={chooses}
+        onChange={(next, shown) => {
+          usePipeline.getState().setTests(node.id, next);
+          usePills.setState({ focus: { nodeId: node.id, pillId: shown } });
+          changed();
+        }}
+      />
       {edited.type === "test_set" && (
         <TestSetSettings
           choice={choiceOf(edited)}
@@ -866,28 +968,56 @@ const SPLITS: Readonly<Record<TestMethod, string>> = {
   duplex: "split.duplex",
 };
 
-/** What the file has as `split` of a test set (`DEFAULT_SPLIT` of validation.py without it). */
+/** The split block a test set is drawn with, `split.random` without one (`DEFAULT_SPLIT`). */
+function splitOf(test: ValidationTest): { block_id: string; params: Record<string, unknown> } {
+  const split = (test.params?.["split"] ?? {}) as {
+    block_id?: string;
+    params?: Record<string, unknown>;
+  };
+  return { block_id: split.block_id ?? SPLITS.random, params: split.params ?? {} };
+}
+
+/** What the file has as `split` of a test set. */
 function choiceOf(test: ValidationTest): TestSetChoice {
-  const split = (test.params?.["split"] ?? {}) as { block_id?: string; params?: object };
-  const params = (split.params ?? {}) as { test_fraction?: number; column?: string };
+  const { block_id, params: own } = splitOf(test);
+  const params = own as {
+    test_fraction?: number;
+    column?: string;
+    group_by?: string;
+    group_column?: string;
+  };
   const methods = Object.keys(SPLITS) as TestMethod[];
   return {
-    method: methods.find((m) => SPLITS[m] === split.block_id) ?? "random",
+    method: methods.find((m) => SPLITS[m] === block_id) ?? "random",
     share: params.test_fraction ?? 0.25,
     column: params.column ?? "",
+    group_column: params.group_by === "metadata" ? (params.group_column ?? "") : "",
   };
 }
 
 function withChoice(test: ValidationTest, choice: TestSetChoice): ValidationTest {
-  const { method, share, column } = choice;
-  const before = (test.params?.["split"] ?? {}) as { params?: object };
+  const { method, share, column, group_column = "" } = choice;
+  // The seed and other settings stay while the method does.
+  const before = choiceOf(test).method === method ? { ...splitOf(test).params } : {};
+  // Without a column any more the replicates are the groups again, the default of `split.by_group`.
+  if (before["group_by"] === "metadata") {
+    delete before["group_by"];
+    delete before["group_column"];
+  }
   const own =
     method === "from_column"
       ? { column }
-      : { test_fraction: share, ...(method === "by_group" ? { select_by: "fraction" } : {}) };
-  // The seed and other settings stay while the method does.
-  const params = choiceOf(test).method === method ? { ...before.params, ...own } : own;
-  return { ...test, params: { split: { block_id: SPLITS[method], params } } };
+      : method !== "by_group"
+        ? { test_fraction: share }
+        : {
+            test_fraction: share,
+            select_by: "fraction",
+            ...(group_column === "" ? {} : { group_by: "metadata", group_column }),
+          };
+  return {
+    ...test,
+    params: { split: { block_id: SPLITS[method], params: { ...before, ...own } } },
+  };
 }
 
 const WITH_K = new Set(["kfold", "venetian", "contiguous", "repeated_kfold", "group_kfold"]);
@@ -906,13 +1036,34 @@ function withScheme(test: ValidationTest, { scheme, column }: FoldChoice): Valid
   return { ...test, type: scheme, params };
 }
 
-/** The folds of a stored result, from its table of predictions (DATA_MODEL.md §4.4). */
-function foldsOf(columns: PredictionColumns, isTestSet: boolean): FoldMapData | null {
+/** Schemes that judge every sample they may use: what they leave out is the test set. */
+const JUDGES_ALL = new Set([
+  "kfold",
+  "venetian",
+  "contiguous",
+  "loo",
+  "repeated_kfold",
+  "group_kfold",
+]);
+
+/**
+ * The folds of a stored result, from its table of predictions (DATA_MODEL.md §4.4), which has only the
+ * samples its test judged. `all`: every sample the model gets, where that is known; the others are then
+ * those a test set learns from, or those the folds leave to it.
+ */
+function foldsOf(
+  columns: PredictionColumns,
+  isTestSet: boolean,
+  all: readonly number[] = [],
+): FoldMapData | null {
   const { row_index: index, fold, repeat } = columns;
   if (index === undefined || fold === undefined || repeat === undefined) return null;
   const order = Array.from(index, Number);
   const rows = [...new Set(order)].sort((a, b) => a - b);
-  if (isTestSet) return { rows, folds: [], test: rows };
+  const known = new Set(rows);
+  const others = all.filter((row) => !known.has(row));
+  const drawn = [...rows, ...others].sort((a, b) => a - b);
+  if (isTestSet) return { rows: drawn, folds: [], test: rows };
   const held = new Map<string, { fold: number; repeat: number; validation: number[] }>();
   order.forEach((row, i) => {
     const at = { fold: Number(fold[i]), repeat: Number(repeat[i]) };
@@ -927,7 +1078,43 @@ function foldsOf(columns: PredictionColumns, isTestSet: boolean): FoldMapData | 
       const judged = new Set(entry.validation);
       return { ...entry, train: rows.filter((row) => !judged.has(row)) };
     });
-  return { rows, folds, test: [] };
+  return { rows: drawn, folds, test: others };
+}
+
+/** What the tests will do, for the time before a run: the first folds, and the test set. */
+function planOf(tests: readonly ValidationTest[]): FoldPlan {
+  const testSet = tests.find((test) => test.type === "test_set");
+  const shuffled = tests.find((test) => test.type === "permutation");
+  const folds: Omit<ValidationTest, "id"> | undefined =
+    tests.find(isFolds) ??
+    testSet?.inner ??
+    (shuffled === undefined
+      ? undefined
+      : ((shuffled.params?.["folds"] as ValidationTest | undefined) ?? { type: "kfold" }));
+  const choice = testSet === undefined ? null : choiceOf(testSet);
+  return {
+    folds: folds === undefined ? 0 : foldCount(folds),
+    testShare: choice === null ? 0 : choice.method === "from_column" ? null : choice.share,
+  };
+}
+
+/**
+ * Every sample the model before a Validation block gets, by `row_index`; `undefined` until it is known.
+ * It is read only while `wanted`, and not past a block that may leave samples out.
+ */
+function useModelRows(nodeId: string, wanted: boolean): readonly number[] | undefined {
+  const model = usePipeline((s) => {
+    const wires = chainedEdges(s.edges, s.execGroups);
+    const id = wires.find((e) => e.target === nodeId)?.source;
+    const keeps = (blockId = "") =>
+      blockId === "data.dataset" || blockId.startsWith("select.") || keepsSamples(blockId);
+    return id !== undefined &&
+      upstreamOf(id, wires).every((up) => keeps(s.nodes.find((n) => n.id === up)?.data.blockId))
+      ? id
+      : "";
+  });
+  const rows = useBlockInput(model, wanted && model !== "").table?.["row_index"];
+  return useMemo(() => (rows === undefined ? undefined : Array.from(rows, Number)), [rows]);
 }
 
 /** Did an outer fold choose these steps? Its `chain` is JSON of the steps and the model. */
@@ -961,15 +1148,24 @@ function ValidationMap({ node, changed }: { node: PipelineNode; changed: () => v
     staleTime: Infinity,
     queryFn: () => resultColumns(projectId ?? "", output?.result_key ?? ""),
   });
-  const map = table.data === undefined ? null : foldsOf(table.data, summary?.kind === "test_set");
-
-  // The first test gives the number on the node, so it is the one that must not choose and judge.
   const [first] = tests;
-  const choosesAndJudges =
-    open.groups.length + open.tried.length > 0 &&
-    first !== undefined &&
-    first.type !== "permutation" &&
-    first.inner === undefined;
+  const isTestSet = summary?.kind === "test_set";
+  // The table has the samples of one test: with a test set as well, the others are told from the input.
+  const divided =
+    isTestSet ||
+    (JUDGES_ALL.has(first?.type ?? "") && tests.some((test) => test.type === "test_set"));
+  const all = useModelRows(nodeId, summary !== undefined && divided);
+  const map =
+    table.data === undefined ? null : foldsOf(table.data, isTestSet, divided ? all : undefined);
+
+  // A test set cannot choose at all. Else the first test gives the number on the node, so it is the
+  // one that must not choose and judge.
+  const chooses = open.groups.length + open.tried.length > 0;
+  const bareTestSet = tests.find((test) => test.type === "test_set" && test.inner === undefined);
+  const lacksInner = !chooses
+    ? undefined
+    : (bareTestSet ??
+      (first?.type !== "permutation" && first?.inner === undefined ? first : undefined));
 
   // ---- The winner of each model ----
   const compared = comparisonOf(summary) ?? [];
@@ -1019,28 +1215,44 @@ function ValidationMap({ node, changed }: { node: PipelineNode; changed: () => v
   return (
     <ValidationFoldMap
       map={map}
+      plan={summary === undefined && tests.length > 0 ? planOf(tests) : undefined}
       job={job}
-      waits={limits?.wait_reason === "fits" || limits?.wait_reason === "values"}
+      waits={["fits", "values", "memory"].includes(limits?.wait_reason ?? "")}
       results={results}
       yUnit={summary?.y_unit ?? undefined}
       agreement={agreement}
       onUse={usable.length + open.tried.length === 0 ? undefined : onUse}
+      testSetChooses={bareTestSet !== undefined}
       onAddInner={
-        choosesAndJudges
-          ? () => {
-              usePipeline.getState().setTests(nodeId, withInnerFolds(tests, first.id));
+        lacksInner === undefined
+          ? undefined
+          : () => {
+              usePipeline.getState().setTests(nodeId, withInnerFolds(tests, lacksInner.id));
               changed();
             }
-          : undefined
       }
     />
   );
 }
 
-function MoreSettings({ problem, children }: { problem: boolean; children: ReactNode }) {
+function MoreSettings({
+  problem,
+  reveal,
+  children,
+}: {
+  problem: boolean;
+  /** One of the settings in here was asked for; every new object asks again. */
+  reveal: object | null;
+  children: ReactNode;
+}) {
   const { t } = useTranslation();
   const id = useId();
   const [choice, setChoice] = useState<boolean | null>(null);
+  const [asked, setAsked] = useState<object | null>(null);
+  if (reveal !== asked) {
+    setAsked(reveal);
+    if (reveal !== null) setChoice(true);
+  }
   // A setting with an error is never left out of sight.
   const open = choice ?? problem;
   return (

@@ -8,6 +8,7 @@ import {
   applyPillKey,
   CLEARANCE,
   countVisiblePills,
+  dragPill,
   duplicatePill,
   flattenPills,
   type LayoutNode,
@@ -296,6 +297,27 @@ describe("pill tree", () => {
     const copied = duplicatePill([...pills, { id: "t1", type: "loo" }], "a");
     expect(ids(copied)).toEqual(["a", ">in", "t2", ">t3", "b", "test", "perm", "t1"]);
     expect(duplicatePill(pills, "test")).toBe(pills);
+    expect(applyPillKey(pills, "b", "duplicate")).toHaveLength(5);
+    // A setting is tried once.
+    const values: readonly Pill[] = [{ id: "window", type: "value" }];
+    expect(duplicatePill(values, "window")).toBe(values);
+  });
+
+  it("drags a pill as the keys move it", () => {
+    const row = PILL_HEIGHT;
+    // Past a pill once its middle is passed; one with another inside is two rows high.
+    expect(dragPill(pills, "b", 0, 0.5 * row)).toBe(pills);
+    expect(ids(dragPill(pills, "b", 0, 0.6 * row))).toEqual(["a", ">in", "test", "b", "perm"]);
+    expect(dragPill(pills, "b", 0, -row)).toBe(pills);
+    expect(ids(dragPill(pills, "b", 0, -1.1 * row))).toEqual(["b", "a", ">in", "test", "perm"]);
+    expect(ids(dragPill(pills, "a", 0, 9 * row))).toEqual(["b", "test", "perm", "a", ">in"]);
+    // Sideways: 24 px in or out, together with up and down.
+    expect(dragPill(pills, "in", -23, 0)).toBe(pills);
+    expect(ids(dragPill(pills, "in", -24, 0))).toEqual(["a", "in", "b", "test", "perm"]);
+    expect(ids(dragPill(pills, "in", -24, row))).toEqual(["a", "b", "in", "test", "perm"]);
+    expect(ids(dragPill(pills, "b", 24, row))).toEqual(["a", ">in", "test", ">b", "perm"]);
+    expect(dragPill(pills, "perm", 24, 0)).toBe(pills);
+    expect(dragPill(pills, "in", 0, 3 * row)).toBe(pills); // it stays inside its test
   });
 
   it("maps the keys, and leaves the others to the canvas", () => {
@@ -318,11 +340,17 @@ describe("pill tree", () => {
       key("Enter"),
       key(" "),
     ]).toEqual(["up", "down", "nest", "unnest", "remove", "open", "open"]);
-    expect([key("ArrowUp"), key("Delete", { ctrlKey: true }), key("x")]).toEqual([
-      null,
-      null,
-      null,
+    expect([key("d", { ctrlKey: true }), key("D", { metaKey: true })]).toEqual([
+      "duplicate",
+      "duplicate",
     ]);
+    expect([
+      key("ArrowUp"),
+      key("Delete", { ctrlKey: true }),
+      key("x"),
+      key("d"),
+      key("d", { ctrlKey: true, altKey: true }),
+    ]).toEqual([null, null, null, null, null]);
   });
 
   it("applies the keys", () => {

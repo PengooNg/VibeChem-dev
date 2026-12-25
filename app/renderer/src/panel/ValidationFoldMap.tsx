@@ -41,9 +41,19 @@ export interface CombinationResult {
   winner?: boolean;
 }
 
+/** What the tests will do, before a run has made the folds. */
+export interface FoldPlan {
+  /** Folds, times repeats: `null` where the data decide it, 0 for a test set alone. */
+  folds: number | null;
+  /** Share of the samples in the test set: `null` where a column says it, 0 without one. */
+  testShare: number | null;
+}
+
 export interface ValidationFoldMapProps {
   /** `null` until a run has made the folds. */
   map: FoldMapData | null;
+  /** Drawn as a sketch in place of the map until then. */
+  plan?: FoldPlan;
   /** What the engine counted; `null` until it has. */
   job?: JobSize | null;
   /** The calculation is too large to start by itself. */
@@ -55,6 +65,8 @@ export interface ValidationFoldMapProps {
   onUse?: (combinationId: string) => void;
   /** The only folds both choose in a group and judge the choice: offers inner ones. */
   onAddInner?: () => void;
+  /** It is a test set that has nothing inside to choose with. */
+  testSetChooses?: boolean;
 }
 
 // ---- Fold map ----
@@ -98,7 +110,8 @@ function rolePaths(rows: readonly (readonly (Role | undefined)[])[]): Record<Rol
   return paths;
 }
 
-function FoldMatrix({ map }: { map: FoldMapData }) {
+/** `sketch`: the map is only an example, and this says so. */
+function FoldMatrix({ map, sketch }: { map: FoldMapData; sketch?: string }) {
   const { t } = useTranslation();
   const { rows, test } = map;
   const held = new Set(test);
@@ -133,8 +146,8 @@ function FoldMatrix({ map }: { map: FoldMapData }) {
   const more = all.length - shown.length;
   const height = `${String(shown.length)}rem`;
   return (
-    <figure className="m-0 flex flex-col gap-1.5">
-      <div className="flex gap-2">
+    <figure data-sketch={sketch !== undefined || undefined} className="m-0 flex flex-col gap-1.5">
+      <div className={cn("flex gap-2", sketch !== undefined && "opacity-50")}>
         <ol
           aria-hidden
           className="text-muted-foreground m-0 shrink-0 list-none p-0 text-right font-mono text-[10px] tabular-nums"
@@ -148,13 +161,16 @@ function FoldMatrix({ map }: { map: FoldMapData }) {
         </ol>
         <svg
           role="img"
-          aria-label={t("panel.validation.map_label", {
-            folds: map.folds.length,
-            samples: rows.length,
-            test: test.length,
-            defaultValue:
-              "Fold map: {{folds, number}} folds down, {{samples, number}} samples across, {{test, number}} of them in the test set",
-          })}
+          aria-label={
+            sketch ??
+            t("panel.validation.map_label", {
+              folds: map.folds.length,
+              samples: rows.length,
+              test: test.length,
+              defaultValue:
+                "Fold map: {{folds, number}} folds down, {{samples, number}} samples across, {{test, number}} of them in the test set",
+            })
+          }
           viewBox={`0 0 ${String(Math.max(1, drawn.length))} ${String(shown.length)}`}
           preserveAspectRatio="none"
           shapeRendering="crispEdges"
@@ -168,7 +184,8 @@ function FoldMatrix({ map }: { map: FoldMapData }) {
       </div>
       <figcaption className="text-muted-foreground flex flex-col gap-1 text-xs">
         <span>
-          {t(map.folds.length > 0 ? "panel.validation.map_note" : "panel.validation.map_note_one")}
+          {sketch ??
+            t(map.folds.length > 0 ? "panel.validation.map_note" : "panel.validation.map_note_one")}
         </span>
         <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {used.map((role) => (
@@ -193,6 +210,79 @@ function FoldMatrix({ map }: { map: FoldMapData }) {
         </span>
       </figcaption>
     </figure>
+  );
+}
+
+/** Samples and most folds of the sketch. */
+const SKETCH_SAMPLES = 40;
+const SKETCH_FOLDS = 10;
+
+/** Equal folds side by side, the test set at the end: how the tests divide any data. */
+function sketchOf({ folds, testShare }: FoldPlan): FoldMapData {
+  const rows = Array.from({ length: SKETCH_SAMPLES }, (_, i) => i);
+  const held = Math.min(SKETCH_SAMPLES - 10, Math.ceil((testShare ?? 0.25) * SKETCH_SAMPLES));
+  const learn = rows.slice(0, SKETCH_SAMPLES - held);
+  const n = Math.min(folds ?? 5, SKETCH_FOLDS);
+  return {
+    rows,
+    test: rows.slice(learn.length),
+    folds: Array.from({ length: n }, (_, fold) => {
+      const judged = (i: number) => Math.floor((i * n) / learn.length) === fold;
+      return {
+        fold,
+        repeat: 0,
+        train: learn.filter((i) => !judged(i)),
+        validation: learn.filter(judged),
+      };
+    }),
+  };
+}
+
+/** Before a run: how many folds and what share of the samples the tests will take. */
+function Plan({ plan }: { plan: FoldPlan }) {
+  const { t } = useTranslation();
+  const { folds, testShare } = plan;
+  const lines = [
+    ...(folds === null
+      ? [
+          t("panel.validation.plan_folds_data", {
+            defaultValue: "The number of folds depends on the data.",
+          }),
+        ]
+      : folds > 0
+        ? [
+            t("panel.validation.plan_folds", {
+              count: folds,
+              defaultValue_one: "{{count, number}} fold will run.",
+              defaultValue_other: "{{count, number}} folds will run.",
+            }),
+          ]
+        : []),
+    ...(testShare === null
+      ? [
+          t("panel.validation.plan_test_column", {
+            defaultValue: "A column says which samples are the test set.",
+          }),
+        ]
+      : testShare > 0
+        ? [
+            t("panel.validation.plan_test", {
+              share: Number((testShare * 100).toPrecision(3)),
+              defaultValue: "{{share, number}} % of the samples are held out as the test set.",
+            }),
+          ]
+        : []),
+  ];
+  return (
+    <div data-testid="fold-plan" className="flex flex-col gap-2">
+      <p className="m-0 text-xs tabular-nums">{lines.join(" ")}</p>
+      <FoldMatrix
+        map={sketchOf(plan)}
+        sketch={t("panel.validation.plan_sketch", {
+          defaultValue: "Sketch. Your own samples appear here after a run.",
+        })}
+      />
+    </div>
   );
 }
 
@@ -353,7 +443,8 @@ export function ValidationFoldMap(props: ValidationFoldMapProps) {
   const { t } = useTranslation();
   const { job = null, waits = false, results = [], onAddInner } = props;
   const map = props.map !== null && props.map.rows.length > 0 ? props.map : null;
-  const isEmpty = map === null && results.length === 0;
+  const plan = map === null ? props.plan : undefined;
+  const isEmpty = map === null && plan === undefined && results.length === 0;
   if (isEmpty && job === null && !waits && onAddInner === undefined) return null;
   return (
     <div className="flex min-w-0 flex-col gap-4 text-sm">
@@ -363,7 +454,13 @@ export function ValidationFoldMap(props: ValidationFoldMapProps) {
           className="border-state-warning flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-xs"
         >
           <TriangleAlert aria-hidden size={16} className="text-state-warning shrink-0" />
-          <p className="m-0 min-w-0 flex-1 basis-48">{t("panel.validation.same_folds")}</p>
+          <p className="m-0 min-w-0 flex-1 basis-48">
+            {props.testSetChooses === true
+              ? t("panel.validation.test_set_chooses", {
+                  defaultValue: "Test set cannot choose — add folds inside.",
+                })
+              : t("panel.validation.same_folds")}
+          </p>
           <Button onClick={onAddInner}>{t("panel.validation.add_inner")}</Button>
         </div>
       )}
@@ -374,6 +471,7 @@ export function ValidationFoldMap(props: ValidationFoldMapProps) {
       )}
       {job !== null && <JobSummary job={job} />}
       {map !== null && <FoldMatrix map={map} />}
+      {plan !== undefined && <Plan plan={plan} />}
       {results.length > 0 && (
         <Results
           results={results}

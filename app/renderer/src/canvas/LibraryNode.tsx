@@ -15,6 +15,7 @@ import {
   useDeferredValue,
   useEffect,
   useRef,
+  useState,
   useSyncExternalStore,
 } from "react";
 import { useTranslation } from "react-i18next";
@@ -25,12 +26,16 @@ import { issueText, nodeErrorText } from "@/api/errorText";
 import { WaitingBlockHint } from "@/hints/WaitingBlockHint";
 import { formatGb, formatSeconds } from "@/jobs/format";
 import { type BlockSummary, useBlocks } from "@/library/useBlocks";
+import { usePanel } from "@/panel/panelState";
+import { usePillEdit } from "@/panel/pillEdit";
 import { openBlockPanel } from "@/panel/popoutLink";
+import { addTest, testItems } from "@/panel/testKinds";
 import { cancelActiveRun, startRun, useExecution } from "@/state/execution";
 import {
   chainedEdges,
+  type ExecGroup,
+  fitsExecGroup,
   flatTests,
-  freshTestId,
   LV_MODELS,
   openChoices,
   pillCount,
@@ -81,8 +86,12 @@ import {
 import { NodeMarkers } from "./NodeMarkers";
 import { NodeSummary } from "./NodeSummary";
 import { PortDots } from "./PortDots";
+import { AddKnob } from "./stage7/AddMenu";
 import { issueStatus, type NodeStatus } from "./stage7/nodeStatus";
+import { hoverPill, leavePill, usePillHover } from "./stage7/pillHover";
+import { duplicatePill, flattenPills } from "./stage7/pillLayout";
 import { PillNodeShell, type ShellPill } from "./stage7/PillNodeShell";
+import { TryKnob } from "./stage7/TryKnob";
 import { usePortTypes } from "./usePortTypes";
 import { useWireStart } from "./wireStart";
 
@@ -184,10 +193,56 @@ function limitText(limits: NodeLimits | undefined, t: TFunction): string | null 
 
 /** What a Validation block's tests choose and measure depends on the way that leads to it. */
 interface Way {
-  /** Groups and blocks with values to try. */
-  choices: number;
+  /** The groups on it. */
+  groups: ExecGroup["kind"][];
+  /** The settings with values to try, each with its block. */
+  tried: [blockId: string, param: string][];
   lv: boolean;
   classes: boolean;
+}
+const isOpen = ({ groups, tried }: Way) => groups.length + tried.length > 0;
+
+const PENALTY_MODELS: ReadonlySet<string> = new Set([
+  "model.ridge",
+  "model.lasso",
+  "model.elastic_net",
+]);
+/** Short names of settings whose full one ("Smoothing window") leaves no room for a second. */
+const SHORT_NAMES: Readonly<Partial<Record<string, string>>> = {
+  window: "Window",
+  deriv: "Derivative",
+  polyorder: "Degree",
+};
+/** Longer names of what is chosen do not fit beside the name of the test. */
+const NAMES_MAX = 16;
+
+/** "LV, Window", or "5 choices" where the names do not fit; `undefined` when nothing is open. */
+function choicesText(way: Way, t: TFunction): string | undefined {
+  const lv = t("canvas.pill.lv", { defaultValue: "LV" });
+  const settings = way.tried.map(([blockId, param]) => {
+    if (param === "n_components" && LV_MODELS.has(blockId)) return lv;
+    if (param === "alpha" && PENALTY_MODELS.has(blockId)) {
+      return t("canvas.pill.penalty", { defaultValue: "Penalty" });
+    }
+    const short = SHORT_NAMES[param];
+    return short === undefined
+      ? t(`blocks.${blockId}.params.${param}`, { defaultValue: param })
+      : t(`canvas.pill.short.${param}`, { defaultValue: short });
+  });
+  const names = [
+    ...(way.lv && !settings.includes(lv) ? [lv] : []),
+    ...way.groups.map((kind) => t(`canvas.exec_group.${kind}`)),
+    ...settings,
+  ];
+  if (names.length === 0) return undefined;
+  const text = names.join(", ");
+  return text.length <= NAMES_MAX && new Set(names).size === names.length
+    ? text
+    : t("canvas.pill.choices", {
+        count: names.length,
+        defaultValue_one: "{{count, number}} choice",
+        defaultValue_other: "{{count, number}} choices",
+      });
 }
 
 function testPill(test: ValidationTest, inner: boolean, way: Way, t: TFunction): ShellPill {
@@ -199,16 +254,7 @@ function testPill(test: ValidationTest, inner: boolean, way: Way, t: TFunction):
       : block === undefined
         ? t("panel.validation.from_column", { defaultValue: "From a column" })
         : t(`blocks.${block}.title`);
-  const chooses =
-    way.choices > 0
-      ? t("canvas.pill.choices", {
-          count: way.choices + (way.lv ? 1 : 0),
-          defaultValue_one: "{{count, number}} choice",
-          defaultValue_other: "{{count, number}} choices",
-        })
-      : way.lv
-        ? t("canvas.pill.lv", { defaultValue: "LV" })
-        : undefined;
+  const chooses = choicesText(way, t);
   const accuracy = t("canvas.pill.accuracy", { defaultValue: "accuracy" });
   const measures =
     test.type === "permutation"
@@ -219,7 +265,7 @@ function testPill(test: ValidationTest, inner: boolean, way: Way, t: TFunction):
           ? "RMSEP"
           : "RMSECV";
   // The same folds both choose and judge while groups or values are open and none are inside.
-  const alone = test.inner === undefined && way.choices > 0 && test.type !== "permutation";
+  const alone = test.inner === undefined && isOpen(way) && test.type !== "permutation";
   return {
     id: test.id,
     type: test.type,
@@ -265,16 +311,19 @@ function withStatus(
   };
 }
 
-/** The next kind of test the "+" adds, before another choice in the panel. */
-const NEXT_TESTS = [
-  { type: "kfold", params: { k: 5 } },
-  { type: "permutation", params: {} },
-  { type: "test_set", params: {} },
-] as const;
-
-/** "5, 15, 25" or "5–25 (step 10)", as the file has the values a block tries. */
-function triedText(raw: unknown, t: TFunction): string {
-  if (Array.isArray(raw)) return raw.map(String).join(", ");
+/** "5, 15, 25", "5–25 (step 10)" or "On, Off": the values a setting tries, as the panel names them. */
+function triedText(raw: unknown, labelKey: string, t: TFunction): string {
+  if (Array.isArray(raw)) {
+    return (raw as unknown[])
+      .map((value) =>
+        typeof value === "boolean"
+          ? t(value ? "inspector.on" : "inspector.off")
+          : typeof value === "string"
+            ? t(`${labelKey}.options.${value}`, { defaultValue: value })
+            : String(value),
+      )
+      .join(", ");
+  }
   const { from, to, step = 1 } = raw as { from?: number; to?: number; step?: number };
   return step === 1
     ? `${String(from)}–${String(to)}`
@@ -286,7 +335,7 @@ function triedText(raw: unknown, t: TFunction): string {
       });
 }
 
-/** The pills of a block and what editing them does. */
+/** The pills of a block, what editing them does, and what its "+" adds. */
 function usePillEditor(id: string, data: PipelineNode["data"], blocks: readonly BlockSummary[]) {
   const { t } = useTranslation();
   const validates = data.blockId === VALIDATION_BLOCK;
@@ -298,7 +347,17 @@ function usePillEditor(id: string, data: PipelineNode["data"], blocks: readonly 
       .map((e) => s.nodes.find((n) => n.id === e.source)?.data.blockId);
     const [model] = blocks.filter((b) => from.includes(b.block_id));
     return JSON.stringify({
-      choices: open.groups.length + open.tried.length,
+      groups: open.groups.flatMap(
+        (groupId) => s.execGroups.find((g) => g.group_id === groupId)?.kind ?? [],
+      ),
+      tried: s.nodes.flatMap((n) =>
+        open.tried.includes(n.id)
+          ? Object.keys(n.data.tryParams ?? {}).map((param): [string, string] => [
+              n.data.blockId,
+              param,
+            ])
+          : [],
+      ),
       lv: from.some((blockId) => LV_MODELS.has(blockId ?? "")),
       classes: model?.inputs.some((p) => p.requires?.includes("classes")) === true,
     } satisfies Way);
@@ -306,12 +365,15 @@ function usePillEditor(id: string, data: PipelineNode["data"], blocks: readonly 
   if (!validates) {
     const tried = data.tryParams ?? {};
     return {
-      pills: Object.entries(tried).map(([param, raw]): ShellPill => ({
-        id: param,
-        type: "value",
-        label: t(`blocks.${data.blockId}.params.${param}`, { defaultValue: param }),
-        value: triedText(raw, t),
-      })),
+      pills: Object.entries(tried).map(([param, raw]): ShellPill => {
+        const labelKey = `blocks.${data.blockId}.params.${param}`;
+        return {
+          id: param,
+          type: "value",
+          label: t(labelKey, { defaultValue: param }),
+          value: triedText(raw, labelKey, t),
+        };
+      }),
       onPillsChange: (pills: readonly ShellPill[]) => {
         const left = pills.flatMap((p) => (p.id in tried ? [[p.id, tried[p.id]] as const] : []));
         usePipeline.getState().setTry(id, Object.fromEntries(left) as typeof tried);
@@ -320,7 +382,6 @@ function usePillEditor(id: string, data: PipelineNode["data"], blocks: readonly 
   }
   const tests = testsOf(data);
   const { setTests } = usePipeline.getState();
-  const added = NEXT_TESTS.find(({ type }) => !tests.some((test) => test.type === type));
   const found = JSON.parse(way) as Way;
   return {
     pills: tests.map((test) => testPill(test, false, found, t)),
@@ -328,18 +389,19 @@ function usePillEditor(id: string, data: PipelineNode["data"], blocks: readonly 
       // The block needs one test at least: the last one cannot be removed.
       if (pills.length > 0) setTests(id, testsFrom(pills, tests));
     },
-    onAddPill:
-      added === undefined
-        ? undefined
-        : () => {
-            const test = { id: freshTestId(tests), ...added };
-            const all = [...tests, test];
-            // A test set cannot choose: with something open it gets folds inside.
-            const chooses = added.type === "test_set" && (found.choices > 0 || found.lv);
-            setTests(id, chooses ? withInnerFolds(all, test.id) : all);
-          },
+    onDuplicatePill: (testId: string) => {
+      setTests(id, duplicatePill(tests, testId));
+    },
     onAddInner: (testId: string) => {
       setTests(id, withInnerFolds(tests, testId));
+    },
+    adds: {
+      items: testItems(tests, t),
+      onAdd: (type: string) => {
+        const added = addTest(tests, type, isOpen(found) || found.lv);
+        setTests(id, added.tests);
+        usePills.setState({ focus: { nodeId: id, pillId: added.id } });
+      },
     },
   };
 }
@@ -494,21 +556,41 @@ const BlockCard = memo(function BlockCard({
   );
 
   const pillView = usePills((s) => s.views[id] ?? "auto");
-  const editor = usePillEditor(id, data, blocks ?? []);
+  const { adds, ...editor } = usePillEditor(id, data, blocks ?? []);
   const onOpenChange = useCallback(
     (open: boolean) => {
       setPillsOpen(id, open);
+      if (!open) leavePill(id);
     },
     [id],
   );
+  const picked = usePills((s) => (s.focus?.nodeId === id ? s.focus.pillId : null));
+  const inPanel = usePanel((s) => s.open && s.nodeId === id);
+  /** The menu of the "+" is open. */
+  const [adding, setAdding] = useState(false);
+  // The settings to try are only asked for once the node is pointed at or has the focus.
+  const [near, setNear] = useState(false);
+  const comeNear = () => {
+    setNear(true);
+  };
   // A node that goes away, or loses its last pill, needs no room any more.
   const hasPills = pillCount(data) > 0;
   useEffect(
     () => () => {
       setPillsOpen(id, false);
+      leavePill(id);
     },
     [id, hasPills],
   );
+
+  // A pill that is removed under the pointer never says that the pointer has left it.
+  const pillIds = JSON.stringify(flattenPills(editor.pills).map(({ pill }) => pill.id));
+  useEffect(() => {
+    const { hovered } = usePillHover.getState();
+    if (hovered?.nodeId === id && !(JSON.parse(pillIds) as string[]).includes(hovered.pillId)) {
+      leavePill(id);
+    }
+  }, [id, pillIds]);
 
   if (blocks === undefined || block === undefined) return null; // the block list is still loading
 
@@ -631,6 +713,18 @@ const BlockCard = memo(function BlockCard({
     </>
   );
 
+  const knob =
+    adds !== undefined ? (
+      <AddKnob
+        label={t("canvas.pill.add", { name, defaultValue: "Add to {{name}}" })}
+        onOpenChange={setAdding}
+        {...adds}
+      />
+    ) : near &&
+      fitsExecGroup("one_of", { id, type: "library", position: { x: 0, y: 0 }, data }, []) ? (
+      <TryKnob nodeId={id} data={data} name={name} onOpenChange={setAdding} />
+    ) : null;
+
   if (hasPills) {
     const manualRun = busy && manual;
     const warned = warnings.length > 0 || run?.warning === true;
@@ -652,6 +746,8 @@ const BlockCard = memo(function BlockCard({
         data-testid="block-widget"
         title={[name, waitingFor].filter((line) => line !== undefined).join("\n")}
         className="block-card relative"
+        onPointerEnter={comeNear}
+        onFocus={comeNear}
       >
         <PillNodeShell
           title={name}
@@ -671,9 +767,25 @@ const BlockCard = memo(function BlockCard({
           }}
           onOpenChange={onOpenChange}
           onOpenPanel={(pillId) => {
-            if (pillId !== undefined) usePills.setState({ focus: { nodeId: id, pillId } });
+            if (pillId !== undefined) {
+              usePills.setState({ focus: { nodeId: id, pillId } });
+              if (adds === undefined) usePillEdit.setState({ asked: true });
+            } else if (adds === undefined && picked !== null) {
+              usePills.setState({ focus: null }); // the whole block, not the last setting of it
+            }
             openBlockPanel(id);
           }}
+          onPickPill={(pillId) => {
+            usePills.setState({ focus: { nodeId: id, pillId } });
+            usePanel.getState().followNode(id);
+          }}
+          picked={selected || inPanel ? picked : null}
+          onHoverPill={({ pill, level }, over) => {
+            if (over) hoverPill({ nodeId: id, pillId: pill.id, level });
+            else leavePill(id, pill.id);
+          }}
+          knob={knob}
+          held={adding}
           {...editor}
           pills={editor.pills.map((pill) => withStatus(pill, issues, block.block_id, t))}
           status={status}
@@ -716,7 +828,7 @@ const BlockCard = memo(function BlockCard({
     );
   }
   return (
-    <div className="relative">
+    <div className="group/node relative" onPointerEnter={comeNear} onFocus={comeNear}>
       <BlockWidget
         glyph={block.block_id}
         titleKey={block.title_key}
@@ -747,6 +859,7 @@ const BlockCard = memo(function BlockCard({
         runControl={runControl}
         portSlot={handle}
       />
+      {knob}
       {markers}
     </div>
   );

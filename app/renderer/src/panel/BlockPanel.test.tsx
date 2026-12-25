@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DataTab } from "@/drawer/DataTab";
 import type { BlockDetail } from "@/inspector/schema";
-import { usePipeline } from "@/state/pipeline";
+import { usePills, usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 import { EMPTY_HUD, useRun } from "@/state/run";
 import type { ResultViewerProps } from "@/viewers/ResultViewer";
@@ -17,6 +17,7 @@ import type { ResultViewerProps } from "@/viewers/ResultViewer";
 import { BlockPanel, type BlockPanelProps } from "./BlockPanel";
 import { usePanel } from "./panelState";
 import type { UiParam } from "./paramUi";
+import { usePillEdit } from "./pillEdit";
 import {
   hasLivePreview,
   type LivePreviewRequest,
@@ -85,6 +86,20 @@ const DETAILS: Readonly<Record<string, BlockDetail>> = {
       type: "string",
       default: "",
       control: "column_picker",
+    }),
+  ]),
+  "split.by_group": detail("split.by_group", [
+    of("split.by_group", "select_by", {
+      type: "enum",
+      default: "groups",
+      choices: ["groups", "fraction", "count"],
+    }),
+    of("split.by_group", "seed", {
+      type: "int",
+      default: 0,
+      min: 0,
+      essential: false,
+      visible_if: { param_id: "select_by", values: ["fraction", "count"] },
     }),
   ]),
   "split.by_column": detail("split.by_column", [
@@ -246,6 +261,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   delete window.vibechem;
   usePanel.setState({ open: false, nodeId: null, expanded: false, poppedOut: false });
+  usePills.setState({ views: {}, open: [], focus: null });
   usePipeline.setState({ meta: null, nodes: [], edges: [] });
   useProject.setState({ project: null, checked: null });
   useRun.setState({ nodes: {}, hud: EMPTY_HUD });
@@ -267,17 +283,96 @@ describe("panelState", () => {
 });
 
 describe("BlockPanel", () => {
-  it("offers Try several only while a Validation block is downstream", async () => {
+  const tryBoxes = () => screen.queryAllByRole("button", { name: /^Try several: / });
+
+  it("offers Try several on steps and models, also before there is a Validation block", async () => {
     await show("nd_sg");
-    const boxes = () => screen.queryAllByRole("button", { name: /^Try several: / });
-    expect(boxes()).toHaveLength(0);
+    expect(tryBoxes()).toHaveLength(1);
     act(() => {
-      usePipeline.setState((s) => ({
-        nodes: [...s.nodes, node("nd_val", "validate.validation")],
-        edges: [...s.edges, { id: "e_val", source: "nd_sg", target: "nd_val" }],
-      }));
+      usePanel.getState().followNode("nd_pls");
     });
-    expect(boxes().length).toBeGreaterThan(0);
+    await tick();
+    expect(tryBoxes()).toHaveLength(1);
+    act(() => {
+      usePanel.getState().followNode("nd_cv");
+    });
+    await tick();
+    expect(tryBoxes()).toHaveLength(0);
+  });
+
+  it("says that nothing chooses the values yet, and adds Validation behind the model", async () => {
+    usePipeline.setState((s) => ({
+      edges: [
+        ...s.edges.filter((e) => e.target !== "nd_pls"),
+        { id: "e_m", source: "nd_sg", target: "nd_pls" },
+      ],
+      next: 90,
+    }));
+    await show("nd_sg");
+    const warning = () => screen.queryByText("Values are not chosen yet. Add Validation.");
+    expect(warning()).toBeNull();
+    fireEvent.click(tryBoxes()[0] as HTMLElement);
+    await tick(20);
+    expect(warning()).not.toBeNull();
+    expect(screen.getByText("Previewing")).toBeTruthy();
+    usePipeline.temporal.getState().clear();
+    fireEvent.click(screen.getByRole("button", { name: "Add Validation" }));
+    const { nodes, edges } = usePipeline.getState();
+    expect(nodes.at(-1)?.data.blockId).toBe("validate.validation");
+    expect(edges.at(-1)).toMatchObject({
+      source: "nd_pls",
+      sourceHandle: "model",
+      target: nodes.at(-1)?.id,
+      targetHandle: "model",
+    });
+    expect(usePipeline.temporal.getState().pastStates).toHaveLength(1);
+    expect(warning()).toBeNull();
+    expect(usePanel.getState().nodeId).toBe("nd_sg");
+  });
+
+  it("shows the Validation block itself when there is no model to wire into it", async () => {
+    usePipeline.getState().setTryParam("nd_snv", "robust", [true, false]);
+    usePipeline.setState({ next: 90 });
+    await show("nd_snv");
+    fireEvent.click(screen.getByRole("button", { name: "Add Validation" }));
+    expect(usePanel.getState().nodeId).toBe("nd_90");
+    expect(usePipeline.getState().edges.some((e) => e.target === "nd_90")).toBe(false);
+  });
+
+  it("goes to the setting of the pill that was picked, also under More settings", async () => {
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    usePipeline.getState().setTryParam("nd_sg", "polyorder", { from: 1, to: 3, step: 1 });
+    usePills.setState({ focus: { nodeId: "nd_sg", pillId: "polyorder" } });
+    await show("nd_sg");
+    await tick(20);
+    const editor = document.querySelector('[data-try-editor="polyorder"]');
+    expect(editor).not.toBeNull();
+    expect(scrolled).toHaveBeenCalled();
+    expect(editor?.contains(document.activeElement)).toBe(true);
+    expect((document.activeElement as HTMLInputElement).value).toBe("1");
+  });
+
+  it("leaves the keyboard on a pill that was only clicked", async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    usePipeline.getState().setTryParam("nd_sg", "polyorder", { from: 1, to: 3, step: 1 });
+    await show("nd_sg");
+    const pill = screen.getByText("canvas");
+    pill.dataset["pill"] = "polyorder";
+    pill.focus();
+    act(() => {
+      usePills.setState({ focus: { nodeId: "nd_sg", pillId: "polyorder" } });
+    });
+    await tick(20);
+    expect(document.querySelector('[data-try-editor="polyorder"]')).not.toBeNull();
+    expect(document.activeElement).toBe(pill);
+    // Opened for editing: now the panel takes it.
+    act(() => {
+      usePillEdit.setState({ asked: true });
+      usePills.setState({ focus: { nodeId: "nd_sg", pillId: "polyorder" } });
+    });
+    await tick(20);
+    expect(document.activeElement).not.toBe(pill);
   });
 
   it("shows settings beside the live preview, with the full data", async () => {
@@ -610,6 +705,56 @@ describe("a Validation block", () => {
     expect(test?.params).toEqual({ group_column: "Farm, __replicate__" });
     // The names are here, so nothing has to run first.
     expect(screen.queryByText(/Run the blocks before this one/)).toBeNull();
+  });
+
+  it("draws a test set by the groups of a column, with a random seed of its own", async () => {
+    validation();
+    usePipeline.getState().setTests("nd_val", [{ id: "t1", type: "test_set" }]);
+    await show("nd_val");
+    await tick(10);
+    const split = () => {
+      const [test] = usePipeline.getState().nodes.find((n) => n.id === "nd_val")?.data.tests ?? [];
+      return (test?.["params"] as { split: { block_id: string; params: object } }).split;
+    };
+    const choose = async (label: string, value: string) => {
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+      await tick();
+      await tick();
+    };
+    await choose("Test set", "by_group");
+    expect(split()).toEqual({
+      block_id: "split.by_group",
+      params: { test_fraction: 0.25, select_by: "fraction" },
+    });
+    await choose("Group column", "Farm");
+    fireEvent.click(screen.getByRole("button", { name: "More settings" }));
+    const seed = () => document.querySelector('[data-param-id="seed"] input') as HTMLInputElement;
+    fireEvent.change(seed(), { target: { value: "7" } });
+    fireEvent.blur(seed());
+    expect(split().params).toEqual({
+      test_fraction: 0.25,
+      select_by: "fraction",
+      group_by: "metadata",
+      group_column: "Farm",
+      seed: 7,
+    });
+    await choose("Group column", ""); // the replicates again; the seed stays
+    expect(split().params).toEqual({ test_fraction: 0.25, select_by: "fraction", seed: 7 });
+    await choose("Test set", "kennard_stone");
+    expect(seed()).toBeNull();
+  });
+
+  it("keeps the classes as the groups of a test set when only its share changes", async () => {
+    validation();
+    const split = (params: object) => ({ split: { block_id: "split.by_group", params } });
+    const own = { group_by: "classes", select_by: "fraction", test_fraction: 0.25 };
+    usePipeline.getState().setTests("nd_val", [{ id: "t1", type: "test_set", params: split(own) }]);
+    await show("nd_val");
+    const share = screen.getByRole("textbox", { name: "Share of samples for the test" });
+    fireEvent.change(share, { target: { value: "30" } });
+    fireEvent.blur(share);
+    const [test] = usePipeline.getState().nodes.find((n) => n.id === "nd_val")?.data.tests ?? [];
+    expect(test?.["params"]).toEqual(split({ ...own, test_fraction: 0.3 }));
   });
 
   it("says how much there is to calculate, as a model does", async () => {
