@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/hints/HintPopup.tsx — the small popup of a first-use hint (plan_phase7.md §3.4):
 // one sentence beside the feature, an outline that runs down over 8 s and stops under the pointer
-// or focus. Mount it once; `showHint` (hintsState.ts) says what it shows.
+// or focus. `Esc`, or a press anywhere else, takes it away. Mount it once; `showHint` (hintsState.ts) says what it shows.
 import "./hints.css";
 
 import { X } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+
+import { useOutsidePointerDown } from "@/ui/useOutsidePointerDown";
 
 import { closeHint, type HintId, ignoreHint, useHints, watchHintSuppression } from "./hintsState";
 import { placeHint } from "./place";
@@ -114,6 +116,24 @@ function Bubble({ id, anchor }: { id: HintId; anchor: Element }) {
     };
   }, [anchor, hidden, held]);
 
+  const showing = !hidden && !noRoom;
+  // The user went on working: the hint is not in the way any more, but was not refused either, so it
+  // may come back after the next start.
+  useOutsidePointerDown(showing, [box], () => {
+    useHints.setState({ activeHint: null, anchor: null });
+  });
+  useEffect(() => {
+    if (!showing) return;
+    // The key is not used up: it also does what it does without a hint.
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.isComposing) ignoreHint(id);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [showing, id]);
+
   const countdown = {
     animationDuration: `${String(HINT_MS)}ms`,
     animationPlayState: paused ? "paused" : "running",
@@ -126,7 +146,7 @@ function Bubble({ id, anchor }: { id: HintId; anchor: Element }) {
       data-layer="float"
       // `w-max`: else the browser narrows it near the right edge, and the measure with it.
       className="hint-popup bg-surface text-foreground shadow-float fixed z-(--z-tooltip) flex w-max flex-col overflow-hidden rounded-md text-xs"
-      style={{ ...place, visibility: hidden || noRoom ? "hidden" : "visible" }}
+      style={{ ...place, visibility: showing ? "visible" : "hidden" }}
       onPointerEnter={() => {
         setHovered(true);
       }}

@@ -101,7 +101,7 @@ interface PipelineState {
   onNodesChange: (changes: NodeChange<PipelineNode>[]) => void;
   /** Selection and removal of edges (a removed block takes its edges with it). */
   onEdgesChange: (changes: EdgeChange[]) => void;
-  /** Draw an edge; the canvas has checked it (`canvas/connection.ts`). */
+  /** Draw an edge, once; the canvas has checked it (`canvas/connection.ts`). */
   connect: (connection: Connection) => void;
   /** Set one parameter of a node live (DATA_MODEL.md §5; marks downstream stale in the caller). */
   setParam: (nodeId: string, paramId: string, value: unknown) => void;
@@ -762,13 +762,18 @@ export const usePipeline = create<PipelineState>()(
         set((s) => ({ edges: applyEdgeChanges(changes, s.edges) }));
       },
       connect: ({ source, sourceHandle, target, targetHandle }) => {
-        set((s) => ({
-          edges: [
-            ...s.edges,
-            { id: `eg_${String(s.next)}`, source, sourceHandle, target, targetHandle },
-          ],
-          next: s.next + 1,
-        }));
+        set((s) => {
+          const isDrawn = s.edges.some(
+            (e) =>
+              e.source === source &&
+              e.sourceHandle === sourceHandle &&
+              e.target === target &&
+              e.targetHandle === targetHandle,
+          );
+          if (isDrawn) return s;
+          const wire = { id: `eg_${String(s.next)}`, source, sourceHandle, target, targetHandle };
+          return { edges: [...s.edges, wire], next: s.next + 1 };
+        });
       },
       setParam: (nodeId, paramId, value) => {
         set((s) => ({

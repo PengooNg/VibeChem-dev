@@ -37,7 +37,7 @@ function aggregate(states: readonly (string | undefined)[]): Aggregate {
 }
 
 const CHIP_BUTTON =
-  "nodrag nopan text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:outline-focus inline-flex size-8 shrink-0 cursor-default items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60";
+  "nodrag nopan text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:outline-focus inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60";
 
 export function GroupNode({ data }: NodeProps<GroupNodeType>) {
   const { t } = useTranslation();

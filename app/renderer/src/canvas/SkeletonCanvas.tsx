@@ -61,6 +61,7 @@ import { useShallow } from "zustand/react/shallow";
 
 import { errorText, nodeErrorText } from "@/api/errorText";
 import { comparisonOf } from "@/drawer/compareModels";
+import { useDrawer } from "@/drawer/drawerState";
 import { blockName } from "@/drawer/nodes";
 import { markUsed } from "@/hints/hintsState";
 import { useCanvasHints } from "@/hints/useHintTriggers";
@@ -69,6 +70,7 @@ import { useNodeOutputs } from "@/inspector/useNodeOutputs";
 import { useLearn } from "@/learn/state";
 import { BLOCK_DRAG_TYPE, LIBRARY_SEARCH_ID } from "@/library/dragType";
 import { groupKindOf } from "@/library/groupEntries";
+import { listedBlocks } from "@/library/hiddenBlocks";
 import { useBlocks } from "@/library/useBlocks";
 import { usePanel } from "@/panel/panelState";
 import { openBlockPanel } from "@/panel/popoutLink";
@@ -77,6 +79,7 @@ import {
   groupable,
   groupSelection,
   selectedTargets,
+  ungroupExecGroup,
   ungroupSelection,
   useCanvasView,
 } from "@/state/canvasView";
@@ -104,13 +107,14 @@ import {
   usePipeline,
   VALIDATION_BLOCK,
 } from "@/state/pipeline";
-import { runsByItself, useProject } from "@/state/project";
+import { useProject } from "@/state/project";
 import { markStale, useRun } from "@/state/run";
 import { keepView, newTab, step, useTabs } from "@/state/tabs";
 import { Button } from "@/ui/Button";
+import { useOutsidePointerDown } from "@/ui/useOutsidePointerDown";
 import { GroupSettingsEditor } from "@/validation/GroupSettingsEditor";
 
-import { ArcEdge } from "./ArcEdge";
+import { ArcEdge, type WireData } from "./ArcEdge";
 import { arrange } from "./arrange";
 import { autoLayout } from "./autoLayout";
 import { BlockPicker, type PaletteCommand } from "./BlockPicker";
@@ -121,15 +125,18 @@ import {
   compatiblePorts,
   matchingPort,
   outputPorts,
+  portLabel,
   type PortPair,
   refusal,
   refusalText,
   toConnection,
 } from "./connection";
+import { EditLinksDialog } from "./EditLinksDialog";
 import { GLYPHS } from "./glyphs/glyphs";
 import { GroupNode } from "./GroupNode";
 import { groupView, type ViewNode } from "./groupView";
 import { LibraryNode } from "./LibraryNode";
+import type { Ends } from "./links";
 import {
   ARC_GAP,
   arcPath,
@@ -323,13 +330,30 @@ function foldedRound(id: string, groups: readonly ExecGroup[]): string | null {
   return groups.some((g) => g.group_id === id && g.folded === true) ? id : null;
 }
 
+/** Room between the ends of wires that share one end of a group, and for all of them, canvas px. */
+const FAN = { step: 8, room: 24 };
+
+/** Wires that end at the same side of a group, side by side on its arc: else one hides the others. */
+function fanned(wires: readonly Edge[], isGroup: (id: string) => boolean): Edge[] {
+  const shift = (all: readonly Edge[], e: Edge) =>
+    all.length < 2
+      ? 0
+      : (all.indexOf(e) - (all.length - 1) / 2) * Math.min(FAN.step, FAN.room / (all.length - 1));
+  return wires.map((e) => {
+    const out = isGroup(e.source) ? wires.filter((w) => w.source === e.source) : [];
+    const into = isGroup(e.target) ? wires.filter((w) => w.target === e.target) : [];
+    const fan = [shift(out, e), shift(into, e)] as const;
+    return fan[0] === 0 && fan[1] === 0 ? e : { ...e, data: { ...e.data, fan } satisfies WireData };
+  });
+}
+
 /** The wires as drawn: one into or out of a group ends at its frame, one inside a folded group is not drawn. */
 function throughGroups(
   edges: readonly Edge[],
   groups: readonly ExecGroup[],
   isMainInput: (edge: Edge) => boolean,
 ): Edge[] {
-  return edges.flatMap((e) => {
+  const drawn = edges.flatMap((e) => {
     const [out, into] = [outerGroup(e.source, groups), outerGroup(e.target, groups)];
     const apart = out !== into;
     const from = apart && out !== null ? out.group_id : foldedRound(e.source, groups);
@@ -345,6 +369,7 @@ function throughGroups(
       },
     ];
   });
+  return fanned(drawn, (id) => groups.some((g) => g.group_id === id));
 }
 
 interface ExecGroupData extends Record<string, unknown> {
@@ -532,6 +557,9 @@ function ExecGroupNode({ id, data }: NodeProps<ExecGroupNodeType>) {
         memberSizes={sizes}
         winner={outermost && countGroupCombinations(model) > 1 ? winner : undefined}
         selected={picked}
+        onUngroup={() => {
+          ungroupExecGroup(id);
+        }}
       >
         <GroupEnds folded={folded} height={groupLayout(group.kind, sizes).height} />
         {!folded && group.kind !== "all_of" && (
@@ -576,6 +604,10 @@ const NO_WATERMARK = { hideAttribution: true };
 const MINIMAP_SIZE = { width: 120, height: 80 };
 /** A canvas narrower than this has no room for the minimap, px (shows at 1280 px, hides at 800 px). */
 const MINIMAP_MIN_CANVAS = 680;
+/** The same while the Right drawer lies over the canvas: the minimap then stands left of it. */
+const MINIMAP_MIN_BESIDE_DRAWER = 960;
+/** A press that moves less than this is a click on the canvas, not a selection box, screen px. */
+const CLICK_DISTANCE = 5;
 /** Block size assumed until it is measured, canvas px (Stage 4 card: 112 × 58). */
 const UNMEASURED = { width: CARD_WIDTH, height: CARD_HEIGHT };
 /**
@@ -665,11 +697,13 @@ function drawnNode(n: PipelineNode, by: Offset | undefined, ariaLabel?: string):
 }
 
 /** The same for wires: a wire more or less must not redraw the others. */
-const drawnWires = new WeakMap<Edge, Edge>();
-function drawnWire(e: Edge, ariaLabel: string): Edge {
+const drawnWires = new WeakMap<Edge, Edge<WireData>>();
+function drawnWire(e: Edge, ariaLabel: string, channels: readonly string[]): Edge {
   const last = drawnWires.get(e);
-  if (last?.ariaLabel === ariaLabel) return last;
-  const drawn = { ...e, ariaLabel };
+  if (last?.ariaLabel === ariaLabel && last.data?.channels?.join("\n") === channels.join("\n")) {
+    return last;
+  }
+  const drawn = { ...e, ariaLabel, data: { channels } };
   drawnWires.set(e, drawn);
   return drawn;
 }
@@ -701,20 +735,35 @@ function boundsOf(nodes: readonly PipelineNode[]): Rect {
   };
 }
 
+/** Whether the Right drawer lies over the canvas; focus mode hides it (App.tsx). */
+const useDrawerShown = () => {
+  const isOpen = useDrawer((s) => s.open);
+  const focusMode = useCanvasView((s) => s.focusMode);
+  return isOpen && !focusMode;
+};
 /** Whether the canvas is wide enough for the minimap (React Flow observes the size of its box). */
-const useMinimapFits = () => useStore((s) => s.width >= MINIMAP_MIN_CANVAS);
+const useMinimapFits = () => {
+  const least = useDrawerShown() ? MINIMAP_MIN_BESIDE_DRAWER : MINIMAP_MIN_CANVAS;
+  return useStore((s) => s.width >= least);
+};
 
 function Overview({ hasNodes }: { hasNodes: boolean }) {
   const shown = useCanvasView((s) => s.minimapVisible);
   const fits = useMinimapFits();
+  const besideDrawer = useDrawerShown();
   if (!hasNodes || !fits || !shown) return null;
   return (
     <MiniMap
       position="bottom-right"
+      // It takes the pointer from the canvas under it, so it moves the view.
+      pannable
+      zoomable
       nodeColor={minimapColor}
       nodeBorderRadius={2}
       style={{ ...MINIMAP_SIZE, margin: 12, pointerEvents: "auto" }}
-      className="origin-bottom-right transition-[scale] duration-(--dur-2) ease-(--ease-out) hover:scale-140 motion-reduce:transition-none"
+      className={`origin-bottom-right transition-[scale] duration-(--dur-2) ease-(--ease-out) hover:scale-140 motion-reduce:transition-none ${
+        besideDrawer ? "right-[24.5rem]! lg:right-[29.75rem]!" : "" // as wide as in App.tsx
+      }`}
     />
   );
 }
@@ -727,23 +776,45 @@ function CanvasControls({
   onFit,
   onTidy,
   canNote,
+  isEmpty,
   onZoom,
 }: {
   onZoom: () => void;
   onFit: () => void;
   onTidy: () => void;
   canNote: boolean;
+  /** Nothing is drawn: there is nothing to fit, tidy up or map. */
+  isEmpty: boolean;
 }) {
   const { t } = useTranslation();
   const { zoomIn, zoomOut } = useReactFlow();
   const { tool, handMode, focusMode, minimapVisible } = useCanvasView();
   const { setTool, toggleHandMode, toggleFocusMode, toggleMinimap } = useCanvasView.getState();
-  const mapFits = useMinimapFits();
+  const hasMap = useMinimapFits() && !isEmpty;
   const [notesOpen, setNotesOpen] = useState(false);
   const showNotes = notesOpen && canNote;
+  const bar = useRef<HTMLDivElement>(null);
+  useOutsidePointerDown(showNotes, [bar], () => {
+    setNotesOpen(false);
+  });
+  useEffect(() => {
+    if (!showNotes) return;
+    // Before the canvas clears its selection on the same key, but after a note tool in use
+    // (CanvasNotes.tsx), which goes first.
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || ignoredKey(event)) return;
+      event.preventDefault();
+      setNotesOpen(false);
+    };
+    window.addEventListener("keydown", onKey, { capture: true });
+    return () => {
+      window.removeEventListener("keydown", onKey, { capture: true });
+    };
+  }, [showNotes]);
   return (
     <Tooltip.Provider delayDuration={TIP_DELAY_MS}>
       <div
+        ref={bar}
         role="toolbar"
         aria-label={t("canvas.controls")}
         className="bg-surface absolute bottom-3 left-3 z-(--z-overlay) flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-1 rounded-lg border p-1"
@@ -764,10 +835,11 @@ function CanvasControls({
             void zoomOut();
           }}
         />
-        <Action label={t("canvas.fit_view")} icon={Maximize} onClick={onFit} />
+        <Action label={t("canvas.fit_view")} icon={Maximize} disabled={isEmpty} onClick={onFit} />
         <Action
           label={t("canvas.tidy", { defaultValue: "Tidy up" })}
           icon={Network}
+          disabled={isEmpty}
           onClick={onTidy}
         />
         {DIVIDER}
@@ -788,8 +860,8 @@ function CanvasControls({
         <Action
           label={t("canvas.minimap")}
           icon={MapIcon}
-          aria-pressed={minimapVisible && mapFits}
-          disabled={!mapFits}
+          aria-pressed={minimapVisible && hasMap}
+          disabled={!hasMap}
           onClick={toggleMinimap}
           className={TOGGLE}
         />
@@ -803,7 +875,8 @@ function CanvasControls({
             setNotesOpen(!showNotes);
             setTool("select");
           }}
-          className="aria-expanded:bg-surface-2"
+          // The tool stays in hand after its buttons are gone.
+          className={`aria-expanded:bg-surface-2 ${tool === "select" ? "" : "text-primary"}`}
         />
         {showNotes &&
           (
@@ -853,10 +926,10 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
     setAutoRun,
   } = usePipeline();
   const project = useProject((s) => s.project);
-  const limits = useProject((s) => s.checked?.limits);
   const manualRunId = useExecution((s) => s.manualRunId);
   const focusNodeRequest = useExecution((s) => s.focusNodeRequest);
-  const { entered, region, focusMode, handMode } = useCanvasView();
+  const { entered, region, focusMode, handMode, pickedGroup } = useCanvasView();
+  const { pickGroup } = useCanvasView.getState();
   const inGroup = groups.some((g) => g.group_id === entered) ? entered : null;
   const chosen = nodes.filter((n) => n.selected === true);
 
@@ -914,7 +987,6 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
       moving: dragged.filter((n) => n.type === "execGroup").map((n) => n.id),
     });
   };
-  const [pickedGroup, setPickedGroup] = useState<string | null>(null);
   /** A menu on a selected block acts on the whole selection, else on that block alone. */
   const actsOn = (id: string) => (chosen.some((n) => n.id === id) ? chosen.map((n) => n.id) : [id]);
   // Through React Flow, so a delete takes its edges along and is one undo entry (`onBeforeDelete`).
@@ -937,9 +1009,9 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
     source: string;
     target: string;
     pairs: readonly PortPair[];
-    replaceEdgeId?: string;
-    current?: PortPair;
   } | null>(null);
+  /** The two blocks whose wires are being edited. */
+  const [linksOf, setLinksOf] = useState<Ends | null>(null);
   const [palette, setPalette] = useState(false);
   const closeInsert = useCallback(() => {
     setInsert(null);
@@ -1002,7 +1074,7 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
   );
   // React Flow hands these three to every block and wire: new ones would redraw them all.
   const onNodeClick = useCallback<NodeMouseHandler<CanvasNode>>((event, node) => {
-    setPickedGroup(node.type === "execGroup" ? node.id : null);
+    useCanvasView.getState().pickGroup(node.type === "execGroup" ? node.id : null);
     if (node.type !== "library") return;
     useCanvasView.getState().select(null);
     // `Ctrl/⌘` and `Shift` pick several blocks; the panel shows one.
@@ -1019,32 +1091,11 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
     },
     [openBlock],
   );
-  const onEdgeDoubleClick = useCallback<EdgeMouseHandler>(
-    (event, edge) => {
-      const box = pane.current?.getBoundingClientRect();
-      if (box === undefined) return;
-      const now = usePipeline.getState();
-      const sourceNode = now.nodes.find((n) => n.id === edge.source);
-      const destNode = now.nodes.find((n) => n.id === edge.target);
-      if (sourceNode === undefined || destNode === undefined) return;
-      const without = now.edges.filter((e) => e.id !== edge.id);
-      const pairs = compatiblePorts(sourceNode, destNode, blocks ?? [], without, compatibility);
-      if (pairs.length <= 1) return;
-      const current = pairs.find(
-        (p) =>
-          p.sourcePort.port_id === edge.sourceHandle && p.targetPort.port_id === edge.targetHandle,
-      );
-      setPortPick({
-        at: { x: event.clientX - box.left, y: event.clientY - box.top },
-        source: edge.source,
-        target: edge.target,
-        pairs,
-        replaceEdgeId: edge.id,
-        current,
-      });
-    },
-    [blocks, compatibility],
-  );
+  const onEdgeDoubleClick = useCallback<EdgeMouseHandler>((_, edge) => {
+    // The saved wire, not the drawn one: that may end at the frame of a group round its block.
+    const wire = usePipeline.getState().edges.find((e) => e.id === edge.id);
+    if (wire !== undefined) setLinksOf({ source: wire.source, target: wire.target });
+  }, []);
 
   useShortcuts({
     // A key press during a drag first closes the drag's entry.
@@ -1101,7 +1152,9 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
   );
   // Also in the menu: Block → Block settings.
   const openChosen = useEffectEvent(() => {
-    if (chosen.length === 1 && chosen[0] !== undefined) openBlockPanel(chosen[0].id);
+    if (chosen.length !== 1 || chosen[0] === undefined) return;
+    useCanvasView.getState().setFocusMode(false);
+    openBlockPanel(chosen[0].id);
   });
   useEffect(
     () =>
@@ -1163,8 +1216,7 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
     const id = at?.closest(".react-flow__node-execGroup")?.getAttribute("data-id") ?? pickedGroup;
     if (id === null || !execGroups.some((g) => g.group_id === id)) return;
     event.preventDefault();
-    usePipeline.getState().removeExecGroup(id);
-    setPickedGroup(null);
+    ungroupExecGroup(id);
   });
   useEffect(() => {
     const listener = (event: KeyboardEvent) => {
@@ -1230,7 +1282,13 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
 
   // Another tab, or a group that is gone (ungrouped, undone): back to the whole pipeline.
   useEffect(() => {
-    useCanvasView.setState({ entered: null, region: null, notes: [], tool: "select" });
+    useCanvasView.setState({
+      entered: null,
+      region: null,
+      pickedGroup: null,
+      notes: [],
+      tool: "select",
+    });
     useRenameBlock.setState({ id: null }); // block ids start again in every pipeline
     usePanel.getState().closePanel(); // block ids start again in every pipeline
   }, [active]);
@@ -1280,7 +1338,7 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
         .filter((e) => e.selected === true)
         .map((e) => ({ type: "select", id: e.id, selected: false })),
     );
-    setPickedGroup(null);
+    pickGroup(null);
     useCanvasView.getState().select(null);
   });
   useEffect(() => {
@@ -1358,6 +1416,12 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
   const labels = usePipeline(
     useShallow((s) => Object.fromEntries(s.nodes.map((n) => [n.id, n.data.label]))),
   );
+  /** The named ranges of a dataset, which are its outputs (`outputPorts`). */
+  const ranges = usePipeline(
+    useShallow((s) =>
+      Object.fromEntries(s.nodes.map((n) => [n.id, n.data.params?.["output_ports"]])),
+    ),
+  );
   const wires = useMemo(() => {
     const blockOf = (id: string) => blocks?.find((b) => b.block_id === blockIds[id]);
     // Edges are announced by block names, not internal node ids (R107 (d)).
@@ -1365,9 +1429,40 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
       const title = titles.get(blockIds[id] ?? "");
       return title === undefined ? id : (labels[id] ?? title);
     };
+    /** What a wire carries: "Spectra and Y → Training samples". */
+    const channelOf = (e: Edge) => {
+      const [from, to] = [blockOf(e.source), blockOf(e.target)];
+      const outputs =
+        from === undefined ? [] : outputPorts(from, { output_ports: ranges[e.source] });
+      const inputs = to?.inputs ?? [];
+      const output = outputs.find((p) => p.port_id === e.sourceHandle);
+      const input = inputs.find((p) => p.port_id === e.targetHandle);
+      return [
+        output === undefined ? (e.sourceHandle ?? "") : portLabel(output, outputs, t),
+        input === undefined ? (e.targetHandle ?? "") : portLabel(input, inputs, t),
+      ].join(" → ");
+    };
+    const pairOf = (e: Edge) => `${e.source}>${e.target}`;
+    const channels = new Map(edges.map((e) => [e.id, channelOf(e)]));
+    const between = new Map<string, string[]>();
+    for (const e of edges) {
+      const all = between.get(pairOf(e)) ?? [];
+      between.set(pairOf(e), [...new Set([...all, channels.get(e.id) ?? ""])]);
+    }
+    const sharedBy = new Map(edges.map((e) => [e.id, between.get(pairOf(e)) ?? []]));
+
     const shown = groups.length === 0 ? edges : groupView([], edges, groups, [], inGroup).edges;
     const named = shown.map((e) =>
-      drawnWire(e, t("canvas.edge_label", { from: name(e.source), to: name(e.target) })),
+      drawnWire(
+        e,
+        t("canvas.edge_label_ports", {
+          from: name(e.source),
+          to: name(e.target),
+          ports: channels.get(e.id),
+          defaultValue: "Connection from {{from}} to {{to}}: {{ports}}",
+        }),
+        sharedBy.get(e.id) ?? [],
+      ),
     );
     if (drawnGroups.length === 0) return named;
     return throughGroups(
@@ -1375,7 +1470,7 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
       drawnGroups,
       (e) => blockOf(e.target)?.inputs[0]?.port_id === e.targetHandle,
     );
-  }, [edges, groups, inGroup, blockIds, labels, blocks, titles, t, drawnGroups]);
+  }, [edges, groups, inGroup, blockIds, labels, ranges, blocks, titles, t, drawnGroups]);
   const drawnView = useMemo((): CanvasNode[] => {
     const shown = groupView(labelled, edges, groups, frames, inGroup, sizes);
     if (graph.groups.length === 0) return shown.nodes;
@@ -1593,10 +1688,11 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
     endBatch();
   };
   const wire = insert?.from;
+  const listed = useMemo(() => listedBlocks(blocks ?? []), [blocks]);
   const offered =
     wire === undefined
-      ? (blocks ?? [])
-      : (blocks ?? []).filter((b) => {
+      ? listed
+      : listed.filter((b) => {
           const port = matchingPort(b, wire.side, wire.type, compatibility);
           if (port === null) return false;
           // Exclude blocks that the T8 unsupervised-model rule would refuse (S6).
@@ -1753,12 +1849,14 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
     }
   };
 
-  const effectiveAutoRun = (id: string) => {
-    const node = nodes.find((n) => n.id === id);
-    if (node === undefined) return false;
-    const block = blocks?.find((b) => b.block_id === node.data.blockId);
-    return runsByItself(node.data.autoRun, limits?.[id], block?.cost);
+  /** What the blocks a menu on `id` acts on are set to; `undefined` when they differ. */
+  const autoRunFor = (id: string) => {
+    const ids = actsOn(id);
+    const all = nodes.filter((n) => ids.includes(n.id)).map((n) => n.data.autoRun ?? null);
+    return new Set(all).size === 1 ? all[0] : undefined;
   };
+  /** Groups count: an empty one is drawn too. */
+  const isEmpty = nodes.length === 0 && execGroups.length === 0;
 
   const stored = useStable({
     onNodesChange: onDrawnChange,
@@ -1808,9 +1906,13 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
   return (
     <CanvasMenu
       isDrawn={(id) => nodes.some((n) => n.id === id)}
-      autoRunFor={effectiveAutoRun}
-      onToggleAutoRun={(id) => {
-        setAutoRun(id, !effectiveAutoRun(id));
+      isGroup={(id) => execGroups.some((g) => g.group_id === id)}
+      onUngroup={ungroupExecGroup}
+      autoRunFor={autoRunFor}
+      onSetAutoRun={(id, value) => {
+        startBatch();
+        for (const each of actsOn(id)) setAutoRun(each, value);
+        endBatch();
       }}
       onRunToHere={
         project === null || manualRunId !== null
@@ -1843,6 +1945,7 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
       }}
       onFit={fitAll}
       onAutoLayout={runAutoLayout}
+      isEmpty={isEmpty}
     >
       <ReactFlow<CanvasNode>
         {...stored}
@@ -1857,6 +1960,7 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
         deleteKeyCode={DELETE_KEYS}
         zoomOnDoubleClick={false}
         minZoom={0.25}
+        paneClickDistance={CLICK_DISTANCE}
         selectionOnDrag
         selectionMode={SelectionMode.Partial}
         panOnDrag={handMode ? true : PAN_BUTTONS}
@@ -1879,10 +1983,11 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
         onNodeDoubleClick={onNodeDoubleClick}
         onNodeClick={onNodeClick}
         onSelectionStart={() => {
+          pickGroup(null);
           useCanvasView.getState().select(null);
         }}
         onPaneClick={() => {
-          setPickedGroup(null);
+          pickGroup(null);
           useCanvasView.getState().select(null);
         }}
         // No `fitView` prop: on an empty canvas it would fit the first dropped block and move it
@@ -1921,6 +2026,7 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
           onTidy={runAutoLayout}
           onZoom={onZoom}
           canNote={inGroup === null}
+          isEmpty={isEmpty}
         />
         {sheet && (
           <ShortcutSheet
@@ -2009,7 +2115,6 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
           <PortPickerPopover
             at={portPick.at}
             pairs={portPick.pairs}
-            current={portPick.current}
             onPick={(pair) => {
               const now = usePipeline.getState();
               const candidate = {
@@ -2018,32 +2123,7 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
                 target: portPick.target,
                 targetHandle: pair.targetPort.port_id,
               };
-              if (portPick.replaceEdgeId !== undefined) {
-                const unchanged =
-                  portPick.current !== undefined &&
-                  portPick.current.sourcePort.port_id === pair.sourcePort.port_id &&
-                  portPick.current.targetPort.port_id === pair.targetPort.port_id;
-                const exists = now.edges.some((e) => e.id === portPick.replaceEdgeId);
-                if (!unchanged && exists) {
-                  const without = now.edges.filter((e) => e.id !== portPick.replaceEdgeId);
-                  if (
-                    refusal(candidate, now.nodes, without, blocks ?? [], compatibility) === null
-                  ) {
-                    // Update the edge in place so input order (e.g. validate.compare) stays stable (S4).
-                    usePipeline.setState((s) => ({
-                      edges: s.edges.map((e) =>
-                        e.id === portPick.replaceEdgeId
-                          ? {
-                              ...e,
-                              sourceHandle: candidate.sourceHandle,
-                              targetHandle: candidate.targetHandle,
-                            }
-                          : e,
-                      ),
-                    }));
-                  }
-                }
-              } else if (
+              if (
                 now.nodes.some((n) => n.id === candidate.source) &&
                 now.nodes.some((n) => n.id === candidate.target) &&
                 why(candidate) === null
@@ -2057,10 +2137,20 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
             }}
           />
         )}
+        {linksOf !== null && (
+          <EditLinksDialog
+            ends={linksOf}
+            blocks={blocks ?? []}
+            compatibility={compatibility}
+            onClose={() => {
+              setLinksOf(null);
+            }}
+          />
+        )}
         {palette && (
           <BlockPicker
             label={t("picker.palette")}
-            blocks={blocks ?? []}
+            blocks={listed}
             commands={commands}
             onPick={(blockId) => {
               useLibraryPrefs.getState().recordRecent(blockId);

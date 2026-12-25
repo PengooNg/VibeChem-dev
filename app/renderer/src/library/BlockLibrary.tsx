@@ -3,8 +3,8 @@
 //
 // Entries come from `GET /blocks`, grouped by class and searchable. An entry is dragged onto the
 // canvas, or added with a click or Enter. Hover or focus shows its student tooltip. Each class is a
-// collapsible section under a solid colour banner (DC-15), and so are the groups that try blocks out
-// (`groupEntries.ts`). Favourites are listed above the sections; recently used blocks drop down from
+// collapsible section under a plain heading with an icon in the colour of the class, and so are the
+// groups that try blocks out (`groupEntries.ts`). Favourites are listed above the sections; recently used blocks drop down from
 // the search box while it has the focus.
 import * as Tooltip from "@radix-ui/react-tooltip";
 import {
@@ -27,7 +27,7 @@ import {
   Star,
 } from "lucide-react";
 import { AnimatePresence, motion, type Transition, useReducedMotion } from "motion/react";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { errorText } from "@/api/errorText";
@@ -38,12 +38,13 @@ import { hasLearnContent } from "@/learn/registry";
 import { useLearn } from "@/learn/state";
 import { useShowTips } from "@/settings/appSettings";
 import { useLibraryPrefs } from "@/state/libraryPrefs";
-import { VALIDATION_BLOCK } from "@/state/pipeline";
 import { INSTANT_TRANSITION, SPRING_PANEL } from "@/ui/motion";
+import { useOutsidePointerDown } from "@/ui/useOutsidePointerDown";
 
 import { BLOCK_DRAG_TYPE, LIBRARY_SEARCH_ID } from "./dragType";
 import { groupBlocks, GROUPS_SECTION, type LibraryGroup, type LibraryItem } from "./groupBlocks";
 import { addGroup, GROUP_ICONS, groupEntryId, groupKindOf } from "./groupEntries";
+import { listedBlocks } from "./hiddenBlocks";
 import { useBlocks } from "./useBlocks";
 
 /** UI_GUIDE.md §7: tooltips open after 400 ms of hover (at once on keyboard focus). */
@@ -51,9 +52,14 @@ const TIP_DELAY_MS = 400;
 /** After one tooltip was open, the next row's opens at once within this time. */
 const TIP_SKIP_DELAY_MS = 150;
 
-/** Banner colour of a block class (`ui/tokens.css`); a class without its own token uses Data's. */
-const bannerColor = (blockClass: string) =>
-  `var(--banner-${blockClass === "validate" ? "validation" : blockClass}, var(--banner-data))`;
+/** Sections without a class colour of their own (`ui/tokens.css`) and the one they share. */
+const SHARED_COLORS: Readonly<Partial<Record<string, string>>> = {
+  validate: "explore",
+  [GROUPS_SECTION]: "split",
+  plot: "select",
+};
+const sectionColor = (blockClass: string) =>
+  `var(--block-${SHARED_COLORS[blockClass] ?? blockClass}, var(--block-data))`;
 
 /** What tells the sections apart besides their colour; none looks like the glyph of a block. */
 const SECTION_ICONS: Readonly<Partial<Record<string, LucideIcon>>> = {
@@ -74,14 +80,12 @@ const SECTION_ICONS: Readonly<Partial<Record<string, LucideIcon>>> = {
 /** The icons of the headings and the 20 px glyphs of the rows share one column. */
 const ICON_BOX = "inline-flex w-5 shrink-0 justify-center";
 
-/** The Validation block merges the other blocks of its class; these two are not tests of it. */
-const VALIDATE_LISTED = new Set([VALIDATION_BLOCK, "validate.iso12099", "validate.compare"]);
-/** `preprocess.scale` does what each of these did, and is found by their names. */
-const OLD_SCALING = new Set(
-  ["mean_centre", "autoscale", "pareto", "range_scale", "shift_scale"].map(
-    (name) => `preprocess.${name}`,
-  ),
-);
+/** The Learn card of an entry, which is drawn outside the list but belongs to it. */
+const LEARN_CARD: RefObject<Element | null> = {
+  get current() {
+    return document.querySelector("[data-learn-popover]");
+  },
+};
 
 /** Dynamic variants, because an exiting element only sees the latest transition through `custom`. */
 const SECTION_VARIANTS = {
@@ -239,7 +243,7 @@ const PrefSection = memo(function PrefSection({
   );
 });
 
-/** One block class: a solid colour banner that folds its rows away (DC-15). */
+/** One block class: a heading that folds its rows away (DC-15). */
 const ClassSection = memo(function ClassSection({
   group,
   searching,
@@ -248,7 +252,7 @@ const ClassSection = memo(function ClassSection({
   ...list
 }: Omit<EntryListProps, "items"> & {
   group: LibraryGroup;
-  /** A search opens every section, so no hit hides behind a folded banner. */
+  /** A search opens every section, so no hit hides behind a folded heading. */
   searching: boolean;
   transition: Transition;
   onToggle: (id: string, byPointer: boolean) => void;
@@ -267,11 +271,10 @@ const ClassSection = memo(function ClassSection({
             // `detail` counts pointer clicks; Enter and Space give 0.
             if (!searching) onToggle(group.blockClass, event.detail > 0);
           }}
-          style={{ backgroundColor: bannerColor(group.blockClass) }}
-          className="focus-visible:outline-focus flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-left text-xs font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 aria-disabled:cursor-default"
+          className="bg-surface-2/60 hover:bg-surface-2 text-foreground border-border/60 focus-visible:outline-focus flex min-h-8 w-full cursor-pointer items-center gap-2 border-y px-2 py-1 text-left text-xs font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 aria-disabled:cursor-default"
         >
-          <span aria-hidden className={ICON_BOX}>
-            {Icon !== undefined && <Icon size={16} />}
+          <span aria-hidden className={ICON_BOX} style={{ color: sectionColor(group.blockClass) }}>
+            {Icon !== undefined && <Icon size={14} />}
           </span>
           <span className="min-w-0 flex-1 break-words">{group.classLabel}</span>
           <motion.span
@@ -281,7 +284,7 @@ const ClassSection = memo(function ClassSection({
             animate={{ rotate: collapsed ? -90 : 0 }}
             transition={transition}
           >
-            <ChevronDown size={14} />
+            <ChevronDown size={14} className="text-muted-foreground" />
           </motion.span>
         </button>
       </h2>
@@ -315,12 +318,18 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
   const recent = useLibraryPrefs((s) => (recentOpen ? s.recent : NO_IDS));
   const searchInputRef = useRef<HTMLInputElement>(null);
   const suppressRecentOnFocus = useRef(false);
-  // Sections glide only after a pointer click on a banner; the keyboard and searching are instant.
+  // A press elsewhere closes the list even when no blur says so: a Learn card that goes away takes
+  // the focus with it, and the canvas keeps the browser from moving the focus.
+  const searchBox = useRef<HTMLDivElement>(null);
+  useOutsidePointerDown(recentOpen, [searchBox, LEARN_CARD], () => {
+    setRecentOpen(false);
+  });
+  // Sections glide only after a pointer click on a heading; the keyboard and searching are instant.
   const [glide, setGlide] = useState(false);
   const reducedMotion = useReducedMotion();
   const transition = glide && reducedMotion !== true ? SPRING_PANEL : INSTANT_TRANSITION;
-  const { items, listed, byId } = useMemo(() => {
-    const raw = (blocks.data ?? []).map((block) => ({
+  const { listed, byId } = useMemo(() => {
+    const filtered = listedBlocks(blocks.data ?? []).map((block) => ({
       blockId: block.block_id,
       blockClass: block.block_class,
       classLabel: t(`library.class.${block.block_class}`, { defaultValue: block.block_class }),
@@ -328,14 +337,6 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
       tip: t(block.tooltip_key),
       aliases: t(block.search_key, { defaultValue: "" }),
     }));
-    // Not listed: the single tests of the Validation block (DC-15) and the old scaling blocks. They
-    // stay in quick insert, the palette and saved pipelines.
-    const merged = raw.some((item) => item.blockId === VALIDATION_BLOCK);
-    const filtered = raw.filter(
-      (item) =>
-        !OLD_SCALING.has(item.blockId) &&
-        (!merged || item.blockClass !== "validate" || VALIDATE_LISTED.has(item.blockId)),
-    );
     if (filtered.length > 0) {
       const classLabel = t("library.groups");
       const names = {
@@ -355,7 +356,6 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
       }
     }
     return {
-      items: raw,
       listed: filtered,
       byId: new Map(filtered.map((item) => [item.blockId, item])),
     };
@@ -431,6 +431,7 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
       </span>
       <Tooltip.Provider delayDuration={TIP_DELAY_MS} skipDelayDuration={TIP_SKIP_DELAY_MS}>
         <div
+          ref={searchBox}
           className="relative border-b p-3"
           onFocus={() => {
             if (suppressRecentOnFocus.current) {
@@ -462,6 +463,9 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
             id={LIBRARY_SEARCH_ID}
             type="search"
             value={query}
+            onClick={() => {
+              setRecentOpen(true); // it may have the focus already
+            }}
             onChange={(event) => {
               setQuery(event.target.value);
               setRecentOpen(true);
@@ -512,7 +516,7 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
           )}
           {blocks.isSuccess && groups.length === 0 && (
             <p role="status" className="text-muted-foreground p-2 break-words">
-              {items.length === 0 ? t("library.empty") : t("library.no_match", { query })}
+              {listed.length === 0 ? t("library.empty") : t("library.no_match", { query })}
             </p>
           )}
           {favItems.length > 0 && (

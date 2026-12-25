@@ -6,6 +6,7 @@ import "@/i18n";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { ReactFlowProvider } from "@xyflow/react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { BlockSummary } from "@/library/useBlocks";
@@ -171,21 +172,23 @@ describe("Rename block", () => {
 });
 
 describe("CanvasMenu on a block", () => {
-  it("offers Rename, Block settings and, for a Dataset block, Change data source", async () => {
-    const onRename = vi.fn();
-    const onChangeSource = vi.fn();
+  const show = (more: Partial<ComponentProps<typeof CanvasMenu>> = {}) =>
     render(
       <CanvasMenu
-        isDrawn={() => true}
-        onRename={onRename}
+        isDrawn={(id) => id !== "grp"}
+        isGroup={(id) => id === "grp"}
+        onUngroup={vi.fn()}
+        autoRunFor={() => null}
+        onSetAutoRun={vi.fn()}
+        onRename={vi.fn()}
         onSettings={vi.fn()}
-        onChangeSource={onChangeSource}
-        hasSource={(id) => id === "data"}
         onDuplicate={vi.fn()}
         onDelete={vi.fn()}
         onAddBlock={vi.fn()}
         onFit={vi.fn()}
         onAutoLayout={vi.fn()}
+        isEmpty={false}
+        {...more}
       >
         <div className="react-flow__node" data-id="data">
           data
@@ -193,8 +196,58 @@ describe("CanvasMenu on a block", () => {
         <div className="react-flow__node" data-id="snv">
           snv
         </div>
+        <div className="react-flow__node" data-id="grp">
+          group
+        </div>
+        <div className="react-flow__pane">pane</div>
       </CanvasMenu>,
     );
+
+  it("sets when the block runs by itself, and back to automatic", async () => {
+    const onSetAutoRun = vi.fn();
+    const modes = async () => {
+      fireEvent.contextMenu(screen.getByText("snv"));
+      return screen.findAllByRole("menuitemradio");
+    };
+    const checked = (items: HTMLElement[]) => items.map((i) => i.getAttribute("aria-checked"));
+    show({ onSetAutoRun, autoRunFor: () => false });
+    const items = await modes();
+    expect(items.map((i) => i.textContent)).toEqual([
+      "Automatic",
+      "Always run automatically",
+      "Always wait for Run",
+    ]);
+    expect(checked(items)).toEqual(["false", "false", "true"]);
+    fireEvent.click(items[0] as HTMLElement);
+    expect(onSetAutoRun).toHaveBeenLastCalledWith("snv", null);
+    fireEvent.click((await modes())[1] as HTMLElement);
+    expect(onSetAutoRun).toHaveBeenLastCalledWith("snv", true);
+    cleanup();
+    show({ autoRunFor: () => undefined }); // the selected blocks differ
+    expect(checked(await modes())).toEqual(["false", "false", "false"]);
+  });
+
+  it("ungroups from the frame of a group", async () => {
+    const onUngroup = vi.fn();
+    show({ onUngroup });
+    fireEvent.contextMenu(screen.getByText("group"));
+    const items = await screen.findAllByRole("menuitem");
+    expect(items.map((i) => i.textContent)).toEqual(["Ungroup"]);
+    fireEvent.click(items[0] as HTMLElement);
+    expect(onUngroup).toHaveBeenCalledWith("grp");
+  });
+
+  it("offers no Fit or Tidy up on an empty canvas", async () => {
+    show({ isEmpty: true });
+    fireEvent.contextMenu(screen.getByText("pane"));
+    const items = await screen.findAllByRole("menuitem");
+    expect(items.map((i) => i.getAttribute("aria-disabled"))).toEqual([null, "true", "true"]);
+  });
+
+  it("offers Rename, Block settings and, for a Dataset block, Change data source", async () => {
+    const onRename = vi.fn();
+    const onChangeSource = vi.fn();
+    show({ onRename, onChangeSource, hasSource: (id) => id === "data" });
     fireEvent.contextMenu(screen.getByText("snv"));
     expect(await screen.findByRole("menuitem", { name: "Block settings" })).toBeDefined();
     expect(screen.queryByRole("menuitem", { name: "Change data source…" })).toBeNull();

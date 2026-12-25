@@ -21,7 +21,10 @@ const spies = vi.hoisted(() => ({
   activate: vi.fn(),
   close: vi.fn(),
   rename: vi.fn(),
+  saveAsTemplate: vi.fn(),
+  toast: vi.fn(),
 }));
+vi.mock("sonner", () => ({ toast: { success: spies.toast } }));
 
 vi.mock("motion/react", () => ({
   useReducedMotion: () => spies.reduced,
@@ -52,6 +55,7 @@ vi.mock("@/state/tabs", async (importOriginal) => {
   return {
     ...actual,
     isTabEmpty: (id: string) => spies.empty.has(id),
+    saveAsTemplate: spies.saveAsTemplate,
     activate: (id: string) => {
       spies.activate(id);
       actual.useTabs.setState({ active: id });
@@ -191,6 +195,22 @@ describe("width and overflow (U03)", () => {
     expect(tab("Tab 11").getAttribute("aria-selected")).toBe("true");
     expect(screen.getAllByTestId("canvas-tab")).toHaveLength(7);
     expect(notch()?.dataset["x"]).toBe("600%");
+  });
+
+  it("cuts the tab, not the buttons after it, in a bar too narrow for one tab", () => {
+    const widthOf = () => {
+      const width = parseFloat(shell("Tab 1")?.style.width ?? "");
+      cleanup();
+      return width;
+    };
+    barWidth = 200; // 72 px for + and ▾, 56 px for the list of the others
+    show(3);
+    expect(widthOf()).toBe(72);
+    show(1); // no others: no list
+    expect(widthOf()).toBe(128);
+    barWidth = 100;
+    show(3);
+    expect(widthOf()).toBe(48);
   });
 
   it("cuts the text of a numbered name, never its number (R149 (h))", () => {
@@ -336,6 +356,26 @@ describe("close", () => {
     middleClick(tab("Tab 1"));
     expect(spies.close).not.toHaveBeenCalled();
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("save as template", () => {
+  const save = async () => {
+    show(1);
+    fireEvent.contextMenu(tab("Tab 1"));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Save as template" }));
+    await act(() => Promise.resolve());
+  };
+
+  it("says so when it is saved, and only then", async () => {
+    spies.saveAsTemplate.mockResolvedValue(false);
+    await save();
+    expect(spies.saveAsTemplate).toHaveBeenCalledWith("ppl_1");
+    expect(spies.toast).not.toHaveBeenCalled();
+    cleanup();
+    spies.saveAsTemplate.mockResolvedValue(true);
+    await save();
+    expect(spies.toast).toHaveBeenCalledExactlyOnceWith("“Tab 1” is saved as a template.");
   });
 });
 

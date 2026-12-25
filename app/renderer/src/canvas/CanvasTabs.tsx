@@ -21,6 +21,7 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
 
 import { useProject } from "@/state/project";
 import { useRun } from "@/state/run";
@@ -47,6 +48,8 @@ import { truncateMiddle } from "./truncateMiddle";
 /** Sizes in px. A tab narrower than `MIN_TAB` has no readable label left (U03). */
 const MIN_TAB = 96;
 const MAX_TAB = 176;
+/** A tab is never narrower than its close button with some of its name. */
+const CLOSE_WIDTH = 48;
 const BAR_HEIGHT = 40;
 /** Radius of the notch's corners and of the fillets that join it to the canvas. */
 const NOTCH_R = 8;
@@ -64,16 +67,20 @@ const ITEM = `flex min-h-8 cursor-pointer items-center gap-2 rounded-sm px-2 tex
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 const tabElementId = (id: string) => `canvas-tab-${id}`;
 
-/** Which tabs fit in a bar `width` px wide, and how wide each is; the active one always shows. */
+/**
+ * Which tabs fit in a bar `width` px wide, and how wide each is; the active one always shows. In a
+ * bar too narrow for even one readable tab it is cut, not the buttons after it.
+ */
 function fitTabs(open: readonly string[], active: string | null, width: number) {
   const room = width - NEW_WIDTH;
-  const all = open.length * MIN_TAB <= room;
+  const all = open.length <= 1 || open.length * MIN_TAB <= room;
   const rail = all ? room : room - MORE_WIDTH;
   const count = all ? open.length : Math.max(1, Math.floor(rail / MIN_TAB));
   let visible = open.slice(0, count);
   if (active !== null && open.includes(active) && !visible.includes(active))
     visible = [...visible.slice(0, -1), active];
-  return { visible, tabWidth: clamp(Math.floor(rail / visible.length), MIN_TAB, MAX_TAB) };
+  const least = clamp(Math.floor(rail), CLOSE_WIDTH, MIN_TAB);
+  return { visible, tabWidth: clamp(Math.floor(rail / visible.length), least, MAX_TAB) };
 }
 
 /** The number that tells two names apart (`Pipeline 10`). */
@@ -520,7 +527,20 @@ export function CanvasTabs() {
                     <ContextMenu.Item className={ITEM} onSelect={() => void duplicate(id)}>
                       {t("tabs.duplicate")}
                     </ContextMenu.Item>
-                    <ContextMenu.Item className={ITEM} onSelect={() => void saveAsTemplate(id)}>
+                    <ContextMenu.Item
+                      className={ITEM}
+                      onSelect={() => {
+                        void saveAsTemplate(id).then((saved) => {
+                          if (!saved) return; // the app bar says why
+                          toast.success(
+                            t("tabs.template_saved", {
+                              name: tab.name,
+                              defaultValue: "“{{name}}” is saved as a template.",
+                            }),
+                          );
+                        });
+                      }}
+                    >
                       {t("tabs.save_as_template")}
                     </ContextMenu.Item>
                     {all.length > 1 && (

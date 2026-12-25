@@ -231,6 +231,30 @@ describe("BlockLibrary", () => {
     expect(recent()).toBeNull();
   });
 
+  it("closes Recent on a press elsewhere, also after its Learn card took the focus away", async () => {
+    request.mockResolvedValue({ blocks: BLOCKS });
+    useLibraryPrefs.setState({ recent: ["preprocess.snv"] });
+    renderLibrary();
+    await screen.findByRole("button", { name: "SNV" });
+    const recent = () => screen.queryByRole("region", { name: "Recent" });
+    const search = screen.getByRole("searchbox");
+    act(() => {
+      search.focus();
+    });
+    act(() => {
+      within(recent() as HTMLElement)
+        .getByRole("button", { name: "SNV" })
+        .focus();
+    });
+    const more = await screen.findByRole("button", { name: "Learn more" });
+    fireEvent.pointerDown(more); // the card belongs to the list
+    expect(recent()).not.toBeNull();
+    fireEvent.pointerDown(document.body);
+    expect(recent()).toBeNull();
+    fireEvent.click(search);
+    expect(recent()).not.toBeNull();
+  });
+
   it("has a search-only header with the short placeholder", async () => {
     request.mockResolvedValue({ blocks: BLOCKS });
     renderLibrary();
@@ -248,19 +272,22 @@ describe("BlockLibrary", () => {
     expect(screen.getByRole("complementary", { name: "Blocks" }).classList).toContain("w-60");
   });
 
-  it("colours each section banner by its class and gives it an icon", async () => {
+  it("heads each section in neutral colours, with an icon in the colour of its class", async () => {
     request.mockResolvedValue({
       blocks: [...BLOCKS, block("validate.kfold", "validate"), block("plot.x", "plot")],
     });
     renderLibrary();
     const banner = await screen.findByRole("button", { name: "Model" });
-    const color = (name: string) => screen.getByRole("button", { name }).getAttribute("style");
-    expect(color("Model")).toContain("var(--banner-model, var(--banner-data))");
-    expect(color("Validate")).toContain("var(--banner-validation, var(--banner-data))");
-    expect(color("Plot")).toContain("var(--banner-plot, var(--banner-data))");
-    expect(color("Groups")).toContain("var(--banner-groups, var(--banner-data))");
-    for (const name of ["text-white", "min-h-8", "w-full", "cursor-pointer"])
+    const color = (name: string) =>
+      screen.getByRole("button", { name }).querySelector("svg")?.parentElement?.style.color;
+    expect(color("Model")).toBe("var(--block-model, var(--block-data))");
+    expect(color("Validate")).toBe("var(--block-explore, var(--block-data))");
+    expect(color("Plot")).toBe("var(--block-select, var(--block-data))");
+    expect(color("Groups")).toBe("var(--block-split, var(--block-data))");
+    expect(banner.getAttribute("style")).toBeNull();
+    for (const name of ["bg-surface-2/60", "text-foreground", "min-h-8", "w-full", "border-y"])
       expect(banner.classList).toContain(name);
+    expect(banner.querySelector("svg")?.getAttribute("width")).toBe("14");
     // One icon per section, each its own, before the label.
     const icons = ["Preprocess", "Validate", "Model", "Groups", "Plot"].map(
       (name) => screen.getByRole("button", { name }).querySelector("svg")?.innerHTML,

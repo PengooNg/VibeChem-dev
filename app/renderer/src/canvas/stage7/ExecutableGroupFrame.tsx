@@ -4,7 +4,7 @@
 //
 // Presentational. `groupLayout` says where the members go; `renderMember` draws them there, or the
 // canvas puts its own nodes on those places and the frame only draws the lines between them.
-import { Trophy } from "lucide-react";
+import { Trophy, Ungroup } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -43,6 +43,8 @@ export interface ExecutableGroupFrameProps {
   /** Another part of the pipeline is being pointed out. */
   dimmed?: boolean;
   selected?: boolean;
+  /** Take the frame away and leave its blocks; the button shows under the pointer. */
+  onUngroup?: () => void;
   children?: ReactNode;
 }
 
@@ -195,7 +197,7 @@ export function ExecutableGroupFrame(props: ExecutableGroupFrameProps) {
   const { width, height } = layout;
   const tint = problem === undefined || lacking ? "var(--block-split)" : "var(--state-error)";
   return (
-    <div {...shared} className={cn("relative", fade)} style={{ width, height }}>
+    <div {...shared} className={cn("group/frame relative", fade)} style={{ width, height }}>
       <svg
         aria-hidden
         width={width}
@@ -232,7 +234,7 @@ export function ExecutableGroupFrame(props: ExecutableGroupFrameProps) {
           />
         ))}
       </svg>
-      <div className="absolute inset-x-0 top-0 flex h-9 items-center justify-between gap-2 pr-3 pl-1">
+      <div className="absolute inset-x-0 top-0 flex h-9 items-center justify-between gap-1 px-1">
         <button
           type="button"
           title={t("canvas.exec_group.fold", { name, defaultValue: "Fold {{name}}" })}
@@ -248,12 +250,32 @@ export function ExecutableGroupFrame(props: ExecutableGroupFrameProps) {
         <span
           data-count
           className={cn(
-            "min-w-0 truncate text-xs tabular-nums",
+            "min-w-0 flex-1 truncate text-right text-xs tabular-nums",
             refused ? "text-state-error" : "text-muted-foreground",
           )}
         >
           {!lacking && countText}
         </span>
+        {props.onUngroup !== undefined && (
+          <button
+            type="button"
+            aria-label={t("canvas.exec_group.ungroup", {
+              name,
+              defaultValue: "Ungroup {{name}}",
+            })}
+            title={t("canvas.exec_group.ungroup", { name, defaultValue: "Ungroup {{name}}" })}
+            onClick={(event) => {
+              event.stopPropagation();
+              props.onUngroup?.();
+            }}
+            className={cn(
+              "nodrag text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:outline-focus inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md transition-opacity duration-(--dur-1) group-hover/frame:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:-outline-offset-2 motion-reduce:transition-none",
+              props.selected !== true && "opacity-0",
+            )}
+          >
+            <Ungroup aria-hidden size={14} />
+          </button>
+        )}
       </div>
       {props.renderMember !== undefined &&
         members.map((member, i) => {

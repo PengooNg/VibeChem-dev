@@ -65,6 +65,8 @@ import {
   type RingRunControl,
   type WidgetPort,
 } from "./BlockWidget";
+import { DIM, glyphSize, PALE, type Zoom, zoomTier } from "./cardLook";
+import { settingsText } from "./cardSummary";
 import { outputPorts, portLabel, refusal, toConnection } from "./connection";
 import { Glyph } from "./glyphs/Glyph";
 import {
@@ -77,6 +79,8 @@ import {
   portSlots,
 } from "./nodeGeometry";
 import { NodeMarkers } from "./NodeMarkers";
+import { NodeSummary } from "./NodeSummary";
+import { PortDots } from "./PortDots";
 import { issueStatus, type NodeStatus } from "./stage7/nodeStatus";
 import { PillNodeShell, type ShellPill } from "./stage7/PillNodeShell";
 import { usePortTypes } from "./usePortTypes";
@@ -393,22 +397,7 @@ function SidePorts(props: {
           className="card-arc"
           {...ARC[state]}
         />
-        {spots.map(({ port, at }) => {
-          const color = port.accepts === true ? "var(--focus)" : "var(--text-muted)";
-          return (
-            <circle
-              key={port.name}
-              data-port={side}
-              cx={at.x}
-              cy={at.y}
-              r={DOT_RADIUS}
-              fill={port.connected === true ? color : "var(--surface)"}
-              stroke={color}
-              strokeWidth={port.connected === true ? 0 : 1.4}
-              className={cn(port.connected !== true && port.accepts !== true && "free-dot")}
-            />
-          );
-        })}
+        <PortDots side={side} dots={spots} />
       </svg>
       {spots.map((spot) => {
         const zone = zones[open.indexOf(spot)];
@@ -424,11 +413,13 @@ function SidePorts(props: {
 
 /**
  * React Flow draws a block again whenever it moves; its card changes only with these props. The
- * grab zones take a new scale after the frame of the zoom: 200 cards do not fit into one frame.
+ * grab zones, and how much a card shows, take a new scale after the frame of the zoom: 200 cards do
+ * not fit into one frame.
  */
 export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
   const scale = useDeferredValue(useStore((s) => roundScale(s.transform[2])));
-  return <BlockCard id={id} data={data} selected={selected} scale={scale} />;
+  const zoom = useDeferredValue(useStore((s) => zoomTier(s.transform[2])));
+  return <BlockCard id={id} data={data} selected={selected} scale={scale} zoom={zoom} />;
 }
 
 /** This block's share of `blockFacts`, from what the stores hold now. */
@@ -455,8 +446,10 @@ const BlockCard = memo(function BlockCard({
   data,
   selected,
   scale,
+  zoom,
 }: Pick<NodeProps<PipelineNode>, "id" | "data" | "selected"> & {
   scale: number;
+  zoom: Zoom;
 }) {
   const { t } = useTranslation();
   const blocks = useBlocks().data;
@@ -621,6 +614,11 @@ const BlockCard = memo(function BlockCard({
   };
   const inputs = widgetPorts(block.inputs, "target", wiredIn);
   const outs = widgetPorts(outputs, "source", wiredOut);
+  const hasResults =
+    run?.stored === true && state === "done" && outputs.some((p) => p.port_type === "Results");
+  const settings = zoom === "near" ? settingsText(data, t) : "";
+  const summary =
+    zoom === "near" && hasResults ? <NodeSummary id={id} fallback={settings} /> : settings;
   const markers = (
     <>
       <NodeMarkers
@@ -662,9 +660,9 @@ const BlockCard = memo(function BlockCard({
             <span
               data-testid="node-glyph"
               className="block transition-opacity duration-(--dur-3) ease-(--ease-out) group-has-[[data-testid=ring-run-control]:focus-visible]/node:invisible group-has-[[data-testid=ring-run-control]:hover]/node:invisible motion-reduce:transition-none"
-              style={{ opacity: pale ? 0.45 : hasResult ? 1 : 0.38 }}
+              style={{ opacity: pale ? DIM : hasResult ? 1 : PALE }}
             >
-              <Glyph name={block.block_id} />
+              <Glyph name={block.block_id} size={glyphSize(zoom)} />
             </span>
           }
           view={pillView}
@@ -682,6 +680,8 @@ const BlockCard = memo(function BlockCard({
           running={manualRun}
           progress={live === "queued" ? 0 : run?.progress}
           selected={selected}
+          zoom={zoom}
+          summary={summary}
         >
           <SidePorts side="in" ports={inputs} {...side} />
           <SidePorts side="out" ports={outs} {...side} />
@@ -742,6 +742,8 @@ const BlockCard = memo(function BlockCard({
         inputs={inputs}
         outputs={outs}
         scale={scale}
+        zoom={zoom}
+        summary={summary}
         runControl={runControl}
         portSlot={handle}
       />

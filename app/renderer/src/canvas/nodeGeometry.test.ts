@@ -102,11 +102,20 @@ describe("slots", () => {
 });
 
 describe("hit zones", () => {
-  it.each([0.25, 0.5, 0.75, 1, 2])("are at least 24 screen px wide at zoom %s", (scale) => {
+  it.each([0.65, 0.75, 1, 2])("are at least 24 screen px wide at zoom %s", (scale) => {
     for (const side of ["left", "right"] as const) {
       const [zone] = hitZones(side, [29], scale);
       expect((zone?.width ?? 0) * scale).toBeGreaterThanOrEqual(24);
     }
+  });
+
+  it.each([0.25, 0.5, 1])("never reach half-way to the next block at zoom %s", (scale) => {
+    const [out] = hitZones("right", [29], scale);
+    const [into] = hitZones("left", [29], scale);
+    const gap = 80; // `ranksep` of autoLayout.ts
+    const end = (out?.left ?? 0) + (out?.width ?? 0);
+    const start = CARD_WIDTH + gap + (into?.left ?? 0);
+    expect(end).toBeLessThan(start);
   });
 
   it("cover the whole arc without gaps or overlaps, and little of the card", () => {
@@ -114,7 +123,7 @@ describe("hit zones", () => {
       { left: -18, top: 29, width: 24, height: 29 },
       { left: -18, top: 0, width: 24, height: 29 },
     ]);
-    expect(hitZones("right", [29], 0.5)).toEqual([{ left: 106, top: 0, width: 48, height: 58 }]);
+    expect(hitZones("right", [29], 0.5)).toEqual([{ left: 106, top: 0, width: 38, height: 58 }]);
   });
 
   it("are 16 px high on screen for the outer of several ports in a small window (R149 (e))", () => {
@@ -132,6 +141,21 @@ describe("hit zones", () => {
     const [top, bottom] = hitZones("left", [22, 36], 0.1);
     expect(top?.top).toBe(-24);
     expect((bottom?.top ?? 0) + (bottom?.height ?? 0)).toBe(CARD_HEIGHT + 24);
+  });
+
+  it("are 16 px high on screen for a middle port too, as far as its neighbours' dots allow", () => {
+    const ys = slotPositions(3).map((u) => arcPoint("left", u).y);
+    const middle = (scale: number) => hitZones("left", ys, scale)[1];
+    expect((middle(1)?.height ?? 0) * 1).toBeCloseTo(16);
+    for (const scale of [0.25, 0.36, 0.5, 0.74]) {
+      const zones = hitZones("left", ys, scale);
+      expect(middle(scale)?.height).toBeGreaterThan(DOT_STEP); // more than half-way to each side
+      // Still one after the other, without gaps or overlaps, and clear of the dots beside it.
+      expect(zones.map((z) => z.top).slice(1)).toEqual(
+        zones.slice(0, -1).map((z) => expect.closeTo(z.top + z.height) as number),
+      );
+      expect(middle(scale)?.top).toBeGreaterThanOrEqual((ys[0] ?? 0) + DOT_RADIUS - 1e-9);
+    }
   });
 
   it.each([0.25, 0.5, 1])(
@@ -193,5 +217,11 @@ describe("orderConnectedPorts", () => {
   it("uses the mean height of a port with several wires", () => {
     const edges = [edge("low", "a"), edge("high", "a"), edge("mid", "b"), edge("high", "c")];
     expect(orderConnectedPorts(edges, nodes, "me", "left")).toEqual(["c", "a", "b"]);
+  });
+
+  it("does not depend on the order the wires were drawn in", () => {
+    const edges = [edge("low", "b"), edge("low", "a")];
+    expect(orderConnectedPorts(edges, nodes, "me", "left")).toEqual(["a", "b"]);
+    expect(orderConnectedPorts(edges.reverse(), nodes, "me", "left")).toEqual(["a", "b"]);
   });
 });

@@ -105,7 +105,14 @@ export function refusal(
       params: { requirement: "predictive_model", port: to.port_id },
     };
   }
-  if (!to.multiple && edges.some((e) => e.target === c.target && e.targetHandle === to.port_id)) {
+  // An input takes one wire; one that takes several still takes each output only once.
+  const taken = edges.some(
+    (e) =>
+      e.target === c.target &&
+      e.targetHandle === to.port_id &&
+      (!to.multiple || (e.source === c.source && e.sourceHandle === from.port_id)),
+  );
+  if (taken) {
     return { code: "PIPELINE_INPUT_MULTIPLE_EDGES", params: { to_port: to.port_id } };
   }
   // A loop: the new edge's target already reaches its source.
@@ -225,6 +232,9 @@ export function portLabel(port: NamedPort, siblings: readonly NamedPort[], t: TF
     ? `${label} (${port.port_id})`
     : label;
 }
+
+/** What the type of a port is called, whatever the port itself is called. */
+export const typeLabel = (port: NamedPort, t: TFunction): string => t(TYPE_WORDS[port.port_type]);
 
 interface End {
   nodeId: string;

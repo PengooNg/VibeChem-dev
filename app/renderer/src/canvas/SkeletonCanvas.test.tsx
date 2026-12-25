@@ -16,6 +16,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useDrawer } from "@/drawer/drawerState";
 import { BLOCK_DRAG_TYPE } from "@/library/dragType";
 import { usePanel } from "@/panel/panelState";
 import { SettingsMenu } from "@/settings/SettingsMenu";
@@ -51,7 +52,7 @@ vi.mock("./ArcEdge", () => ({
   },
 }));
 
-const blocks = ["preprocess.snv", "model.pls"].map((block_id) => ({
+const blocks = ["preprocess.snv", "model.pls", "preprocess.pareto"].map((block_id) => ({
   block_id,
   block_class: block_id.split(".")[0],
   title_key: `blocks.${block_id}.title`,
@@ -102,6 +103,7 @@ beforeEach(() => {
   useCanvasView.setState({
     entered: null,
     region: null,
+    pickedGroup: null,
     focusMode: false,
     handMode: false,
     minimapVisible: true,
@@ -244,6 +246,32 @@ describe("control bar", () => {
     expect(minimap()).toBeNull();
   });
 
+  it("has nothing to fit, tidy up or map on an empty canvas", () => {
+    render(<SkeletonCanvas />);
+    const NAMES = ["Fit all blocks", "Tidy up", "Minimap"];
+    const disabled = () => NAMES.map((name) => button(name).hasAttribute("disabled"));
+    expect(disabled()).toEqual([true, true, true]);
+    act(() => {
+      draw([[0, 0]]);
+    });
+    expect(disabled()).toEqual([false, false, false]);
+  });
+
+  it("closes the note tools on Esc, before the selection goes, and on a press elsewhere", () => {
+    draw([[0, 0]], 1);
+    render(<SkeletonCanvas />);
+    const tools = () => screen.queryByRole("button", { name: "Text box" });
+    fireEvent.click(button("Notes"));
+    fireEvent.pointerDown(button("Arrow"));
+    expect(tools()).not.toBeNull();
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(tools()).toBeNull();
+    expect(state().nodes[0]?.selected).toBe(true);
+    fireEvent.click(button("Notes"));
+    fireEvent.pointerDown(document.body);
+    expect(tools()).toBeNull();
+  });
+
   it("opens the Text box and Arrow tools; Esc goes back to selecting", () => {
     render(<SkeletonCanvas />);
     expect(screen.queryByRole("button", { name: "Text box" })).toBeNull();
@@ -269,6 +297,24 @@ describe("minimap (F-12)", () => {
     act(() => void dispatchCommand("view.toggle_minimap"));
     expect(minimap()).toBeNull();
     act(() => void dispatchCommand("view.toggle_minimap"));
+    expect(minimap()).not.toBeNull();
+  });
+
+  it("stands left of the open drawer, or goes when there is no room for both", () => {
+    draw([[0, 0]]);
+    render(<SkeletonCanvas />);
+    expect(minimap()?.getAttribute("class")).not.toContain("right-[");
+    act(() => {
+      useDrawer.getState().openTab("data");
+    });
+    expect(minimap()?.getAttribute("class")).toContain("right-[24.5rem]!");
+    cleanup();
+    canvas = { width: 900, height: 700 };
+    render(<SkeletonCanvas />);
+    expect(minimap()).toBeNull();
+    act(() => {
+      useDrawer.getState().close();
+    });
     expect(minimap()).not.toBeNull();
   });
 
@@ -304,11 +350,94 @@ describe("selection bar", () => {
   });
 });
 
+describe("selection bar without room above", () => {
+  it("stands under the selected blocks instead of on them", () => {
+    draw(
+      [
+        [100, 20],
+        [500, 20],
+      ],
+      2,
+    );
+    render(<SkeletonCanvas />);
+    const bar = screen.getByRole("toolbar", { name: "Arrange selected blocks" });
+    // The blocks end at y 100: 8 px below that.
+    expect(bar.style.translate).toContain("clamp(8px, calc(108px), calc(692px - 100%))");
+    expect(bar.className).toContain("z-(--z-panel)");
+  });
+});
+
+describe("shortcut sheet", () => {
+  it("closes on a press outside and claims Esc", () => {
+    render(<SkeletonCanvas />);
+    const open = () => {
+      fireEvent.keyDown(document.body, { key: "?" });
+      return screen.getByRole("dialog", { name: "Keyboard shortcuts" });
+    };
+    fireEvent.pointerDown(open());
+    expect(screen.queryByRole("dialog")).not.toBeNull();
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    open();
+    expect(fireEvent.keyDown(document.body, { key: "Escape" })).toBe(false); // prevented
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("wires", () => {
+  const show = async () => {
+    draw([
+      [0, 0],
+      [400, 0],
+    ]);
+    usePipeline.setState((s) => ({
+      nodes: s.nodes.map((n) => ({ ...n, handles: [end("source"), end("target")] })),
+      edges: [
+        {
+          id: "eg_9",
+          source: "nd_1",
+          sourceHandle: "spectra",
+          target: "nd_2",
+          targetHandle: "spectra",
+        },
+      ],
+    }));
+    render(<SkeletonCanvas />);
+    return waitFor(() => {
+      const wire = document.querySelector(".react-flow__edge");
+      if (wire === null) throw new Error("no wire");
+      return wire;
+    });
+  };
+
+  it("are announced with what they carry", async () => {
+    expect((await show()).getAttribute("aria-label")).toBe(
+      "Connection from SNV to SNV: Spectra and Y → Spectra and Y",
+    );
+  });
+
+  it("open Edit links on a double-click, also when only one pair of ports fits", async () => {
+    fireEvent.doubleClick(await show());
+    fireEvent.click(await screen.findByRole("button", { name: /^Disconnect Spectra/ }));
+    expect(state().edges).toHaveLength(1); // not before Done
+    fireEvent.click(button("Done"));
+    expect(state().edges).toEqual([]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
 describe("palette", () => {
   const pick = async () => {
     fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
     fireEvent.click(await screen.findByRole("option", { name: /PLS regression/ }));
   };
+
+  it("does not offer blocks that a newer one replaces", async () => {
+    render(<SkeletonCanvas />);
+    fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
+    expect(await screen.findByRole("option", { name: /PLS regression/ })).toBeDefined();
+    expect(screen.queryByRole("option", { name: /pareto/i })).toBeNull();
+  });
 
   it("puts a block in the middle of the view", async () => {
     render(<SkeletonCanvas />);
@@ -411,8 +540,12 @@ describe("the Block panel", () => {
     act(() => {
       state().onNodesChange([{ type: "select", id: "nd_2", selected: true }]);
     });
+    act(() => {
+      useCanvasView.getState().setFocusMode(true);
+    });
     act(() => void dispatchCommand("block.open_settings"));
     expect(panel()).toMatchObject({ open: true, nodeId: "nd_2" });
+    expect(useCanvasView.getState().focusMode).toBe(false);
     act(() => {
       state().onNodesChange([{ type: "remove", id: "nd_2" }]);
     });

@@ -24,7 +24,17 @@ import { closePopOut, popOut } from "@/panel/popoutLink";
 import { toggleTheme } from "@/settings/theme";
 import { loadUpdate, openDownloadPage, useUpdate } from "@/settings/update";
 
-import { selectedTargets, useCanvasView } from "./canvasView";
+import {
+  copyNotes,
+  deleteNotes,
+  duplicateNotes,
+  pasteNotes,
+  pickedExecGroup,
+  selectedNotes,
+  selectedTargets,
+  ungroupExecGroup,
+  useCanvasView,
+} from "./canvasView";
 import {
   cancelActiveRun,
   explainRunRefusal,
@@ -93,8 +103,8 @@ const poppedOutKinds = (): PopoutKind[] =>
 export function commandState() {
   const { meta, nodes, edges, groups, frames } = usePipeline.getState();
   const { pastStates, futureStates } = usePipeline.temporal.getState();
-  const { region, focusMode } = useCanvasView.getState();
-  const { autoRun, manualRunId } = useExecution.getState();
+  const { region, focusMode, noteClipboard } = useCanvasView.getState();
+  const { autoRun, manualRunId, autoRunId } = useExecution.getState();
   const project = useProject.getState().project;
   const targets = selectedTargets(nodes, groups, frames, region);
   const now = { nodes, edges };
@@ -106,9 +116,14 @@ export function commandState() {
     hasBlocks: nodes.length > 0,
     selected: nodes.filter((n) => n.selected === true),
     wireSelected: edges.some((e) => e.selected === true),
+    notesSelected: selectedNotes().length > 0,
+    execGroupSelected: pickedExecGroup() !== null,
     /** What Run to selected runs. */
     targets,
+    /** A manual run is active: no second one starts. */
     running: manualRunId !== null,
+    /** A run of either lane is active: Stop ends it. */
+    stoppable: manualRunId !== null || autoRunId !== null,
     openingCopy: useArchive.getState().step !== null,
     autoRun,
     focusMode,
@@ -117,7 +132,7 @@ export function commandState() {
     redo: futureStates.length > 0 ? step(now, futureStates.at(-1)) : null,
     canUndo: pastStates.length > 0,
     canRedo: futureStates.length > 0,
-    clipboard: useCommands.getState().clipboard !== null,
+    clipboard: useCommands.getState().clipboard !== null || noteClipboard.length > 0,
   };
 }
 export type CommandState = ReturnType<typeof commandState>;
@@ -175,11 +190,24 @@ function timeTravel(by: "undo" | "redo"): void {
 
 const selectedNodes = () => usePipeline.getState().nodes.filter((n) => n.selected === true);
 
-/** Delete the selected blocks and wires, and the wires of those blocks, as one undo entry. */
+/**
+ * Delete the selected notes, or the selected blocks and wires with the wires of those blocks, as one
+ * undo entry; with none of them selected, the frame of the picked group.
+ */
 function deleteSelection(): void {
+  const notes = selectedNotes();
+  if (notes.length > 0) {
+    deleteNotes(notes);
+    return;
+  }
   const { edges, onNodesChange, onEdgesChange } = usePipeline.getState();
   const gone = new Set(selectedNodes().map((n) => n.id));
   const cut = edges.filter((e) => e.selected === true || gone.has(e.source) || gone.has(e.target));
+  const framed = pickedExecGroup();
+  if (gone.size === 0 && cut.length === 0 && framed !== null) {
+    ungroupExecGroup(framed);
+    return;
+  }
   startBatch();
   onEdgesChange(cut.map(({ id }) => ({ type: "remove", id })));
   onNodesChange([...gone].map((id) => ({ type: "remove", id })));
@@ -187,6 +215,9 @@ function deleteSelection(): void {
 }
 
 function copySelection(): void {
+  const notes = selectedNotes();
+  copyNotes(notes); // none when blocks are copied: Paste then means the blocks
+  if (notes.length > 0) return;
   const nodes = selectedNodes();
   const ids = new Set(nodes.map((n) => n.id));
   const edges = usePipeline.getState().edges.filter((e) => ids.has(e.source) && ids.has(e.target));
@@ -196,7 +227,12 @@ function copySelection(): void {
 /** How far a pasted block lands from the one before, canvas px (as a duplicate does). */
 const PASTE_OFFSET = 24;
 
-/** Add the copied blocks, a little lower right each time; they become the selection. */
+/** Add the copied notes or blocks, a little lower right each time; they become the selection. */
+function paste(): void {
+  if (useCanvasView.getState().noteClipboard.length > 0) pasteNotes();
+  else pasteBlocks();
+}
+
 function pasteBlocks(): void {
   const { clipboard } = useCommands.getState();
   if (clipboard === null) return;
@@ -283,11 +319,19 @@ async function checkForUpdates(): Promise<void> {
   if (useUpdate.getState().status?.newVersion == null) await openDownloadPage();
 }
 
-/** Show an already open pop-out window again; the main process focuses the one of that kind. */
+/** The block the panel's window was opened with, which is in the window's address. */
+let panelAddress: string | undefined;
+usePanel.subscribe((now, before) => {
+  if (now.poppedOut && !before.poppedOut) panelAddress = now.nodeId ?? undefined;
+});
+
+/**
+ * Show an already open pop-out window again; the main process focuses the one of that kind. Another
+ * address would load the page anew: the panel's window follows the chosen block by itself.
+ */
 function focusPopout(kind: PopoutKind): void {
-  const nodeId = kind === "panel" ? (usePanel.getState().nodeId ?? undefined) : undefined;
-  if (kind === "panel" && nodeId === undefined) return;
-  void popOut(kind, nodeId);
+  if (kind !== "panel") void popOut(kind);
+  else if (panelAddress !== undefined) void popOut(kind, panelAddress);
 }
 
 /** Close every pop-out window, so its tab comes back to the main window. */
@@ -297,6 +341,7 @@ function bringPopoutsBack(): void {
 
 const one = (s: CommandState) => s.selected.length === 1;
 const some = (s: CommandState) => s.selected.length > 0;
+const someOrNotes = (s: CommandState) => some(s) || s.notesSelected;
 
 interface Definition {
   menu: MenuId;
@@ -307,8 +352,8 @@ interface Definition {
   shortcut?: { display: string; accelerator: string };
   /** What it does to the text of the focused field instead. */
   text?: TextEdit;
-  /** When it can run; absent: always. */
-  when?: (s: CommandState) => boolean;
+  /** When it can run; absent: always. `context`: the choice, of a command that has several. */
+  when?: (s: CommandState, context?: CommandContext) => boolean;
   checked?: (s: CommandState) => boolean;
   label?: (s: CommandState) => string | null;
   /** Says why it did not run. */
@@ -413,6 +458,7 @@ const DEFINITIONS = {
     menu: "file",
     labelKey: "app_menu.export_figure",
     defaultLabel: "Export figures…",
+    when: (s) => s.projectId !== null,
   },
   // App registers this one: it opens "All settings" at its Profile section.
   "file.switch_profile": {
@@ -456,7 +502,7 @@ const DEFINITIONS = {
     defaultLabel: "Cut",
     shortcut: { display: "Ctrl/⌘+X", accelerator: "CmdOrCtrl+X" },
     text: "cut",
-    when: some,
+    when: someOrNotes,
     execute: () => {
       copySelection();
       deleteSelection();
@@ -468,7 +514,7 @@ const DEFINITIONS = {
     defaultLabel: "Copy",
     shortcut: { display: "Ctrl/⌘+C", accelerator: "CmdOrCtrl+C" },
     text: "copy",
-    when: some,
+    when: someOrNotes,
     execute: copySelection,
   },
   "edit.paste": {
@@ -478,16 +524,18 @@ const DEFINITIONS = {
     shortcut: { display: "Ctrl/⌘+V", accelerator: "CmdOrCtrl+V" },
     text: "paste",
     when: (s) => s.clipboard,
-    execute: pasteBlocks,
+    execute: paste,
   },
   "edit.duplicate": {
     menu: "edit",
     labelKey: "menu.duplicate",
     defaultLabel: "Duplicate",
     shortcut: { display: "Ctrl/⌘+D", accelerator: "CmdOrCtrl+D" },
-    when: some,
+    when: someOrNotes,
     execute: () => {
-      usePipeline.getState().duplicate(selectedNodes().map((n) => n.id));
+      const notes = selectedNotes();
+      if (notes.length > 0) duplicateNotes(notes);
+      else usePipeline.getState().duplicate(selectedNodes().map((n) => n.id));
     },
   },
   // On the canvas React Flow handles the key itself; this is the same deletion for the menu.
@@ -497,7 +545,7 @@ const DEFINITIONS = {
     defaultLabel: "Delete",
     shortcut: { display: "Del / Backspace", accelerator: "Delete" },
     text: "delete",
-    when: (s) => some(s) || s.wireSelected,
+    when: (s) => someOrNotes(s) || s.wireSelected || s.execGroupSelected,
     execute: deleteSelection,
   },
   "edit.select_all": {
@@ -607,7 +655,9 @@ const DEFINITIONS = {
     menu: "block",
     labelKey: "selection.label",
     defaultLabel: "Arrange selected blocks",
-    when: (s) => s.selected.length >= 2,
+    // Distributing two blocks changes nothing: it needs a third between them.
+    when: (s, { how } = {}) =>
+      s.selected.length >= (how?.startsWith("distribute") === true ? 3 : 2),
     execute: ({ how = "align-left" } = {}) => {
       alignSelection(how);
     },
@@ -656,7 +706,7 @@ const DEFINITIONS = {
     menu: "run",
     labelKey: "toolbar.stop",
     defaultLabel: "Stop",
-    when: (s) => s.running,
+    when: (s) => s.stoppable,
     execute: () => cancelActiveRun(),
   },
   "run.auto_run": {
@@ -765,8 +815,8 @@ export interface Command extends Pick<
   "menu" | "labelKey" | "defaultLabel" | "shortcut" | "text" | "refuse" | "execute"
 > {
   id: CommandId;
-  /** Whether it can run now (`state`: a `commandState()` already at hand). */
-  isEnabled: (state?: CommandState) => boolean;
+  /** Whether it can run now, with this choice (`state`: a `commandState()` already at hand). */
+  isEnabled: (state?: CommandState, context?: CommandContext) => boolean;
   /** Only for commands that show a check mark. */
   isChecked?: (state?: CommandState) => boolean;
   /** Only for commands whose label changes; `null` when the plain label holds. */
@@ -779,10 +829,10 @@ function command(id: CommandId, definition: Definition): Command {
   return {
     ...rest,
     id,
-    isEnabled: (s = commandState()) => {
+    isEnabled: (s = commandState(), context = undefined) => {
       if (text !== undefined && (s.editing || (text === "copy" && s.textSelected))) return true;
       const wired = execute !== undefined || useCommands.getState().handlers[id] !== undefined;
-      return wired && (when?.(s) ?? true);
+      return wired && (when?.(s, context) ?? true);
     },
     ...(checked && { isChecked: (s = commandState()) => checked(s) }),
     // While a text field has the focus the step on the canvas is not what Undo undoes.
@@ -838,7 +888,7 @@ export function dispatchCommand(id: CommandId, context?: CommandContext): boolea
     editText(text).catch(failed);
     return true;
   }
-  if (!isEnabled(state)) {
+  if (!isEnabled(state, context)) {
     refuse?.();
     return false;
   }

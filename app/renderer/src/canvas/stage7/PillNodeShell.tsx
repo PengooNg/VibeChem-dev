@@ -36,6 +36,8 @@ import {
 } from "./pillLayout";
 import { PILL_INSET, rowsHeight, shellOutline, shellSeams, shellWidth } from "./pillShape";
 import { StatusBadge } from "./StatusBadge";
+import { glyphSize, type Zoom } from "@/canvas/cardLook";
+import { CardText } from "@/canvas/CardText";
 import { truncateMiddle } from "@/canvas/truncateMiddle";
 
 export interface ShellPill extends Pill {
@@ -73,6 +75,9 @@ export interface PillNodeShellProps {
   /** Share done while running, 0–1; without it the outline sweeps. */
   progress?: number;
   selected?: boolean;
+  /** How much the card shows (`cardLook.ts`), and the line under the name when zoomed in. */
+  zoom?: Zoom;
+  summary?: ReactNode;
   children?: ReactNode;
 }
 
@@ -319,6 +324,7 @@ export function PillNodeShell(props: PillNodeShellProps) {
       ? props.status
       : worstStatus([props.status, ...flat.map(({ pill }) => pill.status)]);
   const selected = props.selected === true;
+  const { zoom = "middle" } = props;
   const run = { d: outline, fill: "none", strokeWidth: 3, pathLength: 100 };
   const lastTop = flat.reduce((last, { level }, i) => (level === 0 ? i : last), 0);
   const cls = GLYPHS[props.glyph ?? ""]?.cls ?? "data";
@@ -407,11 +413,9 @@ export function PillNodeShell(props: PillNodeShellProps) {
         style={{ height: CARD_HEIGHT }}
       >
         <span aria-hidden style={{ color: `var(--block-${cls})` }}>
-          {props.icon ?? <Glyph name={props.glyph ?? ""} />}
+          {props.icon ?? <Glyph name={props.glyph ?? ""} size={glyphSize(zoom)} />}
         </span>
-        <span className="line-clamp-2 max-w-full text-center text-[11px] leading-3 font-medium break-words">
-          {truncateMiddle(props.title, 32)}
-        </span>
+        <CardText name={truncateMiddle(props.title, 32)} zoom={zoom} summary={props.summary} />
       </button>
       {rows > 0 && (
         <motion.ul

@@ -158,6 +158,20 @@ describe("undo history (UI_GUIDE.md §8)", () => {
     expect(history().pastStates).toHaveLength(1);
   });
 
+  it("draws the same wire only once", () => {
+    const wire = { source: "a", sourceHandle: "x", target: "b", targetHandle: "y" };
+    usePipeline.setState({ edges: [] });
+    usePipeline.getState().connect(wire);
+    const { edges, next } = usePipeline.getState();
+    const steps = usePipeline.temporal.getState().pastStates.length;
+    usePipeline.getState().connect(wire);
+    expect(usePipeline.getState().edges).toBe(edges);
+    expect(usePipeline.getState().next).toBe(next);
+    expect(usePipeline.temporal.getState().pastStates).toHaveLength(steps);
+    usePipeline.getState().connect({ ...wire, targetHandle: "z" });
+    expect(usePipeline.getState().edges).toHaveLength(2);
+  });
+
   it("makes a whole drag one entry", () => {
     state().add("preprocess.snv", { x: 0, y: 0 });
     startBatch();

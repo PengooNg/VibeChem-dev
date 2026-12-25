@@ -5,7 +5,14 @@
 import type { XYPosition } from "@xyflow/react";
 import { create } from "zustand";
 
-import { type Frame, type Group, type PipelineNode, usePipeline } from "./pipeline";
+import {
+  type Annotation,
+  type Frame,
+  type Group,
+  parentGroup,
+  type PipelineNode,
+  usePipeline,
+} from "./pipeline";
 
 export interface Region {
   kind: "group" | "frame";
@@ -20,6 +27,8 @@ interface CanvasViewState {
   entered: string | null;
   /** The group or frame the Inspector shows, when no block is selected. */
   region: Region | null;
+  /** The executable group (`best_of`, …) whose frame was clicked. */
+  pickedGroup: string | null;
   /** Hide secondary chrome so the canvas and its blocks get the room (TASKS.md T6.17a). */
   focusMode: boolean;
   tool: CanvasTool;
@@ -31,12 +40,15 @@ interface CanvasViewState {
   dropped: Readonly<Partial<Record<string, XYPosition>>>;
   /** Ids of the selected notes; blocks and notes are not selected together. */
   notes: readonly string[];
+  /** Notes cut or copied last, also for other tabs; empty once blocks were copied after them. */
+  noteClipboard: readonly Annotation[];
   /** The middle of the visible canvas, canvas px; the canvas sets it while it is mounted. */
   center: (() => XYPosition | undefined) | null;
   dropGroup: (key: string, at: XYPosition) => void;
   enter: (groupId: string) => void;
   leave: () => void;
   select: (region: Region | null) => void;
+  pickGroup: (groupId: string | null) => void;
   toggleFocusMode: () => void;
   setFocusMode: (on: boolean) => void;
   setTool: (tool: CanvasTool) => void;
@@ -48,12 +60,14 @@ interface CanvasViewState {
 export const useCanvasView = create<CanvasViewState>()((set) => ({
   entered: null,
   region: null,
+  pickedGroup: null,
   focusMode: false,
   tool: "select",
   handMode: false,
   minimapVisible: true,
   dropped: {},
   notes: [],
+  noteClipboard: [],
   center: null,
   dropGroup: (key, at) => {
     set((s) => ({ dropped: { ...s.dropped, [key]: at } }));
@@ -67,6 +81,9 @@ export const useCanvasView = create<CanvasViewState>()((set) => ({
   },
   select: (region) => {
     set({ region, notes: [] });
+  },
+  pickGroup: (groupId) => {
+    set({ pickedGroup: groupId });
   },
   toggleFocusMode: () => {
     set((s) => ({ focusMode: !s.focusMode }));
@@ -91,9 +108,54 @@ export const useCanvasView = create<CanvasViewState>()((set) => ({
     const { nodes, edges, onNodesChange, onEdgesChange } = usePipeline.getState();
     onNodesChange(nodes.map((n) => ({ type: "select", id: n.id, selected: false })));
     onEdgesChange(edges.map((e) => ({ type: "select", id: e.id, selected: false })));
-    set({ notes: ids, region: null });
+    set({ notes: ids, region: null, pickedGroup: null });
   },
 }));
+
+// ---- Notes: the same for the keys (CanvasNotes.tsx) and the Edit menu (commands.ts) ----
+
+/** The selected notes that are still there. */
+export function selectedNotes(): readonly Annotation[] {
+  const { notes } = useCanvasView.getState();
+  return usePipeline.getState().annotations.filter((a) => notes.includes(a.id));
+}
+
+const idsOf = (notes: readonly Annotation[]) => notes.map((a) => a.id);
+
+export function copyNotes(notes: readonly Annotation[]): void {
+  useCanvasView.setState({ noteClipboard: notes });
+}
+
+/** Add the copied notes, a little lower right each time; they become the selection. */
+export function pasteNotes(): void {
+  const { noteClipboard, selectNotes } = useCanvasView.getState();
+  const pasted = usePipeline.getState().pasteAnnotations(noteClipboard);
+  copyNotes(usePipeline.getState().annotations.filter((a) => pasted.includes(a.id)));
+  selectNotes(pasted);
+}
+
+export function duplicateNotes(notes: readonly Annotation[]): void {
+  const copies = usePipeline.getState().duplicateAnnotations(idsOf(notes));
+  useCanvasView.getState().selectNotes(copies);
+}
+
+export function deleteNotes(notes: readonly Annotation[]): void {
+  usePipeline.getState().removeAnnotations(idsOf(notes));
+  useCanvasView.getState().selectNotes([]);
+}
+
+/** The picked executable group, if it is still there. */
+export function pickedExecGroup(): string | null {
+  const { pickedGroup } = useCanvasView.getState();
+  const { execGroups } = usePipeline.getState();
+  return execGroups.some((g) => g.group_id === pickedGroup) ? pickedGroup : null;
+}
+
+/** Take the frame of an executable group away; its blocks stay. */
+export function ungroupExecGroup(groupId: string): void {
+  usePipeline.getState().removeExecGroup(groupId);
+  if (useCanvasView.getState().pickedGroup === groupId) useCanvasView.getState().pickGroup(null);
+}
 
 /** Blocks of the selected group or frame. */
 export function regionMembers(
@@ -147,16 +209,28 @@ export function frameSelection(label: (n: number) => string): void {
   if (id !== null) selectOnly({ kind: "frame", id });
 }
 
-/** Dissolve the selected group, or the group of the selected blocks (Ctrl+Shift+G). */
+/**
+ * Dissolve the selected group, or the group of the selected blocks (Ctrl+Shift+G): a plain one, or an
+ * executable one (`best_of`, …).
+ */
 export function ungroupSelection(): void {
   const s = usePipeline.getState();
+  const framed = pickedExecGroup();
+  if (framed !== null) {
+    ungroupExecGroup(framed);
+    return;
+  }
   const { region } = useCanvasView.getState();
   const picked = new Set(s.nodes.filter((n) => n.selected === true).map((n) => n.id));
   const group =
     region?.kind === "group"
       ? s.groups.find((g) => g.group_id === region.id)
       : s.groups.find((g) => g.node_ids.some((id) => picked.has(id)));
-  if (group === undefined) return;
+  if (group === undefined) {
+    const round = [...picked].map((id) => parentGroup(id, s.execGroups)).find((g) => g !== null);
+    if (region === null && round !== undefined) ungroupExecGroup(round.group_id);
+    return;
+  }
   s.ungroup(group.group_id);
   useCanvasView.getState().select(null);
 }

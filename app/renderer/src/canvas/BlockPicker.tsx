@@ -35,7 +35,7 @@ interface BlockPickerProps {
 }
 
 const ITEM =
-  "flex min-h-8 cursor-default items-center gap-2 rounded-sm px-2 py-1 text-[13px] break-words data-[selected=true]:bg-surface-2";
+  "flex min-h-8 cursor-pointer items-center gap-2 rounded-sm px-2 py-1 text-[13px] break-words data-[selected=true]:bg-surface-2";
 const HEADING =
   "[&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-semibold";
 

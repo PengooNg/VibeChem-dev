@@ -3,8 +3,9 @@
 //
 // Presentational: a 112 × 58 px card with the glyph and the title, one arc on each side that has
 // ports, a dot on it per wired port, and one of four states: the running outline, or one corner
-// badge (Locked, Wait for Run, Warning). A finished block has no mark, one that never ran a pale
+// badge (Locked, Wait for Run, Warning). A finished block has no mark, one that never ran a paler
 // glyph. The canvas node (LibraryNode) puts its React Flow handles on the ports through `portSlot`.
+// The size never changes with the zoom, so wires stay where they are; what the card says does.
 import * as Tooltip from "@radix-ui/react-tooltip";
 import type { XYPosition } from "@xyflow/react";
 import type { TFunction } from "i18next";
@@ -14,6 +15,8 @@ import { useTranslation } from "react-i18next";
 
 import { cn } from "@/ui/utils";
 
+import { DIM, glyphSize, PALE, type Zoom } from "./cardLook";
+import { CardText } from "./CardText";
 import { Glyph } from "./glyphs/Glyph";
 import { GLYPHS } from "./glyphs/glyphs";
 import {
@@ -22,12 +25,12 @@ import {
   type ArcSide,
   CARD_HEIGHT,
   CARD_WIDTH,
-  DOT_RADIUS,
   hitZones,
   outlinePath,
   portSlots,
   type Rect,
 } from "./nodeGeometry";
+import { PortDots } from "./PortDots";
 import type { PortType } from "./PortShape";
 import { truncateMiddle } from "./truncateMiddle";
 
@@ -36,8 +39,6 @@ const CARD_NAME_MAX = 32;
 
 /** Node states of DATA_MODEL.md §3. */
 export type RunState = "idle" | "queued" | "running" | "done" | "stale" | "error";
-/** Canvas zoom of the dev contact sheet; the card looks the same at each. */
-export type Zoom = "far" | "middle" | "near";
 export type PortSide = "in" | "out";
 
 export interface WidgetPort {
@@ -92,13 +93,15 @@ export interface BlockWidgetProps {
   outputs: readonly WidgetPort[];
   /** Canvas scale the card is drawn at: grab zones and the badge grow as it shrinks. */
   scale?: number;
+  /** How much the card shows (`cardLook.ts`). */
   zoom?: Zoom;
+  /** One line under the name, shown when zoomed in. */
+  summary?: ReactNode;
   /** Drawn at each port (the canvas's connection handle). */
   portSlot?: (port: WidgetPort, side: PortSide, place: PortPlace) => ReactNode;
   /** Run or Stop on the glyph (TASKS.md T4.09b; a >3 px press drags the node). */
   runControl?: RingRunControl;
-  /** Not drawn since the Phase 7 card; the dev contact sheet still passes them. */
-  summary?: string;
+  /** Not drawn since the Phase 7 card; the dev contact sheet still passes it. */
   sparkline?: readonly number[];
 }
 
@@ -106,9 +109,6 @@ const DRAG_THRESHOLD_PX = 3;
 const TIP_DELAY_MS = 400;
 /** Canvas scale of a contact sheet zoom level. */
 const LEVEL_SCALE: Record<Zoom, number> = { near: 1, middle: 0.75, far: 0.5 };
-/** Glyph strength: never ran, and held up or in an auto-run (F-08, §6.4). */
-const PALE = 0.38;
-const DIM = 0.45;
 
 /** A button on a draggable node: a press that moved more than 3 px was a drag, not a click. */
 function PressButton({ onPress, ...rest }: ComponentProps<"button"> & { onPress: () => void }) {
@@ -139,11 +139,12 @@ function PressButton({ onPress, ...rest }: ComponentProps<"button"> & { onPress:
   );
 }
 
-/** The 24 px glyph in its class colour; hovering it turns it into Run or Stop (§6.5). */
+/** The glyph in its class colour; hovering it turns it into Run or Stop (§6.5). */
 function GlyphMark(props: {
   name: string;
   state: RunState;
   opacity: number;
+  size: number;
   waitingFor?: string;
   runControl?: RingRunControl;
   t: TFunction;
@@ -170,7 +171,7 @@ function GlyphMark(props: {
         )}
         style={{ opacity: props.opacity }}
       >
-        <Glyph name={props.name} />
+        <Glyph name={props.name} size={props.size} />
       </span>
       {runControl !== undefined && (
         <PressButton
@@ -192,9 +193,21 @@ function GlyphMark(props: {
 }
 
 const BADGES = {
-  locked: { Icon: Lock, look: "border-state-error text-state-error" },
-  wait: { Icon: Play, look: "border-focus text-focus" },
-  warning: { Icon: TriangleAlert, look: "border-state-warning text-state-warning" },
+  locked: {
+    Icon: Lock,
+    look: "border-state-error text-state-error",
+    bold: "border-state-error bg-state-error text-surface",
+  },
+  wait: {
+    Icon: Play,
+    look: "border-focus text-focus",
+    bold: "border-focus bg-focus text-surface",
+  },
+  warning: {
+    Icon: TriangleAlert,
+    look: "border-state-warning text-state-warning",
+    bold: "border-state-warning bg-state-warning text-surface",
+  },
 } as const;
 
 /** The 20 px badge on the card's upper right corner; its tooltip says why and what to do. */
@@ -202,18 +215,20 @@ function CornerBadge(props: {
   kind: keyof typeof BADGES;
   lines: readonly string[];
   scale: number;
+  /** Filled, for a card drawn too small to read. */
+  bold: boolean;
   /** A wire is being drawn: let it drop on the card underneath. */
   passive: boolean;
   onPress?: () => void;
 }) {
-  const { Icon, look } = BADGES[props.kind];
+  const { Icon, look, bold } = BADGES[props.kind];
   const shared = {
     "data-badge": props.kind,
     "aria-label": props.lines.join(" "),
     style: { transform: `scale(${String(Math.max(1, 1 / Math.sqrt(props.scale)))})` },
     className: cn(
       "bg-surface focus-visible:outline-focus absolute -top-2 -right-2 grid size-5 place-items-center rounded-full border-[1.5px] after:absolute after:-inset-1.5 after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2",
-      look,
+      props.bold ? bold : look,
       props.onPress === undefined ? "cursor-help" : "cursor-pointer",
       props.passive && "pointer-events-none",
     ),
@@ -342,31 +357,18 @@ function Arc({ side, placed }: { side: ArcSide; placed: readonly PlacedPort[] })
         className="card-arc"
         {...ARC_LOOK[state]}
       />
-      {placed.map(({ port, place }) => {
-        const color = port.accepts === true ? "var(--focus)" : "var(--text-muted)";
-        const wired = port.connected === true;
-        return (
-          <circle
-            key={port.name}
-            data-port={side === "left" ? "in" : "out"}
-            cx={place.x}
-            cy={place.y}
-            r={DOT_RADIUS}
-            fill={wired ? color : "var(--surface)"}
-            stroke={color}
-            strokeWidth={wired ? 0 : 1.4}
-            className={cn(!wired && port.accepts !== true && "free-dot")}
-          />
-        );
-      })}
+      <PortDots
+        side={side === "left" ? "in" : "out"}
+        dots={placed.map(({ port, place }) => ({ port, at: place }))}
+      />
     </>
   );
 }
 
 export function BlockWidget(props: BlockWidgetProps) {
   const { t, i18n } = useTranslation();
-  const { state, waitingFor, lane = "manual" } = props;
-  const scale = props.scale ?? LEVEL_SCALE[props.zoom ?? "near"];
+  const { state, waitingFor, lane = "manual", zoom = "middle" } = props;
+  const scale = props.scale ?? (props.zoom === undefined ? 1 : LEVEL_SCALE[props.zoom]);
   const selected = props.selected === true;
   const busy = state === "running" || state === "queued";
   const ports = [...props.inputs, ...props.outputs];
@@ -385,7 +387,7 @@ export function BlockWidget(props: BlockWidgetProps) {
   const shown = truncateMiddle(displayTitle, CARD_NAME_MAX);
   // Not what the card says already.
   const notes = [
-    ...[title, props.label].filter((name) => name !== shown),
+    ...[title, props.label].filter((name) => zoom === "far" || name !== shown),
     waitingFor,
     props.fitted === true ? t("canvas.fitted") : undefined,
   ];
@@ -420,13 +422,12 @@ export function BlockWidget(props: BlockWidgetProps) {
           name={props.glyph}
           state={state}
           opacity={opacity}
+          size={glyphSize(zoom)}
           waitingFor={waitingFor}
           runControl={props.runControl}
           t={t}
         />
-        <span className="line-clamp-2 max-w-full text-center text-[11px] leading-3 font-medium break-words">
-          {shown}
-        </span>
+        <CardText name={shown} zoom={zoom} summary={props.summary} />
       </div>
       <svg
         aria-hidden
@@ -458,6 +459,7 @@ export function BlockWidget(props: BlockWidgetProps) {
         <CornerBadge
           {...badge}
           scale={scale}
+          bold={zoom === "far"}
           passive={ports.some((p) => p.accepts !== undefined)}
         />
       )}

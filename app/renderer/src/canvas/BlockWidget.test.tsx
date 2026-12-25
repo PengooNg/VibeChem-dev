@@ -3,12 +3,13 @@
 // priority; the wire and the port picker drawn with it.
 import "@/i18n";
 
-import type { EdgeProps } from "@xyflow/react";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { type EdgeProps, ReactFlow, ReactFlowProvider, useStoreApi } from "@xyflow/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { ArcEdge } from "./ArcEdge";
+import { ArcEdge, type WireData } from "./ArcEdge";
 import { BlockWidget, type BlockWidgetProps, type PortPlace, type RunState } from "./BlockWidget";
+import { zoomTier } from "./cardLook";
 import type { PortPair } from "./connection";
 import { PortPickerPopover } from "./PortPickerPopover";
 
@@ -28,20 +29,57 @@ afterEach(cleanup);
 
 const arc = (side: "left" | "right") => document.querySelector(`[data-arc="${side}"]`);
 const dots = (side: "in" | "out") => [...document.querySelectorAll(`[data-port="${side}"]`)];
+/** Where a dot stands: on its group, so that it can glide. */
+const placeOf = (dot: Element | undefined) => (dot?.parentElement as HTMLElement).style.transform;
 const opacity = () => screen.getByTestId("node-glyph").style.opacity;
 const badge = () => document.querySelector<HTMLElement>("[data-badge]")?.dataset.badge ?? null;
 const progress = () => document.querySelector("[data-run-outline]");
 
 describe("BlockWidget card", () => {
-  it("is 112 × 58 px with the 24 px glyph and the title, at every zoom", () => {
-    for (const zoom of ["far", "middle", "near"] as const) {
+  it("is 112 × 58 px at every zoom, so that wires stay where they are", () => {
+    for (const zoom of ["far", "middle", "near", undefined] as const) {
       render(<BlockWidget {...PLS} zoom={zoom} />);
       const { width, height } = screen.getByTestId("block-widget").style;
       expect([width, height]).toEqual(["112px", "58px"]);
-      expect(document.querySelector("[data-glyph]")?.getAttribute("width")).toBe("24");
-      expect(screen.getByText("PLS regression").className).toContain("line-clamp-2");
       cleanup();
     }
+  });
+
+  it("shows more the nearer it is: glyph and badge, then the name, then one line of detail", () => {
+    const glyph = () => document.querySelector("[data-glyph]")?.getAttribute("width");
+    const show = (props: Partial<BlockWidgetProps>) => {
+      cleanup();
+      render(<BlockWidget {...PLS} summary="LV=4" warning {...props} />);
+    };
+    show({ zoom: "far" });
+    expect(glyph()).toBe("28");
+    expect(screen.getByText("PLS regression").className).toBe("sr-only");
+    expect(screen.getByTestId("block-widget").title).toContain("PLS regression");
+    expect(document.querySelector("[data-badge]")?.className).toContain("bg-state-warning");
+    expect(screen.queryByText("LV=4")).toBeNull();
+    show({ zoom: "middle" });
+    expect(glyph()).toBe("24");
+    expect(screen.getByText("PLS regression").className).toContain("line-clamp-2");
+    expect(document.querySelector("[data-badge]")?.className).not.toContain("bg-state-warning");
+    expect(screen.queryByText("LV=4")).toBeNull();
+    show({ zoom: "near" });
+    expect(glyph()).toBe("24");
+    expect(screen.getByText("PLS regression").className).toContain("truncate");
+    expect(screen.getByText("LV=4")).toBeDefined();
+    show({ zoom: "near", summary: "" }); // nothing to add: the name keeps both lines
+    expect(screen.getByText("PLS regression").className).toContain("line-clamp-2");
+    expect(screen.queryByTestId("node-summary")).toBeNull();
+  });
+
+  it.each([
+    [0.25, "far"],
+    [0.54, "far"],
+    [0.55, "middle"],
+    [1, "middle"],
+    [1.15, "middle"],
+    [1.16, "near"],
+  ])("at scale %s is drawn %s", (scale, tier) => {
+    expect(zoomTier(scale)).toBe(tier);
   });
 
   it("draws a thin border, a stronger one when selected, and no ring around the icon", () => {
@@ -127,9 +165,21 @@ describe("BlockWidget arcs and dots", () => {
   it("puts the 7.8 px dot of one wire at the exact centre; free ports show none until hover", () => {
     render(<BlockWidget {...wired} />);
     const [input] = dots("in");
-    expect(["cx", "cy", "r"].map((a) => input?.getAttribute(a))).toEqual(["-6", "29", "3.9"]);
+    expect(placeOf(input)).toBe("translate(-6px, 29px)");
+    expect(input?.getAttribute("r")).toBe("3.9");
     expect(input?.classList.contains("free-dot")).toBe(false);
     expect(dots("out").every((d) => d.classList.contains("free-dot"))).toBe(true);
+  });
+
+  it("moves the dot of a port, not another one, when the order of the ports changes", () => {
+    const port = (name: string) => ({ name, type: "Table" as const, connected: true });
+    const { rerender } = render(<BlockWidget {...PLS} outputs={[port("a"), port("b")]} />);
+    const [a, b] = dots("out");
+    const before = [a, b].map(placeOf);
+    rerender(<BlockWidget {...PLS} outputs={[port("b"), port("a")]} />);
+    expect(dots("out")).toEqual([a, b]); // the same elements, in the same order
+    expect([a, b].map(placeOf)).toEqual(before.reverse());
+    expect(a?.parentElement?.getAttribute("class")).toContain("transition-transform");
   });
 
   it("gives every port its own place and shares the whole arc between them", () => {
@@ -146,7 +196,7 @@ describe("BlockWidget arcs and dots", () => {
     );
     expect([...places.keys()]).toEqual(["in:spectra", "out:predictions", "out:model"]);
     const [first, second] = [places.get("out:predictions"), places.get("out:model")];
-    expect(first?.hit?.width).toBe(48); // 24 px on screen at 50 %
+    expect(first?.hit?.width).toBe(38); // not 48: that would reach the next block's zone
     // 16 px on screen each (R149 (e)): the two meet in the middle and reach past the card.
     expect([first?.hit?.height, second?.hit?.height]).toEqual([32, 32]);
     expect((first?.hit?.top ?? 0) + 32).toBe(second?.hit?.top);
@@ -186,13 +236,13 @@ describe("BlockWidget glyph strength (F-08)", () => {
       cleanup();
       return value;
     };
-    expect(shown({ state: "idle" })).toBe("0.38");
+    expect(shown({ state: "idle" })).toBe("0.68");
     expect(shown({ state: "done" })).toBe("1");
-    expect(shown({ state: "stale", hasResult: false })).toBe("0.38");
+    expect(shown({ state: "stale", hasResult: false })).toBe("0.68");
     expect(shown({ state: "stale", hasResult: true })).toBe("1");
     expect(shown({ state: "idle", hasResult: true })).toBe("1"); // a dataset block with its data
-    expect(shown({ state: "running", lane: "auto" })).toBe("0.45");
-    expect(shown({ state: "idle", waitingFor: "Waiting for Dataset" })).toBe("0.45");
+    expect(shown({ state: "running", lane: "auto" })).toBe("0.72");
+    expect(shown({ state: "idle", waitingFor: "Waiting for Dataset" })).toBe("0.72");
   });
 });
 
@@ -309,19 +359,81 @@ describe("BlockWidget run control", () => {
 });
 
 describe("ArcEdge", () => {
-  it("draws one 1.6 px line and a 14 px click area that leaves the ends free", () => {
-    const props = { id: "eg_1", sourceX: 0, sourceY: 10, targetX: 200, targetY: 90 };
+  beforeAll(() => {
+    globalThis.ResizeObserver ??= class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+  });
+  const props = { id: "eg_1", sourceX: 0, sourceY: 10, targetX: 200, targetY: 90 };
+  let zoomTo: (scale: number) => void = () => undefined;
+  function Zoom() {
+    const { setState } = useStoreApi();
+    zoomTo = (scale) => {
+      act(() => {
+        setState({ transform: [0, 0, scale] });
+      });
+    };
+    return null;
+  }
+  const show = (data?: WireData) => {
     render(
-      <svg>
-        <ArcEdge {...(props as EdgeProps)} />
-      </svg>,
+      <ReactFlowProvider>
+        <ReactFlow />
+        <Zoom />
+        <svg data-testid="wire">
+          <ArcEdge {...({ ...props, data } as Parameters<typeof ArcEdge>[0] & EdgeProps)} />
+        </svg>
+      </ReactFlowProvider>,
     );
-    const [line, hit] = [...document.querySelectorAll("path")];
+  };
+  const paths = () => [...screen.getByTestId("wire").querySelectorAll("path")];
+
+  it("draws one 1.6 px line and a 14 px click area that leaves the ends free", () => {
+    show();
+    const [line, hit] = paths();
     expect(line?.getAttribute("d")).toBe("M 0 10 C 100 10, 100 90, 200 90");
     expect(line?.getAttribute("class")).toContain("react-flow__edge-path");
     expect(hit?.getAttribute("stroke-width")).toBe("14");
     expect(hit?.getAttribute("class")).toContain("react-flow__edge-interaction");
     expect(hit?.getAttribute("d")).not.toBe(line?.getAttribute("d"));
+  });
+
+  it("keeps the click area 14 px wide on screen when zoomed out, and no narrower zoomed in", () => {
+    show();
+    const width = () => paths()[1]?.getAttribute("stroke-width");
+    zoomTo(0.25);
+    expect(width()).toBe("56");
+    zoomTo(0.5);
+    expect(width()).toBe("28");
+    zoomTo(2);
+    expect(width()).toBe("14");
+  });
+
+  it("says what it carries only while the pointer is on it, in one size at every zoom", async () => {
+    show({ channels: ["Spectra and Y → Training samples", "Model → Model"] });
+    const label = () => screen.queryByTestId("wire-label");
+    expect(label()).toBeNull();
+    const [, hit] = paths();
+    fireEvent.mouseEnter(hit as Element);
+    await waitFor(() => {
+      expect(label()).not.toBeNull();
+    });
+    expect([...(label()?.children ?? [])].map((line) => line.textContent)).toEqual([
+      "Spectra and Y → Training samples",
+      "Model → Model",
+    ]);
+    expect(label()?.className).toContain("pointer-events-none");
+    zoomTo(0.5);
+    expect(label()?.style.transform).toContain("translate(100px, 50px) scale(2)");
+    fireEvent.mouseLeave(hit as Element);
+    expect(label()).toBeNull();
+  });
+
+  it("moves its ends apart from those of other wires of a group", () => {
+    show({ fan: [-4, 8] });
+    expect(paths()[0]?.getAttribute("d")).toBe("M 0 6 C 100 6, 100 98, 200 98");
   });
 });
 

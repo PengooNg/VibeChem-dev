@@ -3,13 +3,14 @@
 // and the keys of the menu commands, grouped as in the menu bar. One action per row, one key
 // combination per chip.
 //
-// Non-modal (§0 C11): a floating panel over the canvas (layer `--z-popover`, C10); `Esc` or the
-// close button hides it.
+// Non-modal (§0 C11): a floating panel over the canvas (layer `--z-popover`, C10); `Esc`, a press
+// anywhere else or the close button hides it.
 import { X } from "lucide-react";
-import { useEffect, useId } from "react";
+import { useEffect, useId, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/ui/Button";
+import { useOutsidePointerDown } from "@/ui/useOutsidePointerDown";
 
 /** The name of an action and its keys; `Mod` is Ctrl, or ⌘ on a Mac. */
 type Row = readonly [labelKey: string, ...keys: string[]];
@@ -78,9 +79,13 @@ const MOD = navigator.userAgent.includes("Mac") ? "⌘" : "Ctrl";
 export function ShortcutSheet({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
   const title = useId();
+  const box = useRef<HTMLElement>(null);
+  useOutsidePointerDown(true, [box], onClose);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault(); // the key is used up: nothing behind the sheet closes too
+      onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => {
@@ -92,6 +97,7 @@ export function ShortcutSheet({ onClose }: { onClose: () => void }) {
 
   return (
     <section
+      ref={box}
       role="dialog"
       aria-modal="false"
       aria-labelledby={title}

@@ -93,6 +93,12 @@ describe("refusal", () => {
     expect(check("b", "spectra", "x", "table", [edge("a", "x", "table")])).toBeNull();
   });
 
+  it("refuses the same wire twice, also into an input that takes several", () => {
+    expect(check("a", "spectra", "x", "table", [edge("a", "x", "table")])?.code).toBe(
+      "PIPELINE_INPUT_MULTIPLE_EDGES",
+    );
+  });
+
   it("refuses an edge that closes a loop, including onto itself", () => {
     expect(check("b", "spectra", "a", "spectra", [edge("a", "b")])?.code).toBe("PIPELINE_CYCLE");
     expect(check("a", "spectra", "a", "spectra")?.code).toBe("PIPELINE_CYCLE");

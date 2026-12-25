@@ -65,20 +65,26 @@ async function connection(): Promise<{ c: EngineConnection; project_id: string }
 }
 
 /** One tab action at a time: a quick second click waits for the first to finish switching. */
-let queue: Promise<void> = Promise.resolve();
+let queue: Promise<unknown> = Promise.resolve();
 
-/** Run `work` after the earlier actions; its failure is shown in the app bar instead of thrown. */
-function guarded(work: () => Promise<void>): Promise<void> {
-  queue = queue.then(async () => {
+/**
+ * Run `work` after the earlier actions; its failure is shown in the app bar instead of thrown.
+ * Resolves to whether it worked.
+ */
+function guarded(work: () => Promise<void>): Promise<boolean> {
+  const done = queue.then(async () => {
     try {
       useTabs.setState({ error: null });
       await work();
+      return true;
     } catch (error) {
       console.error("[tabs]", error);
       useTabs.setState({ error: error instanceof Error ? error : new Error(String(error)) });
+      return false;
     }
   });
-  return queue;
+  queue = done;
+  return done;
 }
 
 /** Give a pipeline just made its tab, so it can be reached even if showing it then fails. */
@@ -90,7 +96,7 @@ function addTab({ pipeline_id, name }: PipelineFile): void {
 }
 
 /** The project's pipelines became the tabs (after a project is opened or created, or closed). */
-export function syncTabs(): Promise<void> {
+export function syncTabs(): Promise<boolean> {
   return guarded(async () => {
     stash.clear();
     const project = useProject.getState().project;

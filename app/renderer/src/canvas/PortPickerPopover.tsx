@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/canvas/PortPickerPopover.tsx — "what should this wire carry?": the port pairs two
-// blocks can be connected by, best first (`compatiblePorts`). Opens where a wire was let go on a
-// block with more than one match, and on a double-click on a wire, to move it to another port.
+// blocks can be connected by, best first (`compatiblePorts`). Opens where a new wire was let go on a
+// block with more than one match; the wires already there are edited in `EditLinksDialog`.
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import type { XYPosition } from "@xyflow/react";
 import { ArrowRight, Check } from "lucide-react";

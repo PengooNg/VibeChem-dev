@@ -207,7 +207,7 @@ describe("LibraryNode handles", () => {
     expect(handle("source", "model")?.title).toBe("Model");
   });
 
-  it.each([1, 0.75, 0.5, 0.25])("can be grabbed over 24 screen px at zoom %s (U01)", (scale) => {
+  it.each([1, 0.75])("can be grabbed over 24 screen px at zoom %s (U01)", (scale) => {
     xyflow.scale = scale;
     show("snv");
     for (const type of ["target", "source"] as const) {
@@ -369,8 +369,8 @@ describe("LibraryNode pill states (§6.4)", () => {
 describe("LibraryNode states", () => {
   it("locks only the root cause; blocks after it dim and name it", () => {
     usePipeline.setState({ nodes: [node("data", "data.dataset"), ...CHAIN.slice(1)] });
-    expect(look("data")).toEqual(["locked", "Import or choose a dataset", "0.38"]);
-    expect(look("snv")).toEqual([null, null, "0.45"]);
+    expect(look("data")).toEqual(["locked", "Import or choose a dataset", "0.68"]);
+    expect(look("snv")).toEqual([null, null, "0.72"]);
     show("pls");
     expect(screen.getByRole("img", { name: "Waiting for Dataset" })).toBeDefined();
     expect(screen.getByTestId("block-widget").title).toContain("Waiting for Dataset");
@@ -416,7 +416,7 @@ describe("LibraryNode states", () => {
     show("snv");
     expect(screen.getByTestId("ring-run-control")).toBeDefined();
     cleanup();
-    expect(look("pls")).toEqual([null, null, "0.45"]);
+    expect(look("pls")).toEqual([null, null, "0.72"]);
   });
 
   it("asks for Run on a block auto-run leaves alone, and its badge runs it", () => {
@@ -450,7 +450,7 @@ describe("LibraryNode states", () => {
     useRun.setState({ nodes: { snv: run("running", { progress: 0.5 }) } });
     show("snv");
     expect(document.querySelector("[data-run-outline]")).toBeNull();
-    expect(screen.getByTestId("node-glyph").style.opacity).toBe("0.45");
+    expect(screen.getByTestId("node-glyph").style.opacity).toBe("0.72");
     cleanup();
     useExecution.setState({ manualRunId: "run_1" });
     show("snv");
@@ -460,7 +460,7 @@ describe("LibraryNode states", () => {
 
   it("shows a dataset block with data at full strength before any run (F-08)", () => {
     expect(look("data")).toEqual([null, null, "1"]);
-    expect(look("snv")[2]).toBe("0.38");
+    expect(look("snv")[2]).toBe("0.68");
   });
 
   it("treats the template placeholder 'dataset' as locked data (S1)", () => {
@@ -556,9 +556,28 @@ describe("many blocks (audit F21)", () => {
     const { rerender } = render(at(0));
     xyflow.drawn.mockClear();
     rerender(at(10));
-    xyflow.scale = 1.2;
+    xyflow.scale = 1.1;
     rerender(at(20));
     expect(xyflow.drawn).not.toHaveBeenCalled();
+  });
+
+  it("show more or less as the zoom passes 55 % and 115 %", () => {
+    const own = node("snv", "preprocess.snv", { params: { ddof: 1 } });
+    const drawnAt = (scale: number) => {
+      cleanup();
+      xyflow.scale = scale;
+      usePipeline.setState({ nodes: [own], edges: [] });
+      show("snv");
+      return [
+        document.querySelector("[data-glyph]")?.getAttribute("width"),
+        screen.queryByTestId("node-summary")?.textContent,
+      ];
+    };
+    expect(drawnAt(0.5)).toEqual(["28", undefined]);
+    expect(drawnAt(1)).toEqual(["24", undefined]);
+    const [size, line] = drawnAt(1.2);
+    expect(size).toBe("24");
+    expect(line).toMatch(/=1$/);
   });
 
   it("follow the zoom after its frame, not in it", async () => {

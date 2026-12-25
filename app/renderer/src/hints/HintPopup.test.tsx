@@ -175,6 +175,31 @@ describe("HintPopup", () => {
     vi.restoreAllMocks();
   });
 
+  it("goes on a press anywhere else, without counting it, and stays on a press on itself", () => {
+    open();
+    fireEvent.pointerDown(popup());
+    expect(useHints.getState().activeHint).toBe("drag_from_port");
+    fireEvent.pointerDown(document.body);
+    expect(useHints.getState().activeHint).toBeNull();
+    expect(ignored()).toBe(0);
+    open(); // not again before the next start
+    expect(useHints.getState().activeHint).toBeNull();
+  });
+
+  it("goes on Esc, which counts as a dismiss and still does its other work", () => {
+    open();
+    expect(fireEvent.keyDown(document.body, { key: "Escape" })).toBe(true); // not prevented
+    expect(useHints.getState().activeHint).toBeNull();
+    expect(ignored()).toBe(1);
+  });
+
+  it("is not taken away while it is hidden", () => {
+    open();
+    act(() => useHints.setState({ dragging: true }));
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(useHints.getState().activeHint).toBe("drag_from_port");
+  });
+
   it("counts a dismiss as ignored", () => {
     open();
     fireEvent.click(screen.getByRole("button", { name: "Close hint" }));

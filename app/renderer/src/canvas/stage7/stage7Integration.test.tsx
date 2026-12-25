@@ -495,6 +495,47 @@ describe("executable groups on the canvas", () => {
     expect(state().nodes).toHaveLength(5);
   });
 
+  it("goes away from its Ungroup button, and with Ctrl+Shift+G once it is picked", async () => {
+    withGroup();
+    await showCanvas();
+    fireEvent.click(screen.getByRole("button", { name: "Ungroup Best of" }));
+    expect(state().execGroups).toEqual([]);
+    expect(state().nodes).toHaveLength(5);
+    act(() => {
+      usePipeline.temporal.getState().undo();
+    });
+    await waitFor(() => {
+      expect(drawn("grp_1")).toBeDefined();
+    });
+    fireEvent.click(drawn("grp_1"));
+    fireEvent.keyDown(document.body, { key: "g", ctrlKey: true, shiftKey: true });
+    expect(state().execGroups).toEqual([]);
+  });
+
+  it("keeps two wires out of it apart, and edits the links of the block one comes from", async () => {
+    draw(
+      [
+        DATA,
+        node("nd_2", "model.pls", 200, 0),
+        node("nd_3", "model.pls", 200, 200),
+        node("nd_4", "validate.validation", 600),
+      ],
+      [wire("nd_2", "nd_4", "model"), wire("nd_3", "nd_4", "model")],
+      [{ group_id: "grp_1", kind: "one_of", members: ["nd_2", "nd_3"], folded: false }],
+    );
+    await showCanvas();
+    const lines = await waitFor(() => {
+      const found = [...document.querySelectorAll(".react-flow__edge-path")];
+      expect(found).toHaveLength(2);
+      return found.map((line) => line.getAttribute("d"));
+    });
+    expect(lines[0]).not.toBe(lines[1]);
+    fireEvent.doubleClick(document.querySelectorAll(".react-flow__edge")[1] as Element);
+    fireEvent.click(await screen.findByRole("button", { name: "Disconnect all" }));
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(state().edges.map((e) => e.source)).toEqual(["nd_2"]);
+  });
+
   it("shows the winner of an up-to-date run; Use this puts it in the group's place", async () => {
     withGroup({}, { tryParams: { ddof: [0, 1] } });
     summary = results([model("nd_4", { upstream_steps: WINNER, n_combinations: 9 })]);

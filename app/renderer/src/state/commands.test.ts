@@ -10,7 +10,7 @@ import i18n from "@/i18n";
 import { usePanel } from "@/panel/panelState";
 import { setTheme, useTheme } from "@/settings/theme";
 
-import { useCanvasView } from "./canvasView";
+import { ungroupSelection, useCanvasView } from "./canvasView";
 import {
   type CommandId,
   commandLabel,
@@ -65,11 +65,32 @@ const bridge = (methods: object) => {
 beforeEach(() => {
   vi.clearAllMocks();
   document.body.innerHTML = "";
-  usePipeline.setState({ meta: null, nodes: [], edges: [], groups: [], frames: [], next: 1 });
+  usePipeline.setState({
+    meta: null,
+    nodes: [],
+    edges: [],
+    groups: [],
+    execGroups: [],
+    frames: [],
+    annotations: [],
+    next: 1,
+  });
   usePipeline.temporal.getState().clear();
   useProject.setState({ project: null, save: null, error: null, checked: null });
-  useExecution.setState({ manualRunId: null, autoRun: true, error: null, refusalKey: null });
-  useCanvasView.setState({ focusMode: false, region: null });
+  useExecution.setState({
+    manualRunId: null,
+    autoRunId: null,
+    autoRun: true,
+    error: null,
+    refusalKey: null,
+  });
+  useCanvasView.setState({
+    focusMode: false,
+    region: null,
+    pickedGroup: null,
+    notes: [],
+    noteClipboard: [],
+  });
   useDrawer.setState({ poppedOut: [] });
   usePanel.setState({ poppedOut: false, nodeId: null, open: false });
 });
@@ -228,6 +249,81 @@ interface Item {
 const flat = (items: Item[]): Item[] =>
   items.flatMap((item) => [item, ...flat(item.submenu ?? [])]);
 
+describe("selected notes", () => {
+  const notes = () => pipeline().annotations.map((a) => a.id);
+  beforeEach(() => {
+    pipeline().addTextNote({ x: 0, y: 0 }, "a");
+  });
+
+  it("are what Cut, Copy, Paste, Duplicate and Delete mean", () => {
+    const EDITS = ["edit.cut", "edit.copy", "edit.duplicate", "edit.delete"] as const;
+    for (const id of EDITS) expect(COMMANDS[id].isEnabled(), id).toBe(false);
+    useCanvasView.getState().selectNotes(["nt_1"]);
+    for (const id of EDITS) expect(COMMANDS[id].isEnabled(), id).toBe(true);
+    dispatchCommand("edit.duplicate");
+    expect(notes()).toEqual(["nt_1", "nt_2"]);
+    expect(useCanvasView.getState().notes).toEqual(["nt_2"]);
+    dispatchCommand("edit.cut");
+    expect(notes()).toEqual(["nt_1"]);
+    dispatchCommand("edit.paste");
+    expect(notes()).toEqual(["nt_1", "nt_3"]);
+    dispatchCommand("edit.delete");
+    expect(notes()).toEqual(["nt_1"]);
+    dispatchCommand("edit.undo");
+    expect(notes()).toEqual(["nt_1", "nt_3"]);
+  });
+
+  it("give Paste back to the blocks once blocks are copied", () => {
+    useCanvasView.getState().selectNotes(["nt_1"]);
+    dispatchCommand("edit.copy");
+    pipeline().add("preprocess.snv", { x: 0, y: 0 });
+    select(ids()[0] ?? "");
+    useCanvasView.getState().selectNotes([]);
+    select(ids()[0] ?? "");
+    dispatchCommand("edit.copy");
+    dispatchCommand("edit.paste");
+    expect(notes()).toEqual(["nt_1"]);
+    expect(ids()).toHaveLength(2);
+  });
+});
+
+describe("a picked executable group", () => {
+  beforeEach(() => {
+    pipeline().add("preprocess.snv", { x: 0, y: 0 });
+    pipeline().add("preprocess.msc", { x: 200, y: 0 });
+    useCanvasView.getState().pickGroup(pipeline().addExecGroup("best_of", ids()));
+  });
+
+  it("loses its frame, not its blocks, on Delete", () => {
+    expect(COMMANDS["edit.delete"].isEnabled()).toBe(true);
+    dispatchCommand("edit.delete");
+    expect(pipeline().execGroups).toEqual([]);
+    expect(ids()).toHaveLength(2);
+    expect(COMMANDS["edit.delete"].isEnabled()).toBe(false);
+    dispatchCommand("edit.undo");
+    expect(pipeline().execGroups).toHaveLength(1);
+  });
+
+  it("stays when blocks are selected: Delete means these", () => {
+    pipeline().add("model.pls", { x: 400, y: 0 });
+    select(ids()[2] ?? "");
+    dispatchCommand("edit.delete");
+    expect(pipeline().execGroups).toHaveLength(1);
+    expect(ids()).toHaveLength(2);
+  });
+
+  it("is dissolved by Ctrl+Shift+G, itself or a block of it being selected", () => {
+    ungroupSelection();
+    expect(pipeline().execGroups).toEqual([]);
+    pipeline().addExecGroup("one_of", ids());
+    ungroupSelection();
+    expect(pipeline().execGroups).toHaveLength(1); // nothing is selected
+    select(ids()[0] ?? "");
+    ungroupSelection();
+    expect(pipeline().execGroups).toEqual([]);
+  });
+});
+
 describe("registry", () => {
   it("covers the seven menus, with unique shortcuts and defaults equal to the EN strings", () => {
     const all = Object.values(COMMANDS);
@@ -321,6 +417,9 @@ describe("registry", () => {
     useExecution.setState({ manualRunId: "run_1" });
     expect(COMMANDS["run.all"].isEnabled()).toBe(false);
     expect(COMMANDS["run.stop"].isEnabled()).toBe(true);
+    useExecution.setState({ manualRunId: null, autoRunId: "run_2" });
+    expect(COMMANDS["run.all"].isEnabled()).toBe(true); // it takes the place of an auto-run
+    expect(COMMANDS["run.stop"].isEnabled()).toBe(true);
   });
 
   it("checks and toggles auto-run, focus mode, wait for Run and the theme", () => {
@@ -351,6 +450,20 @@ describe("registry", () => {
     ]);
   });
 
+  it("distributes three blocks or more: two have nothing between them", () => {
+    draw();
+    select("nd_1", "nd_2");
+    const { isEnabled } = COMMANDS["block.align"];
+    expect(isEnabled(undefined, { how: "align-top" })).toBe(true);
+    for (const how of ["distribute-h", "distribute-v"] as const) {
+      expect(isEnabled(undefined, { how }), how).toBe(false);
+      expect(dispatchCommand("block.align", { how }), how).toBe(false);
+    }
+    pipeline().add("model.pcr", { x: 900, y: 0 });
+    select(...ids());
+    expect(dispatchCommand("block.align", { how: "distribute-h" })).toBe(true);
+  });
+
   it("focuses open pop-out windows and brings them all back", () => {
     const openPopout = vi.fn(() => Promise.resolve());
     const closePopout = vi.fn(() => Promise.resolve());
@@ -373,12 +486,25 @@ describe("registry", () => {
     expect(commandState().openPopouts).toEqual(["data", "panel"]);
     dispatchCommand("window.focus_popout:panel");
     expect(openPopout).toHaveBeenLastCalledWith("panel", { projectId: "prj_1", nodeId: "nd_2" });
+    // The window's address stays: another one would load its page anew.
+    usePanel.setState({ nodeId: "nd_3" });
+    dispatchCommand("window.focus_popout:panel");
+    expect(openPopout).toHaveBeenLastCalledWith("panel", { projectId: "prj_1", nodeId: "nd_2" });
 
     dispatchCommand("window.bring_all_back");
     expect(closePopout.mock.calls.sort()).toEqual([["data"], ["panel"]]);
   });
 
+  it("exports a figure only from a project", () => {
+    const stop = registerCommandHandler("file.export_figure", vi.fn());
+    expect(COMMANDS["file.export_figure"].isEnabled()).toBe(false);
+    openProject();
+    expect(COMMANDS["file.export_figure"].isEnabled()).toBe(true);
+    stop();
+  });
+
   it("enables model and figure export once a handler is registered", () => {
+    openProject();
     for (const id of ["file.export_model", "file.export_figure"] as const) {
       const handler = vi.fn();
       expect(COMMANDS[id].menu, id).toBe("file");

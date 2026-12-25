@@ -17,7 +17,13 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 
-import { useCanvasView } from "@/state/canvasView";
+import {
+  copyNotes,
+  deleteNotes,
+  duplicateNotes,
+  pasteNotes,
+  useCanvasView,
+} from "@/state/canvasView";
 import {
   type Annotation,
   type ArrowAnnotation,
@@ -46,9 +52,6 @@ const KEY_MOVES: Readonly<Record<string, XYPosition>> = {
 const HANDLE = { drawn: 5, hit: 16 };
 const TEXT_BOX = "absolute top-0 left-0 w-max max-w-[32ch] min-w-8 rounded-sm border px-2 py-1";
 const TEXT = "text-[13px] leading-snug break-words whitespace-pre-wrap";
-
-/** Notes copied last; kept across tabs, as copied blocks are. */
-let clipboard: readonly Annotation[] = [];
 
 const at = ({ x, y }: XYPosition) => `translate(${String(x)}px, ${String(y)}px)`;
 
@@ -329,7 +332,6 @@ export function CanvasNotes() {
       const focused = document.activeElement?.closest("[data-note]")?.getAttribute("data-note");
       const wanted = view.notes.length > 0 ? view.notes : hasFlowSelection ? [] : [focused];
       const picked = pipeline.annotations.filter((a) => wanted.includes(a.id));
-      const ids = picked.map((a) => a.id);
       const key = event.key.toLowerCase();
       const command = (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey;
       if (key === "escape") {
@@ -340,19 +342,17 @@ export function CanvasNotes() {
         drag.current?.abort();
         setLine(null);
         view.setTool("select");
-      } else if ((key === "delete" || key === "backspace") && ids.length > 0) {
-        pipeline.removeAnnotations(ids);
-        view.selectNotes([]);
-      } else if (command && key === "c") {
+      } else if ((key === "delete" || key === "backspace") && picked.length > 0) {
+        deleteNotes(picked);
+      } else if (command && (key === "c" || key === "x")) {
         if (window.getSelection()?.isCollapsed === false) return; // the selected text is copied
-        clipboard = picked; // empty when blocks are copied: `Ctrl/⌘+V` then means the blocks
-        if (ids.length === 0) return;
-      } else if (command && key === "v" && clipboard.length > 0) {
-        const pasted = pipeline.pasteAnnotations(clipboard);
-        clipboard = usePipeline.getState().annotations.filter((a) => pasted.includes(a.id));
-        view.selectNotes(pasted);
-      } else if (command && key === "d" && ids.length > 0) {
-        view.selectNotes(pipeline.duplicateAnnotations(ids));
+        copyNotes(picked); // none when blocks are copied: `Ctrl/⌘+V` then means the blocks
+        if (picked.length === 0) return;
+        if (key === "x") deleteNotes(picked);
+      } else if (command && key === "v" && view.noteClipboard.length > 0) {
+        pasteNotes();
+      } else if (command && key === "d" && picked.length > 0) {
+        duplicateNotes(picked);
       } else return;
       event.preventDefault();
     };
@@ -442,7 +442,7 @@ export function CanvasNotes() {
                 "nopan text-foreground focus-visible:outline-focus pointer-events-auto cursor-move focus-visible:outline-2 focus-visible:outline-offset-2",
                 notes.includes(note.id)
                   ? "border-node-border-selected bg-surface"
-                  : "border-border/60 bg-surface/85 hover:border-border",
+                  : "border-border/60 bg-surface hover:border-border",
               )}
             >
               {note.text}
