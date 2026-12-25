@@ -108,7 +108,15 @@
       "lv": "LV",
       "accuracy": "độ chính xác",
       "p_value": "giá trị p",
-      "range": "{{from}}–{{to}} (bước {{step}})"
+      "range": "{{from}}–{{to}} (bước {{step}})",
+      "penalty": "Mức phạt",
+      "add_try": "Thử nhiều giá trị trong {{name}}",
+      "remove": "Bỏ {{name}}",
+      "short": {
+        "window": "Cửa sổ",
+        "deriv": "Đạo hàm",
+        "polyorder": "Bậc"
+      }
     },
     "exec_group": {
       "best_of": "Tốt nhất trong",
@@ -129,7 +137,13 @@
       "allow_skip": "Được phép bỏ qua bước",
       "scaling_last": "Bước chuẩn hóa ở cuối cùng",
       "allow_none": "Có thể không dùng khối nào",
-      "ungroup": "Tách nhóm {{name}}"
+      "ungroup": "Tách nhóm {{name}}",
+      "too_deep": "Nhóm có thể nằm trong một nhóm khác, nhưng không thể lồng ba lớp.",
+      "no_wires": "Nhóm “{{name}}” không cần đường nối giữa các khối bên trong.",
+      "settings": "Thiết lập của {{name}}",
+      "unit": "1 đơn vị",
+      "add_first": "Hãy kéo các khối vào đây.",
+      "tie_hint": "Nối các bước liên quan bằng một đường dây để giảm số tổ hợp."
     },
     "click_to_run": "Nhấp để chạy.",
     "limit": {
@@ -140,14 +154,17 @@
     "edge_label_ports": "Kết nối từ {{from}} đến {{to}}: {{ports}}",
     "links": {
       "title": "Chỉnh sửa liên kết",
-      "hint": "Nhấp vào một cổng, rồi nhấp vào một cổng ở phía đối diện để nối chúng. Nhấp vào một đường để ngắt kết nối.",
       "hint_armed": "Bây giờ hãy nhấp vào một cổng của {{name}}.",
       "no_match": "Không có gì trong {{name}} phù hợp.",
       "disconnect": "Ngắt kết nối {{channel}}",
       "disconnect_all": "Ngắt kết nối tất cả",
       "reset": "Đặt lại mặc định",
-      "done": "Xong"
-    }
+      "done": "Xong",
+      "hint_drag": "Kéo từ một cổng sang cổng khác, hoặc nhấp vào cả hai cổng để nối chúng. Nhấp vào một đường để ngắt kết nối."
+    },
+    "drop_files": "Thả tệp vào đây để nhập",
+    "test_set_twice": "Kiểm định chỉ nhận một tập kiểm tra.",
+    "test_refused": "Hãy thả một phép kiểm định lên khối Kiểm định hoặc lên mô hình."
   },
   "state": {
     "part_failed": "Không hiển thị được phần này do lỗi của VibeChem. Công việc của bạn vẫn an toàn. Hãy dùng Trợ giúp → Báo cáo sự cố để báo cho chúng tôi.",
@@ -2235,7 +2252,10 @@
         "size": "Kích thước",
         "title": "Kiểm tra trước"
       },
-      "rows": "Số hàng"
+      "rows": "Số hàng",
+      "add_from_pipeline": "Thêm bảng từ pipeline…",
+      "no_finished_blocks": "Hãy chạy một khối biểu đồ hoặc kết quả để thêm bảng.",
+      "add_failed": "Không thể thêm bảng: {{reason}}"
     },
     "signal_absorbance": "Độ hấp thụ",
     "signal_reflectance": "Độ phản xạ",
@@ -2638,6 +2658,15 @@
       "best_of": "Thử các khối bên trong theo mọi thứ tự, kể cả khi bỏ bớt, rồi giữ cách tốt nhất.",
       "one_of": "Thử từng khối bên trong rồi giữ khối tốt nhất.",
       "all_of": "Dùng tất cả các khối bên trong, luôn theo thứ tự này."
+    },
+    "test": {
+      "kfold": "Kiểm định chéo 5-fold",
+      "repeated_kfold": "k-fold lặp lại",
+      "group_kfold": "k-fold theo nhóm",
+      "loo": "Bỏ từng mẫu",
+      "monte_carlo": "Monte Carlo",
+      "test_set": "Tập kiểm tra",
+      "permutation": "Kiểm định hoán vị"
     }
   },
   "project": {
@@ -2657,7 +2686,15 @@
       "saved": "Đã lưu"
     },
     "untitled": "Dự án chưa đặt tên",
-    "unsaved": "Chưa lưu"
+    "unsaved": "Chưa lưu",
+    "saved_to": "Đã lưu dự án vào {{path}}",
+    "confirm": {
+      "message": "Lưu dự án chưa đặt tên?",
+      "detail": "Dữ liệu, pipeline và kết quả của nó sẽ bị mất nếu bạn không lưu.",
+      "save": "Lưu dự án…",
+      "discard": "Bỏ",
+      "cancel": "Hủy"
+    }
   },
   "engine": {
     "restarting": "Phần tính toán dừng bất ngờ. Đang khởi động lại…",
@@ -2770,7 +2807,15 @@
     "ungroup": "Tách nhóm",
     "auto_run_default": "Tự động",
     "auto_run_always": "Luôn tự động chạy",
-    "auto_run_never": "Luôn chờ chạy"
+    "auto_run_never": "Luôn chờ chạy",
+    "edit_links": "Chỉnh sửa liên kết…",
+    "wire": "Thao tác kết nối",
+    "run_group": "Chạy nhóm",
+    "unfold_group": "Mở rộng",
+    "fold_group": "Thu gọn",
+    "group_kind": "Loại nhóm",
+    "duplicate_group": "Nhân bản nhóm",
+    "disconnect": "Ngắt kết nối"
   },
   "selection": {
     "label": "Sắp xếp các khối đã chọn",
@@ -2786,7 +2831,6 @@
   },
   "region": {
     "default_group": "Nhóm {{n}}",
-    "default_frame": "Khung {{n}}",
     "blocks_one": "{{count}} khối",
     "blocks_other": "{{count}} khối",
     "run_group": "Chạy nhóm {{name}}",
@@ -2813,10 +2857,13 @@
     "confirm": {
       "title": "Đóng {{name}}?",
       "message": "Pipeline sẽ được chuyển vào thùng rác. Kết quả chưa lưu sẽ bị mất.",
-      "cancel": "Hủy"
+      "cancel": "Hủy",
+      "running": "Vẫn còn một phép tính đang chạy trong đó. Đóng lại sẽ dừng phép tính đó."
     },
     "more": "Pipeline khác: {{n}}",
-    "template_saved": "“{{name}}” đã được lưu làm pipeline mẫu."
+    "template_saved": "“{{name}}” đã được lưu làm pipeline mẫu.",
+    "rename_named": "Đổi tên {{name}}",
+    "trashed": "Đã chuyển {{name}} vào thùng rác"
   },
   "templates": {
     "new": "Tạo từ pipeline mẫu",
@@ -2898,7 +2945,10 @@
     "help_range": "Cho phép",
     "help_default": "Mặc định",
     "help_rule": "Quy tắc",
-    "help_unit": "Đơn vị"
+    "help_unit": "Đơn vị",
+    "try_free": "1 lần khớp thử tất cả LV",
+    "try_times": "×{{n, number}} giá trị",
+    "try_shortened": "Đã giữ {{n, number}} trên {{total, number}} giá trị, gồm giá trị đầu và cuối."
   },
   "jobs": {
     "title": "Các lần chạy",
@@ -3073,7 +3123,12 @@
       "comma": "Dấu phẩy (,)",
       "semicolon": "Dấu chấm phẩy (;)",
       "tab": "Tab",
-      "space": "Dấu cách"
+      "space": "Dấu cách",
+      "header_row": "Hàng tiêu đề",
+      "header_none": "Không có hàng tiêu đề",
+      "header_row_one": "Hàng 1",
+      "header_custom": "Hàng tùy chỉnh",
+      "header_index": "Số hàng tiêu đề"
     },
     "orientation_reason": {
       "strictly_monotonic_first_column": "Cột đầu có vẻ là trục của phổ."
@@ -3091,9 +3146,10 @@
     "sheets": {
       "title": "Trang tính",
       "include": "Nhập trang tính {{sheet}}",
-      "apply": "Đặt các trang tính khác giống như vậy",
       "applied_one": "Đã đặt giống vậy cho {{count, number}} trang tính khác.",
-      "applied_other": "Đã đặt giống vậy cho {{count, number}} trang tính khác."
+      "applied_other": "Đã đặt giống vậy cho {{count, number}} trang tính khác.",
+      "apply_matching": "Áp dụng cho các trang tính có cùng cột",
+      "applied_none": "Không có trang tính nào khác có cùng các cột."
     },
     "submit_sheets": "Nhập {{count, number}} trang tính",
     "submit_samples_one": "Nhập {{count, number}} mẫu",
@@ -3108,7 +3164,8 @@
       "y_one": "Giá trị tham chiếu (Y): {{names}}.",
       "y_other": "Giá trị tham chiếu (Y): {{names}}.",
       "class": "Lớp: {{names}}.",
-      "more": "{{count, number}} cột khác"
+      "more": "{{count, number}} cột khác",
+      "missing": "{{count}} giá trị thiếu"
     },
     "same_ids_in_files": "Các tệp có cùng mã mẫu. Nếu chúng nói về cùng các mẫu, hãy chọn “Cùng các mẫu”.",
     "use_as_replicate": "Dùng cột này làm mẫu lặp",
@@ -3171,7 +3228,8 @@
       "expand": "Hiện các cột",
       "fold": "Ẩn các cột",
       "show_more": "Hiện thêm (còn ẩn {{count, number}})",
-      "spectrum": "Phổ của hàng {{row}}, {{range}}"
+      "spectrum": "Phổ của hàng {{row}}, {{range}}",
+      "missing_pct": "{{pct}}% thiếu"
     },
     "read_in": "Đã đọc trong {{seconds}} giây",
     "type": {
@@ -3180,7 +3238,8 @@
       "date": "ngày",
       "number": "số",
       "text": "văn bản"
-    }
+    },
+    "drop_here": "Thả tệp vào đây để nhập"
   },
   "metrics": {
     "undefined": "Không tính được",
@@ -3360,7 +3419,10 @@
   },
   "titlebar": {
     "project_folder": "Thư mục dự án",
-    "save_failed": "Lưu thất bại"
+    "save_failed": "Lưu thất bại",
+    "show_in_folder": "Hiện trong thư mục",
+    "folder_not_shown": "Không thể mở thư mục. Thư mục có thể đã bị di chuyển hoặc xóa.",
+    "save_untitled": "Dự án này chưa được lưu. Nhấp để chọn thư mục cho nó."
   },
   "topbar": {
     "import_menu": "Cách khác để đưa dữ liệu vào",
@@ -3369,7 +3431,9 @@
     "open": "Mở",
     "open_menu": "Tùy chọn dự án khác",
     "save_export": "Lưu & Xuất",
-    "save_menu": "Tùy chọn lưu và xuất"
+    "save_menu": "Tùy chọn lưu và xuất",
+    "to_day": "Chuyển sang giao diện ban ngày",
+    "to_night": "Chuyển sang giao diện ban đêm"
   },
   "start": {
     "welcome": "Chào mừng đến với VibeChem",
@@ -3482,7 +3546,11 @@
       "fold_errors_hint": "Mỗi chấm là sai số của một fold; vạch là sai số trên tất cả các fold.",
       "overlay_hint": "Hiển thị mô hình này trên biểu đồ dự đoán so với giá trị đo",
       "repeat_hint": "Giúp so sánh chắc chắn hơn; lần chạy sau sẽ lâu hơn.",
-      "repeat_unavailable": "Dùng khối Repeated k-fold để lặp lại các fold này."
+      "repeat_unavailable": "Dùng khối Repeated k-fold để lặp lại các fold này.",
+      "choose_group": "Khối Kiểm định",
+      "repeat_manual_auto_off": "Tự động chạy đang tắt. Hãy bấm Chạy để lặp lại các fold.",
+      "repeat_manual_limit": "So sánh này vượt quá giới hạn Tự động chạy. Hãy bấm Chạy để lặp lại các fold.",
+      "repeat_busy": "Đang có một lần chạy khác. Hãy chạy lại khi lần đó kết thúc."
     }
   },
   "viewers": {
@@ -3807,9 +3875,41 @@
       "fits_one": "tổng cộng {{count, number}} lần khớp",
       "fits_other": "tổng cộng {{count, number}} lần khớp",
       "runs_itself_one": "Tự chạy tối đa {{count, number}} vòng với dữ liệu này",
-      "runs_itself_other": "Tự chạy tối đa {{count, number}} vòng với dữ liệu này"
+      "runs_itself_other": "Tự chạy tối đa {{count, number}} vòng với dữ liệu này",
+      "group_column": "Cột nhóm",
+      "kind": {
+        "kfold": "Kiểm định chéo 5-fold",
+        "repeated_kfold": "Kiểm định chéo k-fold lặp lại",
+        "group_kfold": "Kiểm định chéo k-fold theo nhóm",
+        "venetian": "Kiểm định chéo rèm sáo",
+        "contiguous": "Kiểm định chéo đoạn liền nhau",
+        "loo": "Kiểm định chéo bỏ từng mẫu",
+        "monte_carlo": "Kiểm định chéo Monte-Carlo",
+        "from_column": "Từ một cột",
+        "test_set": "Tập kiểm tra",
+        "permutation": "Kiểm định hoán vị"
+      },
+      "kind_added": "Đã thêm",
+      "move_up": "Chuyển lên",
+      "move_down": "Chuyển xuống",
+      "edit_tests": "Đổi các phép kiểm định",
+      "add_test": "Thêm phép kiểm định",
+      "remove_inner": "Bỏ fold bên trong",
+      "nest_inner": "Thêm fold bên trong",
+      "last_test": "Kiểm định cần một phép kiểm định.",
+      "remove_test": "Bỏ",
+      "plan_folds_data": "Số fold phụ thuộc vào dữ liệu.",
+      "plan_folds_one": "Sẽ chạy {{count, number}} fold.",
+      "plan_folds_other": "Sẽ chạy {{count, number}} fold.",
+      "plan_test_column": "Một cột cho biết những mẫu nào thuộc tập kiểm tra.",
+      "plan_test": "{{share, number}} % mẫu được giữ lại làm tập kiểm tra.",
+      "plan_sketch": "Bản phác thảo. Các mẫu của bạn sẽ hiện ở đây sau khi chạy.",
+      "test_set_chooses": "Tập kiểm tra không dùng để chọn — hãy thêm fold bên trong."
     },
-    "try_several": "Thử nhiều giá trị"
+    "try_several": "Thử nhiều giá trị",
+    "previewing": "Đang xem trước",
+    "try_no_validation": "Các giá trị chưa được chọn. Hãy thêm Kiểm định.",
+    "add_validation": "Thêm Kiểm định"
   },
   "ports": {
     "figure": "Hình vẽ"
@@ -3851,7 +3951,14 @@
     "cancel": "Hủy",
     "import": "Nhập hồ sơ…",
     "export": "Xuất…",
-    "remove": "Xóa…"
+    "remove": "Xóa…",
+    "rename_save": "Lưu tên",
+    "current": "Hồ sơ: {{name}}",
+    "switch": "Đổi",
+    "imported": "Đã nhập hồ sơ",
+    "switch_now": "Đổi ngay",
+    "rename": "Đổi tên…",
+    "exported": "Đã xuất hồ sơ"
   },
   "recovery": {
     "prompt": "VibeChem đã đóng bất ngờ. Khôi phục công việc của bạn?",
@@ -3912,7 +4019,18 @@
     "no_finished": "Hãy chạy pipeline trước. Báo cáo cần ít nhất một khối đã hoàn tất.",
     "saving": "Đang lưu…",
     "type_md": "Markdown",
-    "type_pdf": "PDF"
+    "type_pdf": "PDF",
+    "canvas_snapshot": "Ảnh chụp khung vẽ",
+    "settings": "Thiết lập",
+    "versions": "Phiên bản",
+    "seed": "Số khởi tạo",
+    "number_format": "Định dạng số",
+    "significant_figures": "Chữ số có nghĩa",
+    "fixed_decimals": "Số thập phân cố định",
+    "decimal_sign": "Dấu thập phân",
+    "decimal_point": "Dấu chấm (.)",
+    "decimal_comma": "Dấu phẩy (,)",
+    "precision": "Độ chính xác"
   },
   "examples": {
     "illustrative": "Minh họa",

@@ -108,7 +108,15 @@
       "lv": "LV",
       "accuracy": "accuracy",
       "p_value": "p-value",
-      "range": "{{from}}–{{to}} (step {{step}})"
+      "range": "{{from}}–{{to}} (step {{step}})",
+      "penalty": "Penalty",
+      "add_try": "Try several values in {{name}}",
+      "remove": "Remove {{name}}",
+      "short": {
+        "window": "Window",
+        "deriv": "Derivative",
+        "polyorder": "Degree"
+      }
     },
     "exec_group": {
       "best_of": "Best of",
@@ -129,7 +137,13 @@
       "allow_skip": "Steps may be left out",
       "scaling_last": "Scaling comes last",
       "allow_none": "Using none is an option",
-      "ungroup": "Ungroup {{name}}"
+      "ungroup": "Ungroup {{name}}",
+      "too_deep": "A group can stand in another one, but not three deep.",
+      "no_wires": "{{name}} needs no wires between its blocks.",
+      "settings": "Settings of {{name}}",
+      "unit": "1 unit",
+      "add_first": "Drag blocks in here.",
+      "tie_hint": "Tie related steps with a wire to reduce combinations."
     },
     "click_to_run": "Click to run it.",
     "limit": {
@@ -140,14 +154,17 @@
     "edge_label_ports": "Connection from {{from}} to {{to}}: {{ports}}",
     "links": {
       "title": "Edit links",
-      "hint": "Click a port, then one on the other side, to connect them. Click a line to disconnect it.",
       "hint_armed": "Now click a port of {{name}}.",
       "no_match": "Nothing in {{name}} fits this.",
       "disconnect": "Disconnect {{channel}}",
       "disconnect_all": "Disconnect all",
       "reset": "Reset to default",
-      "done": "Done"
-    }
+      "done": "Done",
+      "hint_drag": "Drag from one port to another, or click both, to connect them. Click a line to disconnect it."
+    },
+    "drop_files": "Drop files here to import them",
+    "test_set_twice": "Validation takes only one test set.",
+    "test_refused": "Drop a test on Validation or on a model."
   },
   "state": {
     "part_failed": "This part cannot be shown because of a fault in VibeChem. Your work is safe. Use Help → Report a problem to tell us.",
@@ -2235,7 +2252,10 @@
         "size": "Size",
         "title": "Preflight"
       },
-      "rows": "Rows"
+      "rows": "Rows",
+      "add_from_pipeline": "Add panel from pipeline…",
+      "no_finished_blocks": "Run a plot or result block to add a panel.",
+      "add_failed": "The panel could not be added: {{reason}}"
     },
     "signal_absorbance": "Absorbance",
     "signal_reflectance": "Reflectance",
@@ -2638,6 +2658,15 @@
       "best_of": "Tries the blocks inside in every order, also without some of them, and keeps the best.",
       "one_of": "Tries each block inside and keeps the best one.",
       "all_of": "Uses all blocks inside, always in this order."
+    },
+    "test": {
+      "kfold": "5-fold CV",
+      "repeated_kfold": "Repeated k-fold",
+      "group_kfold": "Group k-fold",
+      "loo": "Leave-one-out",
+      "monte_carlo": "Monte Carlo",
+      "test_set": "Test set",
+      "permutation": "Permutation"
     }
   },
   "project": {
@@ -2657,7 +2686,15 @@
       "saved": "Saved"
     },
     "untitled": "Untitled project",
-    "unsaved": "Unsaved"
+    "unsaved": "Unsaved",
+    "saved_to": "Project saved to {{path}}",
+    "confirm": {
+      "message": "Save the untitled project?",
+      "detail": "Its data, pipelines and results are lost if you do not save it.",
+      "save": "Save project…",
+      "discard": "Discard",
+      "cancel": "Cancel"
+    }
   },
   "engine": {
     "restarting": "Calculations stopped unexpectedly. Starting them again…",
@@ -2770,7 +2807,15 @@
     "ungroup": "Ungroup",
     "auto_run_default": "Automatic",
     "auto_run_always": "Always run automatically",
-    "auto_run_never": "Always wait for Run"
+    "auto_run_never": "Always wait for Run",
+    "edit_links": "Edit links…",
+    "wire": "Connection actions",
+    "run_group": "Run group",
+    "unfold_group": "Unfold",
+    "fold_group": "Fold",
+    "group_kind": "Kind of group",
+    "duplicate_group": "Duplicate group",
+    "disconnect": "Disconnect"
   },
   "selection": {
     "label": "Arrange selected blocks",
@@ -2786,7 +2831,6 @@
   },
   "region": {
     "default_group": "Group {{n}}",
-    "default_frame": "Frame {{n}}",
     "blocks_one": "{{count}} block",
     "blocks_other": "{{count}} blocks",
     "run_group": "Run group {{name}}",
@@ -2813,10 +2857,13 @@
     "confirm": {
       "title": "Close {{name}}?",
       "message": "The pipeline goes to the recycle bin. Its unsaved results are lost.",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "running": "A calculation is still running in it. Closing stops it."
     },
     "more": "More pipelines: {{n}}",
-    "template_saved": "“{{name}}” is saved as a template."
+    "template_saved": "“{{name}}” is saved as a template.",
+    "rename_named": "Rename {{name}}",
+    "trashed": "Moved {{name}} to trash"
   },
   "templates": {
     "new": "New from template",
@@ -2898,7 +2945,10 @@
     "help_range": "Allowed",
     "help_default": "Default",
     "help_rule": "Rule",
-    "help_unit": "Unit"
+    "help_unit": "Unit",
+    "try_free": "1 fit tests all LV",
+    "try_times": "×{{n, number}} values",
+    "try_shortened": "Kept {{n, number}} of {{total, number}} values, with the first and the last."
   },
   "jobs": {
     "title": "Runs",
@@ -3073,7 +3123,12 @@
       "comma": "Comma (,)",
       "semicolon": "Semicolon (;)",
       "tab": "Tab",
-      "space": "Space"
+      "space": "Space",
+      "header_row": "Header row",
+      "header_none": "No header",
+      "header_row_one": "Row 1",
+      "header_custom": "Custom row",
+      "header_index": "Header row number"
     },
     "orientation_reason": {
       "strictly_monotonic_first_column": "The first column looks like the axis of the spectra."
@@ -3091,9 +3146,10 @@
     "sheets": {
       "title": "Sheets",
       "include": "Import sheet {{sheet}}",
-      "apply": "Set the other sheets up the same way",
       "applied_one": "{{count, number}} other sheet now has these columns.",
-      "applied_other": "{{count, number}} other sheets now have these columns."
+      "applied_other": "{{count, number}} other sheets now have these columns.",
+      "apply_matching": "Apply to matching sheets",
+      "applied_none": "No other sheet has the same columns."
     },
     "submit_sheets": "Import {{count, number}} sheets",
     "submit_samples_one": "Import {{count, number}} sample",
@@ -3108,7 +3164,8 @@
       "y_one": "Reference value (Y): {{names}}.",
       "y_other": "Reference values (Y): {{names}}.",
       "class": "Class: {{names}}.",
-      "more": "{{count, number}} more"
+      "more": "{{count, number}} more",
+      "missing": "{{count}} missing"
     },
     "same_ids_in_files": "The files hold the same sample IDs. If they describe the same samples, choose “The same samples”.",
     "use_as_replicate": "Use the column as replicate",
@@ -3171,7 +3228,8 @@
       "expand": "Show columns",
       "fold": "Hide columns",
       "show_more": "Show more ({{count, number}} hidden)",
-      "spectrum": "Spectrum of row {{row}}, {{range}}"
+      "spectrum": "Spectrum of row {{row}}, {{range}}",
+      "missing_pct": "{{pct}}% missing"
     },
     "read_in": "Read in {{seconds}} s",
     "type": {
@@ -3180,7 +3238,8 @@
       "date": "date",
       "number": "number",
       "text": "text"
-    }
+    },
+    "drop_here": "Drop files to import"
   },
   "metrics": {
     "undefined": "Cannot be calculated",
@@ -3360,7 +3419,10 @@
   },
   "titlebar": {
     "project_folder": "Project folder",
-    "save_failed": "Save failed"
+    "save_failed": "Save failed",
+    "show_in_folder": "Show in folder",
+    "folder_not_shown": "The folder could not be opened. It may have been moved or deleted.",
+    "save_untitled": "This project is not saved yet. Click to choose a folder for it."
   },
   "topbar": {
     "import_menu": "More ways to bring in data",
@@ -3369,7 +3431,9 @@
     "open": "Open",
     "open_menu": "More project options",
     "save_export": "Save & Export",
-    "save_menu": "Save and export options"
+    "save_menu": "Save and export options",
+    "to_day": "Switch to day theme",
+    "to_night": "Switch to night theme"
   },
   "start": {
     "welcome": "Welcome to VibeChem",
@@ -3482,7 +3546,11 @@
       "fold_errors_hint": "Each dot is the error on one fold; the line is the error over all folds.",
       "overlay_hint": "Show this model in a predicted against measured plot",
       "repeat_hint": "Makes the comparison more reliable; the next run may take a long time.",
-      "repeat_unavailable": "Use a Repeated k-fold block to repeat these folds."
+      "repeat_unavailable": "Use a Repeated k-fold block to repeat these folds.",
+      "choose_group": "Validation block",
+      "repeat_manual_auto_off": "Auto-run is off. Press Run to repeat the folds.",
+      "repeat_manual_limit": "This comparison is over the Auto-run limit. Press Run to repeat the folds.",
+      "repeat_busy": "A run is already in progress. Run again when it finishes."
     }
   },
   "viewers": {
@@ -3807,9 +3875,41 @@
       "fits_one": "{{count, number}} fit in total",
       "fits_other": "{{count, number}} fits in total",
       "runs_itself_one": "Runs by itself up to {{count, number}} round with this data",
-      "runs_itself_other": "Runs by itself up to {{count, number}} rounds with this data"
+      "runs_itself_other": "Runs by itself up to {{count, number}} rounds with this data",
+      "group_column": "Group column",
+      "kind": {
+        "kfold": "5-fold CV",
+        "repeated_kfold": "Repeated k-fold",
+        "group_kfold": "Group k-fold",
+        "venetian": "Venetian blinds",
+        "contiguous": "Contiguous blocks",
+        "loo": "Leave-one-out",
+        "monte_carlo": "Monte Carlo",
+        "from_column": "From a column",
+        "test_set": "Test set",
+        "permutation": "Permutation"
+      },
+      "kind_added": "Already added",
+      "move_up": "Move up",
+      "move_down": "Move down",
+      "edit_tests": "Change the tests",
+      "add_test": "Add test",
+      "remove_inner": "Remove inner folds",
+      "nest_inner": "Add inner folds",
+      "last_test": "Validation needs one test.",
+      "remove_test": "Remove",
+      "plan_folds_data": "The number of folds depends on the data.",
+      "plan_folds_one": "{{count, number}} fold will run.",
+      "plan_folds_other": "{{count, number}} folds will run.",
+      "plan_test_column": "A column says which samples are the test set.",
+      "plan_test": "{{share, number}} % of the samples are held out as the test set.",
+      "plan_sketch": "Sketch. Your own samples appear here after a run.",
+      "test_set_chooses": "Test set cannot choose — add folds inside."
     },
-    "try_several": "Try several"
+    "try_several": "Try several",
+    "previewing": "Previewing",
+    "try_no_validation": "Values are not chosen yet. Add Validation.",
+    "add_validation": "Add Validation"
   },
   "ports": {
     "figure": "Figure"
@@ -3851,7 +3951,14 @@
     "cancel": "Cancel",
     "import": "Import profile…",
     "export": "Export…",
-    "remove": "Delete…"
+    "remove": "Delete…",
+    "rename_save": "Save name",
+    "current": "Profile: {{name}}",
+    "switch": "Switch",
+    "imported": "Profile imported",
+    "switch_now": "Switch now",
+    "rename": "Rename…",
+    "exported": "Profile exported"
   },
   "recovery": {
     "prompt": "VibeChem closed unexpectedly. Restore your work?",
@@ -3912,7 +4019,18 @@
     "no_finished": "Run the pipeline first. A report needs at least one finished block.",
     "saving": "Saving…",
     "type_md": "Markdown",
-    "type_pdf": "PDF"
+    "type_pdf": "PDF",
+    "canvas_snapshot": "Canvas snapshot",
+    "settings": "Settings",
+    "versions": "Versions",
+    "seed": "Random seed",
+    "number_format": "Number format",
+    "significant_figures": "Significant figures",
+    "fixed_decimals": "Fixed decimals",
+    "decimal_sign": "Decimal sign",
+    "decimal_point": "Point (.)",
+    "decimal_comma": "Comma (,)",
+    "precision": "Precision"
   },
   "examples": {
     "illustrative": "Illustrative",

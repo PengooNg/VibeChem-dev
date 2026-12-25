@@ -108,7 +108,15 @@
       "lv": "潜变量",
       "accuracy": "准确率",
       "p_value": "p 值",
-      "range": "{{from}}–{{to}}（步长 {{step}}）"
+      "range": "{{from}}–{{to}}（步长 {{step}}）",
+      "penalty": "惩罚",
+      "add_try": "在 {{name}} 中尝试多个值",
+      "remove": "移除 {{name}}",
+      "short": {
+        "window": "窗口",
+        "deriv": "导数",
+        "polyorder": "次数"
+      }
     },
     "exec_group": {
       "best_of": "择优",
@@ -129,7 +137,13 @@
       "allow_skip": "可以省略步骤",
       "scaling_last": "标度化放在最后",
       "allow_none": "可以一个都不用",
-      "ungroup": "取消分组 {{name}}"
+      "ungroup": "取消分组 {{name}}",
+      "too_deep": "组可以放在另一个组里，但不能嵌套三层。",
+      "no_wires": "“{{name}}”中的模块之间不需要连线。",
+      "settings": "“{{name}}”的设置",
+      "unit": "1 个单元",
+      "add_first": "请将模块拖入此处。",
+      "tie_hint": "用连线连接相关步骤以减少组合。"
     },
     "click_to_run": "点击即可运行。",
     "limit": {
@@ -140,14 +154,17 @@
     "edge_label_ports": "从 {{from}} 到 {{to}} 的连接：{{ports}}",
     "links": {
       "title": "编辑连接",
-      "hint": "先点击一个端口，再点击另一侧的端口即可连接。点击连线即可断开。",
       "hint_armed": "现在点击“{{name}}”的一个端口。",
       "no_match": "“{{name}}”中没有匹配项。",
       "disconnect": "断开 {{channel}}",
       "disconnect_all": "全部断开",
       "reset": "恢复默认",
-      "done": "完成"
-    }
+      "done": "完成",
+      "hint_drag": "从一个端口拖到另一个端口，或依次点击两个端口即可连接。点击连线即可断开。"
+    },
+    "drop_files": "将文件拖放到此处以导入",
+    "test_set_twice": "验证只能包含一个测试集。",
+    "test_refused": "请将检验拖到验证模块或模型上。"
   },
   "state": {
     "part_failed": "由于 VibeChem 的故障，无法显示此部分。您的工作内容没有丢失。请通过“帮助”→“报告问题”告诉我们。",
@@ -2235,7 +2252,10 @@
         "size": "尺寸",
         "title": "导出前检查"
       },
-      "rows": "行"
+      "rows": "行",
+      "add_from_pipeline": "从流程添加面板…",
+      "no_finished_blocks": "请运行绘图或结果模块以添加面板。",
+      "add_failed": "无法添加面板：{{reason}}"
     },
     "signal_absorbance": "吸光度",
     "signal_reflectance": "反射率",
@@ -2638,6 +2658,15 @@
       "best_of": "以各种顺序尝试其中的模块，也尝试省略部分模块，并保留最佳方案。",
       "one_of": "逐个尝试其中的模块，并保留最佳的一个。",
       "all_of": "使用其中的全部模块，并始终按此顺序。"
+    },
+    "test": {
+      "kfold": "5 折交叉验证",
+      "repeated_kfold": "重复 k 折",
+      "group_kfold": "分组 k 折",
+      "loo": "留一法",
+      "monte_carlo": "蒙特卡罗",
+      "test_set": "测试集",
+      "permutation": "置换检验"
     }
   },
   "project": {
@@ -2657,7 +2686,15 @@
       "saved": "已保存"
     },
     "untitled": "未命名项目",
-    "unsaved": "未保存"
+    "unsaved": "未保存",
+    "saved_to": "项目已保存到 {{path}}",
+    "confirm": {
+      "message": "是否保存未命名项目？",
+      "detail": "如果不保存，其中的数据、流程和结果将会丢失。",
+      "save": "保存项目…",
+      "discard": "放弃",
+      "cancel": "取消"
+    }
   },
   "engine": {
     "restarting": "计算意外停止，正在重新启动…",
@@ -2770,7 +2807,15 @@
     "ungroup": "取消分组",
     "auto_run_default": "自动",
     "auto_run_always": "始终自动运行",
-    "auto_run_never": "始终等待运行"
+    "auto_run_never": "始终等待运行",
+    "edit_links": "编辑连接…",
+    "wire": "连接操作",
+    "run_group": "运行组",
+    "unfold_group": "展开",
+    "fold_group": "折叠",
+    "group_kind": "组类型",
+    "duplicate_group": "复制组",
+    "disconnect": "断开连接"
   },
   "selection": {
     "label": "排列所选模块",
@@ -2786,7 +2831,6 @@
   },
   "region": {
     "default_group": "组 {{n}}",
-    "default_frame": "框 {{n}}",
     "blocks_one": "{{count}} 个模块",
     "blocks_other": "{{count}} 个模块",
     "run_group": "运行组 {{name}}",
@@ -2813,10 +2857,13 @@
     "confirm": {
       "title": "关闭 {{name}}？",
       "message": "该流程将移入回收站，其未保存的结果会丢失。",
-      "cancel": "取消"
+      "cancel": "取消",
+      "running": "其中仍有计算在运行。关闭将停止该计算。"
     },
     "more": "更多流程：{{n}}",
-    "template_saved": "“{{name}}”已保存为模板。"
+    "template_saved": "“{{name}}”已保存为模板。",
+    "rename_named": "重命名 {{name}}",
+    "trashed": "已将 {{name}} 移入回收站"
   },
   "templates": {
     "new": "从模板新建",
@@ -2898,7 +2945,10 @@
     "help_range": "允许范围",
     "help_default": "默认值",
     "help_rule": "规则",
-    "help_unit": "单位"
+    "help_unit": "单位",
+    "try_free": "1 次拟合测试全部潜变量",
+    "try_times": "×{{n, number}} 个值",
+    "try_shortened": "在 {{total, number}} 个值中保留了 {{n, number}} 个（含首尾值）。"
   },
   "jobs": {
     "title": "运行记录",
@@ -3073,7 +3123,12 @@
       "comma": "逗号 (,)",
       "semicolon": "分号 (;)",
       "tab": "制表符",
-      "space": "空格"
+      "space": "空格",
+      "header_row": "标题行",
+      "header_none": "无标题行",
+      "header_row_one": "第 1 行",
+      "header_custom": "自定义行",
+      "header_index": "标题行号"
     },
     "orientation_reason": {
       "strictly_monotonic_first_column": "第一列看起来是光谱的坐标轴。"
@@ -3091,9 +3146,10 @@
     "sheets": {
       "title": "工作表",
       "include": "导入工作表 {{sheet}}",
-      "apply": "其他工作表也这样设置",
       "applied_one": "另外 {{count, number}} 个工作表已同样设置。",
-      "applied_other": "另外 {{count, number}} 个工作表已同样设置。"
+      "applied_other": "另外 {{count, number}} 个工作表已同样设置。",
+      "apply_matching": "应用到列相同的工作表",
+      "applied_none": "没有其他工作表具有相同的列。"
     },
     "submit_sheets": "导入 {{count, number}} 个工作表",
     "submit_samples_one": "导入 {{count, number}} 个样品",
@@ -3108,7 +3164,8 @@
       "y_one": "参考值 (Y)：{{names}}。",
       "y_other": "参考值 (Y)：{{names}}。",
       "class": "类别：{{names}}。",
-      "more": "另外 {{count, number}} 列"
+      "more": "另外 {{count, number}} 列",
+      "missing": "{{count}} 个缺失"
     },
     "same_ids_in_files": "这些文件含有相同的样品 ID。如果它们描述的是同一批样品，请选择“相同的样品”。",
     "use_as_replicate": "将此列用作重复测定",
@@ -3171,7 +3228,8 @@
       "expand": "显示各列",
       "fold": "隐藏各列",
       "show_more": "显示更多（已隐藏 {{count, number}} 项）",
-      "spectrum": "第 {{row}} 行的光谱，{{range}}"
+      "spectrum": "第 {{row}} 行的光谱，{{range}}",
+      "missing_pct": "{{pct}}% 缺失"
     },
     "read_in": "读取用时 {{seconds}} 秒",
     "type": {
@@ -3180,7 +3238,8 @@
       "date": "日期",
       "number": "数值",
       "text": "文本"
-    }
+    },
+    "drop_here": "将文件拖放到此处以导入"
   },
   "metrics": {
     "undefined": "无法计算",
@@ -3360,7 +3419,10 @@
   },
   "titlebar": {
     "project_folder": "项目文件夹",
-    "save_failed": "保存失败"
+    "save_failed": "保存失败",
+    "show_in_folder": "在文件夹中显示",
+    "folder_not_shown": "无法打开文件夹。它可能已被移动或删除。",
+    "save_untitled": "此项目尚未保存。点击为其选择文件夹。"
   },
   "topbar": {
     "import_menu": "更多导入数据的方式",
@@ -3369,7 +3431,9 @@
     "open": "打开",
     "open_menu": "更多项目选项",
     "save_export": "保存与导出",
-    "save_menu": "保存和导出选项"
+    "save_menu": "保存和导出选项",
+    "to_day": "切换到日间主题",
+    "to_night": "切换到夜间主题"
   },
   "start": {
     "welcome": "欢迎使用 VibeChem",
@@ -3482,7 +3546,11 @@
       "fold_errors_hint": "每个点是一折的误差，竖线是全部折的误差。",
       "overlay_hint": "在预测值对实测值图中显示此模型",
       "repeat_hint": "使比较更可靠，但下次运行时间更长。",
-      "repeat_unavailable": "使用“重复 k 折”模块可重复这些折划分。"
+      "repeat_unavailable": "使用“重复 k 折”模块可重复这些折划分。",
+      "choose_group": "验证模块",
+      "repeat_manual_auto_off": "自动运行已关闭。请点击“运行”重复分折。",
+      "repeat_manual_limit": "此比较超出自动运行上限。请点击“运行”重复分折。",
+      "repeat_busy": "已有一次运行正在进行。请在完成后再次运行。"
     }
   },
   "viewers": {
@@ -3807,9 +3875,41 @@
       "fits_one": "共 {{count, number}} 次拟合",
       "fits_other": "共 {{count, number}} 次拟合",
       "runs_itself_one": "在此数据下，不超过 {{count, number}} 轮时自动运行。",
-      "runs_itself_other": "在此数据下，不超过 {{count, number}} 轮时自动运行。"
+      "runs_itself_other": "在此数据下，不超过 {{count, number}} 轮时自动运行。",
+      "group_column": "分组列",
+      "kind": {
+        "kfold": "5 折交叉验证",
+        "repeated_kfold": "重复 k 折交叉验证",
+        "group_kfold": "分组 k 折交叉验证",
+        "venetian": "百叶窗交叉验证",
+        "contiguous": "连续块交叉验证",
+        "loo": "留一法交叉验证",
+        "monte_carlo": "蒙特卡罗交叉验证",
+        "from_column": "来自某一列",
+        "test_set": "测试集",
+        "permutation": "置换检验"
+      },
+      "kind_added": "已添加",
+      "move_up": "上移",
+      "move_down": "下移",
+      "edit_tests": "更改检验",
+      "add_test": "添加检验",
+      "remove_inner": "移除内层折",
+      "nest_inner": "添加内层折",
+      "last_test": "验证需要一个检验。",
+      "remove_test": "移除",
+      "plan_folds_data": "折数取决于数据。",
+      "plan_folds_one": "将运行 {{count, number}} 折。",
+      "plan_folds_other": "将运行 {{count, number}} 折。",
+      "plan_test_column": "由某一列指明哪些样品属于测试集。",
+      "plan_test": "{{share, number}}% 的样品留作测试集。",
+      "plan_sketch": "示意图。运行后，您的样品会显示在这里。",
+      "test_set_chooses": "测试集不能用于选择——请添加内层折。"
     },
-    "try_several": "尝试多个值"
+    "try_several": "尝试多个值",
+    "previewing": "预览中",
+    "try_no_validation": "尚未选定数值。请添加验证。",
+    "add_validation": "添加验证"
   },
   "ports": {
     "figure": "图片"
@@ -3851,7 +3951,14 @@
     "cancel": "取消",
     "import": "导入配置档案…",
     "export": "导出…",
-    "remove": "删除…"
+    "remove": "删除…",
+    "rename_save": "保存名称",
+    "current": "配置档案：{{name}}",
+    "switch": "切换",
+    "imported": "已导入配置档案",
+    "switch_now": "立即切换",
+    "rename": "重命名…",
+    "exported": "已导出配置档案"
   },
   "recovery": {
     "prompt": "VibeChem 意外关闭。是否恢复您的工作？",
@@ -3912,7 +4019,18 @@
     "no_finished": "请先运行流水线。报告需要至少一个已完成的模块。",
     "saving": "正在保存…",
     "type_md": "Markdown",
-    "type_pdf": "PDF"
+    "type_pdf": "PDF",
+    "canvas_snapshot": "画布快照",
+    "settings": "设置",
+    "versions": "版本",
+    "seed": "随机种子",
+    "number_format": "数字格式",
+    "significant_figures": "有效数字位数",
+    "fixed_decimals": "固定小数位数",
+    "decimal_sign": "小数分隔符",
+    "decimal_point": "点号 (.)",
+    "decimal_comma": "逗号 (,)",
+    "precision": "精度"
   },
   "examples": {
     "illustrative": "示意数据",

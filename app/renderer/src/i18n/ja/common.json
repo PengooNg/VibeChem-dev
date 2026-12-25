@@ -108,7 +108,15 @@
       "lv": "LV",
       "accuracy": "正解率",
       "p_value": "p 値",
-      "range": "{{from}}–{{to}}（刻み {{step}}）"
+      "range": "{{from}}–{{to}}（刻み {{step}}）",
+      "penalty": "ペナルティ",
+      "add_try": "{{name}} で複数の値を試す",
+      "remove": "{{name}} を削除",
+      "short": {
+        "window": "窓幅",
+        "deriv": "微分",
+        "polyorder": "次数"
+      }
     },
     "exec_group": {
       "best_of": "最良の組",
@@ -129,7 +137,13 @@
       "allow_skip": "ステップを省いてもよい",
       "scaling_last": "スケーリングを最後にする",
       "allow_none": "どれも使わない選択肢を含める",
-      "ungroup": "「{{name}}」のグループを解除"
+      "ungroup": "「{{name}}」のグループを解除",
+      "too_deep": "グループは別のグループの中に入れられますが、3 重にはできません。",
+      "no_wires": "「{{name}}」内のブロック同士をつなぐ線は要りません。",
+      "settings": "「{{name}}」の設定",
+      "unit": "1 ユニット",
+      "add_first": "ここにブロックをドラッグしてください。",
+      "tie_hint": "関連するステップを線でつなぐと、組み合わせを減らせます。"
     },
     "click_to_run": "クリックして実行します。",
     "limit": {
@@ -140,14 +154,17 @@
     "edge_label_ports": "{{from}} から {{to}} への接続：{{ports}}",
     "links": {
       "title": "リンクを編集",
-      "hint": "ポートをクリックしてから反対側のポートをクリックすると接続できます。線をクリックすると切断できます。",
       "hint_armed": "次に「{{name}}」のポートをクリックしてください。",
       "no_match": "「{{name}}」に一致するものはありません。",
       "disconnect": "{{channel}} を切断",
       "disconnect_all": "すべて切断",
       "reset": "既定に戻す",
-      "done": "完了"
-    }
+      "done": "完了",
+      "hint_drag": "ポートから別のポートへドラッグするか、両方のポートをクリックすると接続できます。線をクリックすると切断できます。"
+    },
+    "drop_files": "ここにファイルをドロップして読み込む",
+    "test_set_twice": "検証ブロックに置けるテストセットは 1 つだけです。",
+    "test_refused": "テストは検証ブロックまたはモデルにドロップしてください。"
   },
   "state": {
     "part_failed": "VibeChem の不具合のため、この部分を表示できません。作業内容は失われていません。「ヘルプ」→「問題を報告」からお知らせください。",
@@ -2235,7 +2252,10 @@
         "size": "サイズ",
         "title": "プリフライト"
       },
-      "rows": "行数"
+      "rows": "行数",
+      "add_from_pipeline": "パイプラインからパネルを追加…",
+      "no_finished_blocks": "グラフまたは結果ブロックを実行すると、パネルを追加できます。",
+      "add_failed": "パネルを追加できませんでした：{{reason}}"
     },
     "signal_absorbance": "吸光度",
     "signal_reflectance": "反射率",
@@ -2638,6 +2658,15 @@
       "best_of": "中のブロックをあらゆる順序で、一部を省いた場合も試し、最良のものを使います。",
       "one_of": "中のブロックを 1 つずつ試し、最良の 1 つを使います。",
       "all_of": "中のブロックをすべて、必ずこの順序で使います。"
+    },
+    "test": {
+      "kfold": "5 分割交差検証",
+      "repeated_kfold": "反復 k 分割",
+      "group_kfold": "グループ k 分割",
+      "loo": "一個抜き",
+      "monte_carlo": "モンテカルロ",
+      "test_set": "テストセット",
+      "permutation": "置換検定"
     }
   },
   "project": {
@@ -2657,7 +2686,15 @@
       "saved": "保存済み"
     },
     "untitled": "無題のプロジェクト",
-    "unsaved": "未保存"
+    "unsaved": "未保存",
+    "saved_to": "プロジェクトを {{path}} に保存しました",
+    "confirm": {
+      "message": "無題のプロジェクトを保存しますか？",
+      "detail": "保存しない場合、そのデータ、パイプライン、結果は失われます。",
+      "save": "プロジェクトを保存…",
+      "discard": "破棄",
+      "cancel": "キャンセル"
+    }
   },
   "engine": {
     "restarting": "計算が予期せず止まりました。再開しています…",
@@ -2770,7 +2807,15 @@
     "ungroup": "グループを解除",
     "auto_run_default": "自動",
     "auto_run_always": "常に自動実行する",
-    "auto_run_never": "常に実行を待つ"
+    "auto_run_never": "常に実行を待つ",
+    "edit_links": "リンクを編集…",
+    "wire": "接続の操作",
+    "run_group": "グループを実行",
+    "unfold_group": "展開",
+    "fold_group": "折りたたむ",
+    "group_kind": "グループの種類",
+    "duplicate_group": "グループを複製",
+    "disconnect": "切断"
   },
   "selection": {
     "label": "選択したブロックを整列",
@@ -2786,7 +2831,6 @@
   },
   "region": {
     "default_group": "グループ {{n}}",
-    "default_frame": "フレーム {{n}}",
     "blocks_one": "{{count}} ブロック",
     "blocks_other": "{{count}} ブロック",
     "run_group": "グループ {{name}} を実行",
@@ -2813,10 +2857,13 @@
     "confirm": {
       "title": "{{name}} を閉じますか？",
       "message": "パイプラインはごみ箱に移動します。保存していない結果は失われます。",
-      "cancel": "キャンセル"
+      "cancel": "キャンセル",
+      "running": "まだ計算が実行中です。閉じるとその計算は停止します。"
     },
     "more": "ほかのパイプライン：{{n}}",
-    "template_saved": "「{{name}}」をテンプレートとして保存しました。"
+    "template_saved": "「{{name}}」をテンプレートとして保存しました。",
+    "rename_named": "{{name}} の名前を変更",
+    "trashed": "{{name}} をごみ箱に移動しました"
   },
   "templates": {
     "new": "テンプレートから新規作成",
@@ -2898,7 +2945,10 @@
     "help_range": "許可範囲",
     "help_default": "既定値",
     "help_rule": "条件",
-    "help_unit": "単位"
+    "help_unit": "単位",
+    "try_free": "1 回のフィットで全 LV を試す",
+    "try_times": "×{{n, number}} 個の値",
+    "try_shortened": "{{total, number}} 個のうち {{n, number}} 個の値（最初と最後を含む）を残しました。"
   },
   "jobs": {
     "title": "実行履歴",
@@ -3073,7 +3123,12 @@
       "comma": "カンマ (,)",
       "semicolon": "セミコロン (;)",
       "tab": "タブ",
-      "space": "スペース"
+      "space": "スペース",
+      "header_row": "見出し行",
+      "header_none": "見出し行なし",
+      "header_row_one": "1 行目",
+      "header_custom": "指定した行",
+      "header_index": "見出し行番号"
     },
     "orientation_reason": {
       "strictly_monotonic_first_column": "先頭の列がスペクトルの軸とみられます。"
@@ -3091,9 +3146,10 @@
     "sheets": {
       "title": "シート",
       "include": "シート {{sheet}} を読み込む",
-      "apply": "ほかのシートも同じ設定にする",
       "applied_one": "ほかの {{count, number}} シートも同じ設定にしました。",
-      "applied_other": "ほかの {{count, number}} シートも同じ設定にしました。"
+      "applied_other": "ほかの {{count, number}} シートも同じ設定にしました。",
+      "apply_matching": "同じ列のシートに適用",
+      "applied_none": "同じ列のほかのシートはありません。"
     },
     "submit_sheets": "{{count, number}} シートを読み込む",
     "submit_samples_one": "{{count, number}} サンプルを読み込む",
@@ -3108,7 +3164,8 @@
       "y_one": "参照値 (Y)：{{names}}。",
       "y_other": "参照値 (Y)：{{names}}。",
       "class": "クラス：{{names}}。",
-      "more": "ほか {{count, number}} 件"
+      "more": "ほか {{count, number}} 件",
+      "missing": "{{count}} 件欠測"
     },
     "same_ids_in_files": "どのファイルにも同じサンプル ID があります。同じサンプルのデータなら「同じサンプル」を選んでください。",
     "use_as_replicate": "この列を反復測定として使う",
@@ -3171,7 +3228,8 @@
       "expand": "列を表示",
       "fold": "列を隠す",
       "show_more": "さらに表示（残り {{count, number}} 列）",
-      "spectrum": "{{row}} 行目のスペクトル、{{range}}"
+      "spectrum": "{{row}} 行目のスペクトル、{{range}}",
+      "missing_pct": "{{pct}}% 欠測"
     },
     "read_in": "{{seconds}} 秒で読み取りました",
     "type": {
@@ -3180,7 +3238,8 @@
       "date": "日付",
       "number": "数値",
       "text": "文字列"
-    }
+    },
+    "drop_here": "ここにファイルをドロップして読み込む"
   },
   "metrics": {
     "undefined": "計算できません",
@@ -3360,7 +3419,10 @@
   },
   "titlebar": {
     "project_folder": "プロジェクトのフォルダー",
-    "save_failed": "保存に失敗しました"
+    "save_failed": "保存に失敗しました",
+    "show_in_folder": "フォルダーで表示",
+    "folder_not_shown": "フォルダーを開けませんでした。移動または削除された可能性があります。",
+    "save_untitled": "このプロジェクトはまだ保存されていません。クリックして保存先のフォルダーを選んでください。"
   },
   "topbar": {
     "import_menu": "データを取り込むその他の方法",
@@ -3369,7 +3431,9 @@
     "open": "開く",
     "open_menu": "その他のプロジェクト操作",
     "save_export": "保存と書き出し",
-    "save_menu": "保存と書き出しのオプション"
+    "save_menu": "保存と書き出しのオプション",
+    "to_day": "昼のテーマに切り替え",
+    "to_night": "夜のテーマに切り替え"
   },
   "start": {
     "welcome": "VibeChem へようこそ",
@@ -3482,7 +3546,11 @@
       "fold_errors_hint": "点は各フォールドの誤差、線は全フォールドの誤差です。",
       "overlay_hint": "このモデルを予測値と実測値のグラフに表示",
       "repeat_hint": "比較がより確かになりますが、次の実行に時間がかかります。",
-      "repeat_unavailable": "このフォールドを繰り返すには、反復 k 分割 CV ブロックを使ってください。"
+      "repeat_unavailable": "このフォールドを繰り返すには、反復 k 分割 CV ブロックを使ってください。",
+      "choose_group": "検証ブロック",
+      "repeat_manual_auto_off": "自動実行はオフです。「実行」を押してフォールドを繰り返してください。",
+      "repeat_manual_limit": "この比較は自動実行の上限を超えています。「実行」を押してフォールドを繰り返してください。",
+      "repeat_busy": "すでに実行中です。完了してからもう一度実行してください。"
     }
   },
   "viewers": {
@@ -3807,9 +3875,41 @@
       "fits_one": "合計 {{count, number}} 回フィット",
       "fits_other": "合計 {{count, number}} 回フィット",
       "runs_itself_one": "このデータでは最大 {{count, number}} ラウンドまで自動実行します。",
-      "runs_itself_other": "このデータでは最大 {{count, number}} ラウンドまで自動実行します。"
+      "runs_itself_other": "このデータでは最大 {{count, number}} ラウンドまで自動実行します。",
+      "group_column": "グループ列",
+      "kind": {
+        "kfold": "5 分割交差検証",
+        "repeated_kfold": "反復 k 分割交差検証",
+        "group_kfold": "グループ k 分割交差検証",
+        "venetian": "ベネチアンブラインド交差検証",
+        "contiguous": "連続ブロック交差検証",
+        "loo": "一個抜き交差検証",
+        "monte_carlo": "モンテカルロ交差検証",
+        "from_column": "列から",
+        "test_set": "テストセット",
+        "permutation": "置換検定"
+      },
+      "kind_added": "追加済み",
+      "move_up": "上へ移動",
+      "move_down": "下へ移動",
+      "edit_tests": "テストを変更",
+      "add_test": "テストを追加",
+      "remove_inner": "内側のフォールドを削除",
+      "nest_inner": "内側のフォールドを追加",
+      "last_test": "検証にはテストが 1 つ必要です。",
+      "remove_test": "削除",
+      "plan_folds_data": "フォールド数はデータによって決まります。",
+      "plan_folds_one": "{{count, number}} フォールドを実行します。",
+      "plan_folds_other": "{{count, number}} フォールドを実行します。",
+      "plan_test_column": "どのサンプルがテストセットかを列で指定します。",
+      "plan_test": "サンプルの {{share, number}} % をテストセットとして取り分けます。",
+      "plan_sketch": "概略図です。実行すると、ここに自分のサンプルが表示されます。",
+      "test_set_chooses": "テストセットは選択に使えません。内側のフォールドを追加してください。"
     },
-    "try_several": "複数の値を試す"
+    "try_several": "複数の値を試す",
+    "previewing": "プレビュー中",
+    "try_no_validation": "値はまだ選ばれていません。検証を追加してください。",
+    "add_validation": "検証を追加"
   },
   "ports": {
     "figure": "図"
@@ -3851,7 +3951,14 @@
     "cancel": "キャンセル",
     "import": "プロフィールを読み込む…",
     "export": "書き出す…",
-    "remove": "削除…"
+    "remove": "削除…",
+    "rename_save": "名前を保存",
+    "current": "プロフィール：{{name}}",
+    "switch": "切り替え",
+    "imported": "プロフィールを読み込みました",
+    "switch_now": "今すぐ切り替える",
+    "rename": "名前を変更…",
+    "exported": "プロフィールを書き出しました"
   },
   "recovery": {
     "prompt": "VibeChem が予期せず終了しました。作業を復元しますか？",
@@ -3912,7 +4019,18 @@
     "no_finished": "先にパイプラインを実行してください。レポートには完了したブロックが少なくとも 1 つ必要です。",
     "saving": "保存中…",
     "type_md": "Markdown",
-    "type_pdf": "PDF"
+    "type_pdf": "PDF",
+    "canvas_snapshot": "キャンバスのスナップショット",
+    "settings": "設定",
+    "versions": "バージョン",
+    "seed": "乱数シード",
+    "number_format": "数値の書式",
+    "significant_figures": "有効桁数",
+    "fixed_decimals": "小数桁を固定",
+    "decimal_sign": "小数点の記号",
+    "decimal_point": "ピリオド (.)",
+    "decimal_comma": "カンマ (,)",
+    "precision": "精度"
   },
   "examples": {
     "illustrative": "説明用",
