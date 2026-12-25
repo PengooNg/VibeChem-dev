@@ -1442,14 +1442,22 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
     );
   }, [focusNodeRequest]);
 
+  // A block dropped onto an empty app creates a scratch tab; skip the tab-open fit so it stays put.
+  const skipNextTabFit = useRef(false);
+
   // Showing another tab: its own viewport, else fit its blocks (after they are measured).
   useEffect(() => {
     if (!ready) return;
+    if (skipNextTabFit.current) {
+      skipNextTabFit.current = false;
+      return;
+    }
+    const hadBlocks = usePipeline.getState().nodes.length > 0;
     const frame = requestAnimationFrame(() => {
       const view = useTabs.getState().views[active ?? ""];
       if (view !== undefined) void flow.current?.setViewport(view);
-      // A fit without blocks would wait for the first one, and take it away from where it is dropped.
-      else if (usePipeline.getState().nodes.length > 0) void flow.current?.fitView(FIT);
+      else if (hadBlocks && usePipeline.getState().nodes.length > 0)
+        void flow.current?.fitView(FIT);
     });
     return () => {
       cancelAnimationFrame(frame);
@@ -2535,6 +2543,7 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
             return;
           }
           const client = { x: event.clientX, y: event.clientY };
+          if (useProject.getState().project === null) skipNextTabFit.current = true;
           withProject(() => {
             newestDrop.current(entryId, client);
           });
