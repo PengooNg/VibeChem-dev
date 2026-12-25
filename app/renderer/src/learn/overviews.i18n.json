@@ -74,11 +74,11 @@
         "title": "Which variable selection?",
         "intro": "Each method keeps a part of the spectrum and drops the rest.",
         "text": {
-          "vip": "A quick first screen: keeps positions with a VIP above the limit (usually 1). Similar positions stay together.",
-          "selectivity_ratio": "Keeps positions that follow Y clearly and carry little else.",
-          "jackknife": "Keeps positions whose PLS coefficient hardly changes when samples are left out.",
+          "vip": "A quick first screen: keeps wavelengths / wavenumbers with a VIP above the limit (usually 1). Similar wavelengths / wavenumbers stay together.",
+          "selectivity_ratio": "Keeps wavelengths / wavenumbers that follow Y clearly and carry little else.",
+          "jackknife": "Keeps wavelengths / wavenumbers whose PLS coefficient hardly changes when samples are left out.",
           "ipls": "Whole contiguous bands that are easy to interpret.",
-          "spa": "A few positions that differ as much as possible, for multiple linear regression.",
+          "spa": "A few wavelengths / wavenumbers that differ as much as possible, for multiple linear regression.",
           "cars": "A small selection found by a random search. Report the random seed with it."
         },
         "rule": "Put the selection before the model and connect a Validation block, so that it is repeated in every fold. Compare the result with the model on the whole spectrum. Selectivity ratio, Jackknife, SPA and CARS need exactly one Y column."
@@ -90,9 +90,9 @@
           "pls": "The usual first choice for spectra.",
           "pcr": "Like PLS, but the components come from the spectra alone, so it can need more of them.",
           "ridge": "Keeps the whole spectrum and makes the coefficients small and steady.",
-          "lasso": "Keeps only a few positions and sets all other coefficients to zero.",
-          "elastic_net": "Like Lasso, but keeps groups of similar positions together.",
-          "mlr": "A few chosen positions or band areas, with more samples than variables."
+          "lasso": "Keeps only a few wavelengths / wavenumbers and sets all other coefficients to zero.",
+          "elastic_net": "Like Lasso, but keeps groups of similar wavelengths / wavenumbers together.",
+          "mlr": "A few chosen wavelengths / wavenumbers or band areas, with more samples than variables."
         },
         "rule": "Start with PLS. Change only if another model is clearly better on the same folds (see Model comparison)."
       },
@@ -186,11 +186,11 @@
         "title": "どの変数選択を使う？",
         "intro": "どの方法も、スペクトルの一部を残して残りを外します。",
         "text": {
-          "vip": "手早い最初の絞り込み。VIP が限界値（ふつう 1）より高い位置を残します。似た位置はまとめて残ります。",
-          "selectivity_ratio": "Y とはっきり連動し、ほかの情報をあまり含まない位置を残します。",
-          "jackknife": "サンプルを除いても PLS の係数がほとんど変わらない位置を残します。",
+          "vip": "手早い最初の絞り込み。VIP が限界値（ふつう 1）より高い波長 / 波数を残します。似た波長 / 波数はまとめて残ります。",
+          "selectivity_ratio": "Y とはっきり連動し、ほかの情報をあまり含まない波長 / 波数を残します。",
+          "jackknife": "サンプルを除いても PLS の係数がほとんど変わらない波長 / 波数を残します。",
           "ipls": "解釈しやすい連続したバンドがほしい場合。",
-          "spa": "重回帰に使う、互いにできるだけ違う少数の位置を選びます。",
+          "spa": "重回帰に使う、互いにできるだけ違う少数の波長 / 波数を選びます。",
           "cars": "ランダムな探索で見つける少数の選択。乱数シードも一緒に報告してください。"
         },
         "rule": "変数選択はモデルの前に置き、検証ブロックを接続します。そうすると、フォールドごとに選択がやり直されます。スペクトル全体のモデルとも比べてください。選択比、ジャックナイフ、SPA、CARS には Y 列がちょうど 1 つ必要です。"
@@ -202,9 +202,9 @@
           "pls": "スペクトルで最初に試すモデルです。",
           "pcr": "PLS に似ていますが、成分をスペクトルだけから作るため、多く必要になることがあります。",
           "ridge": "スペクトル全体を残し、係数を小さく安定させます。",
-          "lasso": "少数の位置だけを残し、ほかの係数はすべてゼロにします。",
-          "elastic_net": "Lasso に似ていますが、似た位置はまとめて残します。",
-          "mlr": "選んだ少数の位置やバンド面積を使い、サンプルが変数より多い場合。"
+          "lasso": "少数の波長 / 波数だけを残し、ほかの係数はすべてゼロにします。",
+          "elastic_net": "Lasso に似ていますが、似た波長 / 波数はまとめて残します。",
+          "mlr": "選んだ少数の波長 / 波数やバンド面積を使い、サンプルが変数より多い場合。"
         },
         "rule": "まず PLS から始めます。同じ分割で別のモデルが明らかに良い場合だけ変えてください（モデル比較を参照）。"
       },
@@ -298,11 +298,11 @@
         "title": "Chọn biến bằng cách nào?",
         "intro": "Mỗi phương pháp giữ lại một phần của phổ và bỏ phần còn lại.",
         "text": {
-          "vip": "Sàng lọc nhanh ban đầu: giữ các vị trí có VIP trên ngưỡng (thường là 1). Các vị trí giống nhau cùng được giữ.",
-          "selectivity_ratio": "Giữ các vị trí đi theo Y rõ rệt và ít mang thông tin khác.",
-          "jackknife": "Giữ các vị trí có hệ số PLS hầu như không đổi khi để riêng một số mẫu.",
+          "vip": "Sàng lọc nhanh ban đầu: giữ các bước sóng / số sóng có VIP trên ngưỡng (thường là 1). Các bước sóng / số sóng giống nhau cùng được giữ.",
+          "selectivity_ratio": "Giữ các bước sóng / số sóng đi theo Y rõ rệt và ít mang thông tin khác.",
+          "jackknife": "Giữ các bước sóng / số sóng có hệ số PLS hầu như không đổi khi để riêng một số mẫu.",
           "ipls": "Các dải liên tục, dễ diễn giải.",
-          "spa": "Vài vị trí khác nhau nhiều nhất có thể, dùng cho hồi quy tuyến tính bội.",
+          "spa": "Vài bước sóng / số sóng khác nhau nhiều nhất có thể, dùng cho hồi quy tuyến tính bội.",
           "cars": "Một lựa chọn nhỏ tìm được bằng tìm kiếm ngẫu nhiên. Hãy báo cáo kèm số khởi tạo."
         },
         "rule": "Hãy đặt khối chọn biến trước mô hình và kết nối khối Kiểm định để việc chọn được lặp lại trong từng fold. So kết quả với mô hình trên toàn phổ. Tỷ số chọn lọc, Jackknife, SPA và CARS cần đúng một cột Y."
@@ -314,9 +314,9 @@
           "pls": "Lựa chọn đầu tiên thường dùng cho phổ.",
           "pcr": "Giống PLS, nhưng thành phần chỉ lấy từ phổ nên có thể cần nhiều hơn.",
           "ridge": "Giữ toàn phổ và làm các hệ số nhỏ, ổn định.",
-          "lasso": "Chỉ giữ vài vị trí và đặt mọi hệ số khác bằng 0.",
-          "elastic_net": "Giống Lasso nhưng giữ các vị trí giống nhau cùng nhau.",
-          "mlr": "Vài vị trí hoặc diện tích dải đã chọn, với số mẫu nhiều hơn số biến."
+          "lasso": "Chỉ giữ vài bước sóng / số sóng và đặt mọi hệ số khác bằng 0.",
+          "elastic_net": "Giống Lasso nhưng giữ các bước sóng / số sóng giống nhau cùng nhau.",
+          "mlr": "Vài bước sóng / số sóng hoặc diện tích dải đã chọn, với số mẫu nhiều hơn số biến."
         },
         "rule": "Bắt đầu với PLS. Chỉ đổi khi mô hình khác tốt hơn rõ rệt trên cùng các fold (xem So sánh mô hình)."
       },

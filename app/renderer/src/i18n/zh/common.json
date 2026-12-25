@@ -22,7 +22,8 @@
       "run_disabled": "请先打开项目并添加模块。",
       "stop": "停止运行并关闭自动运行"
     },
-    "auto_run": "自动运行"
+    "auto_run": "自动运行",
+    "export_report": "导出报告…"
   },
   "execution": {
     "refuse": {
@@ -188,16 +189,16 @@
       },
       "interpolate": {
         "title": "插值",
-        "tip": "将所有光谱放到新的坐标轴上：所连接数据集的坐标轴，或等间距的位置。当光谱的测量位置不同时使用。",
+        "tip": "将所有光谱放到新的坐标轴上：所连接数据集的坐标轴，或等间距的波长 / 波数。当光谱的测量波长 / 波数不同时使用。",
         "search": "插值, 重采样, 坐标轴, 网格, 等间距, 公共轴, interpolate, resample, axis, grid, linspace, common axis",
         "params": {
           "target": "新坐标轴",
-          "target.tip": "采用连接到第二个输入的数据集的位置，或在您设定的两个位置之间等间距取点。",
+          "target.tip": "采用连接到第二个输入的数据集的波长 / 波数，或在您设定的两个波长 / 波数之间等间距取点。",
           "target.options.second_input": "所连接数据集的坐标轴",
           "target.options.linspace": "等间距",
-          "start": "起始位置",
+          "start": "起始波长 / 波数",
           "start.tip": "等间距坐标轴的起点。",
-          "stop": "终止位置",
+          "stop": "终止波长 / 波数",
           "stop.tip": "等间距坐标轴的终点。",
           "n_points": "点数",
           "n_points.tip": "点数越多，保留的细节越多，但不会超过实际测量的信息。点数过少可能丢失窄谱带。",
@@ -207,7 +208,7 @@
           "kind.options.nearest": "最近的点",
           "kind.options.cubic": "平滑曲线（三次）",
           "fill_mode": "数据范围外或空缺处",
-          "fill_mode.tip": "新位置周围没有测量值时的处理方式：留空、延长曲线，或使用最近的测量值。",
+          "fill_mode.tip": "新波长 / 波数周围没有测量值时的处理方式：留空、延长曲线，或使用最近的测量值。",
           "fill_mode.options.extrapolate": "延长曲线",
           "fill_mode.options.nan": "留空",
           "fill_mode.options.edge": "使用最近的值"
@@ -244,7 +245,7 @@
         "tip": "填补光谱中的缺失值，或去除含缺失值的样品或变量。填补值只由训练样品计算。",
         "search": "缺失值, NaN, 填补, 填充, 空缺, 删除行, 删除列, 检测, missing, impute, fill, gap, drop rows, drop columns, detect",
         "params": {
-          "action": "处理方式",
+          "action": "操作",
           "action.tip": "填补可保留所有样品和变量。去除样品会使数据集变小；去除变量会在光谱中留下空缺。",
           "action.options.impute": "填补",
           "action.options.remove_rows": "去除样品",
@@ -495,13 +496,13 @@
           "method.tip": "“突变”可找到向上或向下的尖峰。“窄峰”只能找到向上的尖峰，其宽度以坐标轴单位设定。",
           "method.options.whitaker_hayes": "突变 (Whitaker–Hayes)",
           "method.options.coca_lopez": "窄峰 (Coca-López)",
-          "max_width": "最大尖峰宽度",
+          "max_width": "尖峰最大宽度（点数）",
           "max_width.tip": "值越大，越能去除较宽的尖峰，但可能削去窄的真实谱带。",
           "threshold": "检测阈值",
           "threshold.tip": "较低的值也能检出小尖峰，但可能削去尖锐的真实谱带。若真实谱带的峰尖被削，请调高。",
-          "window": "修复所用的邻近点",
+          "window": "替换窗口",
           "window.tip": "用每侧多少个正常点的均值来替换尖峰。点数少更贴近光谱，点数多噪声更小。",
-          "width": "最大尖峰宽度",
+          "width": "尖峰最大宽度（轴单位）",
           "width.tip": "半高处宽度小于此值的峰视为尖峰。值越大，越能去除较宽的尖峰，但可能削去窄的真实谱带。",
           "prominence": "最小尖峰高度",
           "prominence.tip": "峰要高出周围多少才算尖峰。设为 0 时，VibeChem 会自动采用每条光谱噪声的 7 倍作为阈值。"
@@ -565,7 +566,7 @@
           "linkage.options.single": "最近的样品对",
           "linkage.options.weighted": "加权平均",
           "metric": "光谱间距离",
-          "metric.tip": "欧氏距离逐个位置比较信号，因此强度有影响。相关和余弦只比较光谱形状，忽略强弱。",
+          "metric.tip": "欧氏距离逐个波长 / 波数比较信号，因此强度有影响。相关和余弦只比较光谱形状，忽略强弱。",
           "metric.options.euclidean": "欧氏距离",
           "metric.options.correlation": "相关距离",
           "metric.options.cosine": "余弦距离",
@@ -603,14 +604,14 @@
       },
       "correlation": {
         "title": "相关性",
-        "tip": "显示每个位置的信号随 Y 升降的程度。也可以比较样品之间或位置之间的相关性。",
+        "tip": "显示每个波长 / 波数的信号随 Y 升降的程度。也可以比较样品之间或波长 / 波数之间的相关性。",
         "search": "相关性, 相关系数, 相关光谱, 热图, 矩阵, correlation, pearson, spearman, correlation spectrum, heatmap, matrix, r",
         "params": {
           "mode": "比较对象",
-          "mode.tip": "与 Y 比较，可找出光谱中随参考值变化的位置。比较样品可发现近乎重复或异常的样品，比较位置可发现一起变化的谱带。",
-          "mode.options.spectrum": "每个位置与 Y",
+          "mode.tip": "与 Y 比较，可找出光谱中随参考值变化的波长 / 波数。比较样品可发现近乎重复或异常的样品，比较波长 / 波数可发现一起变化的谱带。",
+          "mode.options.spectrum": "每个波长 / 波数与 Y",
           "mode.options.samples": "样品之间",
-          "mode.options.variables": "位置之间",
+          "mode.options.variables": "波长 / 波数之间",
           "method": "相关类型",
           "method.tip": "Pearson 衡量与直线的吻合程度。Spearman 只使用数值的秩次，因此也能发现弯曲的趋势，且较少受单个极端样品影响。",
           "method.options.pearson": "Pearson（直线关系）",
@@ -619,7 +620,7 @@
       },
       "snr": {
         "title": "分组信噪比",
-        "tip": "逐个位置比较重复测定，显示哪里信号清晰、哪里以噪声为主。需要有重复测定。",
+        "tip": "逐个波长 / 波数比较重复测定，显示哪里信号清晰、哪里以噪声为主。需要有重复测定。",
         "search": "信噪比, 噪声, 重复测定, 重复样, 平行样, 标准差, 质量, SNR, signal to noise, noise, replicates, standard deviation, quality",
         "params": {
           "output": "计算内容",
@@ -643,7 +644,7 @@
       },
       "integrate": {
         "title": "谱带积分",
-        "tip": "测量所标记谱带的面积、高度或位置，每条光谱每个谱带得到一个值。适用于孤立谱带和谱带比值。",
+        "tip": "测量所标记谱带的面积、高度或波长 / 波数，每条光谱每个谱带得到一个值。适用于孤立谱带和谱带比值。",
         "search": "积分, 谱带积分, 峰面积, 峰高, 峰位, 梯形法, integrate, band integration, peak area, peak height, peak position, trapezoid",
         "params": {
           "method": "测量内容",
@@ -660,7 +661,7 @@
           "ranges": "谱带",
           "ranges.tip": "每个谱带在结果表中对应一列。",
           "baseline_ranges": "基线的起点和终点",
-          "baseline_ranges.tip": "每个谱带设两个位置，基线就是它们之间的直线。不设置时，直线从光谱一端连到另一端。"
+          "baseline_ranges.tip": "每个谱带设两个波长 / 波数，基线就是它们之间的直线。不设置时，直线从光谱一端连到另一端。"
         }
       }
     },
@@ -677,7 +678,7 @@
           "n_components_mode.options.search_max": "由验证选择，不超过此数",
           "n_components_mode.options.fixed": "固定为此数",
           "scale": "将光谱和 Y 标度化为单位方差",
-          "scale.tip": "关闭时，光谱和 Y 只做均值中心化，这是光谱的常用做法。开启时，每个位置和每个 Y 列的权重相同，弱信号区域的噪声也会被放大。",
+          "scale.tip": "关闭时，光谱和 Y 只做均值中心化，这是光谱的常用做法。开启时，每个波长 / 波数和每个 Y 列的权重相同，弱信号区域的噪声也会被放大。",
           "algorithm": "算法",
           "algorithm.tip": "两种计算模型的方法。只有一个 Y 列时预测相同；有多个 Y 列时可能略有差别。",
           "algorithm.options.nipals": "NIPALS",
@@ -715,7 +716,7 @@
       },
       "mlr": {
         "title": "多元线性回归",
-        "tip": "由少数选定的位置或谱带面积预测参考值，每个变量一个系数。样品数必须多于变量数，因此请先选择或截取变量。",
+        "tip": "由少数选定的波长 / 波数或谱带面积预测参考值，每个变量一个系数。样品数必须多于变量数，因此请先选择或截取变量。",
         "search": "MLR, 多元线性回归, 普通最小二乘, 回归, multiple linear regression, ordinary least squares, OLS, regression",
         "params": {}
       },
@@ -730,11 +731,11 @@
       },
       "lasso": {
         "title": "Lasso 回归",
-        "tip": "只用少数位置预测参考值：较弱的系数会变为零。惩罚强度请由验证来选择。",
+        "tip": "只用少数波长 / 波数预测参考值：较弱的系数会变为零。惩罚强度请由验证来选择。",
         "search": "Lasso, L1, 稀疏回归, 变量选择, 变量筛选, 回归, 校正, sparse regression, variable selection, regression, calibration",
         "params": {
           "alpha": "惩罚强度",
-          "alpha.tip": "越强，留在模型中的位置越少，但预测值会偏向平均值。越弱，保留的位置越多，也更容易拟合噪声。",
+          "alpha.tip": "越强，留在模型中的波长 / 波数越少，但预测值会偏向平均值。越弱，保留的波长 / 波数越多，也更容易拟合噪声。",
           "max_iter": "最大迭代次数",
           "max_iter.tip": "计算在这么多步后停止。如果出现模型未收敛的警告，请增大此值。"
         }
@@ -742,13 +743,13 @@
       "elastic_net": {
         "title": "弹性网络回归",
         "short_title": "弹性网络",
-        "tip": "Lasso 与 Ridge 的结合：去掉较弱的位置，但把相似的相邻位置一起保留。惩罚强度和 Lasso 比例请由验证来选择。",
+        "tip": "Lasso 与 Ridge 的结合：去掉较弱的波长 / 波数，但把相似的相邻波长 / 波数一起保留。惩罚强度和 Lasso 比例请由验证来选择。",
         "search": "弹性网络, L1, L2, 正则化回归, 稀疏, 回归, 校正, Elastic Net, elastic net, regularised regression, sparse, regression, calibration",
         "params": {
           "alpha": "惩罚强度",
           "alpha.tip": "越强，系数越少、越小，但预测值会偏向平均值。越弱，拟合越贴近数据，但更容易拟合噪声。",
           "l1_ratio": "Lasso 比例",
-          "l1_ratio.tip": "接近 1 时类似 Lasso，只保留少数单个位置。数值较低时会保留整组相似的位置。",
+          "l1_ratio.tip": "接近 1 时类似 Lasso，只保留少数单个波长 / 波数。数值较低时会保留整组相似的波长 / 波数。",
           "max_iter": "最大迭代次数",
           "max_iter.tip": "计算在这么多步后停止。如果出现模型未收敛的警告，请增大此值。"
         }
@@ -1334,7 +1335,7 @@
           "criterion": "阈值的确定方式",
           "criterion.tip": "F 检验根据样品数和显著性水平确定阈值。选择“自定义”时，由您决定严格程度。",
           "criterion.options.f_test": "F 检验",
-          "criterion.options.threshold": "自定义",
+          "criterion.options.threshold": "自定义阈值",
           "alpha": "显著性水平",
           "alpha.tip": "值越小越严格，保留的变量越少。",
           "threshold": "最小选择性比率",
@@ -1409,9 +1410,9 @@
           "n_components_mode.options.fixed": "固定为此数",
           "n_segments": "交叉验证折数",
           "n_segments.tip": "为评估每种选择而将样品分成多少份。折数越多，样品利用越充分，但耗时更长；同一样品组的重复测定始终在一起。",
-          "n_runs": "步数",
+          "n_runs": "蒙特卡洛运行次数",
           "n_runs.tip": "步数越多，缩减越慢，尝试的组合越多，但耗时更长。",
-          "sample_ratio": "每步所用样品的比例",
+          "sample_ratio": "采样比例",
           "sample_ratio.tip": "每一步随机抽取多少训练样品。比例越小，各步差异越大；同一样品组的重复测定始终在一起。",
           "seed": "随机种子",
           "seed.tip": "相同的数字会重现相同的随机抽取。可换几个数字，看选择结果是否相近。"
@@ -1421,15 +1422,15 @@
     "stats": {
       "describe": {
         "title": "描述性统计",
-        "tip": "按组列出某个 Y 列、元数据列或光谱上某一位置的均值、离散程度、中位数和范围。用于在划分或建模之前了解数据。",
+        "tip": "按组列出某个 Y 列、元数据列或光谱上某一波长 / 波数的均值、离散程度、中位数和范围。用于在划分或建模之前了解数据。",
         "search": "描述, 汇总, 统计, 均值, 标准差, 中位数, 四分位数, 置信区间, 偏度, 峰度, describe, summary, statistics, mean, standard deviation, median, quartiles, confidence interval, skewness, kurtosis",
         "params": {
           "target": "数值",
           "target.options.y": "参考值 (Y)",
           "target.options.metadata": "元数据列",
-          "target.options.wavelength": "光谱上的一个位置",
+          "target.options.wavelength": "光谱上的一个波长 / 波数",
           "column": "列",
-          "wavelength": "坐标轴位置",
+          "wavelength": "坐标轴波长 / 波数",
           "group_by": "分组依据",
           "group_by.options.all": "全部样品合为一组",
           "group_by.options.classes": "类别",
@@ -1450,9 +1451,9 @@
           "target": "数值",
           "target.options.y": "参考值 (Y)",
           "target.options.metadata": "元数据列",
-          "target.options.wavelength": "光谱上的一个位置",
+          "target.options.wavelength": "光谱上的一个波长 / 波数",
           "column": "列",
-          "wavelength": "坐标轴位置",
+          "wavelength": "坐标轴波长 / 波数",
           "group_by": "分组依据",
           "group_by.options.classes": "类别",
           "group_by.options.group_ids": "样品组",
@@ -1484,9 +1485,9 @@
           "target": "数值",
           "target.options.y": "参考值 (Y)",
           "target.options.metadata": "元数据列",
-          "target.options.wavelength": "光谱上的一个位置",
+          "target.options.wavelength": "光谱上的一个波长 / 波数",
           "column": "列",
-          "wavelength": "坐标轴位置",
+          "wavelength": "坐标轴波长 / 波数",
           "group_by": "分组依据",
           "group_by.options.classes": "类别",
           "group_by.options.group_ids": "样品组",
@@ -1506,12 +1507,12 @@
           "factor_b_column": "第二因素的列",
           "popmean": "比较值",
           "equal_var": "假设方差相等",
-          "alternative": "检验方向",
-          "alternative.options.two-sided": "任意差异",
-          "alternative.options.less": "较小的值",
-          "alternative.options.greater": "较大的值",
+          "alternative": "备择假设",
+          "alternative.options.two-sided": "双侧",
+          "alternative.options.less": "小于",
+          "alternative.options.greater": "大于",
           "ss_type": "平方和类型",
-          "ss_type.options.1": "I 型（受因素顺序影响）",
+          "ss_type.options.1": "I 型（序贯）",
           "ss_type.options.2": "II 型",
           "ss_type.options.3": "III 型",
           "tukey_hsd": "比较所有组对（Tukey）"
@@ -1527,9 +1528,9 @@
           "target": "数值",
           "target.options.y": "参考值 (Y)",
           "target.options.metadata": "元数据列",
-          "target.options.wavelength": "光谱上的一个位置",
+          "target.options.wavelength": "光谱上的一个波长 / 波数",
           "column": "列",
-          "wavelength": "坐标轴位置",
+          "wavelength": "坐标轴波长 / 波数",
           "group_by": "分组依据",
           "group_by.options.classes": "类别",
           "group_by.options.group_ids": "样品组",
@@ -1540,38 +1541,38 @@
           "test.options.mann_whitney": "两组（Mann–Whitney）",
           "test.options.wilcoxon": "配对（Wilcoxon）",
           "test.options.kruskal": "两组或更多（Kruskal–Wallis）",
-          "alternative": "检验方向",
-          "alternative.options.two-sided": "任意差异",
-          "alternative.options.less": "较小的值",
-          "alternative.options.greater": "较大的值"
+          "alternative": "备择假设",
+          "alternative.options.two-sided": "双侧",
+          "alternative.options.less": "小于",
+          "alternative.options.greater": "大于"
         }
       },
       "correlation": {
         "title": "相关性检验",
-        "tip": "检验样品的两个性质是否同升同降，例如某一位置的信号与蛋白质含量。如需一次分析整条光谱，请使用“$t(blocks.explore.correlation.title)”。",
+        "tip": "检验样品的两个性质是否同升同降，例如某一波长 / 波数的信号与蛋白质含量。如需一次分析整条光谱，请使用“$t(blocks.explore.correlation.title)”。",
         "search": "相关性, 关联, 显著性, p 值, correlation, Pearson, Spearman, association, significance, p-value",
         "params": {
           "method.tip": "Pearson 寻找直线关系，对异常值敏感。Spearman 只使用数值的秩次，因此也能识别持续上升或下降的曲线关系。",
           "alpha.tip": "p 值低于此水平时，相关视为显著。水平越低，误报越少，但越容易漏掉真实关系。",
-          "method": "相关类型",
-          "method.options.pearson": "线性（Pearson）",
-          "method.options.spearman": "数值秩次（Spearman）",
+          "method": "相关方法",
+          "method.options.pearson": "Pearson（线性）",
+          "method.options.spearman": "Spearman（秩）",
           "x_target": "第一组数值",
           "x_target.options.y": "参考值 (Y)",
           "x_target.options.metadata": "元数据列",
-          "x_target.options.wavelength": "光谱上的一个位置",
+          "x_target.options.wavelength": "光谱上的一个波长 / 波数",
           "x_column": "第一组数值的列",
-          "x_wavelength": "第一组数值的位置",
+          "x_wavelength": "第一组数值的波长 / 波数",
           "y_target": "第二组数值",
           "y_target.options.y": "参考值 (Y)",
           "y_target.options.metadata": "元数据列",
-          "y_target.options.wavelength": "光谱上的一个位置",
+          "y_target.options.wavelength": "光谱上的一个波长 / 波数",
           "y_column": "第二组数值的列",
-          "y_wavelength": "第二组数值的位置",
-          "alternative": "检验方向",
-          "alternative.options.two-sided": "任意相关",
-          "alternative.options.less": "负相关",
-          "alternative.options.greater": "正相关",
+          "y_wavelength": "第二组数值的波长 / 波数",
+          "alternative": "备择假设",
+          "alternative.options.two-sided": "双侧",
+          "alternative.options.less": "小于",
+          "alternative.options.greater": "大于",
           "confidence": "置信水平",
           "alpha": "显著性水平"
         }
@@ -1601,9 +1602,9 @@
           "legend_position.options.inside": "图内",
           "legend_position.options.none": "无图例",
           "legend_size": "图例字号",
-          "x_title": "横轴标题",
-          "y_title": "纵轴标题",
-          "title_distance": "标题与图的间距",
+          "x_title": "X 轴标题",
+          "y_title": "Y 轴标题",
+          "title_distance": "标题间距",
           "subplot_titles": "各子图标题（以逗号分隔）",
           "selected_rows": "突出显示的样品",
           "color_by": "着色依据",
@@ -1644,13 +1645,13 @@
           "legend_position.options.inside": "图内",
           "legend_position.options.none": "无图例",
           "legend_size": "图例字号",
-          "x_title": "横轴标题",
-          "y_title": "纵轴标题",
-          "title_distance": "标题与图的间距",
+          "x_title": "X 轴标题",
+          "y_title": "Y 轴标题",
+          "title_distance": "标题间距",
           "subplot_titles": "各子图标题（以逗号分隔）",
           "selected_rows": "突出显示的样品",
-          "preset": "绘制内容",
-          "preset.options.custom": "自选列",
+          "preset": "绘图预设",
+          "preset.options.custom": "自定义列",
           "preset.options.pca_scores": "PCA 得分",
           "preset.options.predicted_vs_measured": "预测值对实测值",
           "x": "横轴",
@@ -1658,7 +1659,7 @@
           "color_by": "着色依据",
           "size_by": "点大小依据",
           "label_by": "点的标签",
-          "subplot_by": "子图依据"
+          "subplot_by": "分面依据"
         }
       },
       "box": {
@@ -1684,9 +1685,9 @@
           "legend_position.options.inside": "图内",
           "legend_position.options.none": "无图例",
           "legend_size": "图例字号",
-          "x_title": "横轴标题",
-          "y_title": "纵轴标题",
-          "title_distance": "标题与图的间距",
+          "x_title": "X 轴标题",
+          "y_title": "Y 轴标题",
+          "title_distance": "标题间距",
           "subplot_titles": "各子图标题（以逗号分隔）",
           "selected_rows": "突出显示的样品",
           "value": "数值",
@@ -1695,7 +1696,7 @@
           "show_mean": "显示均值",
           "notch": "在中位数处显示缺口",
           "notch.tip": "如果两个箱体的缺口不重叠，它们的中位数很可能不同。",
-          "subplot_by": "子图依据"
+          "subplot_by": "分面依据"
         }
       },
       "violin": {
@@ -1721,9 +1722,9 @@
           "legend_position.options.inside": "图内",
           "legend_position.options.none": "无图例",
           "legend_size": "图例字号",
-          "x_title": "横轴标题",
-          "y_title": "纵轴标题",
-          "title_distance": "标题与图的间距",
+          "x_title": "X 轴标题",
+          "y_title": "Y 轴标题",
+          "title_distance": "标题间距",
           "subplot_titles": "各子图标题（以逗号分隔）",
           "selected_rows": "突出显示的样品",
           "value": "数值",
@@ -1732,10 +1733,10 @@
           "bandwidth": "平滑程度",
           "bandwidth.options.scott": "自动（Scott）",
           "bandwidth.options.silverman": "自动（Silverman）",
-          "bandwidth.options.custom": "自定义",
-          "bandwidth_factor": "平滑强度",
+          "bandwidth.options.custom": "自定义系数",
+          "bandwidth_factor": "带宽",
           "bandwidth_factor.tip": "值越大，形状越平滑，但可能掩盖第二个峰。值越小，细节越多，但也会出现纯属偶然的起伏。",
-          "subplot_by": "子图依据"
+          "subplot_by": "分面依据"
         }
       },
       "distribution": {
@@ -1761,27 +1762,27 @@
           "legend_position.options.inside": "图内",
           "legend_position.options.none": "无图例",
           "legend_size": "图例字号",
-          "x_title": "横轴标题",
-          "y_title": "纵轴标题",
-          "title_distance": "标题与图的间距",
+          "x_title": "X 轴标题",
+          "y_title": "Y 轴标题",
+          "title_distance": "标题间距",
           "subplot_titles": "各子图标题（以逗号分隔）",
           "selected_rows": "突出显示的样品",
           "value": "数值",
           "group_by": "分组依据",
-          "bin_rule": "柱数",
+          "bin_rule": "分箱",
           "bin_rule.options.auto": "自动",
-          "bin_rule.options.count": "自定义",
-          "bins": "柱的数量",
+          "bin_rule.options.count": "固定数量",
+          "bins": "分箱数",
           "curve": "叠加曲线",
           "curve.options.none": "无",
           "curve.options.normal": "正态分布",
-          "curve.options.kde": "平滑形状",
+          "curve.options.kde": "核密度 (KDE)",
           "stat": "柱高",
           "stat.tip": "使用密度时，各组柱的总面积相同，因此可以比较样品数不同的组。",
           "bins.tip": "柱越多，细节越多，但看起来也越杂乱。",
           "stat.options.count": "样品数",
           "stat.options.density": "密度",
-          "subplot_by": "子图依据"
+          "subplot_by": "分面依据"
         }
       },
       "bar": {
@@ -1807,13 +1808,13 @@
           "legend_position.options.inside": "图内",
           "legend_position.options.none": "无图例",
           "legend_size": "图例字号",
-          "x_title": "横轴标题",
-          "y_title": "纵轴标题",
-          "title_distance": "标题与图的间距",
+          "x_title": "X 轴标题",
+          "y_title": "Y 轴标题",
+          "title_distance": "标题间距",
           "subplot_titles": "各子图标题（以逗号分隔）",
           "selected_rows": "突出显示的样品",
-          "preset": "绘制内容",
-          "preset.options.custom": "自选列",
+          "preset": "绘图预设",
+          "preset.options.custom": "自定义列",
           "preset.options.vip": "VIP 得分",
           "preset.options.coefficients": "回归系数",
           "value": "数值",
@@ -1826,7 +1827,7 @@
           "error.options.se": "均值的标准误 (SE)",
           "error.options.ci": "均值的置信区间",
           "confidence": "置信水平",
-          "subplot_by": "子图依据"
+          "subplot_by": "分面依据"
         }
       },
       "line": {
@@ -1852,13 +1853,13 @@
           "legend_position.options.inside": "图内",
           "legend_position.options.none": "无图例",
           "legend_size": "图例字号",
-          "x_title": "横轴标题",
-          "y_title": "纵轴标题",
-          "title_distance": "标题与图的间距",
+          "x_title": "X 轴标题",
+          "y_title": "Y 轴标题",
+          "title_distance": "标题间距",
           "subplot_titles": "各子图标题（以逗号分隔）",
           "selected_rows": "突出显示的样品",
-          "preset": "绘制内容",
-          "preset.options.custom": "自选列",
+          "preset": "绘图预设",
+          "preset.options.custom": "自定义列",
           "preset.options.loadings": "模型的载荷",
           "preset.options.rmsecv_vs_lv": "各潜变量数的 RMSECV",
           "x": "横轴",
@@ -1896,12 +1897,12 @@
           "legend_position.options.inside": "图内",
           "legend_position.options.none": "无图例",
           "legend_size": "图例字号",
-          "x_title": "横轴标题",
-          "y_title": "纵轴标题",
-          "title_distance": "标题与图的间距",
+          "x_title": "X 轴标题",
+          "y_title": "Y 轴标题",
+          "title_distance": "标题间距",
           "subplot_titles": "各子图标题（以逗号分隔）",
           "selected_rows": "突出显示的样品",
-          "content": "绘制内容",
+          "content": "内容",
           "content.options.values": "数值",
           "content.options.correlation": "各列之间的相关性",
           "columns": "列",
@@ -1938,9 +1939,9 @@
           "legend_position.options.inside": "图内",
           "legend_position.options.none": "无图例",
           "legend_size": "图例字号",
-          "x_title": "横轴标题",
-          "y_title": "纵轴标题",
-          "title_distance": "标题与图的间距",
+          "x_title": "X 轴标题",
+          "y_title": "Y 轴标题",
+          "title_distance": "标题间距",
           "subplot_titles": "各子图标题（以逗号分隔）",
           "selected_rows": "突出显示的样品",
           "measure": "测量内容",
@@ -1977,9 +1978,9 @@
           "legend_position.options.inside": "图内",
           "legend_position.options.none": "无图例",
           "legend_size": "图例字号",
-          "x_title": "横轴标题",
-          "y_title": "纵轴标题",
-          "title_distance": "标题与图的间距",
+          "x_title": "X 轴标题",
+          "y_title": "Y 轴标题",
+          "title_distance": "标题间距",
           "subplot_titles": "各子图标题（以逗号分隔）",
           "selected_rows": "突出显示的样品",
           "columns": "列",
@@ -1990,7 +1991,7 @@
           "scaling.options.centre": "$t(blocks.preprocess.mean_centre.title)",
           "x_component": "横轴主成分",
           "y_component": "纵轴主成分",
-          "n_vectors": "箭头数量"
+          "n_vectors": "载荷"
         }
       },
       "combine": {
@@ -2016,9 +2017,9 @@
           "legend_position.options.inside": "图内",
           "legend_position.options.none": "无图例",
           "legend_size": "图例字号",
-          "x_title": "横轴标题",
-          "y_title": "纵轴标题",
-          "title_distance": "标题与图的间距",
+          "x_title": "X 轴标题",
+          "y_title": "Y 轴标题",
+          "title_distance": "标题间距",
           "subplot_titles": "各子图标题（以逗号分隔）",
           "rows": "行数（0 = 自动）",
           "cols": "列数（0 = 自动）",
@@ -2026,8 +2027,8 @@
           "panel_letters.options.upper": "A、B、C",
           "panel_letters.options.lower": "a、b、c",
           "panel_letters.options.none": "无",
-          "shared_x": "所有横轴使用相同范围",
-          "shared_y": "所有纵轴使用相同范围",
+          "shared_x": "共享 X 轴",
+          "shared_y": "共享 Y 轴",
           "shared_legend": "所有图共用一个图例"
         }
       }
@@ -2060,7 +2061,9 @@
       "clear_selection": "清除选择",
       "rows_truncated": "仅显示前 {{shown}} 个样品（共 {{total}} 个）。",
       "colour_by": "着色依据",
-      "colour_none": "无"
+      "colour_none": "无",
+      "resolution": "显示分辨率",
+      "resolution_auto": "自动"
     },
     "validation": {
       "pred_vs_meas": "预测值对实测值",
@@ -2125,16 +2128,18 @@
         "pca_biplot": "PCA 双标图",
         "dendrogram": "树状图",
         "cv_curve": "交叉验证曲线",
-        "influence": "异常样品",
+        "influence": "影响图 (T² / Q)",
         "model_spectra": "模型系数",
         "confusion_matrix": "混淆矩阵",
         "roc_curve": "ROC 曲线",
         "permutation": "置换检验",
-        "selection_stability": "选中的变量"
-      }
+        "selection_stability": "选中的变量",
+        "pca_variance": "PCA 解释方差"
+      },
+      "summary_variance": "{{title}}：{{components}} 个成分。累积解释方差为 {{cumulative}}。"
     },
     "figure": {
-      "modal_title": "保存图片",
+      "modal_title": "组图编排",
       "empty": "这里还没有图表。请选择带有折线图或散点图的模块，然后在“{{tab}}”标签页中点击“{{button}}”。",
       "preview": "图片预览",
       "size": {
@@ -2155,7 +2160,7 @@
       "line_width": "线宽",
       "colours": "配色",
       "palettes": {
-        "okabe_ito": "与屏幕相同，色盲友好",
+        "okabe_ito": "Okabe–Ito（色盲友好）",
         "tableau10": "鲜艳颜色",
         "viridis": "紫色到绿色",
         "greys": "灰度，适合黑白打印"
@@ -2167,12 +2172,12 @@
       "move_up": "上移",
       "move_down": "下移",
       "remove": "从图片中移除",
-      "columns": "每行图表数",
+      "columns": "列数",
       "formats": "文件类型",
       "more": "更多选项",
-      "letters": "图表编号字母",
+      "letters": "面板标签",
       "no_letters": "无字母",
-      "sharpness": "TIFF 和 PNG 的清晰度",
+      "sharpness": "分辨率 (DPI)",
       "dpi": "{{dpi}} dpi",
       "pixels": "{{pixels}} 像素",
       "share_x": "所有图表使用相同的 X 轴",
@@ -2180,12 +2185,46 @@
       "shared_legend": "所有图表共用一个图例",
       "legend_names": "图例中的名称",
       "series_name": "线或组 {{number}} 的名称",
-      "provenance": "同时保存数据和设置",
+      "provenance": "保存溯源信息 (.vcp.json)",
       "save": "将图片保存为 {{formats}}，{{size}}",
       "warnings": {
         "TEXT_BELOW_MIN": "文字打印后为 {{value}} pt，不易阅读。请至少设为 {{limit}} pt。",
-        "HEIGHT_ABOVE_MAX": "图片打印后高 {{value}} mm，但该期刊只允许 {{limit}} mm。请降低高度。"
-      }
+        "HEIGHT_ABOVE_MAX": "图片打印后高 {{value}} mm，但该期刊只允许 {{limit}} mm。请降低高度。",
+        "DPI_BELOW_300": "DPI 低于 300；印刷质量可能不足。",
+        "FILE_SIZE_ABOVE_LIMIT": "导出文件超过了最大文件大小。",
+        "FONT_BELOW_6PT": "字号小于 6 pt；期刊可能要求至少 6 pt。"
+      },
+      "auto_height": "自动高度",
+      "clear_all": "全部清除",
+      "format_images": "图像与光谱成像图：{{formats}}",
+      "format_plots": "曲线图首选：{{formats}}",
+      "journal": {
+        "dpi": "DPI：{{values}}",
+        "dpi_kind": {
+          "colour": "彩色",
+          "grey": "灰度",
+          "images": "图像",
+          "lines": "线条图",
+          "mixed": "混合图",
+          "recommended": "推荐"
+        },
+        "max_height": "高度不超过 {{value}} mm",
+        "source": "来源：{{source}}，核对日期 {{date}}",
+        "text_min": "文字至少 {{value}} pt",
+        "unconfirmed": "尺寸未经确认：请查阅该期刊的投稿指南。"
+      },
+      "keep_one_format": "至少需要一种文件类型；最后一种无法取消勾选。",
+      "max_file_size": "最大文件大小 (MB)",
+      "open": "打开组图编排",
+      "preflight": {
+        "dpi": "DPI",
+        "file_size": "文件大小",
+        "font": "字体",
+        "pixels": "像素",
+        "size": "尺寸",
+        "title": "导出前检查"
+      },
+      "rows": "行"
     },
     "signal_absorbance": "吸光度",
     "signal_reflectance": "反射率",
@@ -2287,7 +2326,9 @@
       "steps": "步骤",
       "leverage": "杠杆值",
       "selected_in": "选中次数",
-      "of_folds": "{{count}} / {{folds}} 折"
+      "of_folds": "{{count}} / {{folds}} 折",
+      "cumulative": "累积",
+      "individual": "解释方差"
     }
   },
   "errors": {
@@ -2622,7 +2663,7 @@
       "zh": "简体中文"
     },
     "title": "设置",
-    "show_student_tips": "为学生显示提示",
+    "show_student_tips": "显示工具提示",
     "update_check": "每天检查更新",
     "update_not_saved": "无法保存此设置，请重试。",
     "night_theme": "夜间主题",
@@ -2635,14 +2676,14 @@
       "memory_level": "{{level}}（约 {{size}} GB）",
       "memory_size": "约 {{size}} GB",
       "memory": "计算可用内存",
-      "auto_run_limit": "自动运行的范围",
+      "auto_run_limit": "自动运行阈值",
       "seed": "随机种子",
-      "cache_size": "每个项目的磁盘空间",
+      "cache_size": "结果缓存上限",
       "limit_low": "仅快速计算",
       "limit_medium": "快速和中等计算",
       "limit_high": "大多数计算",
       "limit_unlimited": "所有计算",
-      "cores_help": "一次运行可同时使用的 CPU 核心数。越多完成越快，但可能拖慢其他程序。",
+      "cores_help": "一次运行可以并行使用的 CPU 核心数。核心越多完成越快，但留给其他应用的资源越少。",
       "memory_help": "一次运行可使用多少空闲内存。其他程序变慢时选少一些，VibeChem 提示内存不足时选多一些。",
       "auto_run_limit_help": "更长的计算会等到您点击“运行”。",
       "seed_help": "只要此数字不变，随机步骤（如打乱样品）就会得到相同结果。任何数字都可以。",
@@ -2658,21 +2699,23 @@
       "motion_reduced": "关闭",
       "decimal_point": "点号 (1.5)",
       "decimal_comma": "逗号 (1,5)",
-      "sig_figs": "结果显示的位数",
+      "sig_figs": "有效数字位数",
       "numbers": "数字",
       "profile": "配置档案",
       "appearance": "外观",
       "font_size": "文字大小",
-      "density": "间距",
+      "density": "界面密度",
       "motion": "动画",
       "decimal_sign": "小数分隔符",
       "computing": "计算",
       "help": "帮助",
       "updates": "更新与隐私",
-      "privacy_note": "您的数据只保留在这台电脑上。VibeChem 仅在检查更新时联网。",
+      "privacy_note": "您的数据保留在本机。应用仅在检查更新时使用网络。",
       "title": "全部设置",
       "close": "关闭",
-      "open": "全部设置…"
+      "open": "全部设置…",
+      "advanced": "高级",
+      "versions": "引擎 {{engine}} · Python {{python}} · 内存 {{memory}} GB"
     }
   },
   "shortcuts": {
@@ -2761,16 +2804,16 @@
     "new": "从模板新建",
     "heading": "从模板开始",
     "nir_pls": {
-      "title": "预测数值 (PLS)",
-      "description": "需要光谱和参考值，例如蛋白质含量。可了解对新样品的预测误差有多大。"
+      "title": "近红外校正：PLS 加嵌套交叉验证",
+      "description": "SNV、一阶导数 Savitzky-Golay、PLS；用嵌套交叉验证无偏地估计误差。"
     },
     "explore_pca": {
-      "title": "寻找分组和异常样品 (PCA)",
-      "description": "只需要光谱。可看出哪些样品相似、哪些与众不同。"
+      "title": "探索：PCA",
+      "description": "先做 SNV 再做 PCA，以观察结构和离群样品。"
     },
     "classification_plsda": {
-      "title": "区分类别 (PLS-DA)",
-      "description": "需要光谱和每个样品的类别，例如产地。可了解类别识别正确的比例。"
+      "title": "分类：PLS-DA",
+      "description": "SNV、PLS-DA、5 折交叉验证，给出准确率和各类别指标。"
     },
     "skipped_one": "{{count}} 个模板无法加载",
     "skipped_other": "{{count}} 个模板无法加载",
@@ -2830,7 +2873,14 @@
       "current": "使用中",
       "import_new": "导入其他数据…",
       "cancel": "取消"
-    }
+    },
+    "help_about": "关于 {{name}}",
+    "help_axis_unit": "与光谱轴相同",
+    "help_odd": "仅限奇数。",
+    "help_range": "允许范围",
+    "help_default": "默认值",
+    "help_rule": "规则",
+    "help_unit": "单位"
   },
   "jobs": {
     "title": "运行记录",
@@ -2849,7 +2899,10 @@
       "cancelled": "已停止"
     },
     "progress": "{{done}} / {{total}}",
-    "finishing": "正在收尾…"
+    "finishing": "正在收尾…",
+    "cores_count_one": "{{count}} 个核心",
+    "cores_count_other": "{{count}} 个核心",
+    "ended_in": "{{status}}，用时 {{time}}"
   },
   "meter": {
     "group_label": "系统资源",
@@ -2859,7 +2912,9 @@
     "high_suffix": "即将占满",
     "cpu_value": "{{percent}} %，{{used}} / {{total}} 核",
     "ram_value": "{{used}} / {{total}} GB",
-    "gpu_value": "{{percent}} %，{{used}} / {{total}} GB"
+    "gpu_value": "{{percent}} %，{{used}} / {{total}} GB",
+    "gpu": "GPU",
+    "gpu_indexed": "GPU {{index}}"
   },
   "run_error": {
     "unknown": "此模块因意外错误而停止。请重新运行；如果再次停止，请使用“$t(app_menu.help) → $t(app_menu.copy_diagnostics)”进行报告。",
@@ -2955,7 +3010,7 @@
     "warnings": {
       "IMPORT_DUPLICATE_SAMPLE_IDS": "重复的样品 ID：{{count}} 个。如果它们是对同一样品的重复测定，请将此列用作重复测定。",
       "IMPORT_NON_NUMERIC_VALUES": "有 {{count}} 个光谱单元格不是数值，首个位于列 {{column}}。请修正文件，或在导入后添加“缺失值处理”模块。",
-      "IMPORT_AXIS_MISMATCH": "这些光谱的测量位置不同（{{axes}} 组），因此表中有空缺。导入后请添加“插值”模块。",
+      "IMPORT_AXIS_MISMATCH": "这些光谱的测量波长 / 波数不同（{{axes}} 组），因此表中有空缺。导入后请添加“插值”模块。",
       "IMPORT_FILE_INVALID": "列标题中的数字在 {{column}} 处顺序错乱。如果该列不属于光谱，请不要导入它。"
     },
     "cancel": "取消",
@@ -3073,7 +3128,7 @@
       "skip": "不导入"
     },
     "role_tip": {
-      "features": "光谱上一个位置的测量信号。",
+      "features": "光谱上一个波长 / 波数的测量信号。",
       "y": "要由光谱预测的数值，例如蛋白质含量。",
       "class_label": "要由光谱预测的类别，例如品种或产地。",
       "sample_id": "每个样品的名称。",
@@ -3098,6 +3153,14 @@
       "fold": "隐藏各列",
       "show_more": "显示更多（已隐藏 {{count, number}} 项）",
       "spectrum": "第 {{row}} 行的光谱，{{range}}"
+    },
+    "read_in": "读取用时 {{seconds}} 秒",
+    "type": {
+      "boolean": "是/否",
+      "category": "类别",
+      "date": "日期",
+      "number": "数值",
+      "text": "文本"
     }
   },
   "metrics": {
@@ -3143,11 +3206,11 @@
       "rss_c": "误差平方和（校正）"
     },
     "note": {
-      "error": "预测值通常偏差约 {{error}}。若始终用均值作预测，偏差约为 {{mean}}。",
-      "no_better": "此模型并不比直接用均值预测更好：它通常偏差约 {{error}}，用均值预测则约为 {{mean}}。",
+      "error": "RMSE 为 {{error}}（恒定均值基线为 {{mean}}）。",
+      "no_better": "不优于恒定均值基线（RMSE {{error}} 对 {{mean}}）。",
       "classes": "{{total}} 个样品中有 {{right}} 个分类正确。若始终猜最大的类别，则有 {{largest}} 个正确。",
-      "permutation_real": "该模型优于用打乱的 Y 训练的模型，说明它找到了真实的关系。",
-      "permutation_chance": "用打乱的 Y 训练的模型表现也差不多，因此该结果可能只是偶然。"
+      "permutation_real": "显著优于 Y 置换模型（p < 0.05）。",
+      "permutation_chance": "与 Y 置换模型相比未显著更优；这种关联可能源于偶然。"
     },
     "statistics": {
       "p_value": "p 值",
@@ -3203,10 +3266,10 @@
     "run": "预测",
     "running": "正在预测…",
     "empty_hint": "还没有模型文件？请在已运行完成的流程中选中模型模块，然后点击“保存模型”。",
-    "all_alike_one": "该光谱与训练数据相似。",
-    "all_alike_other": "全部 {{count, number}} 条光谱都与训练数据相似。",
-    "unlike_one": "{{total, number}} 条光谱中有 {{count, number}} 条与训练数据不相似，其预测值不可信。",
-    "unlike_other": "{{total, number}} 条光谱中有 {{count, number}} 条与训练数据不相似，其预测值不可信。",
+    "all_alike_one": "全部 {{count}} 条光谱都在模型的适用域内。",
+    "all_alike_other": "全部 {{count}} 条光谱都在模型的适用域内。",
+    "unlike_one": "{{total}} 条光谱中有 {{count}} 条超出 T² 或 Q 限值，预测值为外推。",
+    "unlike_other": "{{total}} 条光谱中有 {{count}} 条超出 T² 或 Q 限值，预测值为外推。",
     "beyond_y_one": "{{count, number}} 个预测值超出模型的训练范围。",
     "beyond_y_other": "{{count, number}} 个预测值超出模型的训练范围。",
     "above_limit": "超出模型的控制限。",
@@ -3214,16 +3277,20 @@
     "q_tip": "光谱中模型无法描述的部分有多大。",
     "block_changed": "保存此模型后，“{{block}}”的计算方式已改变，预测结果可能与以前不同。请重新训练并保存模型。",
     "unit_unknown": "请确认这些光谱与训练数据的测量方式相同，例如都是吸光度。VibeChem 无法核对这一点。",
-    "flagged_only": "仅看可疑样品",
+    "flagged_only": "仅看标记样品",
     "export_csv": "导出预测值 (CSV)",
     "table_label": "预测值",
     "col_sample": "样品",
     "col_t2": "T²",
     "col_q": "Q",
-    "col_status": "待检查",
-    "flag_unlike": "与训练数据不相似",
+    "col_status": "适用性",
     "flag_y_range": "预测值超出训练范围",
-    "not_exportable": "无法保存此模型：它没有可用于检查新光谱的控制限。"
+    "not_exportable": "无法保存此模型：它没有可用于检查新光谱的控制限。",
+    "flag_q": "超出 Q",
+    "flag_t2": "超出 T²",
+    "flagged_counts": "超出 T²：{{t2, number}} · 超出 Q：{{q, number}}",
+    "model_meta": "{{name}} · v{{version}} · {{date}}",
+    "not_chosen": "尚未选择模型或数据集"
   },
   "warnings": {
     "block": {
@@ -3387,7 +3454,7 @@
       "not_run": "运行流程后即可比较这些模型。",
       "one_model": "只有一个模型。复制它并更改一项设置即可比较。",
       "duplicate": "复制模型",
-      "confirm_test_set": "模型较多时，最佳者可能只是碰巧。请在测试集上检验它。",
+      "confirm_test_set": "模型较多时，最佳者可能只是偶然入选（选择偏差）。请在测试集上检验它。",
       "classification": "分类",
       "regression": "回归",
       "repeat": "重复分折 {{n}} 次",
@@ -3395,7 +3462,8 @@
       "best": "最佳",
       "fold_errors_hint": "每个点是一折的误差，竖线是全部折的误差。",
       "overlay_hint": "在预测值对实测值图中显示此模型",
-      "repeat_hint": "使比较更可靠，但下次运行时间更长。"
+      "repeat_hint": "使比较更可靠，但下次运行时间更长。",
+      "repeat_unavailable": "使用“重复 k 折”模块可重复这些折划分。"
     }
   },
   "viewers": {
@@ -3584,7 +3652,8 @@
       "not_found_one": "数据中不存在：{{names}}",
       "not_found_other": "数据中不存在 {{count, number}} 个名称，例如 {{names}}",
       "comma": "名称中含逗号的项无法在此使用。",
-      "outside": "超出光谱范围（{{from}} 至 {{to}}）。"
+      "outside": "超出光谱范围（{{from}} 至 {{to}}）。",
+      "typed_one": "列名"
     },
     "docs": "此模块的帮助",
     "expand": "放大面板",
@@ -3665,7 +3734,7 @@
       "joined": "分组：{{names}}",
       "sample": "样品",
       "replicate": "重复测定",
-      "position": "坐标轴位置",
+      "position": "坐标轴波长 / 波数",
       "kind": {
         "y": "参考值 (Y)",
         "class": "类别",
@@ -3711,9 +3780,15 @@
       "add_inner": "添加 5 个内层折",
       "waits": "计算量较大，不会自动开始。请点击“运行”开始。",
       "test_method": "测试集",
-      "scheme": "折的类型",
+      "scheme": "交叉验证方案",
       "tests": "检验",
-      "inner": "{{name}}（内层）"
+      "inner": "{{name}}（内层）",
+      "values_one": "需计算 {{count, number}} 个值",
+      "values_other": "需计算 {{count, number}} 个值",
+      "fits_one": "共 {{count, number}} 次拟合",
+      "fits_other": "共 {{count, number}} 次拟合",
+      "runs_itself_one": "在此数据下，不超过 {{count, number}} 轮时自动运行。",
+      "runs_itself_other": "在此数据下，不超过 {{count, number}} 轮时自动运行。"
     },
     "try_several": "尝试多个值"
   },
@@ -3775,33 +3850,37 @@
   "report": {
     "title": "报告问题",
     "description": "浏览器或邮件程序将带着您的文本打开。在您发送之前，不会发出任何内容。请勿写入样品名称和数据。",
-    "summary": "一句话说明出了什么问题",
-    "steps": "出问题之前您做了什么？",
-    "preview": "显示全文",
+    "summary": "摘要",
+    "steps": "复现步骤",
     "diagnostics": "诊断信息",
     "paste": "（请在此粘贴诊断信息）",
     "no_diagnostics": "无法读取诊断信息。没有它们也可以报告。",
     "copy": "复制诊断信息",
     "copied": "诊断信息已复制。",
     "copy_failed": "诊断信息未复制，请重试。",
-    "cut": "文本过长，未能完整带入。请点击“复制诊断信息”并粘贴，同时检查您自己的文字是否完整。",
+    "cut": "报告超出了 URL 长度上限。请点击“复制诊断信息”，将其粘贴到表单中，并检查您的描述是否完整。",
     "open_email": "通过邮件报告",
     "open_github": "在 GitHub 上报告",
     "open_failed": "浏览器或邮件程序未能打开。请复制全文并自行发送。",
-    "close": "关闭"
+    "close": "关闭",
+    "preview_heading": "将要分享的精确文本",
+    "screenshot": "我将附上截图",
+    "screenshot_body": "我将附上一张截图。",
+    "screenshot_heading": "截图",
+    "screenshot_hint": "VibeChem 不会截取或发送截图。请在浏览器或邮件程序中添加附件，并确认其中不显示任何样品数据。"
   },
   "report_export": {
-    "title": "保存报告",
-    "scope": "报告对象",
-    "project": "项目的所有流程",
+    "title": "导出报告",
+    "scope": "范围",
+    "project": "整个项目",
     "selected": "所选模块",
-    "form": "报告类型",
+    "form": "报告格式",
     "summary": "摘要",
     "full": "完整报告",
     "methods": "论文用方法说明",
     "warnings": "警告",
-    "tables": "预测值表格",
-    "figures": "结果图",
+    "tables": "表格",
+    "figures": "图",
     "pipeline": "此流程",
     "include": "同时显示",
     "language": "语言",
@@ -3810,6 +3889,10 @@
     "type_txt": "纯文本",
     "preview": "报告预览",
     "loading": "正在准备预览…",
-    "save": "将报告保存为 {{type}}"
+    "save": "将报告保存为 {{type}}",
+    "no_finished": "请先运行流水线。报告需要至少一个已完成的模块。",
+    "saving": "正在保存…",
+    "type_md": "Markdown",
+    "type_pdf": "PDF"
   }
 }

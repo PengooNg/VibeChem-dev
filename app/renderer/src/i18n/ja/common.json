@@ -22,7 +22,8 @@
       "run_disabled": "先にプロジェクトを開いてブロックを追加してください。",
       "stop": "実行を停止し、自動実行をオフにします"
     },
-    "auto_run": "自動実行"
+    "auto_run": "自動実行",
+    "export_report": "レポートを出力…"
   },
   "execution": {
     "refuse": {
@@ -188,16 +189,16 @@
       },
       "interpolate": {
         "title": "補間",
-        "tip": "すべてのスペクトルを新しい軸にそろえます。軸には、接続したデータセットの軸か等間隔の位置を使えます。測定位置が異なるスペクトルをそろえるときに使います。",
+        "tip": "すべてのスペクトルを新しい軸にそろえます。軸には、接続したデータセットの軸か等間隔の波長 / 波数を使えます。測定波長 / 波数が異なるスペクトルをそろえるときに使います。",
         "search": "interpolate, resample, axis, linspace, 補間, リサンプル, 軸, 等間隔",
         "params": {
           "target": "新しい軸",
-          "target.tip": "2 つ目の入力につないだデータセットの位置を使うか、指定した 2 つの位置の間を等間隔に分けます。",
+          "target.tip": "2 つ目の入力につないだデータセットの波長 / 波数を使うか、指定した 2 つの波長 / 波数の間を等間隔に分けます。",
           "target.options.second_input": "接続したデータセットの軸",
           "target.options.linspace": "等間隔",
-          "start": "最初の位置",
+          "start": "最初の波長 / 波数",
           "start.tip": "等間隔の軸が始まる位置です。",
-          "stop": "最後の位置",
+          "stop": "最後の波長 / 波数",
           "stop.tip": "等間隔の軸が終わる位置です。",
           "n_points": "点の数",
           "n_points.tip": "点を増やすと細部が残りますが、測定した以上の情報は増えません。少なすぎると狭いバンドが失われます。",
@@ -207,7 +208,7 @@
           "kind.options.nearest": "最も近い点",
           "kind.options.cubic": "なめらかな曲線（3 次）",
           "fill_mode": "データの範囲外と欠測区間",
-          "fill_mode.tip": "周囲に測定値がない新しい位置の扱いです。空のまま、曲線の延長、最も近い測定値から選びます。",
+          "fill_mode.tip": "周囲に測定値がない新しい波長 / 波数の扱いです。空のまま、曲線の延長、最も近い測定値から選びます。",
           "fill_mode.options.extrapolate": "曲線を延長する",
           "fill_mode.options.nan": "空のままにする",
           "fill_mode.options.edge": "最も近い値を使う"
@@ -244,7 +245,7 @@
         "tip": "スペクトルの欠測値を埋めるか、欠測値のあるサンプルや変数を除きます。埋める値は訓練サンプルだけから求めます。",
         "search": "missing, NaN, impute, 欠測値, 補完, 埋める, 除く",
         "params": {
-          "action": "処理方法",
+          "action": "処理",
           "action.tip": "埋めると、サンプルも変数もすべて残ります。サンプルを除くとデータが減り、変数を除くとスペクトルに抜けができます。",
           "action.options.impute": "埋める",
           "action.options.remove_rows": "サンプルを除く",
@@ -495,13 +496,13 @@
           "method.tip": "「急激な変化」は上向きと下向きのスパイクを見つけます。「狭いピーク」は上向きだけを見つけ、幅は軸の単位で指定します。",
           "method.options.whitaker_hayes": "急激な変化 (Whitaker–Hayes)",
           "method.options.coca_lopez": "狭いピーク (Coca-López)",
-          "max_width": "スパイクの最大幅",
+          "max_width": "スパイク幅の最大値（点数）",
           "max_width.tip": "大きくすると幅の広いスパイクも除けますが、狭い本物のバンドを削ることがあります。",
           "threshold": "検出のしきい値",
           "threshold.tip": "下げると小さなスパイクも見つかりますが、鋭い本物のバンドを削ることがあります。本物のバンドの先端が欠けるときは上げてください。",
-          "window": "修復に使う両側の点",
+          "window": "置換ウィンドウ",
           "window.tip": "スパイクを置き換えるために平均する、両側の正常な点の数です。少ないほどスペクトルに近く沿い、多いほどノイズが減ります。",
-          "width": "スパイクの最大幅",
+          "width": "スパイク幅の最大値（軸単位）",
           "width.tip": "半分の高さで測った幅がこれより狭いピークをスパイクとみなします。大きくすると幅の広いスパイクも除けますが、狭い本物のバンドを削ることがあります。",
           "prominence": "スパイクの最小の高さ",
           "prominence.tip": "周囲からどれだけ突き出たピークをスパイクとみなすかです。0 のときは、各スペクトルのノイズの 7 倍を自動でしきい値にします。"
@@ -565,7 +566,7 @@
           "linkage.options.single": "最も近いペア",
           "linkage.options.weighted": "重み付き平均",
           "metric": "スペクトル間の距離",
-          "metric.tip": "ユークリッドは各位置の信号を比べるので、強度も影響します。相関とコサインはスペクトルの形を比べ、強さは無視します。",
+          "metric.tip": "ユークリッドは各波長 / 波数の信号を比べるので、強度も影響します。相関とコサインはスペクトルの形を比べ、強さは無視します。",
           "metric.options.euclidean": "ユークリッド",
           "metric.options.correlation": "相関",
           "metric.options.cosine": "コサイン",
@@ -603,14 +604,14 @@
       },
       "correlation": {
         "title": "相関分析",
-        "tip": "各位置の信号が Y とどれだけ連動して増減するかを示します。サンプルどうし、位置どうしの比較もできます。",
+        "tip": "各波長 / 波数の信号が Y とどれだけ連動して増減するかを示します。サンプルどうし、波長 / 波数どうしの比較もできます。",
         "search": "相関, ピアソン, スピアマン, 相関スペクトル, ヒートマップ, 相関行列",
         "params": {
           "mode": "比較するもの",
-          "mode.tip": "Y と比べると、スペクトルのどこが参照値と連動するかがわかります。サンプルどうしではほぼ同じサンプルや変わったサンプルが、位置どうしでは一緒に変化するバンドがわかります。",
-          "mode.options.spectrum": "各位置と Y",
+          "mode.tip": "Y と比べると、スペクトルのどこが参照値と連動するかがわかります。サンプルどうしではほぼ同じサンプルや変わったサンプルが、波長 / 波数どうしでは一緒に変化するバンドがわかります。",
+          "mode.options.spectrum": "各波長 / 波数と Y",
           "mode.options.samples": "サンプルどうし",
-          "mode.options.variables": "位置どうし",
+          "mode.options.variables": "波長 / 波数どうし",
           "method": "相関の種類",
           "method.tip": "ピアソンは直線にどれだけ合うかを測ります。スピアマンは順位だけを使うので、曲がった関係も見つけられ、極端なサンプルの影響を受けにくくなります。",
           "method.options.pearson": "ピアソン（直線関係）",
@@ -619,7 +620,7 @@
       },
       "snr": {
         "title": "グループ別 SNR",
-        "tip": "反復測定を位置ごとに比べ、信号がはっきりしている所とノイズが多い所を示します。反復測定が必要です。",
+        "tip": "反復測定を波長 / 波数ごとに比べ、信号がはっきりしている所とノイズが多い所を示します。反復測定が必要です。",
         "search": "SNR, 信号対雑音比, ノイズ, 反復測定, 繰り返し測定, 標準偏差, 品質",
         "params": {
           "output": "計算するもの",
@@ -643,8 +644,8 @@
       },
       "integrate": {
         "title": "バンド積分",
-        "tip": "指定したバンドの面積・高さ・位置を、スペクトルごとに 1 つずつ測ります。孤立したバンドやバンド比に使います。",
-        "search": "積分, バンド積分, ピーク面積, ピーク高さ, ピーク位置, 台形則",
+        "tip": "指定したバンドの面積・高さ・波長 / 波数を、スペクトルごとに 1 つずつ測ります。孤立したバンドやバンド比に使います。",
+        "search": "積分, バンド積分, ピーク面積, ピーク高さ, ピーク波長 / 波数, 台形則",
         "params": {
           "method": "測るもの",
           "method.tip": "「ベースラインより上」はバンドの両端を結ぶ直線を先に引き、「ゼロから」は信号をそのまま使います。「ベースラインの上下の面積」は、くぼみも正の面積として数えます。",
@@ -654,13 +655,13 @@
           "method.options.area_zero": "ゼロからの面積",
           "method.options.peak_height_baseline": "ベースラインからのピーク高さ",
           "method.options.peak_height_zero": "ゼロからのピーク高さ",
-          "method.options.peak_position_baseline": "ピーク位置（ベースライン除去後）",
-          "method.options.peak_position_zero": "ピーク位置（そのまま）",
+          "method.options.peak_position_baseline": "ピーク波長 / 波数（ベースライン除去後）",
+          "method.options.peak_position_zero": "ピーク波長 / 波数（そのまま）",
           "method.options.value_at": "バンド中央の信号",
           "ranges": "バンド",
           "ranges.tip": "バンドごとに、結果の表に 1 列できます。",
           "baseline_ranges": "ベースラインの始点と終点",
-          "baseline_ranges.tip": "バンドごとに 2 つの位置を指定し、その間の直線がベースラインになります。指定しないと、スペクトルの端から端までの直線になります。"
+          "baseline_ranges.tip": "バンドごとに 2 つの波長 / 波数を指定し、その間の直線がベースラインになります。指定しないと、スペクトルの端から端までの直線になります。"
         }
       }
     },
@@ -677,7 +678,7 @@
           "n_components_mode.options.search_max": "検証で選ぶ（この数まで）",
           "n_components_mode.options.fixed": "この数で固定",
           "scale": "スペクトルと Y を単位分散にそろえる",
-          "scale.tip": "オフでは平均中心化だけを行い、スペクトルではこれが普通です。オンにすると、すべての位置と Y 列が同じ重みになり、信号の弱い領域のノイズも大きくなります。",
+          "scale.tip": "オフでは平均中心化だけを行い、スペクトルではこれが普通です。オンにすると、すべての波長 / 波数と Y 列が同じ重みになり、信号の弱い領域のノイズも大きくなります。",
           "algorithm": "アルゴリズム",
           "algorithm.tip": "モデルを計算する 2 つの方法です。Y が 1 列なら予測値は同じで、複数列ではわずかに違うことがあります。",
           "algorithm.options.nipals": "NIPALS",
@@ -715,7 +716,7 @@
       },
       "mlr": {
         "title": "重回帰分析 (MLR)",
-        "tip": "選んだ少数の位置やバンド面積から、係数を 1 つずつ使って参照値を予測します。変数より多くのサンプルが必要なので、先に変数を選択するか、範囲を切り出します。",
+        "tip": "選んだ少数の波長 / 波数やバンド面積から、係数を 1 つずつ使って参照値を予測します。変数より多くのサンプルが必要なので、先に変数を選択するか、範囲を切り出します。",
         "search": "MLR, 重回帰, 最小二乗法, OLS, 回帰",
         "params": {}
       },
@@ -730,11 +731,11 @@
       },
       "lasso": {
         "title": "ラッソ回帰",
-        "tip": "弱い係数をちょうどゼロにして、少数の位置だけで参照値を予測します。ペナルティの強さは検証で選びます。",
+        "tip": "弱い係数をちょうどゼロにして、少数の波長 / 波数だけで参照値を予測します。ペナルティの強さは検証で選びます。",
         "search": "ラッソ, Lasso, L1, スパース回帰, 変数選択, 回帰, 検量線",
         "params": {
           "alpha": "ペナルティの強さ",
-          "alpha.tip": "強くするとモデルに残る位置が減りますが、予測値が平均に近づきます。弱くすると多くの位置が残り、ノイズまで合わせやすくなります。",
+          "alpha.tip": "強くするとモデルに残る波長 / 波数が減りますが、予測値が平均に近づきます。弱くすると多くの波長 / 波数が残り、ノイズまで合わせやすくなります。",
           "max_iter": "最大反復回数",
           "max_iter.tip": "この回数で計算を止めます。モデルが収束しなかったという警告が出たら増やしてください。"
         }
@@ -742,13 +743,13 @@
       "elastic_net": {
         "title": "エラスティックネット回帰",
         "short_title": "エラスティックネット",
-        "tip": "ラッソとリッジの中間です。弱い位置を外しながら、似た隣どうしの位置はまとめて残します。ペナルティの強さとラッソの割合は検証で選びます。",
+        "tip": "ラッソとリッジの中間です。弱い波長 / 波数を外しながら、似た隣どうしの波長 / 波数はまとめて残します。ペナルティの強さとラッソの割合は検証で選びます。",
         "search": "エラスティックネット, Elastic Net, L1, L2, 正則化回帰, スパース, 回帰, 検量線",
         "params": {
           "alpha": "ペナルティの強さ",
           "alpha.tip": "強くすると残る係数が減って小さくなりますが、予測値が平均に近づきます。弱くするとよく合いますが、ノイズまで合わせやすくなります。",
           "l1_ratio": "ラッソの割合",
-          "l1_ratio.tip": "1 に近いとラッソに近くなり、少数の点だけが残ります。小さくすると、似た位置がまとまって残ります。",
+          "l1_ratio.tip": "1 に近いとラッソに近くなり、少数の点だけが残ります。小さくすると、似た波長 / 波数がまとまって残ります。",
           "max_iter": "最大反復回数",
           "max_iter.tip": "この回数で計算を止めます。モデルが収束しなかったという警告が出たら増やしてください。"
         }
@@ -1334,7 +1335,7 @@
           "criterion": "しきい値の決め方",
           "criterion.tip": "F 検定では、サンプル数と有意水準からしきい値が決まります。自分で指定すると、厳しさを自由に決められます。",
           "criterion.options.f_test": "F 検定",
-          "criterion.options.threshold": "自分で指定",
+          "criterion.options.threshold": "カスタムしきい値",
           "alpha": "有意水準",
           "alpha.tip": "小さくすると厳しくなり、残る変数が減ります。",
           "threshold": "選択比の下限",
@@ -1409,9 +1410,9 @@
           "n_components_mode.options.fixed": "この数で固定",
           "n_segments": "交差検証のフォールド数",
           "n_segments.tip": "それぞれの選択を評価するときに、サンプルをいくつに分けるかです。多いほどサンプルを有効に使えますが、時間がかかります。同じサンプルグループの反復測定は分けません。",
-          "n_runs": "ステップ数",
+          "n_runs": "モンテカルロ試行回数",
           "n_runs.tip": "多くすると、ゆっくり絞り込んで多くの組を試しますが、時間がかかります。",
-          "sample_ratio": "1 ステップに使うサンプルの割合",
+          "sample_ratio": "サンプリング比率",
           "sample_ratio.tip": "各ステップで無作為に選ぶ訓練サンプルの割合です。小さくするとステップごとの違いが大きくなります。同じサンプルグループの反復測定は分けません。",
           "seed": "乱数シード",
           "seed.tip": "同じ数を使うと、同じ抽選が再現されます。いくつか別の数を試し、選ばれる変数が似ているかを確かめてください。"
@@ -1429,7 +1430,7 @@
           "target.options.metadata": "メタデータ列",
           "target.options.wavelength": "スペクトルの 1 点",
           "column": "列",
-          "wavelength": "軸上の位置",
+          "wavelength": "軸上の波長 / 波数",
           "group_by": "グループ分けの基準",
           "group_by.options.all": "全サンプルをまとめて",
           "group_by.options.classes": "クラス",
@@ -1452,7 +1453,7 @@
           "target.options.metadata": "メタデータ列",
           "target.options.wavelength": "スペクトルの 1 点",
           "column": "列",
-          "wavelength": "軸上の位置",
+          "wavelength": "軸上の波長 / 波数",
           "group_by": "グループ分けの基準",
           "group_by.options.classes": "クラス",
           "group_by.options.group_ids": "サンプルグループ",
@@ -1486,7 +1487,7 @@
           "target.options.metadata": "メタデータ列",
           "target.options.wavelength": "スペクトルの 1 点",
           "column": "列",
-          "wavelength": "軸上の位置",
+          "wavelength": "軸上の波長 / 波数",
           "group_by": "グループ分けの基準",
           "group_by.options.classes": "クラス",
           "group_by.options.group_ids": "サンプルグループ",
@@ -1506,12 +1507,12 @@
           "factor_b_column": "2 つ目の因子の列",
           "popmean": "比べる値",
           "equal_var": "等分散を仮定",
-          "alternative": "調べる方向",
-          "alternative.options.two-sided": "差があるか",
-          "alternative.options.less": "小さいか",
-          "alternative.options.greater": "大きいか",
+          "alternative": "対立仮説",
+          "alternative.options.two-sided": "両側",
+          "alternative.options.less": "小さい",
+          "alternative.options.greater": "大きい",
           "ss_type": "平方和の型",
-          "ss_type.options.1": "I 型（因子の順序が影響）",
+          "ss_type.options.1": "I 型 (逐次)",
           "ss_type.options.2": "II 型",
           "ss_type.options.3": "III 型",
           "tukey_hsd": "すべての組を比較（Tukey）"
@@ -1529,7 +1530,7 @@
           "target.options.metadata": "メタデータ列",
           "target.options.wavelength": "スペクトルの 1 点",
           "column": "列",
-          "wavelength": "軸上の位置",
+          "wavelength": "軸上の波長 / 波数",
           "group_by": "グループ分けの基準",
           "group_by.options.classes": "クラス",
           "group_by.options.group_ids": "サンプルグループ",
@@ -1540,38 +1541,38 @@
           "test.options.mann_whitney": "2 グループ（Mann–Whitney）",
           "test.options.wilcoxon": "対応のある組（Wilcoxon）",
           "test.options.kruskal": "2 グループ以上（Kruskal–Wallis）",
-          "alternative": "調べる方向",
-          "alternative.options.two-sided": "差があるか",
-          "alternative.options.less": "小さいか",
-          "alternative.options.greater": "大きいか"
+          "alternative": "対立仮説",
+          "alternative.options.two-sided": "両側",
+          "alternative.options.less": "小さい",
+          "alternative.options.greater": "大きい"
         }
       },
       "correlation": {
         "title": "相関検定",
-        "tip": "サンプルの 2 つの性質が一緒に増減するかを検定します（例：ある位置の信号とタンパク質含量）。スペクトル全体を一度に調べるには「$t(blocks.explore.correlation.title)」を使ってください。",
+        "tip": "サンプルの 2 つの性質が一緒に増減するかを検定します（例：ある波長 / 波数の信号とタンパク質含量）。スペクトル全体を一度に調べるには「$t(blocks.explore.correlation.title)」を使ってください。",
         "search": "相関, ピアソン, Pearson, スピアマン, Spearman, 関連, 有意性, p 値",
         "params": {
           "method.tip": "ピアソンは直線的な関係を調べ、外れ値の影響を受けやすい方法です。スピアマンは値の順位だけを使うため、増え続ける（または減り続ける）曲線の関係も捉えます。",
           "alpha.tip": "p 値がこの水準より小さいと、相関が有意とみなします。小さくすると誤検出は減りますが、本当の関係を見逃しやすくなります。",
-          "method": "相関の種類",
-          "method.options.pearson": "直線的（ピアソン）",
-          "method.options.spearman": "値の順位（スピアマン）",
+          "method": "相関手法",
+          "method.options.pearson": "Pearson (線形)",
+          "method.options.spearman": "Spearman (順位)",
           "x_target": "1 つ目の値",
           "x_target.options.y": "参照値 (Y)",
           "x_target.options.metadata": "メタデータ列",
           "x_target.options.wavelength": "スペクトルの 1 点",
           "x_column": "1 つ目の値の列",
-          "x_wavelength": "1 つ目の値の位置",
+          "x_wavelength": "1 つ目の値の波長 / 波数",
           "y_target": "2 つ目の値",
           "y_target.options.y": "参照値 (Y)",
           "y_target.options.metadata": "メタデータ列",
           "y_target.options.wavelength": "スペクトルの 1 点",
           "y_column": "2 つ目の値の列",
-          "y_wavelength": "2 つ目の値の位置",
-          "alternative": "調べる方向",
-          "alternative.options.two-sided": "相関があるか",
-          "alternative.options.less": "負の相関",
-          "alternative.options.greater": "正の相関",
+          "y_wavelength": "2 つ目の値の波長 / 波数",
+          "alternative": "対立仮説",
+          "alternative.options.two-sided": "両側",
+          "alternative.options.less": "小さい",
+          "alternative.options.greater": "大きい",
           "confidence": "信頼水準",
           "alpha": "有意水準"
         }
@@ -1601,9 +1602,9 @@
           "legend_position.options.inside": "グラフの内側",
           "legend_position.options.none": "凡例なし",
           "legend_size": "凡例のフォントサイズ",
-          "x_title": "横軸のタイトル",
-          "y_title": "縦軸のタイトル",
-          "title_distance": "タイトルとグラフの間隔",
+          "x_title": "X 軸タイトル",
+          "y_title": "Y 軸タイトル",
+          "title_distance": "タイトル間隔",
           "subplot_titles": "パネルのタイトル（カンマ区切り）",
           "selected_rows": "強調するサンプル",
           "color_by": "色分けの基準",
@@ -1644,21 +1645,21 @@
           "legend_position.options.inside": "グラフの内側",
           "legend_position.options.none": "凡例なし",
           "legend_size": "凡例のフォントサイズ",
-          "x_title": "横軸のタイトル",
-          "y_title": "縦軸のタイトル",
-          "title_distance": "タイトルとグラフの間隔",
+          "x_title": "X 軸タイトル",
+          "y_title": "Y 軸タイトル",
+          "title_distance": "タイトル間隔",
           "subplot_titles": "パネルのタイトル（カンマ区切り）",
           "selected_rows": "強調するサンプル",
-          "preset": "描く内容",
-          "preset.options.custom": "自分で選んだ列",
+          "preset": "プロットのプリセット",
+          "preset.options.custom": "カスタム列",
           "preset.options.pca_scores": "PCA スコア",
           "preset.options.predicted_vs_measured": "予測値と実測値",
           "x": "横軸",
           "y": "縦軸",
           "color_by": "色分けの基準",
-          "size_by": "点の大きさの基準",
+          "size_by": "サイズ指定",
           "label_by": "点に付けるラベル",
-          "subplot_by": "パネルに分ける列"
+          "subplot_by": "パネル分割"
         }
       },
       "box": {
@@ -1684,9 +1685,9 @@
           "legend_position.options.inside": "グラフの内側",
           "legend_position.options.none": "凡例なし",
           "legend_size": "凡例のフォントサイズ",
-          "x_title": "横軸のタイトル",
-          "y_title": "縦軸のタイトル",
-          "title_distance": "タイトルとグラフの間隔",
+          "x_title": "X 軸タイトル",
+          "y_title": "Y 軸タイトル",
+          "title_distance": "タイトル間隔",
           "subplot_titles": "パネルのタイトル（カンマ区切り）",
           "selected_rows": "強調するサンプル",
           "value": "値",
@@ -1695,7 +1696,7 @@
           "show_mean": "平均を表示",
           "notch": "中央値に切れ込みを表示",
           "notch.tip": "2 つの箱の切れ込みが重ならなければ、中央値はおそらく異なります。",
-          "subplot_by": "パネルに分ける列"
+          "subplot_by": "パネル分割"
         }
       },
       "violin": {
@@ -1721,9 +1722,9 @@
           "legend_position.options.inside": "グラフの内側",
           "legend_position.options.none": "凡例なし",
           "legend_size": "凡例のフォントサイズ",
-          "x_title": "横軸のタイトル",
-          "y_title": "縦軸のタイトル",
-          "title_distance": "タイトルとグラフの間隔",
+          "x_title": "X 軸タイトル",
+          "y_title": "Y 軸タイトル",
+          "title_distance": "タイトル間隔",
           "subplot_titles": "パネルのタイトル（カンマ区切り）",
           "selected_rows": "強調するサンプル",
           "value": "値",
@@ -1732,10 +1733,10 @@
           "bandwidth": "平滑化",
           "bandwidth.options.scott": "自動（Scott）",
           "bandwidth.options.silverman": "自動（Silverman）",
-          "bandwidth.options.custom": "自分で決める",
-          "bandwidth_factor": "平滑化の強さ",
+          "bandwidth.options.custom": "任意係数",
+          "bandwidth_factor": "帯域幅",
           "bandwidth_factor.tip": "大きくするとなめらかになり、2 つ目の山が隠れることがあります。小さくすると細部が見えますが、偶然の凹凸も現れます。",
-          "subplot_by": "パネルに分ける列"
+          "subplot_by": "パネル分割"
         }
       },
       "distribution": {
@@ -1761,27 +1762,27 @@
           "legend_position.options.inside": "グラフの内側",
           "legend_position.options.none": "凡例なし",
           "legend_size": "凡例のフォントサイズ",
-          "x_title": "横軸のタイトル",
-          "y_title": "縦軸のタイトル",
-          "title_distance": "タイトルとグラフの間隔",
+          "x_title": "X 軸タイトル",
+          "y_title": "Y 軸タイトル",
+          "title_distance": "タイトル間隔",
           "subplot_titles": "パネルのタイトル（カンマ区切り）",
           "selected_rows": "強調するサンプル",
           "value": "値",
           "group_by": "グループ分けの基準",
-          "bin_rule": "棒の数の決め方",
+          "bin_rule": "ビン分割",
           "bin_rule.options.auto": "自動",
-          "bin_rule.options.count": "自分で決める",
-          "bins": "棒の本数",
+          "bin_rule.options.count": "固定数",
+          "bins": "ビン数",
           "curve": "棒に重ねる曲線",
           "curve.options.none": "なし",
           "curve.options.normal": "正規分布",
-          "curve.options.kde": "なめらかな形",
+          "curve.options.kde": "カーネル密度 (KDE)",
           "stat": "棒の高さ",
           "stat.tip": "密度にすると、どのグループも棒の面積の合計が同じになり、サンプル数の異なるグループを比べられます。",
           "bins.tip": "本数を増やすと細部が見えますが、ばらつきも目立ちます。",
           "stat.options.count": "サンプル数",
           "stat.options.density": "密度",
-          "subplot_by": "パネルに分ける列"
+          "subplot_by": "パネル分割"
         }
       },
       "bar": {
@@ -1807,13 +1808,13 @@
           "legend_position.options.inside": "グラフの内側",
           "legend_position.options.none": "凡例なし",
           "legend_size": "凡例のフォントサイズ",
-          "x_title": "横軸のタイトル",
-          "y_title": "縦軸のタイトル",
-          "title_distance": "タイトルとグラフの間隔",
+          "x_title": "X 軸タイトル",
+          "y_title": "Y 軸タイトル",
+          "title_distance": "タイトル間隔",
           "subplot_titles": "パネルのタイトル（カンマ区切り）",
           "selected_rows": "強調するサンプル",
-          "preset": "描く内容",
-          "preset.options.custom": "自分で選んだ列",
+          "preset": "プロットのプリセット",
+          "preset.options.custom": "カスタム列",
           "preset.options.vip": "VIP スコア",
           "preset.options.coefficients": "回帰係数",
           "value": "値",
@@ -1826,7 +1827,7 @@
           "error.options.se": "平均の標準誤差 (SE)",
           "error.options.ci": "平均の信頼区間",
           "confidence": "信頼水準",
-          "subplot_by": "パネルに分ける列"
+          "subplot_by": "パネル分割"
         }
       },
       "line": {
@@ -1852,13 +1853,13 @@
           "legend_position.options.inside": "グラフの内側",
           "legend_position.options.none": "凡例なし",
           "legend_size": "凡例のフォントサイズ",
-          "x_title": "横軸のタイトル",
-          "y_title": "縦軸のタイトル",
-          "title_distance": "タイトルとグラフの間隔",
+          "x_title": "X 軸タイトル",
+          "y_title": "Y 軸タイトル",
+          "title_distance": "タイトル間隔",
           "subplot_titles": "パネルのタイトル（カンマ区切り）",
           "selected_rows": "強調するサンプル",
-          "preset": "描く内容",
-          "preset.options.custom": "自分で選んだ列",
+          "preset": "プロットのプリセット",
+          "preset.options.custom": "カスタム列",
           "preset.options.loadings": "モデルのローディング",
           "preset.options.rmsecv_vs_lv": "LV 数ごとの RMSECV",
           "x": "横軸",
@@ -1896,12 +1897,12 @@
           "legend_position.options.inside": "グラフの内側",
           "legend_position.options.none": "凡例なし",
           "legend_size": "凡例のフォントサイズ",
-          "x_title": "横軸のタイトル",
-          "y_title": "縦軸のタイトル",
-          "title_distance": "タイトルとグラフの間隔",
+          "x_title": "X 軸タイトル",
+          "y_title": "Y 軸タイトル",
+          "title_distance": "タイトル間隔",
           "subplot_titles": "パネルのタイトル（カンマ区切り）",
           "selected_rows": "強調するサンプル",
-          "content": "描く内容",
+          "content": "内容",
           "content.options.values": "値",
           "content.options.correlation": "列どうしの相関",
           "columns": "列",
@@ -1938,9 +1939,9 @@
           "legend_position.options.inside": "グラフの内側",
           "legend_position.options.none": "凡例なし",
           "legend_size": "凡例のフォントサイズ",
-          "x_title": "横軸のタイトル",
-          "y_title": "縦軸のタイトル",
-          "title_distance": "タイトルとグラフの間隔",
+          "x_title": "X 軸タイトル",
+          "y_title": "Y 軸タイトル",
+          "title_distance": "タイトル間隔",
           "subplot_titles": "パネルのタイトル（カンマ区切り）",
           "selected_rows": "強調するサンプル",
           "measure": "測るもの",
@@ -1977,9 +1978,9 @@
           "legend_position.options.inside": "グラフの内側",
           "legend_position.options.none": "凡例なし",
           "legend_size": "凡例のフォントサイズ",
-          "x_title": "横軸のタイトル",
-          "y_title": "縦軸のタイトル",
-          "title_distance": "タイトルとグラフの間隔",
+          "x_title": "X 軸タイトル",
+          "y_title": "Y 軸タイトル",
+          "title_distance": "タイトル間隔",
           "subplot_titles": "パネルのタイトル（カンマ区切り）",
           "selected_rows": "強調するサンプル",
           "columns": "列",
@@ -1990,7 +1991,7 @@
           "scaling.options.centre": "$t(blocks.preprocess.mean_centre.title)",
           "x_component": "横軸の主成分",
           "y_component": "縦軸の主成分",
-          "n_vectors": "矢印の数"
+          "n_vectors": "ローディング"
         }
       },
       "combine": {
@@ -2016,9 +2017,9 @@
           "legend_position.options.inside": "グラフの内側",
           "legend_position.options.none": "凡例なし",
           "legend_size": "凡例のフォントサイズ",
-          "x_title": "横軸のタイトル",
-          "y_title": "縦軸のタイトル",
-          "title_distance": "タイトルとグラフの間隔",
+          "x_title": "X 軸タイトル",
+          "y_title": "Y 軸タイトル",
+          "title_distance": "タイトル間隔",
           "subplot_titles": "パネルのタイトル（カンマ区切り）",
           "rows": "行数（0 = 自動）",
           "cols": "列数（0 = 自動）",
@@ -2026,8 +2027,8 @@
           "panel_letters.options.upper": "A、B、C",
           "panel_letters.options.lower": "a、b、c",
           "panel_letters.options.none": "なし",
-          "shared_x": "横軸の範囲をそろえる",
-          "shared_y": "縦軸の範囲をそろえる",
+          "shared_x": "X 軸を共有",
+          "shared_y": "Y 軸を共有",
           "shared_legend": "凡例を 1 つにまとめる"
         }
       }
@@ -2060,7 +2061,9 @@
       "clear_selection": "選択を解除",
       "rows_truncated": "{{total}} サンプルのうち最初の {{shown}} 個を表示しています。",
       "colour_by": "色分け",
-      "colour_none": "なし"
+      "colour_none": "なし",
+      "resolution": "表示解像度",
+      "resolution_auto": "自動"
     },
     "validation": {
       "pred_vs_meas": "予測値と実測値",
@@ -2125,16 +2128,18 @@
         "pca_biplot": "PCA バイプロット",
         "dendrogram": "樹形図",
         "cv_curve": "CV 曲線",
-        "influence": "特異なサンプル",
+        "influence": "影響度 (T² / Q)",
         "model_spectra": "モデルの係数",
         "confusion_matrix": "混同行列",
         "roc_curve": "ROC 曲線",
         "permutation": "置換検定",
-        "selection_stability": "選ばれた変数"
-      }
+        "selection_stability": "選ばれた変数",
+        "pca_variance": "PCA 説明分散"
+      },
+      "summary_variance": "{{title}}: {{components}} 成分。累積説明分散は {{cumulative}}。"
     },
     "figure": {
-      "modal_title": "図を保存",
+      "modal_title": "図のプレビュー",
       "empty": "まだグラフがありません。折れ線グラフまたは散布図のあるブロックを選び、「{{tab}}」タブの「{{button}}」を押してください。",
       "preview": "図のプレビュー",
       "size": {
@@ -2147,7 +2152,7 @@
         "entry": "{{journal}}、{{column}}、{{width}} mm",
         "other": "その他",
         "slide": "スライド 16:9",
-        "custom": "サイズを指定"
+        "custom": "カスタムサイズ"
       },
       "width": "幅",
       "height": "高さ",
@@ -2155,24 +2160,24 @@
       "line_width": "線の太さ",
       "colours": "色",
       "palettes": {
-        "okabe_ito": "画面と同じ色（色覚の違いに配慮）",
+        "okabe_ito": "Okabe–Ito（色覚多様性対応）",
         "tableau10": "明るい色",
         "viridis": "紫から黄",
         "greys": "グレー（白黒印刷用）"
       },
       "charts": "グラフ",
       "chart_title": "グラフのタイトル",
-      "x_title": "X 軸のタイトル",
-      "y_title": "Y 軸のタイトル",
+      "x_title": "X 軸タイトル",
+      "y_title": "Y 軸タイトル",
       "move_up": "上へ移動",
       "move_down": "下へ移動",
       "remove": "図から外す",
-      "columns": "横に並べる数",
+      "columns": "列数",
       "formats": "ファイル形式",
       "more": "その他のオプション",
-      "letters": "グラフの記号",
+      "letters": "パネルラベル",
       "no_letters": "記号なし",
-      "sharpness": "TIFF と PNG の解像度",
+      "sharpness": "解像度 (DPI)",
       "dpi": "{{dpi}} dpi",
       "pixels": "{{pixels}} ピクセル",
       "share_x": "すべてのグラフで X 軸をそろえる",
@@ -2180,12 +2185,46 @@
       "shared_legend": "凡例を 1 つにまとめる",
       "legend_names": "凡例の名前",
       "series_name": "線またはグループ {{number}} の名前",
-      "provenance": "データと設定も保存する",
+      "provenance": "来歴を保存 (.vcp.json)",
       "save": "図を {{formats}}、{{size}} で保存",
       "warnings": {
         "TEXT_BELOW_MIN": "文字が {{value}} pt で印刷され、読みにくくなります。{{limit}} pt 以上にしてください。",
-        "HEIGHT_ABOVE_MAX": "図の高さは印刷時に {{value}} mm ですが、この論文誌の上限は {{limit}} mm です。低くしてください。"
-      }
+        "HEIGHT_ABOVE_MAX": "図の高さは印刷時に {{value}} mm ですが、この論文誌の上限は {{limit}} mm です。低くしてください。",
+        "DPI_BELOW_300": "DPI が 300 未満です。印刷品質が不足する可能性があります。",
+        "FILE_SIZE_ABOVE_LIMIT": "書き出したファイルが最大ファイルサイズを超えています。",
+        "FONT_BELOW_6PT": "フォントサイズが 6 pt 未満です。投稿先で 6 pt 以上が求められる場合があります。"
+      },
+      "auto_height": "高さを自動",
+      "clear_all": "すべてクリア",
+      "format_images": "画像とスペクトルマップ向け: {{formats}}",
+      "format_plots": "プロットに最適: {{formats}}",
+      "journal": {
+        "dpi": "DPI: {{values}}",
+        "dpi_kind": {
+          "colour": "カラー",
+          "grey": "グレースケール",
+          "images": "画像",
+          "lines": "線画",
+          "mixed": "混在",
+          "recommended": "推奨"
+        },
+        "max_height": "高さは {{value}} mm まで",
+        "source": "出典: {{source}}（確認日 {{date}}）",
+        "text_min": "文字は {{value}} pt 以上",
+        "unconfirmed": "サイズは未確認です。ジャーナルの投稿規定を確認してください。"
+      },
+      "keep_one_format": "ファイル形式は少なくとも 1 つ必要です。最後の 1 つは外せません。",
+      "max_file_size": "最大ファイルサイズ (MB)",
+      "open": "図コンポーザーを開く",
+      "preflight": {
+        "dpi": "DPI",
+        "file_size": "ファイルサイズ",
+        "font": "フォント",
+        "pixels": "ピクセル",
+        "size": "サイズ",
+        "title": "プリフライト"
+      },
+      "rows": "行数"
     },
     "signal_absorbance": "吸光度",
     "signal_reflectance": "反射率",
@@ -2287,7 +2326,9 @@
       "steps": "ステップ",
       "leverage": "レバレッジ",
       "selected_in": "選ばれた回数",
-      "of_folds": "{{folds}} フォールド中 {{count}}"
+      "of_folds": "{{folds}} フォールド中 {{count}}",
+      "cumulative": "累積",
+      "individual": "説明分散"
     }
   },
   "errors": {
@@ -2622,7 +2663,7 @@
       "zh": "简体中文"
     },
     "title": "設定",
-    "show_student_tips": "学生向けのヒントを表示する",
+    "show_student_tips": "ツールチップを表示",
     "update_check": "更新を毎日確認する",
     "update_not_saved": "この設定を保存できませんでした。もう一度お試しください。",
     "night_theme": "夜のテーマ",
@@ -2635,22 +2676,22 @@
       "memory_level": "{{level}}（約 {{size}} GB）",
       "memory_size": "約 {{size}} GB",
       "memory": "計算に使うメモリ",
-      "auto_run_limit": "自動実行の対象",
+      "auto_run_limit": "自動実行のしきい値",
       "seed": "乱数シード",
-      "cache_size": "プロジェクトごとのディスク容量",
+      "cache_size": "結果キャッシュの上限",
       "limit_low": "短い計算のみ",
       "limit_medium": "短い計算と中程度の計算",
       "limit_high": "ほとんどの計算",
       "limit_unlimited": "すべての計算",
-      "cores_help": "計算で同時に使うプロセッサのコア数です。多いほど早く終わりますが、ほかのプログラムが遅くなることがあります。",
+      "cores_help": "1 回の実行で並列に使える CPU コア数です。コアが多いほど完了が早くなりますが、ほかのアプリに使える余力は減ります。",
       "memory_help": "計算に使ってよい空きメモリの量です。ほかのプログラムが遅くなるときは少なく、メモリ不足と表示されるときは多くしてください。",
       "auto_run_limit_help": "それより長い計算は、「実行」を押すまで待機します。",
       "seed_help": "サンプルのシャッフルなど乱数を使う処理は、この数が同じなら同じ結果になります。どの数でもかまいません。",
       "cache_help": "変更のないブロックを再計算しなくて済むように、結果をディスクに保存します。容量がいっぱいになると古いものから消えます。",
       "cache_used": "このプロジェクトの使用量：{{size}}",
       "cache_clear": "使っていない結果を削除",
-      "density_comfortable": "広い",
-      "density_compact": "狭い",
+      "density_comfortable": "ゆったり",
+      "density_compact": "コンパクト",
       "font_small": "小",
       "font_medium": "中",
       "font_large": "大",
@@ -2658,21 +2699,23 @@
       "motion_reduced": "オフ",
       "decimal_point": "ピリオド (1.5)",
       "decimal_comma": "カンマ (1,5)",
-      "sig_figs": "結果の表示桁数",
+      "sig_figs": "有効桁数",
       "numbers": "数値",
       "profile": "プロフィール",
       "appearance": "外観",
       "font_size": "文字サイズ",
-      "density": "間隔",
+      "density": "表示密度",
       "motion": "アニメーション",
       "decimal_sign": "小数点",
       "computing": "計算",
       "help": "ヘルプ",
       "updates": "更新とプライバシー",
-      "privacy_note": "データはこのコンピューターの外に出ません。VibeChem がインターネットに接続するのは更新の確認だけです。",
+      "privacy_note": "データはこの PC に残ります。アプリがネットワークを使うのは更新確認だけです。",
       "title": "すべての設定",
       "close": "閉じる",
-      "open": "すべての設定…"
+      "open": "すべての設定…",
+      "advanced": "詳細設定",
+      "versions": "エンジン {{engine}} · Python {{python}} · メモリ {{memory}} GB"
     }
   },
   "shortcuts": {
@@ -2761,16 +2804,16 @@
     "new": "テンプレートから新規作成",
     "heading": "テンプレートから始める",
     "nir_pls": {
-      "title": "値を予測する (PLS)",
-      "description": "スペクトルと参照値（例：タンパク質含量）が必要です。新しいサンプルでの誤差の大きさがわかります。"
+      "title": "NIR 検量線：入れ子 CV 付き PLS",
+      "description": "SNV、1 次微分 Savitzky–Golay、PLS。入れ子交差検証でバイアスなく誤差を見積もります。"
     },
     "explore_pca": {
-      "title": "グループと外れ値を探す (PCA)",
-      "description": "スペクトルだけで使えます。似ているサンプルと、ほかと違うサンプルがわかります。"
+      "title": "探索：PCA",
+      "description": "SNV のあと PCA で構造と外れ値を確認します。"
     },
     "classification_plsda": {
-      "title": "クラスを見分ける (PLS-DA)",
-      "description": "スペクトルと各サンプルのクラス（例：産地）が必要です。クラスを正しく見分ける割合がわかります。"
+      "title": "分類：PLS-DA",
+      "description": "SNV、PLS-DA、5 分割交差検証で正解率とクラス別の指標を求めます。"
     },
     "skipped_one": "{{count}} 件のテンプレートを読み込めませんでした",
     "skipped_other": "{{count}} 件のテンプレートを読み込めませんでした",
@@ -2830,7 +2873,14 @@
       "current": "使用中",
       "import_new": "別のデータを読み込む…",
       "cancel": "キャンセル"
-    }
+    },
+    "help_about": "{{name}} について",
+    "help_axis_unit": "分光軸と同じ単位",
+    "help_odd": "奇数のみ。",
+    "help_range": "許可範囲",
+    "help_default": "既定値",
+    "help_rule": "条件",
+    "help_unit": "単位"
   },
   "jobs": {
     "title": "実行履歴",
@@ -2849,7 +2899,10 @@
       "cancelled": "停止"
     },
     "progress": "{{done}} / {{total}}",
-    "finishing": "仕上げ中…"
+    "finishing": "仕上げ中…",
+    "cores_count_one": "{{count}} コア",
+    "cores_count_other": "{{count}} コア",
+    "ended_in": "{{time}} で{{status}}"
   },
   "meter": {
     "group_label": "システムリソース",
@@ -2859,7 +2912,9 @@
     "high_suffix": "残りわずか",
     "cpu_value": "{{percent}} %（{{total}} コア中 {{used}}）",
     "ram_value": "{{total}} GB 中 {{used}} GB",
-    "gpu_value": "{{percent}} %（{{total}} GB 中 {{used}} GB）"
+    "gpu_value": "{{percent}} %（{{total}} GB 中 {{used}} GB）",
+    "gpu": "GPU",
+    "gpu_indexed": "GPU {{index}}"
   },
   "run_error": {
     "unknown": "予期しないエラーでこのブロックが止まりました。もう一度実行し、また止まる場合は「$t(app_menu.help) → $t(app_menu.copy_diagnostics)」を使って報告してください。",
@@ -2955,7 +3010,7 @@
     "warnings": {
       "IMPORT_DUPLICATE_SAMPLE_IDS": "重複しているサンプル ID が {{count}} 件あります。同じサンプルを繰り返し測定したものなら、この列を反復測定として使ってください。",
       "IMPORT_NON_NUMERIC_VALUES": "数値のないスペクトルのセルが {{count}} 個あります（最初は列 {{column}}）。ファイルを修正するか、読み込み後に「欠測値」ブロックを追加してください。",
-      "IMPORT_AXIS_MISMATCH": "スペクトルの測定位置が {{axes}} 通りあるため、表に空きがあります。読み込み後に「補間」ブロックを追加してください。",
+      "IMPORT_AXIS_MISMATCH": "スペクトルの測定波長 / 波数が {{axes}} 通りあるため、表に空きがあります。読み込み後に「補間」ブロックを追加してください。",
       "IMPORT_FILE_INVALID": "列見出しの数値の順序が {{column}} で乱れています。この列がスペクトルの一部でなければ、使わない設定にしてください。"
     },
     "cancel": "キャンセル",
@@ -3073,7 +3128,7 @@
       "skip": "使わない"
     },
     "role_tip": {
-      "features": "スペクトルの 1 つの位置で測定した信号です。",
+      "features": "スペクトルの 1 つの波長 / 波数で測定した信号です。",
       "y": "スペクトルから予測する数値です。例：タンパク質含量。",
       "class_label": "スペクトルから予測するクラスです。例：品種、産地。",
       "sample_id": "各サンプルの名前です。",
@@ -3098,6 +3153,14 @@
       "fold": "列を隠す",
       "show_more": "さらに表示（残り {{count, number}} 列）",
       "spectrum": "{{row}} 行目のスペクトル、{{range}}"
+    },
+    "read_in": "{{seconds}} 秒で読み取りました",
+    "type": {
+      "boolean": "はい/いいえ",
+      "category": "カテゴリ",
+      "date": "日付",
+      "number": "数値",
+      "text": "文字列"
     }
   },
   "metrics": {
@@ -3143,11 +3206,11 @@
       "rss_c": "誤差の二乗和（検量）"
     },
     "note": {
-      "error": "予測値のずれは通常 {{error}} ほどです。常に平均値で答えた場合のずれは {{mean}} です。",
-      "no_better": "このモデルは平均値で答えるのと変わりません。ずれは通常 {{error}} ほどで、平均値の場合は {{mean}} です。",
+      "error": "RMSE は {{error}} です（一定の平均を予測した場合の {{mean}} と比較）。",
+      "no_better": "一定の平均を予測する場合と同等以下です（RMSE {{error}} 対 {{mean}}）。",
       "classes": "{{total}} サンプル中 {{right}} 個を正しく分類しました。常に最大のクラスと答えた場合の正解は {{largest}} 個です。",
-      "permutation_real": "Y をシャッフルして学習したモデルより良い結果です。モデルは実際の関係を捉えています。",
-      "permutation_chance": "Y をシャッフルして学習したモデルも同程度の結果です。この結果は偶然かもしれません。"
+      "permutation_real": "並べ替え後の Y を用いたモデルより有意に優れています（p < 0.05）。",
+      "permutation_chance": "並べ替え後の Y を用いたモデルより有意に優れておらず、関連は偶然の可能性があります。"
     },
     "statistics": {
       "p_value": "p 値",
@@ -3203,10 +3266,10 @@
     "run": "予測を実行",
     "running": "予測しています…",
     "empty_hint": "モデルファイルがない場合は、実行済みのパイプラインでモデルのブロックを選び、「モデルを保存」を押してください。",
-    "all_alike_one": "このスペクトルは訓練データと似ています。",
-    "all_alike_other": "{{count, number}} 件すべてのスペクトルが訓練データと似ています。",
-    "unlike_one": "{{total, number}} 件中 {{count, number}} 件のスペクトルが訓練データと似ていません。その予測値は信頼できません。",
-    "unlike_other": "{{total, number}} 件中 {{count, number}} 件のスペクトルが訓練データと似ていません。その予測値は信頼できません。",
+    "all_alike_one": "{{count}} 件すべてのスペクトルがモデルの適用範囲内です。",
+    "all_alike_other": "{{count}} 件すべてのスペクトルがモデルの適用範囲内です。",
+    "unlike_one": "{{total}} 件中 {{count}} 件のスペクトルが T² または Q の限界を超えており、予測値は外挿です。",
+    "unlike_other": "{{total}} 件中 {{count}} 件のスペクトルが T² または Q の限界を超えており、予測値は外挿です。",
     "beyond_y_one": "{{count, number}} 件の予測値が、モデルの訓練に使った値の範囲の外にあります。",
     "beyond_y_other": "{{count, number}} 件の予測値が、モデルの訓練に使った値の範囲の外にあります。",
     "above_limit": "モデルの限界値を超えています。",
@@ -3214,16 +3277,20 @@
     "q_tip": "スペクトルのうち、モデルで表せない部分の大きさです。",
     "block_changed": "このモデルの保存後に「{{block}}」の計算方法が変わったため、以前の予測値と異なる場合があります。モデルを作り直して保存してください。",
     "unit_unknown": "これらのスペクトルが訓練データと同じ方法（例：どちらも吸光度）で測定されたことを確認してください。VibeChem では確認できませんでした。",
-    "flagged_only": "疑わしいサンプルのみ",
+    "flagged_only": "警告のみ表示",
     "export_csv": "予測値を書き出す (CSV)",
     "table_label": "予測結果の一覧",
     "col_sample": "サンプル",
     "col_t2": "T²",
     "col_q": "Q",
-    "col_status": "要確認",
-    "flag_unlike": "訓練データと似ていない",
+    "col_status": "適用範囲",
     "flag_y_range": "予測値が訓練範囲外",
-    "not_exportable": "このモデルには新しいスペクトルを確認するための限界値がないため、保存できません。"
+    "not_exportable": "このモデルには新しいスペクトルを確認するための限界値がないため、保存できません。",
+    "flag_q": "Q 超過",
+    "flag_t2": "T² 超過",
+    "flagged_counts": "T² 超過: {{t2, number}} · Q 超過: {{q, number}}",
+    "model_meta": "{{name}} · v{{version}} · {{date}}",
+    "not_chosen": "モデルまたはデータセットが選ばれていません"
   },
   "warnings": {
     "block": {
@@ -3387,7 +3454,7 @@
       "not_run": "これらのモデルを比較するには、パイプラインを実行してください。",
       "one_model": "モデルは 1 つだけです。複製して設定を変えると比較できます。",
       "duplicate": "モデルを複製",
-      "confirm_test_set": "モデルの数が多いと、最良のモデルは偶然かもしれません。テストセットで確認してください。",
+      "confirm_test_set": "モデルの数が多いと、最良のモデルは偶然（選択バイアス）で選ばれている可能性があります。テストセットで確認してください。",
       "classification": "分類",
       "regression": "回帰",
       "repeat": "フォールドを {{n}} 回繰り返す",
@@ -3395,7 +3462,8 @@
       "best": "最良",
       "fold_errors_hint": "点は各フォールドの誤差、線は全フォールドの誤差です。",
       "overlay_hint": "このモデルを予測値と実測値のグラフに表示",
-      "repeat_hint": "比較がより確かになりますが、次の実行に時間がかかります。"
+      "repeat_hint": "比較がより確かになりますが、次の実行に時間がかかります。",
+      "repeat_unavailable": "このフォールドを繰り返すには、反復 k 分割 CV ブロックを使ってください。"
     }
   },
   "viewers": {
@@ -3584,7 +3652,8 @@
       "not_found_one": "データにありません：{{names}}",
       "not_found_other": "{{count, number}} 件がデータにありません（例：{{names}}）",
       "comma": "カンマを含む名前は、ここでは使えません。",
-      "outside": "スペクトルの範囲（{{from}}～{{to}}）の外です。"
+      "outside": "スペクトルの範囲（{{from}}～{{to}}）の外です。",
+      "typed_one": "列名"
     },
     "docs": "このブロックのヘルプ",
     "expand": "パネルを広げる",
@@ -3665,7 +3734,7 @@
       "joined": "グループ：{{names}}",
       "sample": "サンプル",
       "replicate": "反復測定",
-      "position": "軸上の位置",
+      "position": "軸上の波長 / 波数",
       "kind": {
         "y": "参照値 (Y)",
         "class": "クラス",
@@ -3711,9 +3780,15 @@
       "add_inner": "内側に 5 フォールドを追加",
       "waits": "計算量が多いため、自動では始まりません。「実行」を押すと始まります。",
       "test_method": "テストセット",
-      "scheme": "フォールドの種類",
+      "scheme": "CV スキーム",
       "tests": "テスト",
-      "inner": "{{name}}（内側）"
+      "inner": "{{name}}（内側）",
+      "values_one": "計算する値 {{count, number}} 個",
+      "values_other": "計算する値 {{count, number}} 個",
+      "fits_one": "合計 {{count, number}} 回フィット",
+      "fits_other": "合計 {{count, number}} 回フィット",
+      "runs_itself_one": "このデータでは最大 {{count, number}} ラウンドまで自動実行します。",
+      "runs_itself_other": "このデータでは最大 {{count, number}} ラウンドまで自動実行します。"
     },
     "try_several": "複数の値を試す"
   },
@@ -3775,33 +3850,37 @@
   "report": {
     "title": "問題を報告",
     "description": "ブラウザーまたはメールソフトが、この内容で開きます。そこで送信するまで何も送られません。サンプル名やデータは書かないでください。",
-    "summary": "何が起きましたか（一文で）",
-    "steps": "その前に何をしていましたか",
-    "preview": "全文を表示",
+    "summary": "概要",
+    "steps": "再現手順",
     "diagnostics": "診断情報",
     "paste": "（ここに診断情報を貼り付けてください）",
     "no_diagnostics": "診断情報を読み取れませんでした。なくても報告できます。",
     "copy": "診断情報をコピー",
     "copied": "診断情報をコピーしました。",
     "copy_failed": "診断情報をコピーできませんでした。もう一度お試しください。",
-    "cut": "文章が長すぎて、すべてを引き継げませんでした。「診断情報をコピー」を押して貼り付け、ご自身の文章が欠けていないか確認してください。",
+    "cut": "レポートが URL の長さ上限を超えました。「診断情報をコピー」をクリックしてフォームに貼り付け、説明文が漏れていないか確認してください。",
     "open_email": "メールで報告",
     "open_github": "GitHub で報告",
     "open_failed": "ブラウザーまたはメールソフトを開けませんでした。全文をコピーして送信してください。",
-    "close": "閉じる"
+    "close": "閉じる",
+    "preview_heading": "共有されるテキストそのまま",
+    "screenshot": "スクリーンショットを添付します",
+    "screenshot_body": "スクリーンショットを添付します。",
+    "screenshot_heading": "スクリーンショット",
+    "screenshot_hint": "VibeChem はスクリーンショットを取得も送信もしません。ブラウザーまたはメールソフトで添付し、サンプルデータが映っていないか確認してください。"
   },
   "report_export": {
-    "title": "レポートを保存",
-    "scope": "レポートの対象",
-    "project": "プロジェクトのすべてのパイプライン",
+    "title": "レポートを出力",
+    "scope": "対象範囲",
+    "project": "プロジェクト全体",
     "selected": "選択中のブロック",
-    "form": "レポートの種類",
+    "form": "レポート形式",
     "summary": "要約",
     "full": "詳細レポート",
     "methods": "論文用の手法の文章",
     "warnings": "警告",
-    "tables": "予測値の表",
-    "figures": "結果のグラフ",
+    "tables": "表",
+    "figures": "図",
     "pipeline": "このパイプライン",
     "include": "含める内容",
     "language": "言語",
@@ -3810,6 +3889,10 @@
     "type_txt": "テキスト",
     "preview": "レポートのプレビュー",
     "loading": "プレビューを作成しています…",
-    "save": "レポートを {{type}} で保存"
+    "save": "レポートを {{type}} で保存",
+    "no_finished": "先にパイプラインを実行してください。レポートには完了したブロックが少なくとも 1 つ必要です。",
+    "saving": "保存中…",
+    "type_md": "Markdown",
+    "type_pdf": "PDF"
   }
 }
