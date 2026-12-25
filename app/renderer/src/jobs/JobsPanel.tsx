@@ -79,22 +79,46 @@ function JobRow({ job, pipelineName, onCancel, cancellingId }: JobRowProps) {
     job.totalTasks > 0 ? t("jobs.progress", { done: job.doneTasks, total: job.totalTasks }) : null,
     job.etaS !== null && job.etaS > 0 ? t("jobs.eta", { time: formatSeconds(job.etaS) }) : null,
   ].filter((part) => part !== null);
+  const statusLabel = t(`jobs.status.${job.status}`);
+  const endedIn =
+    job.durationS === null
+      ? null
+      : t("jobs.ended_in", {
+          status: statusLabel,
+          time: formatSeconds(job.durationS),
+          defaultValue: "{{status}} in {{time}}",
+        });
   const state = cancelling
     ? t("jobs.status.cancelling")
     : finishing
       ? t("jobs.finishing")
       : job.status === "succeeded"
         ? doneText(job.durationS, t)
-        : job.status === "running" && progress.length > 0
-          ? progress.join(", ")
-          : t(`jobs.status.${job.status}`);
+        : job.status === "running"
+          ? progress.length > 0
+            ? progress.join(", ")
+            : statusLabel
+          : (endedIn ?? statusLabel);
+  const cores =
+    job.coresUsed === null
+      ? null
+      : t("jobs.cores_count", {
+          count: job.coresUsed,
+          defaultValue_one: "{{count}} core",
+          defaultValue_other: "{{count}} cores",
+        });
 
   return (
     <li className="flex min-h-10 items-center gap-3 py-1.5 text-xs">
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <div className="flex items-baseline justify-between gap-3">
-          <span title={pipelineName} className="truncate font-medium">
-            {pipelineName}
+          <span className="flex min-w-0 items-baseline gap-2">
+            <span title={pipelineName} className="truncate font-medium">
+              {pipelineName}
+            </span>
+            {cores !== null && (
+              <span className="text-muted-foreground shrink-0 tabular-nums">{cores}</span>
+            )}
           </span>
           <span
             className={`shrink-0 tabular-nums ${job.status === "failed" ? "text-state-error" : active ? "" : "text-muted-foreground"}`}

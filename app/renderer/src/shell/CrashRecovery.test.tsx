@@ -192,6 +192,20 @@ describe("ReportProblemModal", () => {
     for (const request of network) expect(request).not.toHaveBeenCalled();
   });
 
+  it("shows the preview without opening anything, and offers to attach a screenshot", async () => {
+    bridge({ reportDiagnostics: () => Promise.resolve(DIAGNOSTICS) });
+    render(<ReportProblemModal open onClose={vi.fn()} />);
+    type("What went wrong, in one sentence", "x");
+    expect(document.querySelector("details")).toBeNull();
+    await vi.waitFor(() => expect(preview()).toContain("app_version"));
+    const shot = screen.getByRole("switch", { name: "I will attach a screenshot" });
+    expect(shot.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(shot);
+    expect(shot.getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByText(/VibeChem does not take or send it/)).toBeDefined();
+    expect(preview()).toContain("## Screenshot\nI will attach a screenshot.");
+  });
+
   it("copies the diagnostics", async () => {
     let copied = "";
     document.execCommand = vi.fn(() => {

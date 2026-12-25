@@ -11,16 +11,30 @@ import { useShowTips } from "@/settings/appSettings";
 import { cancelActiveRun, startRun, useExecution } from "@/state/execution";
 import { usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
+import { type JobRun, useRun } from "@/state/run";
 import { Button } from "@/ui/Button";
 import { INSTANT_TRANSITION, SPRING_SWAP } from "@/ui/motion";
 import { Switch } from "@/ui/Switch";
 
-function Tipped({ tip, children }: { tip: string; children: ReactNode }) {
-  // The tip explains the button (shortcut or disabled reason); it stays shut with the tips off.
+const ACTIVE = new Set<JobRun["status"]>(["queued", "running", "cancelling"]);
+
+function Tipped({
+  tip,
+  children,
+  always = false,
+}: {
+  tip: string;
+  children: ReactNode;
+  /** Shown even with student tips off, e.g. why the button cannot run. */
+  always?: boolean;
+}) {
+  // The tip explains the button (shortcut or disabled reason); with tips off only a disabled
+  // button keeps its explanation, since nothing else on screen says why it is off.
   // `key`: the root flips between uncontrolled and controlled, which Radix only accepts on a remount.
   const tips = useShowTips((s) => s.showStudentTips);
+  const shown = tips || always;
   return (
-    <Tooltip.Root key={String(tips)} {...(tips ? {} : { open: false })}>
+    <Tooltip.Root key={String(shown)} {...(shown ? {} : { open: false })}>
       <Tooltip.Trigger asChild>
         {/* Wrapper span ensures hover still opens the tooltip when the inner button is disabled. */}
         <span className="inline-flex">{children}</span>
@@ -43,12 +57,17 @@ function RunStopButton({ filled }: { filled: boolean }) {
   const reduced = useReducedMotion();
   const canRun = useProject((s) => s.project !== null);
   const hasBlocks = usePipeline((s) => s.nodes.length > 0);
-  const running = useExecution((s) => s.manualRunId !== null);
+  const manualRunId = useExecution((s) => s.manualRunId);
+  // Auto-run and manual runs both show Stop while any job is queued, running or stopping.
+  const anyRun = useRun((s) => Object.values(s.jobs).some((job) => ACTIVE.has(job.status)));
+  const runHud = useRun((s) => s.hud.kind === "running");
+  const running = manualRunId !== null || anyRun || runHud;
   const disabled = !running && !(canRun && hasBlocks);
   const label = t(running ? "toolbar.stop" : "toolbar.run");
   const Icon = running ? Square : Play;
   return (
     <Tipped
+      always={disabled}
       tip={t(
         running ? "toolbar.tip.stop" : disabled ? "toolbar.tip.run_disabled" : "toolbar.tip.run",
       )}

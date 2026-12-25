@@ -5,7 +5,14 @@ import { describe, expect, it } from "vitest";
 import i18n from "@/i18n";
 import { EMPTY_HUD } from "@/state/run";
 
-import { defaultCores, formatSeconds, jobPercent, pillText, progressPercent } from "./format";
+import {
+  defaultCores,
+  formatClock,
+  formatSeconds,
+  jobPercent,
+  pillText,
+  progressPercent,
+} from "./format";
 
 describe("jobs/format", () => {
   it("computes default cores matching the engine's physical-core rule", () => {
@@ -50,6 +57,22 @@ describe("jobs/format", () => {
     const hud = { ...EMPTY_HUD, kind: "error" as const, failure };
     expect(pillText(hud, "PLS", t)).toMatch(/out of memory/i);
     expect(pillText({ ...hud, failedNodeId: "nd_pls" }, "PLS", t)).toBe("Stopped at PLS");
+  });
+
+  it("formats the elapsed run clock with tenths", () => {
+    expect(formatClock(null)).toBe("00:00.0");
+    expect(formatClock(-1)).toBe("00:00.0");
+    expect(formatClock(0)).toBe("00:00.0");
+    expect(formatClock(4.2)).toBe("00:04.2");
+    expect(formatClock(62.3)).toBe("01:02.3");
+    expect(formatClock(3665)).toBe("61:05.0");
+  });
+
+  it("shows the ETA in the running pill text too", () => {
+    const t = i18n.t.bind(i18n);
+    const hud = { ...EMPTY_HUD, kind: "running" as const, runNodes: ["a", "b"], etaS: 41 };
+    expect(pillText(hud, "SNV", t)).toBe("Running SNV, 1 of 2 · about 41 s left");
+    expect(pillText({ ...hud, etaS: 0 }, "SNV", t)).toBe("Running SNV, 1 of 2");
   });
 
   it("formats ETA and duration seconds cleanly", () => {

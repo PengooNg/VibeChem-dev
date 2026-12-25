@@ -69,7 +69,7 @@ describe("pillText against recorded event stream", () => {
     expect(progressEvent).toBeDefined();
     if (progressEvent === undefined) return;
     view = applyEvent(view, progressEvent, PROJECT);
-    expect(pillText(view.hud, "SNV", t)).toBe("Running SNV, 2 of 3");
+    expect(pillText(view.hud, "SNV", t)).toBe("Running SNV, 2 of 3 · about 41 s left");
 
     for (const e of events.slice(6)) view = applyEvent(view, e, PROJECT);
     expect(pillText(view.hud, "PLS", t)).toBe("Done in 13 s");
@@ -188,6 +188,35 @@ describe("ProgressPill component", () => {
     fireEvent.click(pill);
     expect(onFocusNode).not.toHaveBeenCalled();
     expect(onOpenJobs).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the live elapsed clock while running, not only in a hover title", () => {
+    vi.useFakeTimers();
+    const now = Date.now();
+    useRun.setState({
+      ...EMPTY,
+      hud: {
+        ...EMPTY_HUD,
+        kind: "running",
+        runId: "run_1",
+        startedAtMs: now,
+        runNodes: ["nd_1"],
+        doneNodes: [],
+        etaS: 41,
+      },
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ProgressPill onFocusNode={vi.fn()} onOpenJobs={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    act(() => {
+      vi.advanceTimersByTime(3000);
+    });
+    const pill = screen.getByTestId("progress-pill");
+    expect(pill.textContent).toContain("about 41 s left");
+    expect(screen.getByTestId("pill-elapsed").textContent).toBe("00:03.0");
+    usePipeline.setState({ nodes: [] });
   });
 
   it("focuses the running node on first click, opens Jobs on second click, and hides Done after 4 s", () => {

@@ -36,8 +36,8 @@ import { TipsToggle } from "./TipsToggle";
 import { UpdateCheckSetting } from "./UpdateCheckSetting";
 
 const GIB = 1024 ** 3;
-/** Shares of the free memory by name; a share kept from before that has none shows its size only. */
-const MEMORY = { low: 0.3, medium: 0.5, high: 0.7, most: 0.9 } as const;
+/** Shares of the free memory a run may use, from 20 % to 90 %. */
+const MEMORY_FRACTIONS = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9];
 const CACHE_CAPS = [1, 2, 5, 10, 20, 50].map((gib) => gib * GIB);
 const LIMITS: readonly AutoRunLimit[] = ["low", "medium", "high", "unlimited"];
 const CONTROL =
@@ -48,7 +48,7 @@ export function AutoRunToggle() {
   const autoRun = useExecution((s) => s.autoRun);
   const setAutoRunEnabled = useExecution((s) => s.setAutoRunEnabled);
   return (
-    <label className="text-muted-foreground flex items-center justify-between gap-2">
+    <label className="text-muted-foreground flex flex-wrap items-center justify-between gap-2">
       {t("toolbar.auto_run")}
       <Switch checked={autoRun} onCheckedChange={setAutoRunEnabled} />
     </label>
@@ -91,7 +91,7 @@ function Help({ name, text }: { name: string; text: string }) {
 function Row({ help, children }: { help?: { name: string; text: string }; children: ReactNode }) {
   const tips = useShowTips((s) => s.showStudentTips);
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       <div className="min-w-0 flex-1">{children}</div>
       {/* The empty room is as wide as the "?", also where compact density tightens spacing. */}
       {help !== undefined && tips ? <Help {...help} /> : <span className="w-[2rem] shrink-0" />}
@@ -111,7 +111,7 @@ interface SelectProps<T extends string | number> {
 function Select<T extends string | number>(props: SelectProps<T>) {
   const { label, value, options, text, onChange, disabled } = props;
   return (
-    <label className="text-muted-foreground flex items-center justify-between gap-2">
+    <label className="text-muted-foreground flex flex-wrap items-center justify-between gap-2">
       {label}
       <select
         value={value === undefined ? "" : String(value)}
@@ -179,10 +179,6 @@ function Computing() {
       if (updated !== undefined) queries.setQueryData(["settings"], updated);
     },
   });
-  const system = useQuery({
-    queryKey: ["system"],
-    queryFn: async () => request(await getEngineConnection(), "get", "/api/v1/system"),
-  });
   const data = settings.data;
   const busy = data === undefined || update.isPending;
   const autoRun = useExecution((s) => s.autoRun);
@@ -192,18 +188,6 @@ function Computing() {
   const limit = t("settings.all.auto_run_limit");
   const seed = t("settings.all.seed");
   const cache = t("settings.all.cache_size");
-  const free = system.data?.memory_available_bytes;
-  const memoryText = (fraction: number): string => {
-    const name = Object.entries(MEMORY).find(([, f]) => f === fraction)?.[0];
-    const size = free === undefined ? null : formatGb(fraction * free);
-    if (name === undefined) {
-      return size === null
-        ? `${String(Math.round(fraction * 100))} %`
-        : t("settings.all.memory_size", { size });
-    }
-    const level = t(`settings.all.memory_${name}`);
-    return size === null ? level : t("settings.all.memory_level", { level, size });
-  };
 
   return (
     <>
@@ -244,8 +228,8 @@ function Computing() {
         <Select
           label={memory}
           value={data?.memory_budget_fraction}
-          options={including(Object.values(MEMORY), data?.memory_budget_fraction)}
-          text={memoryText}
+          options={including(MEMORY_FRACTIONS, data?.memory_budget_fraction)}
+          text={(fraction) => `${String(Math.round(fraction * 100))} %`}
           disabled={busy}
           onChange={(memory_budget_fraction) => {
             update.mutate({ memory_budget_fraction });
@@ -258,7 +242,7 @@ function Computing() {
           text: t("settings.all.seed_help"),
         }}
       >
-        <label className="text-muted-foreground flex items-center justify-between gap-2">
+        <label className="text-muted-foreground flex flex-wrap items-center justify-between gap-2">
           {seed}
           <input
             // A new value from the engine replaces what is typed.
@@ -361,6 +345,28 @@ function ClearCache() {
   );
 }
 
+/** The engine, Python and computer memory, read from the engine. */
+function About() {
+  const { t } = useTranslation();
+  const system = useQuery({
+    queryKey: ["system"],
+    staleTime: Infinity,
+    queryFn: async () => request(await getEngineConnection(), "get", "/api/v1/system"),
+  });
+  if (system.data === undefined) return null;
+  const { engine_version, python_version, memory_total_bytes } = system.data;
+  return (
+    <p className="text-muted-foreground">
+      {t("settings.all.versions", {
+        engine: engine_version,
+        python: python_version,
+        memory: formatGb(memory_total_bytes),
+        defaultValue: "Engine {{engine}} · Python {{python}} · {{memory}} GB memory",
+      })}
+    </p>
+  );
+}
+
 /** What the numbers of a result look like with these settings. */
 const SAMPLE = 12.3456789;
 
@@ -433,6 +439,9 @@ function Sections({ profileRef }: { profileRef: Ref<HTMLElement> }) {
           <UpdateCheckSetting />
         </Row>
         <p className="text-muted-foreground">{t("settings.all.privacy_note")}</p>
+      </Section>
+      <Section title={t("settings.all.advanced", { defaultValue: "Advanced" })}>
+        <About />
       </Section>
     </>
   );

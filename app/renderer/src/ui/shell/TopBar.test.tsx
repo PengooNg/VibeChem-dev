@@ -180,7 +180,7 @@ describe("TopBar actions", () => {
     }
   });
 
-  it("without a project, only Open works and every menu item says why it does not", async () => {
+  it("without a project, only Open works and the all-disabled menus cannot open", () => {
     renderBar();
     for (const name of ["Import data", "Save & Export", "Run"]) {
       expect(screen.getByRole("button", { name }).hasAttribute("disabled")).toBe(true);
@@ -188,13 +188,13 @@ describe("TopBar actions", () => {
     expect(screen.getByRole("button", { name: "Open project" }).hasAttribute("disabled")).toBe(
       false,
     );
-    await openMenu("Save and export options");
-    const items = screen.getAllByRole("menuitem");
-    expect(items).toHaveLength(8);
-    for (const item of items) {
-      expect(isOff(item)).toBe(true);
-      expect(item.textContent).toContain("Open or create a project first.");
+    for (const menuName of ["More ways to bring in data", "Save and export options"]) {
+      const trigger = screen.getByRole("button", { name: menuName });
+      expect(trigger.hasAttribute("disabled")).toBe(true);
+      fireEvent.keyDown(trigger, { key: "Enter" });
+      fireEvent.keyDown(trigger, { key: "ArrowDown" });
     }
+    expect(screen.queryByRole("menu")).toBeNull();
   });
 
   it("exports a model or figures from Save & Export once App gives the commands", async () => {
@@ -340,17 +340,18 @@ describe("Save & Export", () => {
     expect(screen.getByRole("alert").textContent).toContain("could not do this");
   });
 
-  it("needs a block for the script and for a report", async () => {
+  it("needs a block for the script and for a report, with one report item for all formats", async () => {
     openPipeline();
     renderBar();
     const item = await openMenu("Save and export options");
-    for (const name of [/Export Python script/, /Export HTML report/, /Export PDF report/]) {
+    expect(screen.getAllByRole("menuitem", { name: /Export .*report/i })).toHaveLength(1);
+    for (const name of [/Export Python script/, /Export report/]) {
       expect(isOff(item(name))).toBe(false); // no selection and no run: the dialog asks what to cover
     }
     act(() => {
       usePipeline.setState({ nodes: [] });
     });
-    for (const name of [/Export Python script/, /Export HTML report/, /Export PDF report/]) {
+    for (const name of [/Export Python script/, /Export report/]) {
       expect(item(name).textContent).toContain("Add blocks to the pipeline first.");
     }
   });
@@ -382,16 +383,13 @@ describe("Save & Export", () => {
     expect(saveFile.mock.calls[0]?.slice(0, 2)).toEqual([title, file]);
   });
 
-  it.each([
-    [/Export HTML report/, "file.export_report_html"],
-    [/Export PDF report/, "file.export_report_pdf"],
-  ] as const)("hands %s to the app's report dialog", async (name, command) => {
+  it("hands Export report… to the app's report dialog", async () => {
     const open = vi.fn();
-    const unregister = registerCommandHandler(command, open);
+    const unregister = registerCommandHandler("file.export_report_html", open);
     openPipeline();
     renderBar();
     const item = await openMenu("Save and export options");
-    fireEvent.click(item(name));
+    fireEvent.click(item(/Export report…/));
     expect(open).toHaveBeenCalledOnce();
     unregister();
   });
@@ -475,18 +473,19 @@ describe("the rest of the bar", () => {
     expect(filled()).toEqual(["Run"]);
   });
 
-  it("keeps the theme inside Settings, and each control that has its place in the bar out", () => {
+  it("keeps the theme and quick controls inside Settings, and hides the menu bar wrapper when absent", () => {
     renderBar();
+    expect(screen.queryByRole("menubar")).toBeNull();
     expect(screen.queryByRole("switch", { name: "Night theme" })).toBeNull();
     const button = screen.getByRole("button", { name: "Settings" });
     fireEvent.click(button);
-    const panel = within(screen.getByRole("group", { name: "Settings" }));
+    const panel = within(screen.getByRole("dialog", { name: "Settings" }));
     expect(panel.getByRole("switch", { name: "Night theme" })).toBeDefined();
+    expect(panel.getByRole("switch", { name: "Auto-run" })).toBeDefined();
+    expect(panel.getByRole("combobox", { name: "CPU cores to use" })).toBeDefined();
     expect(panel.queryByRole("checkbox")).toBeNull();
-    expect(panel.queryByRole("switch", { name: "Auto-run" })).toBeNull();
-    expect(panel.queryByRole("combobox", { name: "CPU cores to use" })).toBeNull();
     fireEvent.keyDown(window, { key: "Escape" });
-    expect(screen.queryByRole("group", { name: "Settings" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
     expect(document.activeElement).toBe(button);
   });
 });

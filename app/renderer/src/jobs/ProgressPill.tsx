@@ -10,7 +10,7 @@ import { useBlocks } from "@/library/useBlocks";
 import { usePipeline } from "@/state/pipeline";
 import { useRun } from "@/state/run";
 
-import { formatSeconds, pillText, runFailureText } from "./format";
+import { formatClock, formatSeconds, pillText, runFailureText } from "./format";
 
 const DONE_VISIBLE_MS = 4000;
 const SEARCH_BLOCKS = new Set(["validate.grid_search", "validate.nested_cv"]);
@@ -26,8 +26,23 @@ export function ProgressPill({ onFocusNode, onOpenJobs }: ProgressPillProps) {
   const nodes = usePipeline((s) => s.nodes);
   const runNodes = useRun((s) => s.nodes);
   const blocks = useBlocks().data;
+  const [elapsedS, setElapsedS] = useState(0);
   const [hiddenDoneRunId, setHiddenDoneRunId] = useState<string | null>(null);
   const clickedRunRef = useRef<string | null>(null);
+
+  // Live elapsed clock while running (fixed-width tabular-nums, C16 CLS 0).
+  useEffect(() => {
+    if (hud.kind !== "running" || hud.startedAtMs === null) return;
+    const start = hud.startedAtMs;
+    const tick = () => {
+      setElapsedS(Math.max(0, (Date.now() - start) / 1000));
+    };
+    tick();
+    const id = window.setInterval(tick, 100);
+    return () => {
+      window.clearInterval(id);
+    };
+  }, [hud.kind, hud.startedAtMs]);
 
   // Done summary disappears after 4 s (TASKS.md T4.09b).
   useEffect(() => {
@@ -113,6 +128,14 @@ export function ProgressPill({ onFocusNode, onOpenJobs }: ProgressPillProps) {
             <AlertCircle aria-hidden size={13} className="text-state-error shrink-0" />
           )}
           <span className="truncate">{text}</span>
+          {hud.kind === "running" && (
+            <span
+              data-testid="pill-elapsed"
+              className="text-muted-foreground shrink-0 font-mono tabular-nums"
+            >
+              {formatClock(elapsedS)}
+            </span>
+          )}
           {hud.kind === "running" && (
             <span
               aria-hidden

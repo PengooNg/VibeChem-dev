@@ -142,8 +142,45 @@ describe("JobsPanel", () => {
     renderPanel();
     expect(screen.queryByRole("progressbar")).toBeNull();
     expect(screen.getByText("Done")).toBeDefined();
+    expect(screen.getByText("1 core")).toBeDefined();
     expect(screen.getByText("Pipeline")).toBeDefined();
     expect(screen.queryByText(/run_0d9c/)).toBeNull();
+  });
+
+  it("shows how long failed and stopped runs took, with the cores they used", () => {
+    useProject.setState({
+      project: { project_id: "prj_1" } as ReturnType<typeof useProject.getState>["project"],
+      save: "saved",
+      error: null,
+    });
+    const job = (runId: string, status: "failed" | "cancelled", durationS: number) => ({
+      runId,
+      pipelineId: "ppl_gone",
+      status,
+      doneTasks: 2,
+      totalTasks: 4,
+      etaS: null,
+      coresUsed: 3,
+      startedAt: null,
+      finishedAt: null,
+      durationS,
+      cachedTasks: null,
+      failedNodes: [],
+      failure: null,
+    });
+    useRun.setState({
+      ...EMPTY,
+      jobs: {
+        run_f: job("run_f", "failed", 5),
+        run_c: job("run_c", "cancelled", 12.5),
+      },
+    });
+    requestMock.mockImplementation(() => new Promise(() => undefined));
+
+    renderPanel();
+    expect(screen.getByText("Failed in 5 s")).toBeDefined();
+    expect(screen.getByText("Stopped in 13 s")).toBeDefined();
+    expect(screen.getAllByText("3 cores")).toHaveLength(2);
   });
 
   it("shows live progress and ETA from WebSocket events and cancels via DELETE", async () => {
@@ -203,6 +240,7 @@ describe("JobsPanel", () => {
     renderPanel();
     expect(screen.getByText("NIR PLS CV")).toBeDefined();
     expect(screen.getByText("5 of 10, about 41 s left")).toBeDefined();
+    expect(screen.getByText("7 cores")).toBeDefined();
     expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("50");
 
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));

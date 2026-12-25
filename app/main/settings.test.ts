@@ -21,7 +21,6 @@ const SAVED = {
 };
 /** Kept on this machine only: the engine has no such fields. */
 const PREFS = {
-  autosave_interval_s: 60,
   decimal_sign: "comma",
   sig_figs: 3,
   density: "compact",
@@ -108,6 +107,7 @@ describe("settings file", () => {
       cache_cap_bytes: "1",
       default_seed: 5,
       auto_run_limit: "none",
+      autosave_interval_s: 60,
       sig_figs: 40,
       density: "roomy",
       extra: 1,

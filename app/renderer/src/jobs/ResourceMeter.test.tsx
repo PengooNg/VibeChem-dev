@@ -106,18 +106,19 @@ describe("ResourceMeter component", () => {
   it("is one plain chip: one button, one name that holds what it shows, no battery (U18)", () => {
     useSystemUsage.setState({ usage: WITH_GPU });
     render(<ResourceMeter />);
-    expect(chip().textContent).toBe("CPU 63% RAM 28%");
-    expect(chip().getAttribute("aria-label")).toBe("System resources: CPU 63% RAM 28%");
+    expect(chip().textContent).toBe("CPU 63% RAM 28% GPU 41%");
+    expect(chip().getAttribute("aria-label")).toBe("System resources: CPU 63% RAM 28% GPU 41%");
     expect(chip().querySelector("button, svg, [style]")).toBeNull();
   });
 
-  it("stands out when the memory is almost full, not when the CPU is busy", () => {
+  it("stands out when the CPU, memory or GPU is almost full", () => {
     useSystemUsage.setState({ usage: HIGH_LOAD });
     render(<ResourceMeter />);
-    expect(screen.getByTestId("meter-cpu").getAttribute("data-warning")).toBe("false");
+    expect(screen.getByTestId("meter-cpu").getAttribute("data-warning")).toBe("true");
     expect(screen.getByTestId("meter-ram").getAttribute("data-warning")).toBe("true");
+    expect(screen.getByTestId("meter-gpu-0").getAttribute("data-warning")).toBe("true");
     expect(chip().getAttribute("aria-label")).toBe(
-      "System resources: CPU 94% RAM 94% (almost full)",
+      "System resources: CPU 94% RAM 94% GPU 91% (almost full)",
     );
   });
 
@@ -133,6 +134,7 @@ describe("ResourceMeter component", () => {
     const popover = screen.getByRole("dialog", { name: "System resources" });
     expect(within(popover).getByText("63 %, 7 of 8 cores")).toBeDefined();
     expect(within(popover).getByText("41 %, 3.2 of 12 GB")).toBeDefined();
+    expect(within(popover).getByText("RTX 4070")).toBeDefined();
     expect(within(popover).getByLabelText("CPU cores to use")).toBeDefined();
     expect(within(popover).getByRole("region", { name: "Runs" })).toBeDefined();
     fireEvent.keyDown(popover, { key: "Escape" });

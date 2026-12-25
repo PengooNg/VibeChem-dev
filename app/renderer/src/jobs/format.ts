@@ -20,11 +20,23 @@ export function runFailureText(failure: NodeError, blockFailed: boolean, t: TFun
 export function pillText(hud: HudState, nodeTitle: string | null, t: TFunction): string | null {
   if (hud.kind === "idle") return null;
   if (hud.kind === "running") {
-    if (nodeTitle === null) return t("tabs.run.running");
-    const total = Math.max(hud.runNodes.length, hud.doneNodes.length);
-    if (total <= 1) return t("hud.running_block", { block: nodeTitle });
-    const n = Math.min(hud.doneNodes.length + 1, total);
-    return t("hud.running", { block: nodeTitle, n, total });
+    let base: string;
+    if (nodeTitle === null) base = t("tabs.run.running");
+    else {
+      const total = Math.max(hud.runNodes.length, hud.doneNodes.length);
+      base =
+        total <= 1
+          ? t("hud.running_block", { block: nodeTitle })
+          : t("hud.running", {
+              block: nodeTitle,
+              n: Math.min(hud.doneNodes.length + 1, total),
+              total,
+            });
+    }
+    // 0 s is the end of one engine stage, not of the run.
+    return hud.etaS !== null && hud.etaS > 0
+      ? `${base} · ${t("jobs.eta", { time: formatSeconds(hud.etaS) })}`
+      : base;
   }
   if (hud.kind === "done") return doneText(hud.durationS, t);
   if (hud.failedNodeId === null && hud.failure !== null) {
@@ -72,6 +84,18 @@ export function formatSeconds(seconds: number | null | undefined): string {
   const parts = [hours > 0 && `${String(hours)} h`, mins > 0 && `${String(mins)} min`];
   if (hours === 0 && (secs > 0 || mins === 0)) parts.push(`${String(secs)} s`);
   return parts.filter(Boolean).join(" ");
+}
+
+/** Elapsed run clock with tenths: "00:04.2", "01:02.3"; fixed width (C16). */
+export function formatClock(seconds: number | null | undefined): string {
+  if (seconds === null || seconds === undefined || !Number.isFinite(seconds) || seconds < 0) {
+    return "00:00.0";
+  }
+  const tenths = Math.floor(seconds * 10 + 1e-6);
+  const mins = Math.floor(tenths / 600);
+  const secs = Math.floor((tenths % 600) / 10);
+  const rest = tenths % 10;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}.${String(rest)}`;
 }
 
 /** Clamp percentage to [0, 100] and return an integer display value. */

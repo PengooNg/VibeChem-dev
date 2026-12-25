@@ -103,6 +103,7 @@ describe("All settings", () => {
       "Calculations",
       "Profile",
       "Updates and privacy",
+      "Advanced",
     ]);
   });
 
@@ -123,18 +124,23 @@ describe("All settings", () => {
     expect(helped()).toEqual([]);
   });
 
-  it("names the memory by level and says how much that is on this computer", async () => {
+  it("offers eight memory limits from 20 % to 90 % and shows the engine and Python versions", async () => {
     open();
     const memory = await select("Memory for calculations");
     await vi.waitFor(() =>
       expect([...memory.options].map((o) => o.textContent)).toEqual([
-        "Low (about 3 GB)",
-        "Medium (about 5 GB)",
-        "High (about 7 GB)",
-        "Nearly all (about 9 GB)",
+        "20 %",
+        "30 %",
+        "40 %",
+        "50 %",
+        "60 %",
+        "70 %",
+        "80 %",
+        "90 %",
       ]),
     );
     expect(memory.value).toBe("0.7");
+    expect(await screen.findByText("Engine 0.2.0 · Python 3.14.0 · 16 GB memory")).toBeDefined();
   });
 
   it("shows what numbers look like instead of a count of digits", () => {

@@ -120,6 +120,11 @@ function MenuItems({
   });
 }
 
+/** Whether this window draws the app's own menu bar (not macOS, with its system menu). */
+function hasMenuBar(): boolean {
+  return window.vibechem?.onAppMenu !== undefined && !navigator.userAgent.includes("Mac");
+}
+
 export function MenuBar() {
   const { t } = useTranslation();
   const [menus, setMenus] = useState<readonly AppMenuItem[]>([]);
@@ -147,8 +152,12 @@ export function MenuBar() {
     opened.current = null;
     setOpen(null);
     setMarked(false);
-    if (!isInMenuBar(document.activeElement)) return;
+    if (!isInMenuBar(document.activeElement)) {
+      enterMenuBar(null);
+      return;
+    }
     const before = focusedElement();
+    enterMenuBar(null); // no stale field survives the bar
     if (before?.isConnected === true && before !== document.body) {
       (before as HTMLElement | SVGElement).focus({ preventScroll: true });
     } else (document.activeElement as HTMLElement).blur();
@@ -180,6 +189,7 @@ export function MenuBar() {
     latest.current = { show, leave, names, letters };
   });
   useEffect(() => {
+    if (!hasMenuBar()) return;
     /** Alt went down and nothing else has happened since. */
     let alone = false;
     const inUse = () => opened.current !== null || isInMenuBar(document.activeElement);
@@ -235,7 +245,7 @@ export function MenuBar() {
   }, []);
 
   // macOS has its menu at the top of the screen, a plain browser has none.
-  if (window.vibechem?.onAppMenu === undefined || navigator.userAgent.includes("Mac")) return null;
+  if (!hasMenuBar()) return null;
 
   return (
     <div
@@ -270,7 +280,17 @@ export function MenuBar() {
               }}
               onFocus={(event) => {
                 const from = event.relatedTarget;
-                if (from instanceof Element) enterMenuBar(from); // by Tab
+                // A mouse click on the bar may come from the body, the canvas or nowhere at all:
+                // either way the field that had focus before the canvas is no longer behind it.
+                const meaningful =
+                  from instanceof Element &&
+                  from.isConnected &&
+                  from !== document.body &&
+                  from !== document.documentElement &&
+                  from.closest(".react-flow") === null;
+                if (meaningful)
+                  enterMenuBar(from); // by Tab or from a field; ignores a menu item
+                else enterMenuBar(null);
                 setCurrent(i);
               }}
               onKeyDown={(event) => {

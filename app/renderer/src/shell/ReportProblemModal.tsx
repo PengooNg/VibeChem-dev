@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/ui/Button";
+import { Switch } from "@/ui/Switch";
 import { copyText } from "@/viewers/format";
 
 interface ReportBridge {
@@ -39,6 +40,7 @@ function scrubText(text: string): string {
 interface Form {
   summary: string;
   steps: string;
+  screenshot: boolean;
 }
 
 const FIELD =
@@ -47,7 +49,7 @@ const FIELD =
 export function ReportProblemModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useTranslation();
   // Kept while the dialog is closed, so typed text is not lost.
-  const [form, setForm] = useState<Form>({ summary: "", steps: "" });
+  const [form, setForm] = useState<Form>({ summary: "", steps: "", screenshot: false });
   const opener = useRef<Element | null>(null);
   return (
     <Dialog.Root
@@ -69,7 +71,9 @@ export function ReportProblemModal({ open, onClose }: { open: boolean; onClose: 
             }}
             onCloseAutoFocus={(event) => {
               event.preventDefault();
-              if (opener.current instanceof HTMLElement) opener.current.focus();
+              if (opener.current instanceof HTMLElement && opener.current.isConnected) {
+                opener.current.focus();
+              }
             }}
             className="bg-surface text-foreground shadow-float flex max-h-[calc(100dvh-2rem)] w-full max-w-2xl min-w-0 origin-center flex-col gap-3 overflow-y-auto rounded-lg border p-5 transition-[opacity,scale] duration-200 ease-(--ease-out) outline-none motion-reduce:transition-none starting:scale-[0.96] starting:opacity-0"
           >
@@ -125,7 +129,17 @@ function ReportForm({
 
   const section = (heading: string, text: string) => `## ${heading}\n${text}`;
   const stepsLabel = t("report.steps");
-  const head = section(stepsLabel, scrubText(form.steps).trim() || "-");
+  const head = [
+    section(stepsLabel, scrubText(form.steps).trim() || "-"),
+    ...(form.screenshot
+      ? [
+          section(
+            t("report.screenshot_heading", { defaultValue: "Screenshot" }),
+            t("report.screenshot_body", { defaultValue: "I will attach a screenshot." }),
+          ),
+        ]
+      : []),
+  ].join("\n\n");
   const heading = t("report.diagnostics");
   const paste = t("report.paste");
   const report = {
@@ -188,24 +202,42 @@ function ReportForm({
           className={`${FIELD} resize-y`}
         />
       </div>
+      <div className="flex min-h-8 flex-wrap items-center gap-2 text-xs">
+        <Switch
+          id={`${id}-screenshot`}
+          checked={form.screenshot}
+          onCheckedChange={(screenshot: boolean) => {
+            setForm({ ...form, screenshot });
+          }}
+        />
+        <label htmlFor={`${id}-screenshot`} className="cursor-pointer">
+          {t("report.screenshot", { defaultValue: "I will attach a screenshot" })}
+        </label>
+      </div>
+      {form.screenshot && (
+        <p className="text-muted-foreground text-xs">
+          {t("report.screenshot_hint", {
+            defaultValue:
+              "VibeChem does not take or send it. Attach it in the browser or mail program, and check that it shows no sample data.",
+          })}
+        </p>
+      )}
+      <h3 id={`${id}-preview`} className="text-xs font-medium">
+        {t("report.preview_heading", { defaultValue: "Exact text to be shared" })}
+      </h3>
       {diagnostics === "" && (
         <p role="alert" className="text-state-error text-xs">
           {t("report.no_diagnostics")}
         </p>
       )}
-      <details className="shrink-0">
-        <summary className="hover:bg-surface-2 focus-visible:outline-focus -mx-2 flex min-h-8 w-fit cursor-pointer items-center rounded-md px-2 text-xs font-medium underline underline-offset-2 focus-visible:outline-2">
-          {t("report.preview")}
-        </summary>
-        <pre
-          data-testid="report-preview"
-          tabIndex={0}
-          aria-label={t("report.preview")}
-          className="bg-surface-2 focus-visible:outline-focus max-h-[30dvh] min-h-24 shrink-0 overflow-auto rounded-md border p-3 text-xs break-words whitespace-pre-wrap focus-visible:outline-2 focus-visible:outline-offset-2"
-        >
-          {`${report.title}\n\n${report.body}`}
-        </pre>
-      </details>
+      <pre
+        data-testid="report-preview"
+        tabIndex={0}
+        aria-labelledby={`${id}-preview`}
+        className="bg-surface-2 focus-visible:outline-focus max-h-[30dvh] min-h-24 shrink-0 overflow-auto rounded-md border p-3 text-xs break-words whitespace-pre-wrap focus-visible:outline-2 focus-visible:outline-offset-2"
+      >
+        {`${report.title}\n\n${report.body}`}
+      </pre>
       {notice !== null && (
         <p
           role={failed ? "alert" : "status"}

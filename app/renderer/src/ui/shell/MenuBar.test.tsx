@@ -84,6 +84,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   pickMenuItem.mockReset();
   delete window.vibechem;
@@ -218,6 +219,41 @@ describe("MenuBar", () => {
     const python = await screen.findByRole("menuitem", { name: "Python script" });
     fireEvent.click(python);
     expect(pickMenuItem.mock.calls).toEqual([["file.export_python"]]);
+    expect(document.activeElement).toBe(field);
+  });
+
+  it("forgets an old field when the bar takes focus from nowhere or from the canvas", async () => {
+    renderBar();
+    expect(commandState().editing).toBe(true);
+    altAlone();
+    expect(document.activeElement).toBe(name("File"));
+    press("Escape");
+    expect(document.activeElement).toBe(field);
+    field.blur();
+    expect(document.activeElement).toBe(document.body);
+    // A click may report no relatedTarget at all: the old field is not behind the bar any more.
+    fireEvent.focus(name("File"));
+    expect(commandState().editing).toBe(false);
+    // Nor is it behind the bar when the canvas had the focus before the click.
+    fireEvent.focus(name("Edit"), { relatedTarget: document.body });
+    expect(commandState().editing).toBe(false);
+  });
+
+  it("leaves Option and F10 alone on macOS", () => {
+    vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue(
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+    );
+    renderBar();
+    expect(screen.queryByRole("menubar")).toBeNull();
+    const f10 = new KeyboardEvent("keydown", { key: "F10", bubbles: true, cancelable: true });
+    window.dispatchEvent(f10);
+    expect(f10.defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(field);
+    const down = new KeyboardEvent("keydown", { key: "Alt", bubbles: true, cancelable: true });
+    window.dispatchEvent(down);
+    const up = new KeyboardEvent("keyup", { key: "Alt", bubbles: true, cancelable: true });
+    window.dispatchEvent(up);
+    expect(up.defaultPrevented).toBe(false);
     expect(document.activeElement).toBe(field);
   });
 

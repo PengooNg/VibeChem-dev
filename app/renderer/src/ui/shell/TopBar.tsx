@@ -24,8 +24,12 @@ import { flush, newProject, openProject, useAutosave, useProject } from "@/state
 import { Button } from "@/ui/Button";
 import { SplitButton } from "@/ui/SplitButton";
 
-import { PrismArt } from "./BarArt";
 import { MenuBar } from "./MenuBar";
+
+/** Whether this window draws the app's own menu bar (not macOS, with its system menu). */
+function hasMenuBar(): boolean {
+  return window.vibechem?.onAppMenu !== undefined && !navigator.userAgent.includes("Mac");
+}
 
 /** "Stopped. Auto-run is now off.", until it is dismissed or Auto-run is on again. */
 export function AutoRunStoppedBanner() {
@@ -152,12 +156,12 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
 
   return (
     <>
-      {/* The light lies behind both rows: they are positioned, so they are drawn over it. */}
       <div className="bg-surface relative shrink-0 border-b">
-        <PrismArt />
-        <div className="relative min-h-8">
-          <MenuBar />
-        </div>
+        {hasMenuBar() && (
+          <div className="relative">
+            <MenuBar />
+          </div>
+        )}
         {/* The bar wraps to a second row rather than clip a button (R101 (i), R127 (c)). */}
         <div className="relative flex min-h-11 flex-wrap items-center gap-1.5 px-2 pt-2 pb-1.5">
           <div className="flex flex-wrap items-center gap-1.5">
@@ -169,6 +173,7 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
               disabled={project === null || read.isPending}
               onClick={importData}
               menuLabel={t("topbar.import_menu", { defaultValue: "More ways to bring in data" })}
+              menuDisabled={noProject !== null}
               items={[
                 {
                   label: t("import.button"),
@@ -242,6 +247,7 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
               disabled={noPipeline !== null || write.isPending}
               onClick={savePipeline}
               menuLabel={t("topbar.save_menu", { defaultValue: "Save and export options" })}
+              menuDisabled={noProject !== null}
               items={[
                 {
                   label: t("app_menu.save", { defaultValue: "Save" }),
@@ -267,14 +273,9 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
                   onSelect: () => dispatchCommand("file.export_python"),
                 },
                 {
-                  label: t("toolbar.export_report_html"),
+                  label: t("toolbar.export_report", { defaultValue: "Export report…" }),
                   ...blocked(noBlocks),
                   onSelect: () => dispatchCommand("file.export_report_html"),
-                },
-                {
-                  label: t("toolbar.export_report_pdf"),
-                  ...blocked(noBlocks),
-                  onSelect: () => dispatchCommand("file.export_report_pdf"),
                 },
                 {
                   label: t("app_menu.export_model"),

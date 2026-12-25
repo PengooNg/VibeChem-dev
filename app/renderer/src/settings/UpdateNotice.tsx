@@ -15,26 +15,30 @@ export function UpdateNotice() {
     void loadUpdate();
   }, []);
   const version = status?.newVersion ?? null;
-  if (version === null || dismissed) return null;
+  if (dismissed || (version === null && failed !== "open")) return null;
   return (
     <div
       role="status"
-      className="bg-surface flex shrink-0 items-center justify-between gap-3 border-b px-4 py-1.5 text-xs"
+      className="bg-surface flex shrink-0 flex-wrap items-center justify-between gap-3 border-b px-4 py-1.5 text-xs"
     >
-      <span className="tabular-nums">{t("update.available", { version })}</span>
-      <div className="flex items-center gap-2">
+      {version !== null && (
+        <span className="tabular-nums">{t("update.available", { version })}</span>
+      )}
+      <div className="ml-auto flex flex-wrap items-center gap-2">
         {failed === "open" && (
           <span role="alert" className="text-state-error">
             {t("update.open_failed")}
           </span>
         )}
-        <Button
-          onClick={() => {
-            void openDownloadPage();
-          }}
-        >
-          {t("update.open")}
-        </Button>
+        {version !== null && (
+          <Button
+            onClick={() => {
+              void openDownloadPage();
+            }}
+          >
+            {t("update.open")}
+          </Button>
+        )}
         <Button
           onClick={() => {
             useUpdate.setState({ dismissed: true });

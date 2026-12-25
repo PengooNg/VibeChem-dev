@@ -59,6 +59,7 @@ import {
   NATIVE_EDITS,
   type NativeCommand,
   type NativeEdit,
+  type PageMenuItem,
   pageMenu,
 } from "./menu";
 import { createPopoutManager, POPOUT_KINDS, type PopoutKind } from "./popout";
@@ -162,6 +163,8 @@ const menu: { language: MenuLanguage; page: WebContents | null; state?: MenuDyna
   language: "en",
   page: null,
 };
+/** The page-drawn menu last built (Windows, Linux), for a renderer that asks on mount. */
+let shownMenu: PageMenuItem[] = [];
 
 /** The report dialog of the app's page; the issue page in the browser when there is no page. */
 function reportProblem(): void {
@@ -202,8 +205,9 @@ function showMenu(): void {
     menu.state,
   );
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+  shownMenu = pageMenu(template);
   // Windows, Linux: a window with its own title bar shows no native menu; the page draws it.
-  if (process.platform !== "darwin") menu.page?.send("menu:show", pageMenu(template));
+  if (process.platform !== "darwin") menu.page?.send("menu:show", shownMenu);
 }
 
 /** Show the command state of `page`; its commands go back to it while it lives. */
@@ -305,6 +309,7 @@ function createWindow(): void {
     webPreferences: { ...WEB_PREFERENCES, preload: PRELOAD },
   });
   mainWindow = window;
+  if (process.platform === "linux") window.setMenuBarVisibility(false);
   if (recoverySession !== null) {
     attachWindowCrashRecovery(window, { session: recoverySession });
   }
@@ -567,6 +572,11 @@ void app.whenReady().then(() => {
     if (item == null || !item.enabled || window === null) {
       console.warn(`[menu] ignored pick ${String(id)}`);
     } else item.click({}, window, event.sender);
+  });
+  // The menu a page that mounts later should draw now, without waiting for the next change.
+  ipcMain.handle("menu:get", (event) => {
+    if (!trusted(event)) throw new Error("menu:get refused for an untrusted page");
+    return shownMenu;
   });
   // Edit → Undo, Cut, … while a text field has the focus: Chromium's own text editing.
   ipcMain.handle("edit:native", (event, action: unknown) => {
