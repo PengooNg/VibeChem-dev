@@ -18,6 +18,7 @@ export const drawn = {
   /** The font of each text, the colour of each filled shape, and the radius of each circle. */
   fonts: [] as string[],
   fills: [] as string[],
+  strokes: [] as string[],
   radii: [] as number[],
   /** Corners drawn on the canvas itself, not in a path object. */
   corners: [] as [number, number][],
@@ -29,6 +30,7 @@ export const drawn = {
     this.alphas = [];
     this.fonts = [];
     this.fills = [];
+    this.strokes = [];
     this.radii = [];
     this.corners = [];
     this.paths = 0;
@@ -63,6 +65,7 @@ export function installCanvas(): void {
   const state: Record<string, unknown> = { globalAlpha: 1 };
   const shape = (): void => {
     drawn.alphas.push(Number(state["globalAlpha"]));
+    if (state["strokeStyle"] !== undefined) drawn.strokes.push(String(state["strokeStyle"]));
   };
   const methods: Record<string, unknown> = {
     measureText: () => ({ width: 10 }),

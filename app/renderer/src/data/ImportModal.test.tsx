@@ -143,7 +143,7 @@ describe("reading", () => {
     act(() => {
       void openImportModal({ projectId: "prj_1", paths: ["a.csv"] });
     });
-    expect(screen.getByText("Reading…")).toBeTruthy();
+    await screen.findByText("Reading…");
     expect(screen.getByRole("progressbar").hasAttribute("aria-valuenow")).toBe(false);
     expect(await screen.findByText(/^0\.[1-9] s$/)).toBeTruthy();
     expect(submit().disabled).toBe(true);
@@ -152,6 +152,8 @@ describe("reading", () => {
         "60 samples, 401 variables from 900 to 1700 nm. Reference value (Y): Octane.",
       ),
     ).toBeTruthy();
+    expect(screen.getByText("csv")).toBeTruthy();
+    expect(screen.getByText(/^Read in \d+\.\d+ s$/)).toBeTruthy();
     expect(submit().textContent).toBe("Import 60 samples");
     expect(screen.queryByText("Reading…")).toBeNull();
     expect(submit().disabled).toBe(false);
@@ -313,6 +315,7 @@ describe("several files and sheets", () => {
     let made = 0;
     engine = (c) => (isCommit(c) ? { dataset_id: `ds_${String((made += 1))}` } : workbook(c));
     await open(["C:\\oil.xlsx"]);
+    expect(screen.getByRole("button", { name: "Cal (60 × 403)" })).toBeTruthy();
     fireEvent.click(screen.getByRole("checkbox", { name: "Import sheet Val" }));
     await waitFor(() => {
       expect(button("Import 2 sheets").disabled).toBe(false);
@@ -353,7 +356,7 @@ describe("several files and sheets", () => {
 });
 
 describe("ranges", () => {
-  it("picks the first and last column from lists, and sends overlapping ranges with their ports", async () => {
+  it("picks the first and last column with sliders, and sends overlapping ranges with their ports", async () => {
     engine = (c) =>
       isCommit(c)
         ? { dataset_id: "ds_1", outputs: [{ port_id: "nir_low" }, { port_id: "r_1300_1700" }] }
@@ -361,10 +364,18 @@ describe("ranges", () => {
     await open();
     const name = () => screen.queryAllByRole<HTMLInputElement>("textbox", { name: "Range name" });
     expect(name()).toHaveLength(0); // one range is one output: it needs no name
-    const last = box("To") as HTMLSelectElement;
-    expect(last.selectedOptions[0]?.textContent).toBe("1700");
+    const last = screen.getByRole<HTMLInputElement>("slider", { name: "To" });
+    expect(last.value).toBe("402");
+    expect(last.getAttribute("aria-valuetext")).toBe("1700");
+    expect(screen.getAllByText("900 … 1700").length).toBeGreaterThanOrEqual(1);
+    expect(last.getAttribute("aria-valuetext")).toBe("1700");
+    // No thousands of options: the range is two range inputs, not selects.
+    expect(screen.queryByRole("combobox", { name: "To" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "From" })).toBeNull();
     fireEvent.change(last, { target: { value: "302" } });
+    expect(last.getAttribute("aria-valuetext")).toBe("1500");
     expect(screen.getByText(/^60 samples, 301 variables from 900 to 1500 nm\./)).toBeTruthy();
+    expect(screen.getAllByText("900 … 1500").length).toBeGreaterThanOrEqual(1);
     fireEvent.click(button("Add range"));
     // As wide as its value: a fixed width cut "2000–1000".
     expect(name()[0]?.className).toContain("field-sizing-content");
@@ -406,7 +417,7 @@ describe("saved column setup", () => {
     await open();
     expect(screen.queryByRole("button", { name: "Use the suggested setup" })).toBeNull();
     fireEvent.change(box("Octane"), { target: { value: "info" } });
-    fireEvent.change(box("To"), { target: { value: "302" } });
+    fireEvent.change(screen.getByRole("slider", { name: "To" }), { target: { value: "302" } });
     fireEvent.click(submit());
     await waitFor(() => {
       expect(useImport.getState().pending).toBeNull();
@@ -500,11 +511,12 @@ describe("reading options", () => {
     expect(toggle().getAttribute("aria-expanded")).toBe("true");
   });
 
-  it("are not offered for a damaged workbook: they would not help", async () => {
+  it("are offered for a damaged workbook too: another rule may read it", async () => {
     engine = () => {
       throw new EngineRequestError(500);
     };
     await open(["C:\\broken.xlsx"]);
-    expect(screen.queryByRole("button", { name: "Reading options" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Reading options" })).toBeTruthy();
+    expect(box("Text encoding")).toBeTruthy();
   });
 });

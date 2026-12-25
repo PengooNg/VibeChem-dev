@@ -87,8 +87,9 @@ export interface Pending {
   paths: readonly string[];
   readOptions: ReadOptions;
   status: "idle" | "reading" | "done" | "failed" | "cancelled";
-  /** `Date.now()` when the current or last read began. */
+  /** `Date.now()` when the current or last read began, and how long the finished one took. */
   startedAt: number;
+  elapsedS: number;
   error: Error | null;
   /** Sheets of the workbook; empty when the file has no more than one. */
   sheets: readonly string[];
@@ -611,7 +612,7 @@ async function readMissing(): Promise<void> {
       }
       patch((p) => accept(p, sheet, result));
     }
-    patch({ status: "done" });
+    patch({ status: "done", elapsedS: (Date.now() - startedAt) / 1000 });
   } catch (cause) {
     if (signal.aborted) return;
     const error = cause instanceof Error ? cause : new Error(String(cause));
@@ -799,6 +800,7 @@ export async function openImportModal({
       readOptions: DEFAULT_OPTIONS,
       status: "idle",
       startedAt: 0,
+      elapsedS: 0,
       error: null,
       sheets: [],
       drafts: {},

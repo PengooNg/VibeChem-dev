@@ -29,7 +29,7 @@ import {
 } from "./predictData";
 
 const FIELD =
-  "bg-surface text-foreground focus-visible:outline-focus h-8 w-full min-w-0 rounded-md border px-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2";
+  "bg-surface text-foreground focus-visible:outline-focus h-8 w-full min-w-0 cursor-pointer rounded-md border px-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2";
 
 const formatNum = (value: number | undefined, sigFigs: number): string => {
   if (value === undefined || !Number.isFinite(value)) return "—";
@@ -87,7 +87,9 @@ export function PredictPanel({ projectId }: { projectId: string }) {
   const predict = useMutation({
     mutationFn: () => {
       if (modelPath === null || selectedDatasetId === "") {
-        return Promise.reject(new Error("Model or dataset not chosen"));
+        return Promise.reject(
+          new Error(t("predict.not_chosen", { defaultValue: "Model or dataset not chosen" })),
+        );
       }
       return runPrediction(projectId, modelPath, selectedDatasetId);
     },
@@ -125,8 +127,11 @@ export function PredictPanel({ projectId }: { projectId: string }) {
     table === null
       ? []
       : table.sampleIds.map((_, i) => [
-          ...(table.outsideT2[i] === true || table.outsideQ[i] === true
-            ? [t("predict.flag_unlike")]
+          ...(table.outsideT2[i] === true
+            ? [t("predict.flag_t2", { defaultValue: "Outside T²" })]
+            : []),
+          ...(table.outsideQ[i] === true
+            ? [t("predict.flag_q", { defaultValue: "Outside Q" })]
             : []),
           ...(table.outsideYRange[i] === true ? [t("predict.flag_y_range")] : []),
         ]);
@@ -160,7 +165,7 @@ export function PredictPanel({ projectId }: { projectId: string }) {
           aria-label={t("predict.close")}
           title={t("predict.close")}
           onClick={closePredict}
-          className="text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:outline-focus inline-flex size-8 cursor-default items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:outline-focus inline-flex size-8 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
         >
           <X aria-hidden size={16} />
         </button>
@@ -256,6 +261,14 @@ export function PredictPanel({ projectId }: { projectId: string }) {
             className="flex min-h-80 flex-1 flex-col gap-3"
           >
             <div className="flex shrink-0 flex-col gap-1.5">
+              <p className="text-muted-foreground text-xs tabular-nums">
+                {t("predict.model_meta", {
+                  defaultValue: "{{name}} · v{{version}} · {{date}}",
+                  name: outcome.result.model.name,
+                  version: outcome.result.model.vibechem_version,
+                  date: outcome.result.model.trained_at.slice(0, 10),
+                })}
+              </p>
               <div role="status" className="flex flex-col gap-1 text-xs tabular-nums">
                 <p className="flex items-start gap-1.5 text-sm font-medium">
                   {unlike === 0 ? (
@@ -273,6 +286,15 @@ export function PredictPanel({ projectId }: { projectId: string }) {
                       : t("predict.unlike", { count: unlike, total: appSummary.n_samples })}
                   </span>
                 </p>
+                {flaggedCount > 0 && (
+                  <p className="text-muted-foreground">
+                    {t("predict.flagged_counts", {
+                      defaultValue: "Outside T²: {{t2, number}} · Outside Q: {{q, number}}",
+                      t2: appSummary.n_outside_t2,
+                      q: appSummary.n_outside_q,
+                    })}
+                  </p>
+                )}
                 {[
                   ...(beyondY > 0 ? [t("predict.beyond_y", { count: beyondY })] : []),
                   ...warnings,

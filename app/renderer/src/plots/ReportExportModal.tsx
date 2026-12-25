@@ -9,6 +9,7 @@ import { errorText } from "@/api/errorText";
 import { type Language, LANGUAGES } from "@/i18n";
 import { uiLanguage } from "@/state/execution";
 import { usePipeline } from "@/state/pipeline";
+import { useRun } from "@/state/run";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/utils";
 
@@ -45,8 +46,8 @@ export interface ReportExportModalProps {
   initialType?: ReportType;
 }
 
-/** File-format names, the same in every language. */
-const TYPE_NAMES: Record<ReportType, string> = {
+/** File-format names come from the catalog; these fallbacks only fill a missing translation. */
+const TYPE_FALLBACK: Record<ReportType, string> = {
   pdf: "PDF",
   html: "HTML",
   md: "Markdown",
@@ -58,10 +59,12 @@ const PREVIEW_DELAY_MS = 250;
 
 export function ReportExportModal({ open, onClose, ...rest }: ReportExportModalProps) {
   const opener = useRef<Element | null>(null);
+  const [saving, setSaving] = useState(false);
   return (
     <Dialog.Root
       open={open}
       onOpenChange={(next) => {
+        if (!next && saving) return;
         if (!next) onClose();
       }}
     >
@@ -79,14 +82,16 @@ export function ReportExportModal({ open, onClose, ...rest }: ReportExportModalP
             }}
             onCloseAutoFocus={(event) => {
               event.preventDefault();
-              if (opener.current instanceof HTMLElement) opener.current.focus();
+              if (opener.current instanceof HTMLElement && opener.current.isConnected) {
+                opener.current.focus();
+              }
             }}
             className="bg-surface text-foreground shadow-float flex max-h-full w-full max-w-6xl min-w-0 origin-center flex-col rounded-lg border transition-[opacity,scale] duration-200 ease-(--ease-out) outline-none motion-reduce:transition-none starting:scale-[0.96] starting:opacity-0"
           >
             <Dialog.Title className="shrink-0 border-b px-4 py-3 text-sm font-semibold">
               {rest.text.title}
             </Dialog.Title>
-            <Choices onClose={onClose} {...rest} />
+            <Choices onClose={onClose} {...rest} saving={saving} onSavingChange={setSaving} />
           </Dialog.Content>
         </Dialog.Overlay>
       </Dialog.Portal>
@@ -94,13 +99,27 @@ export function ReportExportModal({ open, onClose, ...rest }: ReportExportModalP
   );
 }
 
-function Choices({ onClose, text, initialType = "html" }: Omit<ReportExportModalProps, "open">) {
+function Choices({
+  onClose,
+  text,
+  initialType = "html",
+  saving,
+  onSavingChange,
+}: Omit<ReportExportModalProps, "open"> & {
+  saving: boolean;
+  onSavingChange: (saving: boolean) => void;
+}) {
   const { t } = useTranslation();
   // As text: a new array for the same blocks must not ask for another preview.
   const selection = usePipeline((s) =>
     JSON.stringify(s.nodes.filter((n) => n.selected === true).map((n) => n.id)),
   );
   const nodeIds = useMemo(() => JSON.parse(selection) as string[], [selection]);
+  const nodes = usePipeline((s) => s.nodes);
+  const runNodes = useRun((s) => s.nodes);
+  const finishedCount = nodes.filter(
+    (node) => runNodes[node.id]?.state === "done" || runNodes[node.id]?.stored === true,
+  ).length;
   const [scope, setScope] = useState<ReportScope>("pipeline");
   const [form, setForm] = useState<ReportForm>("full");
   const [type, setType] = useState<ReportType>(initialType);
@@ -114,7 +133,6 @@ function Choices({ onClose, text, initialType = "html" }: Omit<ReportExportModal
     of: ReportChoices;
     is: { html: string } | { error: Error };
   } | null>(null);
-  const [saving, setSaving] = useState(false);
   const [result, setResult] = useState<{ path: string } | { error: Error } | null>(null);
   const choices = useMemo<ReportChoices>(
     () => ({ scope, form, type, language, nodeIds, ...include }),
@@ -122,6 +140,7 @@ function Choices({ onClose, text, initialType = "html" }: Omit<ReportExportModal
   );
 
   useEffect(() => {
+    if (finishedCount === 0) return;
     let cancelled = false;
     const timer = window.setTimeout(() => {
       previewReport(choices).then(
@@ -137,13 +156,13 @@ function Choices({ onClose, text, initialType = "html" }: Omit<ReportExportModal
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [choices]);
+  }, [choices, finishedCount]);
 
   // The answer to earlier choices is not shown for these.
   const preview = answer?.of === choices ? answer.is : null;
 
   const save = async () => {
-    setSaving(true);
+    onSavingChange(true);
     setResult(null);
     try {
       const path = await saveReport(text.title, choices);
@@ -151,17 +170,23 @@ function Choices({ onClose, text, initialType = "html" }: Omit<ReportExportModal
     } catch (error) {
       setResult({ error: error as Error });
     } finally {
-      setSaving(false);
+      onSavingChange(false);
     }
   };
 
   const typeName = (value: ReportType) =>
-    TYPE_NAMES[value] ??
-    (value === "html" ? t("report_export.type_html") : t("report_export.type_txt"));
+    t(`report_export.type_${value}`, { defaultValue: TYPE_FALLBACK[value] });
   const scopes: Record<string, string> = {
     pipeline: t("report_export.pipeline"),
     project: text.project,
     ...(nodeIds.length > 0 ? { selected_blocks: text.selected } : {}),
+    ...(nodeIds.length === 1
+      ? {
+          single_block: t("right_drawer.results.this_block", {
+            defaultValue: "This block",
+          }),
+        }
+      : {}),
   };
   // Only what this kind of report and file can hold.
   const checks = [
@@ -232,7 +257,13 @@ function Choices({ onClose, text, initialType = "html" }: Omit<ReportExportModal
           />
         </div>
         <div className="flex h-[clamp(16rem,66vh,50rem)] min-w-0 flex-col rounded-md border">
-          {preview === null ? (
+          {finishedCount === 0 ? (
+            <p role="status" className="text-muted-foreground m-auto max-w-md p-4 text-sm">
+              {t("report_export.no_finished", {
+                defaultValue: "Run the pipeline first. A report needs at least one finished block.",
+              })}
+            </p>
+          ) : preview === null ? (
             <p role="status" className="text-muted-foreground m-auto p-4 text-xs">
               {t("report_export.loading")}
             </p>
@@ -267,18 +298,20 @@ function Choices({ onClose, text, initialType = "html" }: Omit<ReportExportModal
               : t("predict.saved_model", { file: result.path })}
           </p>
         )}
-        <Button className="text-xs" onClick={onClose}>
+        <Button className="text-xs" disabled={saving} onClick={onClose}>
           {t("settings.all.close")}
         </Button>
         <Button
           variant="primary"
           className="text-xs"
-          disabled={saving || (preview !== null && "error" in preview)}
+          disabled={saving || finishedCount === 0 || (preview !== null && "error" in preview)}
           onClick={() => {
             void save();
           }}
         >
-          {t("report_export.save", { type: TYPE_NAMES[type] })}
+          {saving
+            ? t("report_export.saving", { defaultValue: "Saving…" })
+            : t("report_export.save", { type: typeName(type) })}
         </Button>
       </div>
     </>

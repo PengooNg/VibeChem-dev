@@ -3,7 +3,7 @@
 // pipeline holds, one line each; also the content of the Data window.
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, ChevronRight } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { EngineRequestError, getEngineConnection, request, type Schemas } from "@/api/client";
@@ -38,7 +38,7 @@ interface DataItem {
 
 /** Search and sorting come with a list that is longer than one look. */
 const LONG_LIST = 8;
-const SORT_LABEL = { name: "Name", type: "Type", size: "Size" } as const;
+const SORT_LABEL = { name: "Name", type: "Type", size: "Size", missing: "Missing values" } as const;
 type SortKey = keyof typeof SORT_LABEL;
 const SORTS = Object.keys(SORT_LABEL) as SortKey[];
 
@@ -235,6 +235,16 @@ export function DataTab() {
   const { projectId, items, loading, error } = useDataItems();
   const damaged = useDamagedDatasets();
   const opened = choice === undefined && items.length === 1 ? items[0]?.id : choice;
+  // A filter typed for a longer list must not stay when the list is gone (nothing left to show).
+  useEffect(() => {
+    if (loading || items.length > 0 || filter === "") return;
+    const timer = window.setTimeout(() => {
+      setFilter("");
+    }, 0);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [items.length, filter, loading]);
   const comma = useAppPrefs((s) => s.decimal_sign === "comma");
   const number = (value: number) => formatNumber(value, 4, comma);
   /** What is in it, in one line; the missing values once it was opened and has some. */
@@ -295,6 +305,7 @@ export function DataTab() {
     name: byName,
     type: (a, b) => a.type.localeCompare(b.type),
     size: (a, b) => a.rows * a.columns - b.rows * b.columns,
+    missing: (a, b) => (a.loaded?.missing ?? -1) - (b.loaded?.missing ?? -1),
   };
   const shown = listed
     .filter((item) => `${item.name} ${item.type}`.toLowerCase().includes(words))
@@ -347,7 +358,7 @@ export function DataTab() {
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      {items.length > LONG_LIST && (
+      {(items.length > LONG_LIST || filter.trim() !== "") && (
         <div className="flex flex-wrap items-center gap-2">
           <input
             type="search"

@@ -158,7 +158,7 @@ export function TableViewer({ data }: { data: TableData }) {
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <div className="flex flex-wrap items-center gap-2">
-        {total > SHORT && (
+        {(total > SHORT || search.trim() !== "") && (
           <input
             type="search"
             value={search}

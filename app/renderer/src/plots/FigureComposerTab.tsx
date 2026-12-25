@@ -16,7 +16,11 @@ import {
   exportFigure,
   exportFigureBatch,
   type FigureComposerInput,
+  type FigureExportJob,
   type FigureFormat,
+  type FigureLastExport,
+  type FigureWarning,
+  FIGURE_WARNING_MESSAGE_KEYS,
   GENERIC_JOURNAL,
   JOURNAL_COLUMNS,
   JOURNAL_PRESETS,
@@ -27,6 +31,7 @@ import {
   MAX_LEGEND_SERIES,
   panelLetter,
   type PanelLetterStyle,
+  RECOMMENDED_FORMATS,
   SLIDE,
   useFigureComposer,
 } from "./figureComposer";
@@ -44,11 +49,18 @@ const FORMATS: Record<FigureFormat, string> = {
 };
 const SHARPNESS = [300, 600, 1000, 1200];
 const LETTER_STYLES: PanelLetterStyle[] = ["a", "A", "(a)"];
+const ROW_COUNTS = [1, 2, 3, 4, 5, 6];
+
+const WARNING_FALLBACK: Record<FigureWarning, string> = {
+  FONT_BELOW_6PT: "Font size is below 6 pt; journals may require at least 6 pt.",
+  DPI_BELOW_300: "DPI is below 300; print quality may be too low.",
+  FILE_SIZE_ABOVE_LIMIT: "The exported file is larger than the maximum file size.",
+};
 
 const RING =
   "focus-visible:outline-focus focus-visible:outline-2 focus-visible:outline-offset-2 rounded-md";
 const FIELD = cn(
-  "bg-surface-2 text-foreground h-8 w-full min-w-0 shrink-0 border px-2 text-sm",
+  "bg-surface-2 text-foreground h-8 w-full min-w-0 shrink-0 border px-2 text-sm cursor-pointer",
   RING,
 );
 const ICON_BTN = cn(
@@ -60,6 +72,36 @@ const ICON_BTN = cn(
 /** At most two decimals, without trailing zeros. */
 const short = (value: number): string => String(Number(value.toFixed(2)));
 
+/** KB below one MB, MB above it (DATA_MODEL.md §2.9 preflight sizes). */
+function formatFileSize(bytes: number): string {
+  return bytes >= 1024 * 1024
+    ? `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+    : `${(bytes / 1024).toFixed(1)} KB`;
+}
+
+function formatNames(formats: readonly FigureFormat[]): string {
+  return formats.map((format) => FORMATS[format]).join(" / ");
+}
+
+function isFigureWarning(code: string): code is FigureWarning {
+  return code in FIGURE_WARNING_MESSAGE_KEYS;
+}
+
+/** The stored post-export record of one finished job (`preflight` is loosely typed on the wire). */
+function jobToLastExport(job: FigureExportJob, format: FigureFormat): FigureLastExport {
+  const preflight: Record<string, unknown> = job.preflight ?? {};
+  const size = preflight["file_size_bytes"];
+  const rawWarnings = preflight["warnings"];
+  return {
+    format,
+    outputPath: job.output_path,
+    fileSizeBytes: typeof size === "number" && Number.isFinite(size) ? size : 0,
+    warnings: Array.isArray(rawWarnings)
+      ? rawWarnings.filter((warning): warning is string => typeof warning === "string")
+      : [],
+  };
+}
+
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className="text-muted-foreground flex min-w-0 flex-col gap-1 text-xs">
@@ -67,6 +109,10 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
       {children}
     </label>
   );
+}
+
+function withUnit(label: string, unit: string): string {
+  return label.includes(unit) ? label : `${label} (${unit})`;
 }
 
 function Slide({
@@ -113,6 +159,64 @@ function Slide({
   );
 }
 
+function NumberField({
+  label,
+  value,
+  min,
+  max,
+  step,
+  onChange,
+  placeholder,
+}: {
+  label: string;
+  value: number | null;
+  min: number;
+  max: number;
+  step: number;
+  onChange: (value: number | null) => void;
+  placeholder?: string;
+}) {
+  const id = useId();
+  // A local draft keeps half-typed input visible; blur commits the clamped value.
+  const [draft, setDraft] = useState<string | null>(null);
+  const shown = draft ?? (value === null ? "" : String(value));
+  return (
+    <label htmlFor={id} className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-xs">
+      <span className="shrink-0">{label}</span>
+      <input
+        id={id}
+        type="number"
+        min={min}
+        max={max}
+        step={step}
+        placeholder={placeholder}
+        value={shown}
+        onChange={(event) => {
+          const raw = event.target.value;
+          setDraft(raw);
+          if (raw === "") {
+            onChange(null);
+            return;
+          }
+          const parsed = Number(raw);
+          if (Number.isFinite(parsed)) onChange(parsed);
+        }}
+        onBlur={() => {
+          const parsed = draft === null ? value : draft === "" ? null : Number(draft);
+          setDraft(null);
+          if (draft === null) return;
+          if (parsed === null || !Number.isFinite(parsed)) {
+            onChange(null);
+          } else {
+            onChange(Math.min(max, Math.max(min, parsed)));
+          }
+        }}
+        className={cn(FIELD, "cursor-text tabular-nums")}
+      />
+    </label>
+  );
+}
+
 /** Buttons of which one or several are on. */
 function Toggles<T extends string | number>({
   label,
@@ -132,7 +236,7 @@ function Toggles<T extends string | number>({
       <span id={id} className="text-muted-foreground">
         {label}
       </span>
-      <div role="group" aria-labelledby={id} className="flex gap-1">
+      <div role="group" aria-labelledby={id} className="flex flex-wrap gap-1">
         {items.map(({ value, name, show }) => (
           <button
             key={value}
@@ -168,12 +272,162 @@ function sizeOf(state: FigureComposerInput): string {
   ) {
     return "slide";
   }
-  const widths = JOURNAL_PRESETS[state.journal]?.widths_mm;
+  const preset = JOURNAL_PRESETS[state.journal];
+  const widths = preset?.widths_mm;
+  if (
+    state.journal !== GENERIC_JOURNAL &&
+    preset !== undefined &&
+    !JOURNAL_COLUMNS.some((name) => widths?.[name] !== null)
+  ) {
+    return state.journal;
+  }
   const column =
     state.journal === GENERIC_JOURNAL
       ? undefined
       : JOURNAL_COLUMNS.find((name) => widths?.[name] === state.customWidthMm);
   return column === undefined ? "custom" : `${state.journal} ${column}`;
+}
+
+/** Publisher metadata and unconfirmed guidance for the journal chosen. */
+function JournalInfo() {
+  const { t } = useTranslation();
+  const journal = useFigureComposer((state) => state.journal);
+  const preset = JOURNAL_PRESETS[journal];
+  if (preset === undefined || journal === GENERIC_JOURNAL) return null;
+  if (preset.unconfirmed) {
+    return (
+      <p data-journal-unconfirmed className="text-state-warning text-xs">
+        {t("plots.figure.journal.unconfirmed", {
+          defaultValue: "Sizes are not confirmed: check the journal's guide.",
+        })}
+      </p>
+    );
+  }
+  const dpi = Object.entries(preset.dpi).map(
+    ([kind, value]) =>
+      `${t(`plots.figure.journal.dpi_kind.${kind}`, {
+        defaultValue: kind.charAt(0).toUpperCase() + kind.slice(1),
+      })} ${String(value)}`,
+  );
+  const sourceName =
+    preset.source?.startsWith("https://") === true
+      ? new URL(preset.source).hostname
+      : preset.source;
+  return (
+    <p className="text-muted-foreground flex flex-wrap gap-x-3 text-xs">
+      {preset.text_pt_min !== null && (
+        <span>
+          {t("plots.figure.journal.text_min", {
+            defaultValue: "Text at least {{value}} pt",
+            value: preset.text_pt_min,
+          })}
+        </span>
+      )}
+      {preset.max_height_mm !== null && (
+        <span>
+          {t("plots.figure.journal.max_height", {
+            defaultValue: "Height up to {{value}} mm",
+            value: preset.max_height_mm,
+          })}
+        </span>
+      )}
+      {dpi.length > 0 && (
+        <span>
+          {t("plots.figure.journal.dpi", {
+            defaultValue: "DPI: {{values}}",
+            values: dpi.join(", "),
+          })}
+        </span>
+      )}
+      {preset.source !== null && (
+        <span title={`${preset.source} (${preset.verified_date ?? ""})`}>
+          {t("plots.figure.journal.source", {
+            defaultValue: "Source: {{source}}, checked {{date}}",
+            source: sourceName,
+            date: preset.verified_date,
+          })}
+        </span>
+      )}
+    </p>
+  );
+}
+
+function Preflight({
+  warnings,
+  sizeWarnings,
+  preflight,
+}: {
+  warnings: readonly FigureWarning[];
+  sizeWarnings: ReturnType<typeof journalWarnings>;
+  preflight: ReturnType<typeof computeLivePreflight>;
+}) {
+  const { t } = useTranslation();
+  const exportState = useFigureComposer((state) => state.lastExport);
+  const sizeText = `${preflight.widthMm.toFixed(1)} × ${preflight.heightMm.toFixed(1)} mm`;
+  const pixelText = `${String(preflight.widthPx)} × ${String(preflight.heightPx)} px`;
+  const dpiText = `${String(preflight.dpi)} DPI`;
+  const fontText = `${String(preflight.minFontPt)} pt`;
+  return (
+    <section
+      aria-label={t("plots.figure.preflight.title", { defaultValue: "Preflight" })}
+      className="flex flex-col gap-1"
+    >
+      <dl className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs tabular-nums">
+        <div className="flex items-baseline gap-1">
+          <dt className="sr-only">{t("plots.figure.preflight.size", { defaultValue: "Size" })}</dt>
+          <dd className="font-mono">{sizeText}</dd>
+        </div>
+        <div className="flex items-baseline gap-1">
+          <dt className="sr-only">
+            {t("plots.figure.preflight.pixels", { defaultValue: "Pixels" })}
+          </dt>
+          <dd className="font-mono">{pixelText}</dd>
+        </div>
+        <div className="flex items-baseline gap-1">
+          <dt className="sr-only">{t("plots.figure.preflight.dpi", { defaultValue: "DPI" })}</dt>
+          <dd className="font-mono">{dpiText}</dd>
+        </div>
+        <div className="flex items-baseline gap-1">
+          <dt className="sr-only">{t("plots.figure.preflight.font", { defaultValue: "Font" })}</dt>
+          <dd className="font-mono">{fontText}</dd>
+        </div>
+        {exportState !== null && (
+          <div className="flex items-baseline gap-1">
+            <dt className="sr-only">
+              {t("plots.figure.preflight.file_size", { defaultValue: "File size" })}
+            </dt>
+            <dd className="font-mono">{formatFileSize(exportState.fileSizeBytes)}</dd>
+          </div>
+        )}
+      </dl>
+      <div role="status" className="flex flex-col gap-0.5">
+        {sizeWarnings.map(({ code, value, limit }) => (
+          <p
+            key={code}
+            data-preflight-warning={code}
+            className="border-state-warning text-state-warning rounded-md border px-2 py-1 text-xs"
+          >
+            {code === "TEXT_BELOW_MIN"
+              ? t("plots.figure.warnings.TEXT_BELOW_MIN", {
+                  defaultValue: "Text prints at {{value}} pt; the minimum is {{limit}} pt.",
+                  value: short(value),
+                  limit: short(limit),
+                })
+              : t("plots.figure.warnings.HEIGHT_ABOVE_MAX", {
+                  defaultValue: "Height is {{value}} mm; the journal allows {{limit}} mm.",
+                  value: short(value),
+                  limit: short(limit),
+                })}
+          </p>
+        ))}
+        {warnings.map((code) => (
+          <p key={code} data-preflight-warning={code} className="text-state-warning text-xs">
+            {t(FIGURE_WARNING_MESSAGE_KEYS[code], { defaultValue: WARNING_FALLBACK[code] })}
+          </p>
+        ))}
+      </div>
+    </section>
+  );
 }
 
 export function FigureComposerTab() {
@@ -198,18 +452,35 @@ export function FigureComposerTab() {
   const page = computeLivePreflight(state);
   const size = sizeOf(state);
   const several = panels.length > 1;
+  const warnings: FigureWarning[] = [...page.warnings];
+  if (state.lastExport !== null) {
+    for (const code of state.lastExport.warnings) {
+      if (isFigureWarning(code) && !warnings.includes(code)) warnings.push(code);
+    }
+    if (
+      state.maxFileMb !== null &&
+      state.lastExport.fileSizeBytes > state.maxFileMb * 1024 * 1024 &&
+      !warnings.includes("FILE_SIZE_ABOVE_LIMIT")
+    ) {
+      warnings.push("FILE_SIZE_ABOVE_LIMIT");
+    }
+  }
+  const sizeWarnings = journalWarnings(state, page);
   const columnNames: Record<JournalColumn, string> = {
     one: t("plots.figure.size.one"),
     middle: t("plots.figure.size.middle"),
     two: t("plots.figure.size.two"),
   };
-  // Publishers that state no width have nothing to choose here.
-  const journals = Object.entries(JOURNAL_PRESETS).flatMap(([id, preset]) => {
+  const journals = Object.entries(JOURNAL_PRESETS).map(([id, preset]) => {
     const columns = JOURNAL_COLUMNS.filter((column) => preset.widths_mm[column] !== null);
     const generic = id === GENERIC_JOURNAL;
-    const name = generic ? t("plots.figure.size.any_journal") : preset.label;
-    const journal = generic ? t("plots.figure.size.journal") : preset.label;
-    return columns.length === 0 ? [] : [{ id, name, journal, columns, widths: preset.widths_mm }];
+    return {
+      id,
+      name: generic ? t("plots.figure.size.any_journal") : preset.label,
+      journal: generic ? t("plots.figure.size.journal") : preset.label,
+      columns,
+      widths: preset.widths_mm,
+    };
   });
 
   const pickSize = (next: string) => {
@@ -226,9 +497,13 @@ export function FigureComposerTab() {
         customHeightMm: Math.round(page.heightMm),
       });
     } else {
-      const [journal = GENERIC_JOURNAL, column = "one"] = next.split(" ");
+      const [journal = GENERIC_JOURNAL, column] = next.split(" ");
       const chosen = journalColumnSettings(journal, column as JournalColumn);
-      setSettings({ ...paper, customHeightMm: null, ...chosen });
+      setSettings({
+        ...paper,
+        customHeightMm: null,
+        ...(chosen ?? { journal, template: "custom" as const }),
+      });
     }
   };
 
@@ -244,11 +519,17 @@ export function FigureComposerTab() {
         if (path == null) return;
         const job = await exportFigure(projectId, first, path, state);
         setResult({ path: job.output_path });
+        state.setLastExport(jobToLastExport(job, first));
       } else {
         const folder = await window.vibechem?.pickFolder(title);
         if (folder == null) return;
-        await exportFigureBatch(projectId, folder, "figure", formats, state);
+        const jobs = await exportFigureBatch(projectId, folder, "figure", formats, state);
         setResult({ path: folder });
+        const job = jobs.at(-1);
+        const format = formats.at(-1);
+        if (job !== undefined && format !== undefined) {
+          state.setLastExport(jobToLastExport(job, format));
+        }
       }
     } catch (error) {
       setResult({ error: error instanceof Error ? error : new Error(String(error)) });
@@ -257,18 +538,18 @@ export function FigureComposerTab() {
     }
   };
 
+  const widthLabel = withUnit(t("plots.figure.width"), "mm");
+  const heightLabel = withUnit(t("plots.figure.height"), "mm");
+  const dpiLabel = t("plots.figure.preflight.dpi", { defaultValue: "DPI" });
+  const autoHeight = t("plots.figure.auto_height", { defaultValue: "Auto height" });
+  const auto = t("plots.viewer.resolution_auto", { defaultValue: "Auto" });
+
   return (
     <>
       <div className="grid min-h-0 grow gap-4 overflow-y-auto p-4 md:grid-cols-[minmax(0,1fr)_16rem]">
-        <div className="bg-surface-2 flex min-w-0 flex-col justify-center gap-3 self-start rounded-md p-4 md:sticky md:top-0">
+        <div className="bg-surface-2 flex min-h-0 min-w-0 flex-col justify-center gap-3 self-start rounded-md p-4 md:sticky md:top-0 md:max-h-[calc(100dvh-11rem)] md:overflow-y-auto">
+          <Preflight warnings={warnings} sizeWarnings={sizeWarnings} preflight={page} />
           <FigurePreview state={state} size={page} onText={state.setPanelText} />
-          <div role="status" className="flex flex-col gap-1">
-            {journalWarnings(state, page).map(({ code, value, limit }) => (
-              <p key={code} data-preflight-warning={code} className="text-state-warning text-xs">
-                {t(`plots.figure.warnings.${code}`, { value: short(value), limit: short(limit) })}
-              </p>
-            ))}
-          </div>
         </div>
         <div className="flex min-w-0 flex-col gap-4">
           <Field label={t("plots.figure.size.label")}>
@@ -281,15 +562,19 @@ export function FigureComposerTab() {
             >
               {journals.map(({ id, name, journal, columns, widths }) => (
                 <optgroup key={id} label={name}>
-                  {columns.map((column) => (
-                    <option key={column} value={`${id} ${column}`}>
-                      {t("plots.figure.size.entry", {
-                        journal,
-                        column: columnNames[column],
-                        width: widths[column],
-                      })}
-                    </option>
-                  ))}
+                  {columns.length === 0 ? (
+                    <option value={id}>{journal}</option>
+                  ) : (
+                    columns.map((column) => (
+                      <option key={column} value={`${id} ${column}`}>
+                        {t("plots.figure.size.entry", {
+                          journal,
+                          column: columnNames[column],
+                          width: widths[column],
+                        })}
+                      </option>
+                    ))
+                  )}
                 </optgroup>
               ))}
               <optgroup label={t("plots.figure.size.other")}>
@@ -298,32 +583,62 @@ export function FigureComposerTab() {
               </optgroup>
             </select>
           </Field>
-          {size === "custom" && (
-            <Slide
-              label={t("plots.figure.width")}
-              unit="mm"
-              value={page.widthMm}
-              min={40}
-              max={300}
+          <JournalInfo />
+          <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
+            {state.template === "custom" && (
+              <NumberField
+                label={widthLabel}
+                value={page.widthMm}
+                min={20}
+                max={500}
+                step={1}
+                onChange={(value) => {
+                  if (value !== null) setSettings({ customWidthMm: value });
+                }}
+              />
+            )}
+            <NumberField
+              label={heightLabel}
+              placeholder={autoHeight}
+              value={state.customHeightMm}
+              min={20}
+              max={600}
               step={1}
-              onChange={(customWidthMm) => {
-                setSettings({ customWidthMm });
+              onChange={(value) => {
+                setSettings({ customHeightMm: value });
               }}
             />
-          )}
-          {size !== "slide" && (
-            <Slide
-              label={t("plots.figure.height")}
-              unit="mm"
-              value={Math.round(page.heightMm)}
-              min={30}
-              max={300}
+            {state.customHeightMm !== null && (
+              <Button
+                className="text-xs"
+                onClick={() => {
+                  setSettings({ customHeightMm: null });
+                }}
+              >
+                {autoHeight}
+              </Button>
+            )}
+            <NumberField
+              label={dpiLabel}
+              value={state.dpi}
+              min={72}
+              max={1200}
               step={1}
-              onChange={(customHeightMm) => {
-                setSettings({ customHeightMm });
+              onChange={(value) => {
+                if (value !== null) setSettings({ dpi: value });
               }}
             />
-          )}
+            <NumberField
+              label={t("plots.figure.max_file_size", { defaultValue: "Max file size (MB)" })}
+              value={state.maxFileMb}
+              min={0.1}
+              max={1000}
+              step={0.1}
+              onChange={(value) => {
+                setSettings({ maxFileMb: value });
+              }}
+            />
+          </div>
           <Slide
             label={t("plots.figure.font_size")}
             unit="pt"
@@ -373,7 +688,9 @@ export function FigureComposerTab() {
                 return (
                   <li key={panel.id} className="flex items-center text-sm">
                     <span title={name} className="min-w-0 flex-1 truncate">
-                      {several && <b className="mr-2">{panelLetter(index, "a")}</b>}
+                      {several && (
+                        <b className="mr-2">{panelLetter(index, state.panelLetterStyle)}</b>
+                      )}
                       {name}
                     </span>
                     {several && (
@@ -419,19 +736,48 @@ export function FigureComposerTab() {
                 );
               })}
             </ul>
+            <Button
+              className="self-start text-xs"
+              disabled={saving}
+              onClick={() => {
+                state.clearPanels();
+              }}
+            >
+              {t("plots.figure.clear_all", { defaultValue: "Clear all" })}
+            </Button>
           </div>
           {several && (
-            <Toggles
-              label={t("plots.figure.columns")}
-              items={Array.from({ length: Math.min(MAX_COLUMNS, panels.length) }, (_, index) => ({
-                value: index + 1,
-                name: String(index + 1),
-              }))}
-              on={(count) => count === page.columns}
-              onPick={(columnsOverride) => {
-                setSettings({ columnsOverride });
-              }}
-            />
+            <>
+              <Toggles
+                label={t("plots.figure.columns")}
+                items={Array.from({ length: Math.min(MAX_COLUMNS, panels.length) }, (_, index) => ({
+                  value: index + 1,
+                  name: String(index + 1),
+                }))}
+                on={(count) => count === page.columns}
+                onPick={(columnsOverride) => {
+                  setSettings({ columnsOverride });
+                }}
+              />
+              <Field label={t("plots.figure.rows", { defaultValue: "Rows" })}>
+                <select
+                  value={state.rowsOverride === null ? "" : String(state.rowsOverride)}
+                  onChange={(event) => {
+                    setSettings({
+                      rowsOverride: event.target.value === "" ? null : Number(event.target.value),
+                    });
+                  }}
+                  className={FIELD}
+                >
+                  <option value="">{auto}</option>
+                  {ROW_COUNTS.map((count) => (
+                    <option key={count} value={String(count)}>
+                      {String(count)}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </>
           )}
           <Toggles
             label={t("plots.figure.formats")}
@@ -442,6 +788,25 @@ export function FigureComposerTab() {
             on={(value) => formats.includes(value)}
             onPick={state.toggleFormat}
           />
+          {formats.length === 1 && (
+            <p data-last-format-note className="text-muted-foreground text-xs">
+              {t("plots.figure.keep_one_format", {
+                defaultValue: "At least one file type is needed; the last one cannot be unchecked.",
+              })}
+            </p>
+          )}
+          <p data-format-advice className="text-muted-foreground text-xs">
+            <span className="bg-surface-2 text-foreground rounded-sm border px-1.5 py-0.5 font-medium">
+              {t("plots.figure.format_plots", {
+                defaultValue: "Best for plots: {{formats}}",
+                formats: formatNames(RECOMMENDED_FORMATS.vector),
+              })}
+            </span>{" "}
+            {t("plots.figure.format_images", {
+              defaultValue: "For images and spectral maps: {{formats}}",
+              formats: formatNames(RECOMMENDED_FORMATS.raster),
+            })}
+          </p>
           <MoreOptions pixels={`${String(page.widthPx)} × ${String(page.heightPx)}`} />
         </div>
       </div>
@@ -484,10 +849,6 @@ function MoreOptions({ pixels }: { pixels: string }) {
   const { panels, formats, setSettings } = state;
   const several = panels.length > 1;
   const raster = formats.includes("tiff") || formats.includes("png");
-  const distinctNames = new Set(
-    panels.flatMap((panel) => panel.series.map((series) => series.label ?? "").filter(Boolean)),
-  );
-  const named = distinctNames.size > 0 && distinctNames.size <= MAX_LEGEND_SERIES;
   const editablePanels = panels
     .map((panel, at) => ({ panel, at }))
     .filter(({ panel }) => panel.series.length <= MAX_LEGEND_SERIES);
@@ -564,7 +925,7 @@ function MoreOptions({ pixels }: { pixels: string }) {
               }}
             />
           )}
-          {several && named && (
+          {several && (
             <OptionCheck
               label={t("plots.figure.shared_legend")}
               checked={state.sharedLegend}
@@ -588,7 +949,7 @@ function MoreOptions({ pixels }: { pixels: string }) {
             </legend>
             {editablePanels.flatMap(({ panel, at }) =>
               panel.series.map((series, index) => {
-                const letter = several ? panelLetter(at, "a") : "";
+                const letter = several ? panelLetter(at, state.panelLetterStyle) : "";
                 const name = t("plots.figure.series_name", {
                   number: `${letter}${String(index + 1)}`,
                 });

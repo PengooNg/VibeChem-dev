@@ -580,11 +580,20 @@ export function CompareModelsView({
                 />
               );
             })}
-            {ran && repeat !== null && (
+            {ran && (
               <Button
                 className="self-start text-xs"
-                title={t("right_drawer.compare.repeat_hint")}
-                onClick={repeat}
+                disabled={repeat === null}
+                title={
+                  repeat === null
+                    ? t("right_drawer.compare.repeat_unavailable", {
+                        defaultValue: "Use a Repeated k-fold block to repeat these folds.",
+                      })
+                    : t("right_drawer.compare.repeat_hint")
+                }
+                onClick={() => {
+                  repeat?.();
+                }}
               >
                 <Repeat aria-hidden size={14} />
                 {t("right_drawer.compare.repeat", {

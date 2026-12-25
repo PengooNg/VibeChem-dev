@@ -61,6 +61,7 @@ const PENDING: Pending = {
   readOptions: {} as Pending["readOptions"],
   status: "done",
   startedAt: 0,
+  elapsedS: 0,
   error: null,
   sheets: [],
   drafts: {},

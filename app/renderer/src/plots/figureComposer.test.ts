@@ -18,6 +18,7 @@ import {
   journalWarnings,
   MAX_FIGURE_PANELS,
   panelLetter,
+  RECOMMENDED_FORMATS,
   samePanel,
   specToFigurePanel,
   TEMPLATE_WIDTHS_MM,
@@ -88,6 +89,7 @@ describe("figure composer store", () => {
       fontPt: 8,
       linePt: 1,
       columnsOverride: null,
+      rowsOverride: null,
       panelLabels: true,
       panelLetterStyle: "a",
       shareX: false,
@@ -96,7 +98,9 @@ describe("figure composer store", () => {
       palette: "okabe_ito",
       journal: "generic",
       provenance: false,
+      maxFileMb: null,
       formats: ["pdf"], // sharp at any size, which is best for plots
+      lastExport: null,
     });
   });
 
@@ -171,9 +175,28 @@ describe("computeLivePreflight", () => {
       heightMm: 63.75,
       widthPx: 1004,
       heightPx: 753,
+      dpi: 300,
+      minFontPt: 8,
       columns: 1,
       rows: 1,
+      warnings: [],
     });
+  });
+
+  it("warns live for a font below 6 pt and DPI below 300", () => {
+    expect(computeLivePreflight({ ...initialFigureComposerState(), fontPt: 5.5 }).warnings).toEqual(
+      ["FONT_BELOW_6PT"],
+    );
+    expect(computeLivePreflight({ ...initialFigureComposerState(), dpi: 150 }).warnings).toEqual([
+      "DPI_BELOW_300",
+    ]);
+    expect(
+      computeLivePreflight({ ...initialFigureComposerState(), fontPt: 5, dpi: 299 }).warnings,
+    ).toEqual(["FONT_BELOW_6PT", "DPI_BELOW_300"]);
+    // A journal with its own minimum replaces the generic 6 pt warning.
+    expect(
+      computeLivePreflight({ ...initialFigureComposerState(), journal: "acs", fontPt: 5 }).warnings,
+    ).toEqual([]);
   });
 
   it("uses the template widths and two columns by default", () => {
@@ -266,11 +289,16 @@ describe("journal presets", () => {
     ]);
     // no published minimum: 6 pt
     expect(journalWarnings({ journal: "rsc", fontPt: 5.5 }, page)[0]?.limit).toBe(6);
-    expect(journalWarnings({ journal: "generic", fontPt: 4 }, page)[0]?.limit).toBe(6);
+    // the generic minimum is checked by computeLivePreflight instead
+    expect(journalWarnings({ journal: "generic", fontPt: 4 }, page)).toEqual([]);
     // a slide is not shrunk to a journal column
     expect(
       journalWarnings({ journal: "generic", fontPt: 7 }, { widthMm: 254, heightMm: 143 }),
     ).toEqual([]);
+  });
+
+  it("recommends vector files for plots and raster files for images", () => {
+    expect(RECOMMENDED_FORMATS).toEqual({ vector: ["pdf", "svg"], raster: ["tiff", "png"] });
   });
 });
 
@@ -290,6 +318,19 @@ describe("combined plots", () => {
     expect(grid(3, null)).toEqual([2, 2]);
     expect(grid(5, 3)).toEqual([2, 3]);
     expect(grid(2, 4)).toEqual([1, 2]);
+    const withRows = (count: number, columns: number | null, rows: number | null) => {
+      const { columns: c, rows: r } = computeLivePreflight({
+        ...initialFigureComposerState(),
+        panels: panels(count),
+        columnsOverride: columns,
+        rowsOverride: rows,
+      });
+      return [r, c];
+    };
+    expect(withRows(3, null, 1)).toEqual([1, 3]);
+    expect(withRows(3, 2, 3)).toEqual([3, 2]);
+    expect(withRows(5, 2, 2)).toEqual([3, 2]);
+    expect(withRows(9, null, 1)).toEqual([3, 4]);
   });
 
   it("gives the file the colours of the preview, as #rrggbb", () => {
@@ -314,20 +355,23 @@ describe("combined plots", () => {
     const options = buildFigureOptions({
       ...initialFigureComposerState(),
       panels: panels(3),
-      columnsOverride: 3,
+      rowsOverride: 1,
       panelLetterStyle: "(a)",
       shareX: true,
       shareY: true,
       sharedLegend: true,
       journal: "elsevier",
+      maxFileMb: 12.5,
     });
     expect(options).toMatchObject({
+      rows: 1,
       columns: 3,
       panel_label_style: "(a)",
       share_x: true,
       share_y: true,
       shared_legend: true,
       journal: "elsevier",
+      max_file_mb: 12.5,
     });
     // One panel has nothing to share and needs no letter.
     const alone = buildFigureOptions({

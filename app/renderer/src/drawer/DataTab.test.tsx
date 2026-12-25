@@ -3,11 +3,11 @@
 import i18next from "@/i18n";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { EngineRequestError } from "@/api/client";
-import { useDatasetsVersion } from "@/data/importData";
+import { notifyDatasetsChanged, useDatasetsVersion } from "@/data/importData";
 import { useProject } from "@/state/project";
 
 import { DataTab } from "./DataTab";
@@ -108,5 +108,70 @@ describe("damaged datasets", () => {
         true,
       );
     }
+  });
+});
+
+describe("searching a long list", () => {
+  const dataset = (i: number) => ({
+    dataset_id: `ds_${String(i)}`,
+    name: `Sample ${String(i)}`,
+    n_samples: 10,
+    n_variables: 5,
+    result_key: `rk_${String(i)}`,
+    axis: { min: 900, max: 1700, unit: "nm" },
+    signal_unit: "absorbance",
+  });
+  const list = (count: number) => Array.from({ length: count }, (_, i) => dataset(i));
+  let current = list(10);
+
+  beforeEach(() => {
+    current = list(10);
+    engine.request.mockImplementation((_c: unknown, method: string) => {
+      if (method === "delete") return Promise.resolve(undefined);
+      return Promise.resolve({ datasets: current, damaged: [] });
+    });
+  });
+
+  it("keeps the search visible when the list drops to eight items or fewer", async () => {
+    show();
+    const search = await screen.findByRole<HTMLInputElement>("searchbox", { name: "Search data" });
+    fireEvent.change(search, { target: { value: "Sample 1" } });
+    expect(screen.getByText("Sample 1")).toBeTruthy();
+    const before = engine.request.mock.calls.length;
+    current = list(3);
+    await act(async () => {
+      notifyDatasetsChanged();
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(engine.request.mock.calls.length).toBeGreaterThan(before);
+    });
+    const stillThere = screen.getByRole<HTMLInputElement>("searchbox", { name: "Search data" });
+    expect(stillThere.value).toBe("Sample 1");
+    expect(screen.getByText("Sample 1")).toBeTruthy();
+    fireEvent.change(stillThere, { target: { value: "" } });
+    expect(screen.getByText("Sample 2")).toBeTruthy();
+    expect(screen.queryByText("Sample 3")).toBeNull();
+  });
+
+  it("clears the filter when the list becomes empty", async () => {
+    show();
+    const search = await screen.findByRole<HTMLInputElement>("searchbox", { name: "Search data" });
+    fireEvent.change(search, { target: { value: "Sample" } });
+    current = [];
+    await act(async () => {
+      notifyDatasetsChanged();
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole("searchbox", { name: "Search data" })).toBeNull();
+    });
+    expect(screen.getByText(/No data yet/)).toBeTruthy();
+  });
+
+  it("offers sorting by missing values", async () => {
+    show();
+    const sort = await screen.findByRole<HTMLSelectElement>("combobox", { name: "Sort by" });
+    expect([...sort.options].map((option) => option.textContent)).toContain("Missing values");
   });
 });

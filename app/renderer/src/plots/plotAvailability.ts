@@ -42,6 +42,7 @@ export function availablePlotKinds(
     if (model !== undefined) {
       add("pca_loadings");
       if (scores !== undefined) add("pca_biplot");
+      add("pca_variance");
     }
   } else if (blockId === "explore.correlation") {
     if (tables.length > 0) {

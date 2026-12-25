@@ -96,11 +96,30 @@ describe("import table", () => {
     ]);
     const header = (name: string) => within(screen.getByTitle(name));
     expect(header("Octane").getByText("83.4 – 89.6")).toBeTruthy();
+    expect(header("Octane").getByText("number")).toBeTruthy();
+    expect(header("Farm").getByText("category")).toBeTruthy();
+    expect(header("Note").getByText("text")).toBeTruthy();
     expect(header("Farm").getByText("3 different values")).toBeTruthy();
+    // Each type carries its own icon beside the word.
+    expect(screen.getByTitle("Octane").querySelector("svg")).toBeTruthy();
+    expect(screen.getByTitle("Farm").querySelector("svg")).toBeTruthy();
     expect(screen.queryByText(/empty/)).toBeNull(); // gaps in Y are said above the table
     choose("Octane", "info");
     expect(header("Octane").getByText("6 empty cells")).toBeTruthy();
     expect(role("Octane").title).toMatch(/^Kept with the samples/);
+  });
+
+  it("names boolean and date columns in words", () => {
+    const stats = [stat("Flag", "boolean"), stat("Day", "date"), ...PREVIEW.column_stats.slice(2)];
+    const preview = {
+      ...PREVIEW,
+      columns: ["Flag", "Day", ...PREVIEW.columns.slice(2)],
+      column_stats: stats,
+    };
+    store.setState({ draft: suggestDraft(preview) });
+    render(<Host />);
+    expect(within(screen.getByTitle("Flag")).getByText("yes/no")).toBeTruthy();
+    expect(within(screen.getByTitle("Day")).getByText("date")).toBeTruthy();
   });
 
   it("names a column with one value only", () => {

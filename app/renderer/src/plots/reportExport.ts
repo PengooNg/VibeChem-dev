@@ -12,7 +12,7 @@ import { flush, useProject } from "@/state/project";
 
 export const REPORT_TYPES = ["html", "pdf", "md", "txt"] as const;
 export type ReportType = (typeof REPORT_TYPES)[number];
-export type ReportScope = "project" | "pipeline" | "selected_blocks";
+export type ReportScope = "project" | "pipeline" | "selected_blocks" | "single_block";
 export type ReportForm = "summary" | "full" | "methods_text";
 
 export interface ReportChoices {
@@ -20,7 +20,7 @@ export interface ReportChoices {
   form: ReportForm;
   type: ReportType;
   language: Language;
-  /** The blocks of `selected_blocks`. */
+  /** The blocks of `selected_blocks`, or the one of `single_block`. */
   nodeIds: readonly string[];
   include_warnings: boolean;
   include_tables: boolean;
@@ -62,6 +62,7 @@ export function reportOptions(choices: ReportChoices): Record<string, unknown> {
     include_tables,
     include_plots,
     ...(scope === "selected_blocks" ? { node_ids: [...nodeIds] } : {}),
+    ...(scope === "single_block" ? { node_id: nodeIds[0] } : {}),
   };
 }
 

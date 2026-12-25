@@ -20,6 +20,7 @@ import { errorText } from "@/api/errorText";
 import { useNodeOutputs } from "@/inspector/useNodeOutputs";
 import type { PipelineNode } from "@/state/pipeline";
 import { useProject } from "@/state/project";
+import { dispatchCommand } from "@/state/commands";
 import { Button } from "@/ui/Button";
 
 import { DendrogramCanvas } from "./DendrogramCanvas";
@@ -43,6 +44,7 @@ import {
   pcaBiplotSpec,
   pcaLoadingsSpec,
   pcaScoresSpec,
+  pcaVarianceSpec,
   type Projection,
 } from "./explorationSpec";
 import { MAX_FIGURE_PANELS, specToFigurePanel, useFigureComposer } from "./figureComposer";
@@ -78,24 +80,36 @@ function AddToFigure({ spec }: { spec: ExplorationChartSpec }) {
   const { t } = useTranslation();
   const count = useFigureComposer((state) => state.panels.length);
   return (
-    <Button
-      className="self-start text-xs"
-      disabled={count >= MAX_FIGURE_PANELS}
-      onClick={() => {
-        const panel = specToFigurePanel(spec, `panel-${String(panelSerial++)}`);
-        if (panel !== null) useFigureComposer.getState().addPanel(panel);
-      }}
-    >
-      {t("plots.exploration.add_to_figure")}
-      {count > 0 && (
-        <span
-          aria-hidden
-          className="bg-primary text-primary-foreground rounded-full px-1.5 text-[0.6875rem] leading-4 tabular-nums"
+    <div className="flex flex-wrap items-center gap-2">
+      <Button
+        className="self-start text-xs"
+        disabled={count >= MAX_FIGURE_PANELS}
+        onClick={() => {
+          const panel = specToFigurePanel(spec, `panel-${String(panelSerial++)}`);
+          if (panel !== null) useFigureComposer.getState().addPanel(panel);
+        }}
+      >
+        {t("plots.exploration.add_to_figure")}
+        {count > 0 && (
+          <span
+            aria-hidden
+            className="bg-primary text-primary-foreground rounded-full px-1.5 text-[0.6875rem] leading-4 tabular-nums"
+          >
+            {count}
+          </span>
+        )}
+      </Button>
+      {count >= 1 && (
+        <Button
+          className="self-start text-xs"
+          onClick={() => {
+            dispatchCommand("file.export_figure");
+          }}
         >
-          {count}
-        </span>
+          {t("plots.figure.open", { defaultValue: "Open figure composer" })}
+        </Button>
       )}
-    </Button>
+    </div>
   );
 }
 
@@ -128,7 +142,11 @@ function Chart({
   const state = model !== undefined && "producer" in model.summary ? model.summary : undefined;
   const spectra = state?.model_spectra ?? undefined;
 
-  const pca = kind === "pca_scores" || kind === "pca_loadings" || kind === "pca_biplot";
+  const pca =
+    kind === "pca_scores" ||
+    kind === "pca_loadings" ||
+    kind === "pca_biplot" ||
+    kind === "pca_variance";
   const main =
     kind === "dendrogram"
       ? outputPort(outputs, "dendrogram")
@@ -232,10 +250,16 @@ function Chart({
       label: t("plots.exploration.pc_short", { component: n }),
     }));
     const one = kind === "pca_loadings";
-    const xName = t(one ? "plots.exploration.pc" : "plots.exploration.pc_x");
-    select("x", xName, String(pcX + 1), pcs, (n) => setPcX(Number(n)));
-    if (!one)
-      select("y", t("plots.exploration.pc_y"), String(pcY + 1), pcs, (n) => setPcY(Number(n)));
+    if (kind !== "pca_variance") {
+      const xName = t(one ? "plots.exploration.pc" : "plots.exploration.pc_x");
+      select("x", xName, String(pcX + 1), pcs, (n) => setPcX(Number(n)));
+      if (!one) {
+        select("y", t("plots.exploration.pc_y"), String(pcY + 1), pcs, (n) => {
+          setPcY(Number(n));
+        });
+      }
+    }
+    if (kind === "pca_variance") spec = pcaVarianceSpec(found, t);
     if (one && loadings.data !== undefined) spec = pcaLoadingsSpec(loadings.data, found, pcX, t);
     if (kind === "pca_scores" && table.data !== undefined) {
       spec = pcaScoresSpec(table.data, found, pcX, pcY, t);
@@ -350,7 +374,10 @@ export function PlotsTab({ node }: { node: PipelineNode }) {
               setChoice(kind === open ? null : kind);
             }}
           >
-            {t(`plots.exploration.kind.${kind}`)}
+            {t(`plots.exploration.kind.${kind}`, {
+              defaultValue:
+                kind === "pca_variance" ? "PCA explained variance" : kind.replaceAll("_", " "),
+            })}
           </ChartToggle>
         ))}
       </div>

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The figure composer starts with the plot of the selected block (audit F24).
 import { QueryClient } from "@tanstack/react-query";
+import { tableFromArrays, tableToIPC } from "apache-arrow";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import i18next from "@/i18n";
@@ -10,10 +11,12 @@ import { EMPTY, useRun } from "@/state/run";
 import type { FigureData } from "@/viewers/figure";
 
 const requestMock = vi.hoisted(() => vi.fn());
+const arrowMock = vi.hoisted(() => vi.fn());
 vi.mock("@/api/client", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getEngineConnection: () => Promise.resolve({ port: 1, token: "t" }),
   request: requestMock,
+  requestArrow: arrowMock,
 }));
 
 import { addSelectedFigure } from "./blockFigure";
@@ -38,6 +41,8 @@ const figure = (kind: string, series: object[]): FigureData =>
 
 let answer: FigureData;
 let portType: string;
+let blockId = "plot.line";
+let outputs: unknown[] | null = null;
 const add = () => addSelectedFigure(new QueryClient(), i18next.t);
 const panels = () => useFigureComposer.getState().panels;
 
@@ -48,7 +53,7 @@ function select(...ids: string[]) {
       id,
       type: "library",
       position: { x: 0, y: 0 },
-      data: { blockId: "plot.line" },
+      data: { blockId },
       selected: ids.includes(id),
     })),
   });
@@ -57,12 +62,15 @@ function select(...ids: string[]) {
 beforeEach(() => {
   answer = figure("line", [line(0, [3, 4])]);
   portType = "Figure";
+  blockId = "plot.line";
+  outputs = null;
   requestMock.mockReset();
+  arrowMock.mockReset();
   requestMock.mockImplementation((_c: unknown, _m: string, route: string) =>
     Promise.resolve(
       route.endsWith("/outputs")
         ? {
-            outputs: [
+            outputs: outputs ?? [
               {
                 port_id: "figure",
                 port_type: portType,
@@ -154,5 +162,121 @@ describe("addSelectedFigure", () => {
     useProject.setState({ project: { project_id: "prj_2" } as never });
     await adding;
     expect(panels()).toEqual([]);
+  });
+
+  it("preloads a PCA explained-variance plot from its Model output", async () => {
+    blockId = "explore.pca";
+    select("nd_1");
+    outputs = [
+      {
+        port_id: "model",
+        port_type: "Model",
+        result_key: "rk_pca",
+        summary: {
+          producer: { block_id: "explore.pca", version: "1" },
+          projection: {
+            n_components: 2,
+            explained_variance_ratio: [0.7, 0.2],
+            eigenvalues: [2.1, 0.6],
+            axis_unit: "nm",
+          },
+        },
+      },
+    ];
+    await add();
+    expect(panels()).toHaveLength(1);
+    expect(panels()[0]?.kind).toBe("line");
+    expect(panels()[0]?.title).toBe("PCA explained variance");
+    expect(panels()[0]?.series[0]?.y.slice(0, 2)).toEqual([70, 20]);
+  });
+
+  it("preloads a validation chart from its Results summary", async () => {
+    blockId = "validate.validation";
+    select("nd_1");
+    outputs = [
+      {
+        port_id: "results",
+        port_type: "Results",
+        result_key: "rk_val",
+        summary: {
+          kind: "kfold",
+          leakage_safe: true,
+          y_unit: "%",
+          metrics: { rmsecv: 1.5 },
+          cv_curve: { lv: [1, 2], rmsecv: [2, 1.5], n_lv: 2 },
+        },
+      },
+    ];
+    await add();
+    expect(panels()).toHaveLength(1);
+    expect(panels()[0]?.kind).toBe("line");
+    expect(panels()[0]?.title).toBe("CV curve");
+  });
+
+  it("preloads PLS model coefficients from the model_spectra table", async () => {
+    blockId = "model.pls";
+    select("nd_1");
+    outputs = [
+      {
+        port_id: "model",
+        port_type: "Model",
+        result_key: "rk_pls",
+        summary: {
+          producer: { block_id: "model.pls", version: "1" },
+          model_spectra: {
+            axis_unit: "nm",
+            has_coefficients: true,
+            has_vip: true,
+            has_loadings: true,
+            n_components: 2,
+            y_columns: ["fat"],
+          },
+        },
+      },
+    ];
+    arrowMock.mockResolvedValue(
+      tableToIPC(
+        tableFromArrays({
+          axis: Float64Array.from([1000, 1001]),
+          coef_fat: Float64Array.from([0.1, 0.2]),
+        }),
+      ),
+    );
+    await add();
+    expect(panels()).toHaveLength(1);
+    expect(panels()[0]?.kind).toBe("line");
+    expect(panels()[0]?.series[0]?.y).toEqual([0.1, 0.2]);
+  });
+
+  it("preloads a mean spectrum from a dataset's Spectra preview", async () => {
+    blockId = "data.dataset";
+    select("nd_1");
+    outputs = [
+      {
+        port_id: "spectra",
+        port_type: "Spectra",
+        result_key: "rk_ds",
+        summary: {
+          axis: { min: 1000, max: 1001, unit: "nm" },
+          signal_unit: "absorbance",
+          shape: [2, 2],
+        },
+      },
+    ];
+    arrowMock.mockResolvedValue(
+      tableToIPC(
+        tableFromArrays({
+          x: Float32Array.from([1000, 1001]),
+          y_0: Float32Array.from([0.1, 0.2]),
+          y_1: Float32Array.from([0.3, 0.4]),
+        }),
+      ),
+    );
+    await add();
+    expect(panels()).toHaveLength(1);
+    expect(panels()[0]?.kind).toBe("line");
+    expect(panels()[0]?.x_label).toBe("Wavelength (nm)");
+    expect(panels()[0]?.y_label).toBe("Absorbance");
+    expect(panels()[0]?.series[0]?.y.map((value) => Number(value.toFixed(3)))).toEqual([0.2, 0.3]);
   });
 });

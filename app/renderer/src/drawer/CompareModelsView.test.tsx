@@ -167,8 +167,12 @@ describe("Compare models, live", () => {
     expect(screen.getAllByRole("row")).toHaveLength(2);
     fireEvent.click(screen.getByRole("button", { name: "Show hidden (1)" }));
     expect(screen.getAllByRole("row")).toHaveLength(3);
-    // Plain k-fold blocks cannot be repeated from here.
-    expect(screen.queryByRole("button", { name: "Repeat the folds 10 times" })).toBeNull();
+    // Plain k-fold blocks cannot be repeated from here: the button says why.
+    const repeatBtn = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Repeat the folds 10 times",
+    });
+    expect(repeatBtn.disabled).toBe(true);
+    expect(repeatBtn.title).toContain("Repeated k-fold");
   });
 
   it("copies and exports the rows on screen with the same trailing zeros", async () => {

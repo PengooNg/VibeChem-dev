@@ -496,6 +496,69 @@ export function pcaBiplotSpec(
   };
 }
 
+export function pcaVarianceSpec(projection: Projection, t: TFunction): ExplorationChartSpec {
+  const count = Math.max(projection.n_components, projection.explained_variance_ratio.length);
+  const ratios = Float64Array.from({ length: count }, (_, index) => {
+    const ratio = projection.explained_variance_ratio[index];
+    return ratio === null || ratio === undefined || !Number.isFinite(ratio) ? 0 : ratio * 100;
+  });
+  const cumulative = new Float64Array(count);
+  let running = 0;
+  for (let i = 0; i < count; i++) {
+    running += ratios[i] ?? 0;
+    cumulative[i] = running;
+  }
+  const x = Float64Array.from({ length: count }, (_, index) => index);
+  const categories = Array.from({ length: count }, (_, index) =>
+    t("plots.exploration.pc_short", { component: index + 1 }),
+  );
+  const bars = Array.from(ratios, (ratio, index) => ({
+    label: categories[index] ?? `PC ${String(index + 1)}`,
+    mean: ratio,
+    sd: 0,
+    count: 1,
+  }));
+  const maxY = Math.max(100, cumulative[count - 1] ?? 0);
+  const xLabel = t("plots.exploration.pc_index_axis");
+  const yLabel = t("plots.exploration.variance_axis");
+  const chartTitle = t("plots.exploration.kind.pca_variance", {
+    defaultValue: "PCA explained variance",
+  });
+  return {
+    kind: "pca_variance",
+    title: chartTitle,
+    xLabel,
+    yLabel,
+    summary: t("plots.exploration.summary_variance", {
+      defaultValue:
+        "{{title}}: {{components}} components. Cumulative explained variance is {{cumulative}}.",
+      title: chartTitle,
+      components: count,
+      cumulative: percent(cumulative[count - 1] ?? 0),
+    }),
+    x,
+    y: ratios,
+    bars,
+    categories,
+    extraLines: [{ x, y: cumulative, colour: "viridis" }],
+    readouts: categories.map((label, index) => ({
+      name: label,
+      values: [
+        [
+          t("plots.readout.individual", { defaultValue: "Explained variance" }),
+          percent(ratios[index] ?? 0),
+        ],
+        [
+          t("plots.readout.cumulative", { defaultValue: "Cumulative" }),
+          percent(cumulative[index] ?? 0),
+        ],
+      ],
+    })),
+    xRange: [-0.6, Math.max(0.6, count - 0.4)],
+    yRange: [0, maxY],
+  };
+}
+
 export function hierarchicalDendrogram(
   mergesTable: DecodedTable,
   clustersTable: DecodedTable,

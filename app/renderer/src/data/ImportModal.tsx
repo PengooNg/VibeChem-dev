@@ -6,7 +6,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, FileText, Plus, RotateCw, Trash2, TriangleAlert, X } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
-import { type DragEvent, memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type DragEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { unitSymbol } from "@/plots/units";
@@ -238,8 +238,31 @@ function droppedPaths(files: FileList): string[] {
   });
 }
 
-/** Files whose text can be read in more than one way: only for them do the reading rules help. */
-const TEXT_FILE = /\.(csv|txt|tsv|dat|dpt|asc|prn)$/i;
+/** The file extension with its dot (`".csv"`), or `""` when it has none. */
+const extension = (path: string): string => /\.[^.\\/]*$/.exec(path)?.[0].toLowerCase() ?? "";
+
+/** Space the block library takes on the left when it is visible (0 when hidden). */
+function useLibraryGutter(): number {
+  const [gutter, setGutter] = useState(0);
+  useEffect(() => {
+    const main = document.querySelector("main");
+    const sibling = main?.previousElementSibling;
+    if (!(sibling instanceof HTMLElement) || sibling.tagName !== "ASIDE") return;
+    const measure = () => {
+      setGutter(window.innerWidth >= 1000 ? sibling.getBoundingClientRect().width : 0);
+    };
+    const timer = window.setTimeout(measure, 0);
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    observer?.observe(sibling);
+    window.addEventListener("resize", measure);
+    return () => {
+      window.clearTimeout(timer);
+      observer?.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, []);
+  return gutter;
+}
 
 function Files({ pending, large }: { pending: Pending; large: boolean }) {
   const { t } = useTranslation();
@@ -262,6 +285,9 @@ function Files({ pending, large }: { pending: Pending; large: boolean }) {
   };
   const reading = t("import.reading");
   const failure = error ?? pick.error;
+  // The engine names the format of the first file only: it also holds for files of the same kind.
+  const draft = pending.drafts[pending.active];
+  const format = status === "done" && draft?.stale === false ? draft.preview.detected_format : null;
   return (
     <section
       aria-label={t("import.files")}
@@ -301,6 +327,11 @@ function Files({ pending, large }: { pending: Pending; large: boolean }) {
                   <span className="min-w-0 truncate font-medium" title={path}>
                     {name}
                   </span>
+                  {format !== null && extension(path) === extension(paths[0] ?? "") && (
+                    <span className="bg-surface text-muted-foreground shrink-0 rounded-sm border px-1.5 py-0.5 uppercase">
+                      {format}
+                    </span>
+                  )}
                   <button
                     type="button"
                     aria-label={t("import.remove_file", { name })}
@@ -321,7 +352,7 @@ function Files({ pending, large }: { pending: Pending; large: boolean }) {
           </ul>
         )}
         <Button
-          className="text-xs"
+          className="text-xs cursor-pointer"
           disabled={pick.isPending}
           onClick={() => {
             setDropFailed(false);
@@ -333,6 +364,14 @@ function Files({ pending, large }: { pending: Pending; large: boolean }) {
         </Button>
         {paths.length === 0 && (
           <span className="text-muted-foreground">{t("import.drop_hint")}</span>
+        )}
+        {status === "done" && (
+          <span className="text-muted-foreground tabular-nums">
+            {t("import.read_in", {
+              seconds: pending.elapsedS.toFixed(1),
+              defaultValue: "Read in {{seconds}} s",
+            })}
+          </span>
         )}
         {status === "reading" && (
           <div className="flex min-w-72 flex-1 items-center gap-2">
@@ -561,49 +600,54 @@ function Combine({ pending, draft }: { pending: Pending; draft: Draft | undefine
 
 function Sheets({ pending }: { pending: Pending }) {
   const { t } = useTranslation();
-  const { sheets, ticked, active } = pending;
+  const { sheets, ticked, active, drafts } = pending;
   const [applied, setApplied] = useState<number | null>(null);
   return (
     <Strip title={t("import.sheets.title")}>
       <ul className="flex flex-wrap gap-2">
-        {sheets.map((sheet) => (
-          <li
-            key={sheet}
-            className={cn(
-              "flex items-center rounded-md border pr-1",
-              sheet === active && "border-primary bg-surface-2",
-            )}
-          >
-            <label className="inline-flex size-8 cursor-pointer items-center justify-center">
-              <input
-                type="checkbox"
-                className={CHECKBOX}
-                aria-label={t("import.sheets.include", { sheet })}
-                checked={ticked.includes(sheet)}
-                onChange={(event) => {
-                  setApplied(null);
-                  tickSheet(sheet, event.target.checked);
-                }}
-              />
-            </label>
-            <button
-              type="button"
-              aria-pressed={sheet === active}
+        {sheets.map((sheet) => {
+          const read = drafts[sheet]?.preview;
+          return (
+            <li
+              key={sheet}
               className={cn(
-                "min-h-8 max-w-60 cursor-pointer truncate rounded-md px-1.5 text-xs font-medium",
-                sheet !== active && "text-muted-foreground hover:text-foreground",
-                RING,
+                "flex items-center rounded-md border pr-1",
+                sheet === active && "border-primary bg-surface-2",
               )}
-              title={sheet}
-              onClick={() => {
-                setApplied(null);
-                showSheet(sheet);
-              }}
             >
-              {sheet}
-            </button>
-          </li>
-        ))}
+              <label className="inline-flex size-8 cursor-pointer items-center justify-center">
+                <input
+                  type="checkbox"
+                  className={CHECKBOX}
+                  aria-label={t("import.sheets.include", { sheet })}
+                  checked={ticked.includes(sheet)}
+                  onChange={(event) => {
+                    setApplied(null);
+                    tickSheet(sheet, event.target.checked);
+                  }}
+                />
+              </label>
+              <button
+                type="button"
+                aria-pressed={sheet === active}
+                className={cn(
+                  "min-h-8 max-w-60 cursor-pointer truncate rounded-md px-1.5 text-xs font-medium tabular-nums",
+                  sheet !== active && "text-muted-foreground hover:text-foreground",
+                  RING,
+                )}
+                title={sheet}
+                onClick={() => {
+                  setApplied(null);
+                  showSheet(sheet);
+                }}
+              >
+                {read === undefined
+                  ? sheet
+                  : `${sheet} (${String(read.n_rows)} × ${String(read.n_columns)})`}
+              </button>
+            </li>
+          );
+        })}
       </ul>
       {twinSheets(pending).length > 0 && (
         <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -624,55 +668,38 @@ function Sheets({ pending }: { pending: Pending }) {
   );
 }
 
-/** The columns of a run as options; drawn again only for another run: there can be thousands. */
-const ColumnOptions = memo(function ColumnOptions({
-  names,
-  from,
-  to,
-}: {
-  names: readonly string[];
-  from: number;
-  to: number;
-}) {
-  return names.slice(from, to + 1).map((name, i) => (
-    <option key={from + i} value={from + i}>
-      {axisLabel(name)}
-    </option>
-  ));
-});
-
 function Ranges({ draft }: { draft: Draft }) {
   const { t } = useTranslation();
-  const { ranges, preview } = draft;
+  const { columns, ranges, preview } = draft;
   const problem = rangeProblem(draft);
   const several = ranges.length > 1;
   const unit = unitSymbol(preview.suggested_roles.spectral_columns?.axis_unit ?? "");
   // The name is that of the output on the block: one unnamed range needs none.
   const named = several || ranges[0]?.named === true;
+  const nameAt = (index: number) => axisLabel(columns[index]?.name ?? "");
   return (
     <Strip title={t("import.ranges.title")}>
       {ranges.length > 0 && (
         <ul className="flex flex-col gap-2">
           {ranges.map((range, i) => {
             const [lo, hi] = featureRun(draft, range.from);
-            const end = (which: "from" | "to", label: string) => (
-              <label className="inline-flex items-center gap-1.5">
-                {label}
-                <select
+            const slider = (end: "from" | "to", label: string) => (
+              <label className="inline-flex min-w-0 flex-1 items-center gap-1.5">
+                <span className="shrink-0">{label}</span>
+                <input
+                  type="range"
                   aria-label={several ? `${label}, ${range.name}` : label}
-                  className={cn(FIELD, "cursor-pointer tabular-nums")}
-                  value={range[which]}
+                  aria-valuetext={nameAt(range[end])}
+                  min={lo}
+                  max={hi}
+                  step={1}
+                  value={range[end]}
+                  className={cn("accent-primary h-8 min-w-24 flex-1 cursor-pointer", RING)}
                   onChange={(event) => {
                     const index = Number(event.target.value);
-                    editDraft((d) => moveRange(d, range.id, which, index));
+                    editDraft((d) => moveRange(d, range.id, end, index));
                   }}
-                >
-                  <ColumnOptions
-                    names={preview.columns}
-                    from={which === "from" ? lo : range.from}
-                    to={which === "from" ? range.to : hi}
-                  />
-                </select>
+                />
               </label>
             );
             return (
@@ -692,8 +719,11 @@ function Ranges({ draft }: { draft: Draft }) {
                     }}
                   />
                 )}
-                {end("from", t("import.ranges.first"))}
-                {end("to", t("import.ranges.last"))}
+                {slider("from", t("import.ranges.first"))}
+                <span className="min-w-[12ch] font-mono whitespace-nowrap tabular-nums">
+                  {`${nameAt(range.from)} … ${nameAt(range.to)}`}
+                </span>
+                {slider("to", t("import.ranges.last"))}
                 {unit !== "" && <span>{unit}</span>}
                 {several && (
                   <>
@@ -881,6 +911,7 @@ function Problems({ pending, draft }: { pending: Pending; draft: Draft }) {
 export function ImportModal({ pending }: { pending: Pending }) {
   const { t } = useTranslation();
   const content = useRef<HTMLDivElement>(null);
+  const gutter = useLibraryGutter();
   const queryClient = useQueryClient();
   const { drafts, ticked, sheets, status } = pending;
   const draft = drafts[pending.active];
@@ -915,7 +946,10 @@ export function ImportModal({ pending }: { pending: Pending }) {
     >
       <Dialog.Portal>
         {/* Inside the canvas: under the title bar, and right of the block menu where there is room. */}
-        <Dialog.Overlay className="fixed inset-0 z-(--z-modal) grid grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center bg-black/40 p-4 pt-12 transition-opacity duration-200 ease-(--ease-out) motion-reduce:transition-none min-[1000px]:pl-64 starting:opacity-0">
+        <Dialog.Overlay
+          className="fixed inset-0 z-(--z-modal) grid grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center bg-black/40 p-4 pt-12 transition-opacity duration-200 ease-(--ease-out) motion-reduce:transition-none starting:opacity-0"
+          style={gutter > 0 ? { paddingLeft: gutter } : undefined}
+        >
           <Dialog.Content
             ref={content}
             aria-modal="true"
@@ -981,8 +1015,7 @@ export function ImportModal({ pending }: { pending: Pending }) {
                   <Ranges draft={draft} />
                 </>
               )}
-              {(draft !== undefined ||
-                (status === "failed" && pending.paths.some((p) => TEXT_FILE.test(p)))) && (
+              {(draft !== undefined || status === "failed") && (
                 <ReadingRules pending={pending} draft={draft} />
               )}
             </div>

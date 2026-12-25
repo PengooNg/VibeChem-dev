@@ -155,12 +155,9 @@ function NodeView({
       </p>
     );
   }
-  // A fitted model or preprocessing beside other results has nothing of its own to show.
-  const own = list.filter(
-    ({ port_id: port, summary }) =>
-      // The merges of a tree are drawn as its dendrogram; as a table they are only row numbers.
-      port !== "dendrogram" && (!("producer" in summary) || summary.projection != null),
-  );
+  // The merges of a tree are drawn as its dendrogram; as a table they are only row numbers. A
+  // non-projection Model or Transform is still a real output and must not vanish beside siblings.
+  const own = list.filter(({ port_id: port }) => port !== "dendrogram");
   const shown = own.length > 0 ? own : list.slice(0, 1);
   return (
     <div className="flex min-w-0 flex-col gap-4">

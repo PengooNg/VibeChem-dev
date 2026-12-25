@@ -83,7 +83,9 @@ export function FigureComposerModal({ open, onClose }: { open: boolean; onClose:
             }}
             onCloseAutoFocus={(event) => {
               event.preventDefault();
-              if (opener.current instanceof HTMLElement) opener.current.focus();
+              if (opener.current instanceof HTMLElement && opener.current.isConnected) {
+                opener.current.focus();
+              }
             }}
             className="bg-surface text-foreground shadow-float flex max-h-full w-full max-w-6xl min-w-0 origin-center flex-col rounded-lg border transition-[opacity,scale] duration-200 ease-(--ease-out) outline-none motion-reduce:transition-none starting:scale-[0.96] starting:opacity-0"
           >

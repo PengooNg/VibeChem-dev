@@ -85,16 +85,32 @@ describe("size", () => {
     expect(saveButton().textContent).toBe("Save figure as PDF, 85 × 64 mm");
   });
 
-  it("offers every width a publisher states, and no publisher without one", () => {
+  it("offers every publisher, even one without published widths, with its metadata", () => {
     open(panel("p0", "Alpha"));
     const names = [...size().options].map((option) => option.textContent);
     expect(names).toContain("Elsevier, 1.5 columns, 140 mm");
     expect(names).not.toContain("ACS, 1.5 columns, 140 mm");
-    expect(names.some((name) => name.includes("Springer"))).toBe(false);
+    for (const publisher of ["MDPI", "Springer", "SAGE", "Taylor & Francis"]) {
+      expect(names).toContain(publisher);
+    }
     chooseSize("elsevier middle");
     expect(size().value).toBe("elsevier middle");
     // The publisher's sharpness for line drawings comes with it.
     expect(store()).toMatchObject({ journal: "elsevier", customWidthMm: 140, dpi: 1000 });
+    expect(screen.getByText("Source: www.elsevier.com, checked 2026-12-22")).toBeDefined();
+    const sourceLine = screen.getByText("Source: www.elsevier.com, checked 2026-12-22");
+    expect(sourceLine.parentElement?.textContent).toContain("Lines 1000");
+
+    chooseSize("springer");
+    expect(size().value).toBe("springer");
+    expect(document.querySelector("[data-journal-unconfirmed]")?.textContent).toContain(
+      "check the journal's guide",
+    );
+    expect(screen.getByLabelText("Width (mm)")).toBeDefined();
+
+    chooseSize("mdpi");
+    expect(size().value).toBe("mdpi");
+    expect(document.body.textContent).toContain("Recommended 600");
   });
 
   it("gives a slide large text, and paper its small text back", () => {
@@ -108,25 +124,64 @@ describe("size", () => {
 
   it("keeps the size it has when the user takes over, also from a slide", () => {
     open(panel("p0", "Alpha"));
-    expect(screen.queryByRole("slider", { name: "Width" })).toBeNull();
+    expect(screen.queryByLabelText("Width (mm)")).toBeNull();
     chooseSize("custom");
-    slide("Width", "140");
-    slide("Height", "90");
+    fireEvent.change(screen.getByLabelText("Width (mm)"), { target: { value: "140" } });
+    fireEvent.change(screen.getByLabelText("Height (mm)"), { target: { value: "90" } });
     expect(saveButton().textContent).toContain("140 × 90 mm");
+    expect(screen.getByLabelText("Width (mm)").getAttribute("min")).toBe("20");
+    expect(screen.getByLabelText("Width (mm)").getAttribute("max")).toBe("500");
+    expect(screen.getByLabelText("Height (mm)").getAttribute("min")).toBe("20");
+    expect(screen.getByLabelText("Height (mm)").getAttribute("max")).toBe("600");
+    expect(screen.getByLabelText("Height (mm)").getAttribute("placeholder")).toBe("Auto height");
+    expect(screen.getByLabelText("DPI").getAttribute("min")).toBe("72");
+    expect(screen.getByLabelText("DPI").getAttribute("max")).toBe("1200");
     chooseSize("slide");
     chooseSize("custom");
     expect(size().value).toBe("custom");
+    // Clearing or clicking Auto height returns to the automatic height.
+    fireEvent.click(screen.getAllByRole("button", { name: "Auto height" })[0] as HTMLElement);
+    expect(store().customHeightMm).toBeNull();
   });
 
   it("warns when the text or the height breaks a limit", () => {
     open(panel("p0", "Alpha"));
     slide("Text size", "5");
-    expect(warning("TEXT_BELOW_MIN")).toContain("5 pt");
-    expect(warning("TEXT_BELOW_MIN")).toContain("at least 6 pt");
+    expect(warning("FONT_BELOW_6PT")).toContain("below 6 pt");
+    fireEvent.change(screen.getByLabelText("DPI"), { target: { value: "150" } });
+    expect(warning("DPI_BELOW_300")).toContain("below 300");
+    expect(screen.getByText("150 DPI")).toBeDefined();
+    fireEvent.change(screen.getByLabelText("DPI"), { target: { value: "300" } });
     chooseSize("nature one");
-    expect(warning("TEXT_BELOW_MIN")).toBeUndefined();
-    slide("Height", "200");
+    expect(warning("FONT_BELOW_6PT")).toBeUndefined();
+    slide("Text size", "4.5");
+    expect(warning("TEXT_BELOW_MIN")).toContain("4.5 pt");
+    expect(warning("TEXT_BELOW_MIN")).toContain("at least 5 pt");
+    slide("Text size", "8");
+    fireEvent.change(screen.getByLabelText("Height (mm)"), { target: { value: "200" } });
     expect(warning("HEIGHT_ABOVE_MAX")).toContain("170 mm");
+  });
+
+  it("shows the live preflight readout and format advice", () => {
+    open(panel("p0", "Alpha"));
+    const preflight = within(screen.getByRole("region", { name: "Preflight" }));
+    expect(preflight.getByText("85.0 × 63.8 mm")).toBeDefined();
+    expect(preflight.getByText("1004 × 753 px")).toBeDefined();
+    expect(preflight.getByText("300 DPI")).toBeDefined();
+    expect(preflight.getByText("8 pt")).toBeDefined();
+    const advice = document.querySelector("[data-format-advice]")?.textContent;
+    expect(advice).toContain("Best for plots: PDF / SVG");
+    expect(advice).toContain("For images and spectral maps: TIFF / PNG");
+    expect(document.querySelector("[data-last-format-note]")?.textContent).toContain(
+      "last one cannot be unchecked",
+    );
+  });
+
+  it("lets several charts be laid out in a chosen number of rows", () => {
+    open(panel("p0", "Alpha"), panel("p1", "Beta"));
+    fireEvent.change(screen.getByLabelText("Rows"), { target: { value: "1" } });
+    expect(store().rowsOverride).toBe(1);
+    expect(screen.getAllByText("1004 × 376 px").length).toBeGreaterThanOrEqual(1);
   });
 });
 
@@ -175,13 +230,21 @@ describe("the preview", () => {
 
   it("names a series once in one legend for all charts", () => {
     open(panel("p0", "Alpha"), far);
-    expect(screen.queryByLabelText("One legend for all charts")).toBeNull();
+    // Discoverable before any name is typed; it applies once names exist.
+    expect(screen.getByLabelText("One legend for all charts")).toBeDefined();
+    fireEvent.click(screen.getByLabelText("One legend for all charts"));
+    expect(within(page()).queryAllByText("mean")).toHaveLength(0);
     for (const name of ["Name of line or group a1", "Name of line or group b1"]) {
       fireEvent.change(screen.getByLabelText(name), { target: { value: "mean" } });
     }
-    expect(within(page()).getAllByText("mean")).toHaveLength(2);
-    fireEvent.click(screen.getByLabelText("One legend for all charts"));
     expect(within(page()).getAllByText("mean")).toHaveLength(1);
+  });
+
+  it("uses the chosen panel letter style in the sidebar and legend names", () => {
+    open(panel("p0", "Alpha"), far);
+    fireEvent.change(screen.getByLabelText("Letters of the charts"), { target: { value: "(a)" } });
+    expect(screen.getAllByRole("listitem")[1]?.textContent).toContain("(b)");
+    expect(screen.getAllByLabelText("Name of line or group (b)1")).toHaveLength(1);
   });
 
   const named = (id: string, ...labels: (string | null)[]): FigurePanel => ({
@@ -259,6 +322,10 @@ describe("the charts", () => {
     // One chart has nothing to order or arrange.
     expect(screen.queryByRole("button", { name: "Move up" })).toBeNull();
     expect(screen.queryByRole("group", { name: "Charts side by side" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    expect(screen.queryByRole("listitem")).toBeNull();
+    expect(document.querySelector("[data-figure-empty]")).not.toBeNull();
   });
 });
 
@@ -312,6 +379,23 @@ describe("saving", () => {
     useProject.setState({ project: undefined });
     open(panel("p0", "Alpha"));
     expect(saveButton().hasAttribute("disabled")).toBe(true);
+  });
+
+  it("reads the file size after export and warns above the maximum", async () => {
+    saveFile.mockResolvedValue("C:\\out\\figure.pdf");
+    mockExport.mockResolvedValue({
+      export_id: "e",
+      status: "succeeded",
+      output_path: "C:\\out\\figure.pdf",
+      preflight: { file_size_bytes: 2_500_000, warnings: ["FILE_SIZE_ABOVE_LIMIT"] },
+    });
+    open(panel("p0", "Alpha"));
+    fireEvent.change(screen.getByLabelText("Max file size (MB)"), { target: { value: "1" } });
+    expect(store().maxFileMb).toBe(1);
+    fireEvent.click(saveButton());
+    expect(await screen.findByText(/out\\figure\.pdf/)).toBeDefined();
+    expect(screen.getByText("2.4 MB")).toBeDefined();
+    expect(warning("FILE_SIZE_ABOVE_LIMIT")).toContain("maximum file size");
   });
 });
 

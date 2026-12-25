@@ -149,8 +149,10 @@ describe("PredictPanel", () => {
     expect(screen.getByRole("status").textContent).toContain(
       "1 predicted value is outside the range",
     );
+    expect(screen.getByText("gasoline · v0.1.0 · 2026-12-12")).toBeDefined();
+    expect(screen.getByText("Outside T²: 1 · Outside Q: 1")).toBeDefined();
     expect(
-      screen.getByText("Unlike the training data, Value outside the training range"),
+      screen.getByText("Outside T², Outside Q, Value outside the training range"),
     ).toBeDefined();
     expect(screen.getAllByTitle("Above the limit of the model.")).toHaveLength(2); // T² and Q
 

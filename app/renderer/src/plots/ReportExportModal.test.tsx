@@ -7,6 +7,7 @@ import "@/i18n";
 import * as client from "@/api/client";
 import { type PipelineMeta, usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
+import { EMPTY, useRun } from "@/state/run";
 
 import { ReportExportModal } from "./ReportExportModal";
 
@@ -66,6 +67,13 @@ beforeEach(() => {
     meta: { pipeline_id: "ppl_1", name: "NIR one" } as PipelineMeta,
     nodes: [node("nd_1", true), node("nd_2", false)],
   });
+  useRun.setState({
+    ...EMPTY,
+    nodes: {
+      nd_1: { state: "done", warning: false, stored: true },
+      nd_2: { state: "done", warning: false, stored: true },
+    },
+  });
 });
 afterEach(() => {
   cleanup();
@@ -73,6 +81,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   useProject.setState({ project: null });
   usePipeline.setState({ meta: null, nodes: [] });
+  useRun.setState({ ...EMPTY });
 });
 
 const open = async () => {
@@ -161,6 +170,25 @@ describe("the preview", () => {
     expect(names.map((option) => option.textContent)).toEqual(["This pipeline", "Whole project"]);
   });
 
+  it("reports one selected block as single_block", async () => {
+    await open();
+    choose("Range", "single_block");
+    await screen.findByTitle("Preview of the report");
+    expect(lastPreview().options).toMatchObject({ scope: "single_block", node_id: "nd_1" });
+    expect(lastPreview().options).not.toHaveProperty("node_ids");
+  });
+
+  it("shows an empty state and asks the engine for no preview before any block has finished", async () => {
+    useRun.setState({ ...EMPTY });
+    render(<ReportExportModal open onClose={vi.fn()} text={TEXT} />);
+    expect(await screen.findByText(/needs at least one finished block/)).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(bodies(PREVIEW)).toEqual([]);
+    expect(screen.getByRole("button", { name: /^Save report as/ }).hasAttribute("disabled")).toBe(
+      true,
+    );
+  });
+
   it("never shows a late answer to earlier choices", async () => {
     const answers: ((value: { html: string }) => void)[] = [];
     request.mockImplementation((() => new Promise((done) => answers.push(done as never))) as never);
@@ -194,6 +222,25 @@ describe("saving", () => {
     expect(bodies(EXPORT)).toMatchObject([
       { kind: "report", format: "html", output_path: "C:/out/NIR_one-report.html" },
     ]);
+  });
+
+  it("shows Saving… and blocks closing while the report is being written", async () => {
+    let release: (value: string) => void = () => undefined;
+    bridge.saveFile.mockReturnValueOnce(
+      new Promise<string>((resolve) => {
+        release = resolve;
+      }) as never,
+    );
+    const onClose = vi.fn();
+    render(<ReportExportModal open onClose={onClose} text={TEXT} />);
+    await screen.findByTitle("Preview of the report");
+    fireEvent.click(screen.getByRole("button", { name: /^Save report as/ }));
+    const busy = screen.getByRole<HTMLButtonElement>("button", { name: "Saving…" });
+    expect(busy.disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Close" }).disabled).toBe(true);
+    release("C:/out/NIR_one-report.html");
+    expect(await screen.findByText(/NIR_one-report\.html/)).toBeDefined();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("writes Markdown where the dialog says", async () => {

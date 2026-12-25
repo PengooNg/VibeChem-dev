@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { tableFromArrays, tableToIPC } from "apache-arrow";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Schemas } from "@/api/client";
 import "@/i18n";
 import { useProject } from "@/state/project";
+import { registerCommandHandler } from "@/state/commands";
 
 import { useFigureComposer } from "./figureComposer";
 import { availablePlotKinds } from "./plotAvailability";
@@ -30,10 +32,12 @@ vi.mock("./HeatmapCanvas", () => ({
   },
 }));
 const mockRequestArrow = vi.hoisted(() => vi.fn());
+const mockRequest = vi.hoisted(() => vi.fn());
 const mockDecodePredictions = vi.hoisted(() => vi.fn());
 vi.mock("@/api/client", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getEngineConnection: () => Promise.resolve({ port: 1, token: "t" }),
+  request: mockRequest,
   requestArrow: mockRequestArrow,
   decodePredictions: mockDecodePredictions,
 }));
@@ -77,6 +81,7 @@ afterEach(() => {
   mockChart.mockReset();
   mockHeatmap.mockReset();
   mockRequestArrow.mockReset();
+  mockRequest.mockReset();
   mockDecodePredictions.mockReset();
 });
 
@@ -93,12 +98,12 @@ describe("availablePlotKinds", () => {
     expect(availablePlotKinds("plot.scatter", undefined, [figure])).toEqual([]);
   });
 
-  it("draws the scores of a PCA first, then its loadings and both", () => {
+  it("draws the scores of a PCA first, then its loadings, both and its variance", () => {
     const kinds = availablePlotKinds("explore.pca", undefined, [
       output("scores"),
       output("model", "Model"),
     ]);
-    expect(kinds).toEqual(["pca_scores", "pca_loadings", "pca_biplot"]);
+    expect(kinds).toEqual(["pca_scores", "pca_loadings", "pca_biplot", "pca_variance"]);
   });
 
   it("uses correlation mode and hierarchical output ports for detection", () => {
@@ -288,6 +293,52 @@ describe("PlotsTab figure composer wiring (T6.12b)", () => {
     expect(panels[0]?.series).toHaveLength(1);
     // The badge is aria-hidden so the button name stays exactly "Add to figure".
     expect(screen.getByRole("button", { name: "Add to figure" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Open figure composer" })).toBeDefined();
+    useFigureComposer.getState().reset();
+  });
+
+  it("draws the PCA explained variance bars and cumulative line, and opens the composer", async () => {
+    outputs.mockReturnValue({
+      list: [
+        {
+          port_id: "model",
+          port_type: "Model",
+          result_key: "result-model",
+          summary: {
+            producer: { block_id: "explore.pca", block_version: "1", params: {} },
+            projection: { n_components: 2, explained_variance_ratio: [0.7, 0.2] },
+          },
+        } as unknown as Output,
+      ],
+    });
+    mockRequest.mockResolvedValue({
+      content: {
+        projection: {
+          n_components: 2,
+          explained_variance_ratio: [0.7, 0.2],
+          eigenvalues: [2.1, 0.6],
+          axis_unit: "nm",
+        },
+      },
+    });
+    useFigureComposer.getState().reset();
+    useProject.setState({ project: { project_id: "prj_1" } as never });
+    mockRequestArrow.mockResolvedValue(
+      tableToIPC(tableFromArrays({ axis: [1000, 1001], loading_pc_1: [0.1, 0.2] })),
+    );
+    renderTab("explore.pca");
+    fireEvent.click(screen.getByRole("button", { name: "PCA explained variance" }));
+    await screen.findByTestId("chart");
+    const spec = mockChart.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(spec["kind"]).toBe("pca_variance");
+    expect(spec["categories"]).toEqual(["PC 1", "PC 2"]);
+    fireEvent.click(screen.getByRole("button", { name: "Add to figure" }));
+    expect(useFigureComposer.getState().panels).toHaveLength(1);
+    const opened = vi.fn();
+    const cleanup = registerCommandHandler("file.export_figure", opened);
+    fireEvent.click(screen.getByRole("button", { name: "Open figure composer" }));
+    expect(opened).toHaveBeenCalledTimes(1);
+    cleanup();
     useFigureComposer.getState().reset();
   });
 });

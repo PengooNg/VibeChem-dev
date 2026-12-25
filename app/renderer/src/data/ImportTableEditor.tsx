@@ -2,6 +2,7 @@
 // app/renderer/src/data/ImportTableEditor.tsx — the first rows of the file as the editor of its
 // column roles: a role per column (by colour and word), what the column holds, and the spectral
 // columns folded into one with a line per row.
+import { Calendar, Hash, Tag, ToggleLeft, Type, type LucideIcon } from "lucide-react";
 import { type CSSProperties, memo, type MouseEvent, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -10,6 +11,7 @@ import { cn } from "@/ui/utils";
 import {
   axisLabel,
   type ColumnRole,
+  type ColumnType,
   columnType,
   countColumns,
   type Draft,
@@ -42,6 +44,15 @@ const ROLE_COLOUR: Readonly<Record<ColumnRole, string>> = {
   class_label: "var(--block-model)",
   info: "var(--block-deploy)",
   skip: "var(--border)",
+};
+
+/** What a column holds, with an icon beside the word as an extra cue. */
+const TYPE_ICON: Readonly<Record<ColumnType, LucideIcon>> = {
+  number: Hash,
+  category: Tag,
+  text: Type,
+  boolean: ToggleLeft,
+  date: Calendar,
 };
 
 /** Neighbouring columns of one role that fold: any run of features, else a long run of axis values. */
@@ -251,6 +262,14 @@ export function ImportTableEditor({
   const assign = (indices: readonly number[], role: string) => {
     onChange((d) => setRoles(d, indices, role as ColumnRole));
   };
+  const typeName = (type: ColumnType): string =>
+    ({
+      number: t("import.type.number", { defaultValue: "number" }),
+      category: t("import.type.category", { defaultValue: "category" }),
+      text: t("import.type.text", { defaultValue: "text" }),
+      boolean: t("import.type.boolean", { defaultValue: "yes/no" }),
+      date: t("import.type.date", { defaultValue: "date" }),
+    })[type];
 
   /** The options that fit one column, or several at once. */
   const roleOptions = (count: number, numeric: boolean) =>
@@ -295,6 +314,7 @@ export function ImportTableEditor({
   /** What a column holds, in one line, and what is wrong with it, if anything. */
   const facts = ({ from, to, folded }: Cell) => {
     const type = columnType(preview, from);
+    const TypeIcon = TYPE_ICON[type];
     const role = effectiveRole(draft, from);
     const own = preview.column_stats?.slice(from, to + 1) ?? [];
     const [stat] = own;
@@ -314,6 +334,10 @@ export function ImportTableEditor({
     ];
     return (
       <div className="flex flex-col gap-0.5 font-normal whitespace-nowrap tabular-nums">
+        <span className="inline-flex items-center gap-1">
+          <TypeIcon aria-hidden size={12} className="text-muted-foreground shrink-0" />
+          <span>{typeName(type)}</span>
+        </span>
         <span className="text-muted-foreground min-h-4">
           {folded
             ? t("import.table.folded", { count: countColumns(preview, from, to) })

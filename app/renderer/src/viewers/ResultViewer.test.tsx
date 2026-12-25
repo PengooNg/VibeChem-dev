@@ -647,13 +647,13 @@ describe("a node's stored outputs", () => {
     expect(screen.getByText("Degrees of freedom")).toBeTruthy();
   });
 
-  it("leaves out a trained model beside its results, which say more", async () => {
+  it("keeps a trained model beside its results, which still say more", async () => {
     const producer = { block_id: "model.pls", block_version: "1", params: {} };
     const model = { ...RESULTS_OUT, port_id: "model", port_type: "Model", summary: { producer } };
     stored([RESULTS_OUT, model]);
     show(<ResultViewer nodeId="nd_1" />);
     expect(await screen.findByLabelText("Key numbers")).toBeTruthy();
-    expect(screen.queryByRole("group", { name: "Model" })).toBeNull();
+    expect(screen.getByRole("group", { name: "Model" })).toBeTruthy();
     cleanup();
     stored([model]);
     show(<ResultViewer nodeId="nd_1" />);
