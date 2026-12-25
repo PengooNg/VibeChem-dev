@@ -257,6 +257,51 @@ describe("menuTemplate", () => {
     expect(command).toHaveBeenLastCalledWith({ id: "file.export_figure" });
   });
 
+  it("File → Export has one report entry", () => {
+    const command = vi.fn();
+    const reports = flat(menuTemplate("en", "win32", false, actions({ command }))).filter((item) =>
+      item.id?.startsWith("file.export_report"),
+    );
+    expect(reports.map((item) => item.label)).toEqual(["Export report…"]);
+    click(reports[0]);
+    expect(command).toHaveBeenCalledWith({ id: "file.export_report_html" });
+  });
+
+  it("Distribute needs three selected blocks; a page that sends no count keeps it", () => {
+    const usable = (selectedCount?: number) =>
+      (["align-left", "align-top", "distribute-h", "distribute-v"] as const).map(
+        (how) =>
+          itemOf(`block.align:${how}`, {
+            state: {
+              enabled: { "block.align": true },
+              ...(selectedCount === undefined ? {} : { selectedCount }),
+            },
+          })?.enabled,
+      );
+    expect(usable(2)).toEqual([true, true, false, false]);
+    expect(usable(3)).toEqual([true, true, true, true]);
+    expect(usable()).toEqual([true, true, true, true]);
+  });
+
+  it("Help → Example datasets lists the four, and still answers to help.example_data", () => {
+    const command = vi.fn();
+    const state = { enabled: { "help.example_data": true } };
+    const parent = itemOf("help.example_data", { command, state });
+    expect(parent).toMatchObject({ label: "Example datasets", enabled: true });
+    click(parent);
+    expect(command).toHaveBeenLastCalledWith({ id: "help.example_data" });
+    const items = parent?.submenu as MenuItemConstructorOptions[];
+    expect(items.map((item) => [item.id, item.label, item.enabled])).toEqual([
+      ["help.example_data:olive_oil_ftir", "Olive oil FTIR", true],
+      ["help.example_data:wheat_nir", "Wheat flour NIR", true],
+      ["help.example_data:polymer_raman", "Polymer Raman", true],
+      ["help.example_data:nir_transfer", "Two-instrument NIR", true],
+    ]);
+    click(items[2]);
+    expect(command).toHaveBeenLastCalledWith({ id: "help.example_data", example: "polymer_raman" });
+    expect(itemOf("help.example_data:wheat_nir")?.enabled).toBe(false); // no page yet
+  });
+
   it("Window lists the open pop-outs and Bring all back only while one is open", () => {
     const command = vi.fn();
     const windowItems = (openPopouts: readonly ("data" | "results" | "panel")[]) => {
@@ -362,6 +407,14 @@ describe("menuState", () => {
   it("turns anything else into an empty state", () => {
     for (const value of [null, undefined, "x", 3, [], { cores: { current: 0, max: 1e9 } }]) {
       expect(menuState(value)).toEqual({ enabled: {}, checked: {} });
+    }
+  });
+
+  it("keeps a whole number of selected blocks", () => {
+    expect(menuState({ selectedCount: 0 }).selectedCount).toBe(0);
+    expect(menuState({ selectedCount: 3 }).selectedCount).toBe(3);
+    for (const selectedCount of [-1, 2.5, Number.NaN, "3", null]) {
+      expect(menuState({ selectedCount })).toEqual({ enabled: {}, checked: {} });
     }
   });
 

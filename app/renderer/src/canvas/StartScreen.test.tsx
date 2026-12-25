@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "@/i18n";
 
-import { EngineRequestError } from "@/api/client";
+import { EngineRequestError, type ExampleDatasetInfo } from "@/api/client";
 import { notifyDatasetsChanged } from "@/data/importData";
 import { usePipeline } from "@/state/pipeline";
 
@@ -69,6 +69,10 @@ function show(props: Partial<StartScreenProps> = {}) {
   return { onImport, onExampleData };
 }
 
+/** The buttons of the example datasets. */
+const examples = () =>
+  within(screen.getByRole("list", { name: "Example datasets" })).getAllByRole("button");
+
 /** Levels of the headings, in reading order. */
 const levels = () => screen.getAllByRole("heading").map((h) => Number(h.tagName.slice(1)));
 
@@ -86,14 +90,44 @@ afterEach(() => {
 });
 
 describe("StartScreen without a project", () => {
-  it("offers New project and Open project, and asks the engine for nothing", () => {
-    show({ projectId: undefined });
+  it("offers Import, the examples, Open and New project, and asks the engine for nothing", () => {
+    const { onImport, onExampleData } = show({ projectId: undefined });
     expect(screen.getByRole("heading", { name: "Welcome to VibeChem", level: 2 })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "New project" }));
     fireEvent.click(screen.getByRole("button", { name: "Open project" }));
     expect(dispatch.mock.calls).toEqual([["file.new_project"], ["file.open_project"]]);
-    expect(screen.queryByRole("button", { name: "Import data" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Import data" }));
+    expect(onImport).toHaveBeenCalledOnce();
+    for (const button of examples()) fireEvent.click(button);
+    expect(onExampleData.mock.calls).toEqual([
+      ["olive_oil_ftir"],
+      ["wheat_nir"],
+      ["polymer_raman"],
+      ["nir_transfer"],
+    ]);
+    expect(screen.queryByRole("heading", { name: "Start from a template" })).toBeNull();
     expect(engine.routes).toEqual([]);
+  });
+
+  it("shows why an import failed", () => {
+    show({ projectId: undefined, importError: new EngineRequestError(500) });
+    expect(screen.getByRole("alert")).toBeTruthy();
+  });
+
+  it("names, sizes and labels the examples as the main process has them", async () => {
+    // From the Vite root and not a literal: the web tsconfig has no Node types.
+    const module = "/main/exampleData.ts";
+    const { EXAMPLE_DATASETS } = (await import(/* @vite-ignore */ module)) as {
+      EXAMPLE_DATASETS: ExampleDatasetInfo[];
+    };
+    show({ projectId: undefined });
+    const cards = examples().map((button) => button.textContent);
+    expect(cards).toHaveLength(EXAMPLE_DATASETS.length);
+    for (const [i, { title, nSamples, nVariables, synthetic }] of EXAMPLE_DATASETS.entries()) {
+      expect(cards[i]?.startsWith(title)).toBe(true);
+      expect(cards[i]).toContain(`${String(nSamples)} × ${String(nVariables)}`);
+      expect(cards[i]?.includes("Illustrative")).toBe(synthetic);
+    }
   });
 });
 
@@ -103,8 +137,10 @@ describe("StartScreen with an empty project", () => {
     await screen.findByRole("button", { name: /Find groups and outliers \(PCA\)/ });
     fireEvent.click(screen.getByRole("button", { name: "Import data" }));
     expect(onImport).toHaveBeenCalledOnce();
-    fireEvent.click(screen.getByRole("button", { name: "Example data" }));
-    expect(onExampleData).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("button", { name: /^Wheat flour NIR/ }));
+    expect(onExampleData.mock.calls).toEqual([["wheat_nir"]]);
+    expect(screen.getByRole("button", { name: "Open project" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "New project" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Start from a template" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Use data of this project" })).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
@@ -136,7 +172,7 @@ describe("StartScreen with datasets in the project", () => {
         .getAllByRole("button")
         .map((b) => b.textContent),
     ).toEqual(["Gasoline NIR (60 samples)", "Corn (80 samples)"]);
-    expect(levels()).toEqual([2, 3, 2]);
+    expect(levels()).toEqual([2, 3, 3, 2]);
   });
 
   it("puts the clicked dataset on the canvas as one undo step", async () => {

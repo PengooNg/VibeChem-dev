@@ -33,8 +33,21 @@ contextBridge.exposeInMainWorld("vibechem", {
     allFilesFilterName?: string,
   ): Promise<unknown> =>
     ipcRenderer.invoke("data:pick-file", title, filterName, allFilesFilterName),
-  /** Writes the example data set (Help → Example data) and returns its path. */
-  exampleData: (): Promise<unknown> => ipcRenderer.invoke("example:prepare"),
+  /** Writes an example dataset (Help → Example datasets; default: wheat) and returns its path. */
+  exampleData: (id?: string): Promise<unknown> => ipcRenderer.invoke("example:prepare", id),
+  example: {
+    /** What example datasets there are. */
+    list: (): Promise<unknown> => ipcRenderer.invoke("example:list"),
+    prepare: (id?: string): Promise<unknown> => ipcRenderer.invoke("example:prepare", id),
+  },
+  /** The folder of a project the user has not named yet (main/scratchProject.ts). */
+  project: {
+    createScratch: (): Promise<unknown> => ipcRenderer.invoke("project:create-scratch"),
+    adoptScratch: (scratchPath: string, targetFolder: string): Promise<unknown> =>
+      ipcRenderer.invoke("project:adopt-scratch", scratchPath, targetFolder),
+    cleanupScratch: (scratchPath: string): Promise<unknown> =>
+      ipcRenderer.invoke("project:cleanup-scratch", scratchPath),
+  },
   /** Path of a file the user dropped on the window (for the local engine); "" when it has none. */
   pathForFile: (file: File): string => webUtils.getPathForFile(file),
   /** File dialog for a saved model package (.vcm): the path, or null when cancelled. */

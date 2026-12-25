@@ -14,6 +14,7 @@ import en from "../renderer/src/i18n/en/common.json";
 import ja from "../renderer/src/i18n/ja/common.json";
 import vi from "../renderer/src/i18n/vi/common.json";
 import zh from "../renderer/src/i18n/zh/common.json";
+import { EXAMPLE_DATASETS, type ExampleDatasetId } from "./exampleData";
 
 const STRINGS = { en, ja, vi, zh };
 export type MenuLanguage = keyof typeof STRINGS;
@@ -62,11 +63,11 @@ export function citeStrings(language: MenuLanguage): CiteStrings {
 /** Third-party credit of the About box (`app.setAboutPanelOptions`); names are not translated. */
 export const ABOUT_CREDITS = "Canvas: React Flow (MIT) © webkid GmbH, reactflow.dev";
 
-/** The string at a dotted key such as `app_menu.undo`. */
-function lookup(language: MenuLanguage, key: string): string {
+/** The string at a dotted key such as `app_menu.undo`; `fallback` when there is none. */
+function lookup(language: MenuLanguage, key: string, fallback = key): string {
   let at: unknown = STRINGS[language];
   for (const part of key.split(".")) at = (at as Record<string, unknown> | undefined)?.[part];
-  return typeof at === "string" ? at : key;
+  return typeof at === "string" ? at : fallback;
 }
 
 /** A window that can be open in a window of its own (main/popout.ts). */
@@ -84,6 +85,8 @@ export interface MenuDynamicState {
   undoLabel?: string;
   redoLabel?: string;
   cores?: { current: number; max: number };
+  /** How many blocks are selected: Distribute needs three. */
+  selectedCount?: number;
   /** The Data, Results and Block panel windows that are open. */
   openPopouts?: readonly PopoutKind[];
 }
@@ -95,6 +98,8 @@ export interface MenuCommand {
   how?: string;
   /** `run.cores` */
   cores?: number;
+  /** `help.example_data` */
+  example?: ExampleDatasetId;
   /** A shortcut ran it, not a pick in the menu: the page ignores most while the user types. */
   keys?: true;
 }
@@ -144,6 +149,7 @@ export function menuState(value: unknown): MenuDynamicState {
   const { current, max } = (from["cores"] ?? {}) as Record<string, unknown>;
   const count = (n: unknown): n is number =>
     typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= MAX_CORES;
+  const selectedCount = from["selectedCount"];
   const rawPopouts = from["openPopouts"];
   const openPopouts = Array.isArray(rawPopouts)
     ? [...new Set(rawPopouts.filter(isPopoutKind))]
@@ -154,6 +160,9 @@ export function menuState(value: unknown): MenuDynamicState {
     ...(undoLabel === undefined ? {} : { undoLabel }),
     ...(redoLabel === undefined ? {} : { redoLabel }),
     ...(count(current) && count(max) ? { cores: { current, max } } : {}),
+    ...(typeof selectedCount === "number" && Number.isInteger(selectedCount) && selectedCount >= 0
+      ? { selectedCount }
+      : {}),
     ...(openPopouts.length === 0 ? {} : { openPopouts }),
   };
 }
@@ -187,7 +196,7 @@ export function menuTemplate(
   actions: MenuActions,
   state: MenuDynamicState = {},
 ): MenuItemConstructorOptions[] {
-  const t = (key: string): string => lookup(language, key);
+  const t = (key: string, fallback?: string): string => lookup(language, key, fallback);
   const separator: MenuItemConstructorOptions = { type: "separator" };
   const mac = platform === "darwin";
   const enabled = (id: string): boolean =>
@@ -285,8 +294,10 @@ export function menuTemplate(
           submenu: [
             page("file.export_pipeline", "toolbar.export_pipeline"),
             page("file.export_python", "toolbar.export_python"),
-            page("file.export_report_html", "toolbar.export_report_html"),
-            page("file.export_report_pdf", "toolbar.export_report_pdf"),
+            // One entry: its dialog has the file types (PDF, HTML, Markdown, text).
+            page("file.export_report_html", "toolbar.export_report", {
+              label: t("toolbar.export_report", "Export report…"),
+            }),
             page("file.export_model", "app_menu.export_model"),
             page("file.export_figure", "app_menu.export_figure"),
           ],
@@ -364,6 +375,8 @@ export function menuTemplate(
             (how) => ({
               id: `block.align:${how}`,
               label: t(`selection.${how.replace("-", "_")}`),
+              // Between two blocks there is one gap: nothing to make equal.
+              enabled: !how.startsWith("distribute") || (state.selectedCount ?? 3) >= 3,
               click: () => {
                 actions.command({ id: "block.align", how });
               },
@@ -432,7 +445,19 @@ export function menuTemplate(
         separator,
         page("help.docs", "app_menu.docs"),
         page("help.shortcuts", "shortcuts.title", { accelerator: "?", shown: true }),
-        page("help.example_data", "app_menu.example_data"),
+        {
+          ...page("help.example_data", "app_menu.example_datasets", {
+            label: t("app_menu.example_datasets", "Example datasets"),
+          }),
+          submenu: EXAMPLE_DATASETS.map(({ id, title }) => ({
+            id: `help.example_data:${id}`,
+            label: t(`examples.${id}.title`, title),
+            enabled: enabled("help.example_data"),
+            click: () => {
+              actions.command({ id: "help.example_data", example: id });
+            },
+          })),
+        },
         separator,
         page("help.check_updates", "app_menu.check_updates"),
         ...(mac ? [] : [about]),

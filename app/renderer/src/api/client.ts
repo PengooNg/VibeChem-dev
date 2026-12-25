@@ -31,6 +31,21 @@ export interface AppMenuItem {
   submenu?: AppMenuItem[];
 }
 
+/** An example dataset (main/exampleData.ts). */
+export type ExampleDatasetId = "olive_oil_ftir" | "wheat_nir" | "polymer_raman" | "nir_transfer";
+
+export interface ExampleDatasetInfo {
+  id: ExampleDatasetId;
+  /** English name; show `examples.<id>.title` instead. */
+  title: string;
+  technique: "FTIR" | "NIR" | "Raman";
+  nSamples: number;
+  nVariables: number;
+  axis: { from: number; to: number; unit: "nm" | "cm-1" };
+  /** Made up, not measured. */
+  synthetic: boolean;
+}
+
 declare global {
   interface Window {
     /** Set by the Electron preload; absent in a plain browser. */
@@ -69,8 +84,25 @@ declare global {
       printReportPdf?(pdfPath: string): Promise<void>;
       /** Remove the temporary report files after a PDF export succeeds or fails. */
       discardReport?(): Promise<void>;
-      /** Writes the example data set (Help → Example data) and returns its path. */
-      exampleData?(): Promise<string>;
+      /** The same as `example.prepare`. */
+      exampleData?(id?: ExampleDatasetId): Promise<string>;
+      /** The example datasets of Help → Example datasets. */
+      example?: {
+        list(): Promise<ExampleDatasetInfo[]>;
+        /** Writes one to disk (default: wheat) and returns its path. */
+        prepare(id?: ExampleDatasetId): Promise<string>;
+      };
+      /** The folder of a project the user has not named yet (main/scratchProject.ts). */
+      project?: {
+        /** Makes a new empty folder and returns its path. */
+        createScratch(): Promise<string>;
+        /**
+         * Moves the project to the folder the user picked, or to a new subfolder when that holds
+         * other files, and returns its new path. Close the project in the engine first.
+         */
+        adoptScratch(scratchPath: string, targetFolder: string): Promise<string>;
+        cleanupScratch(scratchPath: string): Promise<void>;
+      };
       /** File dialog for data file(s) to import: their paths, or null when cancelled. */
       pickDataFile(
         title: string,
@@ -129,6 +161,8 @@ declare global {
         undoLabel: string;
         redoLabel: string;
         cores?: { current: number; max: number };
+        /** How many blocks are selected: Distribute needs three. */
+        selectedCount?: number;
       }): void;
       /** Chromium's own text editing, for the text field that has the focus. */
       nativeEdit?(action: "undo" | "redo" | "cut" | "copy" | "paste" | "selectAll"): Promise<void>;

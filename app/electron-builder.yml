@@ -20,6 +20,9 @@ extraResources:
   # LICENSE, THIRD_PARTY.md and every bundled package's licence (scripts/build_engine.py, R117).
   - from: ../build/licenses
     to: licenses
+  # The measured example dataset of main/exampleData.ts.
+  - from: resources/examples
+    to: examples
 publish: null
 # Keep only the locales of the shipped UI languages: English (US/GB), Japanese, Vietnamese,
 # Chinese. Electron ships ~50 locale `.pak` files otherwise (plan_phase7.md §12.5).
