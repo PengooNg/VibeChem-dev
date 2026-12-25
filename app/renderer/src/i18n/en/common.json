@@ -56,7 +56,6 @@
     "run_block": "Run {{name}}",
     "run_block_est": "Run {{name}} (about {{est}})",
     "stop_block": "Stop {{name}}",
-    "edge_label": "Connection from {{from}} to {{to}}",
     "tidy": "Tidy up",
     "hand_tool": "Move the canvas",
     "notes_tool": "Notes",
@@ -129,13 +128,25 @@
       "does_not_fit_one_of": "{{name}} takes only models, or only preprocessing and variable selection blocks.",
       "allow_skip": "Steps may be left out",
       "scaling_last": "Scaling comes last",
-      "allow_none": "Using none is an option"
+      "allow_none": "Using none is an option",
+      "ungroup": "Ungroup {{name}}"
     },
     "click_to_run": "Click to run it.",
     "limit": {
       "fits": "Too big for Auto-run: {{fits, number}} model fits, limit {{limit, number}}.",
       "values": "Too big for Auto-run: {{values, number}} values to calculate, limit {{limit, number}}.",
       "memory": "Needs {{needed}} GB of memory; {{free}} GB are free."
+    },
+    "edge_label_ports": "Connection from {{from}} to {{to}}: {{ports}}",
+    "links": {
+      "title": "Edit links",
+      "hint": "Click a port, then one on the other side, to connect them. Click a line to disconnect it.",
+      "hint_armed": "Now click a port of {{name}}.",
+      "no_match": "Nothing in {{name}} fits this.",
+      "disconnect": "Disconnect {{channel}}",
+      "disconnect_all": "Disconnect all",
+      "reset": "Reset to default",
+      "done": "Done"
     }
   },
   "state": {
@@ -2644,7 +2655,9 @@
     "save": {
       "saving": "Saving…",
       "saved": "Saved"
-    }
+    },
+    "untitled": "Untitled project",
+    "unsaved": "Unsaved"
   },
   "engine": {
     "restarting": "Calculations stopped unexpectedly. Starting them again…",
@@ -2751,9 +2764,13 @@
     "fit": "Fit all blocks in view",
     "duplicate": "Duplicate",
     "delete": "Delete",
-    "auto_run_enable": "Auto-run this block",
     "auto_run_wait": "Do not run automatically",
-    "run_to_here": "Run to here"
+    "run_to_here": "Run to here",
+    "group": "Group actions",
+    "ungroup": "Ungroup",
+    "auto_run_default": "Automatic",
+    "auto_run_always": "Always run automatically",
+    "auto_run_never": "Always wait for Run"
   },
   "selection": {
     "label": "Arrange selected blocks",
@@ -2798,7 +2815,8 @@
       "message": "The pipeline goes to the recycle bin. Its unsaved results are lost.",
       "cancel": "Cancel"
     },
-    "more": "More pipelines: {{n}}"
+    "more": "More pipelines: {{n}}",
+    "template_saved": "“{{name}}” is saved as a template."
   },
   "templates": {
     "new": "New from template",
@@ -2976,7 +2994,8 @@
     "export_model": "Export model (.vcm)…",
     "export_figure": "Export figures…",
     "popout_panel": "Block panel",
-    "bring_all_back": "Bring all windows back"
+    "bring_all_back": "Bring all windows back",
+    "example_datasets": "Example datasets"
   },
   "diagnostics": {
     "copied": "Diagnostics copied",
@@ -3894,5 +3913,24 @@
     "saving": "Saving…",
     "type_md": "Markdown",
     "type_pdf": "PDF"
+  },
+  "examples": {
+    "illustrative": "Illustrative",
+    "olive_oil_ftir": {
+      "title": "Olive oil FTIR",
+      "hint": "60 oils from 4 countries, two scans each. Find where an oil comes from."
+    },
+    "wheat_nir": {
+      "title": "Wheat flour NIR",
+      "hint": "36 field plots, two scans each. Predict protein and moisture."
+    },
+    "polymer_raman": {
+      "title": "Polymer Raman",
+      "hint": "3 polymers with fluorescence and cosmic-ray spikes. Clean up, then classify."
+    },
+    "nir_transfer": {
+      "title": "Two-instrument NIR",
+      "hint": "30 tablets on 2 instruments, with outliers and missing values."
+    }
   }
 }

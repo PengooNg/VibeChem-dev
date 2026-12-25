@@ -56,7 +56,6 @@
     "run_block": "Chạy {{name}}",
     "run_block_est": "Chạy {{name}} (khoảng {{est}})",
     "stop_block": "Dừng {{name}}",
-    "edge_label": "Kết nối từ {{from}} đến {{to}}",
     "tidy": "Sắp xếp gọn",
     "hand_tool": "Di chuyển khung vẽ",
     "notes_tool": "Ghi chú",
@@ -129,13 +128,25 @@
       "does_not_fit_one_of": "Nhóm “{{name}}” chỉ nhận toàn mô hình, hoặc toàn khối tiền xử lý và khối chọn biến.",
       "allow_skip": "Được phép bỏ qua bước",
       "scaling_last": "Bước chuẩn hóa ở cuối cùng",
-      "allow_none": "Có thể không dùng khối nào"
+      "allow_none": "Có thể không dùng khối nào",
+      "ungroup": "Tách nhóm {{name}}"
     },
     "click_to_run": "Nhấp để chạy.",
     "limit": {
       "fits": "Quá lớn để tự động chạy: {{fits, number}} lần tính mô hình, giới hạn {{limit, number}}.",
       "values": "Quá lớn để tự động chạy: {{values, number}} giá trị cần tính, giới hạn {{limit, number}}.",
       "memory": "Cần {{needed}} GB bộ nhớ; còn trống {{free}} GB."
+    },
+    "edge_label_ports": "Kết nối từ {{from}} đến {{to}}: {{ports}}",
+    "links": {
+      "title": "Chỉnh sửa liên kết",
+      "hint": "Nhấp vào một cổng, rồi nhấp vào một cổng ở phía đối diện để nối chúng. Nhấp vào một đường để ngắt kết nối.",
+      "hint_armed": "Bây giờ hãy nhấp vào một cổng của {{name}}.",
+      "no_match": "Không có gì trong {{name}} phù hợp.",
+      "disconnect": "Ngắt kết nối {{channel}}",
+      "disconnect_all": "Ngắt kết nối tất cả",
+      "reset": "Đặt lại mặc định",
+      "done": "Xong"
     }
   },
   "state": {
@@ -2644,7 +2655,9 @@
     "save": {
       "saving": "Đang lưu…",
       "saved": "Đã lưu"
-    }
+    },
+    "untitled": "Dự án chưa đặt tên",
+    "unsaved": "Chưa lưu"
   },
   "engine": {
     "restarting": "Phần tính toán dừng bất ngờ. Đang khởi động lại…",
@@ -2751,9 +2764,13 @@
     "fit": "Hiển thị vừa tất cả các khối",
     "duplicate": "Nhân bản",
     "delete": "Xóa",
-    "auto_run_enable": "Tự động chạy khối này",
     "auto_run_wait": "Không tự động chạy",
-    "run_to_here": "Chạy đến đây"
+    "run_to_here": "Chạy đến đây",
+    "group": "Thao tác với nhóm",
+    "ungroup": "Tách nhóm",
+    "auto_run_default": "Tự động",
+    "auto_run_always": "Luôn tự động chạy",
+    "auto_run_never": "Luôn chờ chạy"
   },
   "selection": {
     "label": "Sắp xếp các khối đã chọn",
@@ -2798,7 +2815,8 @@
       "message": "Pipeline sẽ được chuyển vào thùng rác. Kết quả chưa lưu sẽ bị mất.",
       "cancel": "Hủy"
     },
-    "more": "Pipeline khác: {{n}}"
+    "more": "Pipeline khác: {{n}}",
+    "template_saved": "“{{name}}” đã được lưu làm pipeline mẫu."
   },
   "templates": {
     "new": "Tạo từ pipeline mẫu",
@@ -2976,7 +2994,8 @@
     "export_model": "Xuất mô hình (.vcm)…",
     "export_figure": "Xuất hình…",
     "popout_panel": "Bảng khối",
-    "bring_all_back": "Đưa tất cả cửa sổ trở lại"
+    "bring_all_back": "Đưa tất cả cửa sổ trở lại",
+    "example_datasets": "Bộ dữ liệu ví dụ"
   },
   "diagnostics": {
     "copied": "Đã sao chép thông tin chẩn đoán",
@@ -3894,5 +3913,24 @@
     "saving": "Đang lưu…",
     "type_md": "Markdown",
     "type_pdf": "PDF"
+  },
+  "examples": {
+    "illustrative": "Minh họa",
+    "olive_oil_ftir": {
+      "title": "FTIR dầu ô liu",
+      "hint": "60 loại dầu từ 4 quốc gia, mỗi loại đo hai lần. Tìm xuất xứ của dầu."
+    },
+    "wheat_nir": {
+      "title": "NIR bột mì",
+      "hint": "36 ô ruộng, mỗi ô hai lần quét. Dự đoán protein và độ ẩm."
+    },
+    "polymer_raman": {
+      "title": "Raman polymer",
+      "hint": "3 polymer có huỳnh quang và đỉnh nhiễu tia vũ trụ. Làm sạch rồi phân loại."
+    },
+    "nir_transfer": {
+      "title": "NIR hai máy",
+      "hint": "30 viên thuốc trên 2 máy, có ngoại lệ và giá trị thiếu."
+    }
   }
 }

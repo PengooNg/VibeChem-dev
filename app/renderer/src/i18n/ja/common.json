@@ -56,7 +56,6 @@
     "run_block": "{{name}} を実行",
     "run_block_est": "{{name}} を実行（約 {{est}}）",
     "stop_block": "{{name}} を停止",
-    "edge_label": "{{from}} から {{to}} への接続",
     "tidy": "自動整列",
     "hand_tool": "キャンバスを移動",
     "notes_tool": "メモ",
@@ -129,13 +128,25 @@
       "does_not_fit_one_of": "「{{name}}」に入れられるのは、モデルだけ、または前処理と変数選択のブロックだけです。",
       "allow_skip": "ステップを省いてもよい",
       "scaling_last": "スケーリングを最後にする",
-      "allow_none": "どれも使わない選択肢を含める"
+      "allow_none": "どれも使わない選択肢を含める",
+      "ungroup": "「{{name}}」のグループを解除"
     },
     "click_to_run": "クリックして実行します。",
     "limit": {
       "fits": "自動実行には大きすぎます：モデル計算 {{fits, number}} 回（上限 {{limit, number}} 回）。",
       "values": "自動実行には大きすぎます：計算する値 {{values, number}} 個（上限 {{limit, number}} 個）。",
       "memory": "メモリが {{needed}} GB 必要です（空き {{free}} GB）。"
+    },
+    "edge_label_ports": "{{from}} から {{to}} への接続：{{ports}}",
+    "links": {
+      "title": "リンクを編集",
+      "hint": "ポートをクリックしてから反対側のポートをクリックすると接続できます。線をクリックすると切断できます。",
+      "hint_armed": "次に「{{name}}」のポートをクリックしてください。",
+      "no_match": "「{{name}}」に一致するものはありません。",
+      "disconnect": "{{channel}} を切断",
+      "disconnect_all": "すべて切断",
+      "reset": "既定に戻す",
+      "done": "完了"
     }
   },
   "state": {
@@ -2644,7 +2655,9 @@
     "save": {
       "saving": "保存中…",
       "saved": "保存済み"
-    }
+    },
+    "untitled": "無題のプロジェクト",
+    "unsaved": "未保存"
   },
   "engine": {
     "restarting": "計算が予期せず止まりました。再開しています…",
@@ -2751,9 +2764,13 @@
     "fit": "すべてのブロックを表示",
     "duplicate": "複製",
     "delete": "削除",
-    "auto_run_enable": "このブロックを自動実行",
     "auto_run_wait": "自動実行しない",
-    "run_to_here": "ここまで実行"
+    "run_to_here": "ここまで実行",
+    "group": "グループの操作",
+    "ungroup": "グループを解除",
+    "auto_run_default": "自動",
+    "auto_run_always": "常に自動実行する",
+    "auto_run_never": "常に実行を待つ"
   },
   "selection": {
     "label": "選択したブロックを整列",
@@ -2798,7 +2815,8 @@
       "message": "パイプラインはごみ箱に移動します。保存していない結果は失われます。",
       "cancel": "キャンセル"
     },
-    "more": "ほかのパイプライン：{{n}}"
+    "more": "ほかのパイプライン：{{n}}",
+    "template_saved": "「{{name}}」をテンプレートとして保存しました。"
   },
   "templates": {
     "new": "テンプレートから新規作成",
@@ -2976,7 +2994,8 @@
     "export_model": "モデルを書き出し (.vcm)…",
     "export_figure": "図を書き出し…",
     "popout_panel": "ブロックパネル",
-    "bring_all_back": "ウィンドウをすべて元に戻す"
+    "bring_all_back": "ウィンドウをすべて元に戻す",
+    "example_datasets": "サンプルデータセット"
   },
   "diagnostics": {
     "copied": "診断情報をコピーしました",
@@ -3894,5 +3913,24 @@
     "saving": "保存中…",
     "type_md": "Markdown",
     "type_pdf": "PDF"
+  },
+  "examples": {
+    "illustrative": "説明用",
+    "olive_oil_ftir": {
+      "title": "オリーブオイル FTIR",
+      "hint": "4か国のオイル 60 点をそれぞれ 2 回ずつ測定。オイルの産地を調べます。"
+    },
+    "wheat_nir": {
+      "title": "小麦粉 NIR",
+      "hint": "36 か所の圃場をそれぞれ 2 回ずつ測定。タンパク質と水分を予測します。"
+    },
+    "polymer_raman": {
+      "title": "ポリマー Raman",
+      "hint": "蛍光や宇宙線によるスパイクがある 3 種類のポリマー。不要な点を除いてから分類します。"
+    },
+    "nir_transfer": {
+      "title": "2 台の装置による NIR",
+      "hint": "2 台の装置で測定した 30 錠の錠剤。外れ値と欠損値を含みます。"
+    }
   }
 }

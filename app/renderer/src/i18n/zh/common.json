@@ -56,7 +56,6 @@
     "run_block": "运行 {{name}}",
     "run_block_est": "运行 {{name}}（约 {{est}}）",
     "stop_block": "停止 {{name}}",
-    "edge_label": "从 {{from}} 到 {{to}} 的连接",
     "tidy": "整理布局",
     "hand_tool": "移动画布",
     "notes_tool": "注释",
@@ -129,13 +128,25 @@
       "does_not_fit_one_of": "“{{name}}”只能全部放模型，或全部放预处理和变量选择模块。",
       "allow_skip": "可以省略步骤",
       "scaling_last": "标度化放在最后",
-      "allow_none": "可以一个都不用"
+      "allow_none": "可以一个都不用",
+      "ungroup": "取消分组 {{name}}"
     },
     "click_to_run": "点击即可运行。",
     "limit": {
       "fits": "计算量过大，不会自动运行：需拟合模型 {{fits, number}} 次，上限 {{limit, number}} 次。",
       "values": "计算量过大，不会自动运行：需计算 {{values, number}} 个数值，上限 {{limit, number}} 个。",
       "memory": "需要 {{needed}} GB 内存，目前空闲 {{free}} GB。"
+    },
+    "edge_label_ports": "从 {{from}} 到 {{to}} 的连接：{{ports}}",
+    "links": {
+      "title": "编辑连接",
+      "hint": "先点击一个端口，再点击另一侧的端口即可连接。点击连线即可断开。",
+      "hint_armed": "现在点击“{{name}}”的一个端口。",
+      "no_match": "“{{name}}”中没有匹配项。",
+      "disconnect": "断开 {{channel}}",
+      "disconnect_all": "全部断开",
+      "reset": "恢复默认",
+      "done": "完成"
     }
   },
   "state": {
@@ -2644,7 +2655,9 @@
     "save": {
       "saving": "正在保存…",
       "saved": "已保存"
-    }
+    },
+    "untitled": "未命名项目",
+    "unsaved": "未保存"
   },
   "engine": {
     "restarting": "计算意外停止，正在重新启动…",
@@ -2751,9 +2764,13 @@
     "fit": "在视图中显示全部模块",
     "duplicate": "创建副本",
     "delete": "删除",
-    "auto_run_enable": "自动运行此模块",
     "auto_run_wait": "不自动运行",
-    "run_to_here": "运行到此处"
+    "run_to_here": "运行到此处",
+    "group": "分组操作",
+    "ungroup": "取消分组",
+    "auto_run_default": "自动",
+    "auto_run_always": "始终自动运行",
+    "auto_run_never": "始终等待运行"
   },
   "selection": {
     "label": "排列所选模块",
@@ -2798,7 +2815,8 @@
       "message": "该流程将移入回收站，其未保存的结果会丢失。",
       "cancel": "取消"
     },
-    "more": "更多流程：{{n}}"
+    "more": "更多流程：{{n}}",
+    "template_saved": "“{{name}}”已保存为模板。"
   },
   "templates": {
     "new": "从模板新建",
@@ -2976,7 +2994,8 @@
     "export_model": "导出模型 (.vcm)…",
     "export_figure": "导出图片…",
     "popout_panel": "模块面板",
-    "bring_all_back": "将所有窗口移回"
+    "bring_all_back": "将所有窗口移回",
+    "example_datasets": "示例数据集"
   },
   "diagnostics": {
     "copied": "诊断信息已复制",
@@ -3894,5 +3913,24 @@
     "saving": "正在保存…",
     "type_md": "Markdown",
     "type_pdf": "PDF"
+  },
+  "examples": {
+    "illustrative": "示意数据",
+    "olive_oil_ftir": {
+      "title": "橄榄油 FTIR",
+      "hint": "来自 4 个国家的 60 种油，每种扫描两次。判断油的产地。"
+    },
+    "wheat_nir": {
+      "title": "小麦粉 NIR",
+      "hint": "36 块田间样地，每块扫描两次。预测蛋白质和水分。"
+    },
+    "polymer_raman": {
+      "title": "聚合物 Raman",
+      "hint": "3 种带有荧光和宇宙射线尖峰的聚合物。先清理，再分类。"
+    },
+    "nir_transfer": {
+      "title": "双仪器 NIR",
+      "hint": "2 台仪器测得的 30 片药片，含异常值和缺失值。"
+    }
   }
 }
