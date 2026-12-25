@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/learn/DocsIndex.tsx — every docs page grouped by family, filtered as you type by
-// title, summary, block id and search keywords in EN, JA and VI (plan_phase7.md §11.1).
+// title, summary, block id and search keywords in every language (plan_phase7.md §11.1).
 import { useTranslation } from "react-i18next";
 
 import { Glyph } from "@/canvas/glyphs/Glyph";
 import { GLYPHS } from "@/canvas/glyphs/glyphs";
-import i18next from "@/i18n";
+import i18next, { LANGUAGES } from "@/i18n";
 import { groupBlocks, type LibraryItem } from "@/library/groupBlocks";
 import { useBlocks } from "@/library/useBlocks";
 
@@ -13,8 +13,6 @@ import { FAMILIES, type Overview, overviewKeys, OVERVIEWS } from "./overviews";
 import { listLearnBlockIds } from "./registry";
 import { LINK } from "./shared";
 import { useLearn } from "./state";
-
-const LANGUAGES = ["en", "ja", "vi"] as const;
 
 /** The texts of `keys` in every language, so a search finds any of them. */
 function inAllLanguages(ns: "common" | "learn", keys: readonly string[]): string {
@@ -131,7 +129,9 @@ export function DocsIndex({ onOpen }: { onOpen: (page: string) => void }) {
                     >
                       <Glyph name={blockId} size={16} />
                     </span>
-                    <span className="min-w-0 truncate">{title}</span>
+                    <span title={title} className="min-w-0 truncate">
+                      {title}
+                    </span>
                   </button>
                 </li>
               ))}

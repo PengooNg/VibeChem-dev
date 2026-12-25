@@ -34,8 +34,6 @@ const snvLearn: LearnContent = {
     {
       paramId: "ddof",
       labelKey: "blocks.preprocess.snv.params.ddof",
-      defaultText: "1",
-      rangeKey: "blocks.preprocess.snv.param_ddof_range",
       effectKey: "blocks.preprocess.snv.param_ddof_effect",
     },
   ],

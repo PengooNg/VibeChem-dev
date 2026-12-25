@@ -29,15 +29,11 @@ const emscLearn: LearnContent = {
     {
       paramId: "order",
       labelKey: "blocks.preprocess.emsc.params.order",
-      defaultText: "2",
-      rangeKey: "blocks.preprocess.emsc.param_order_range",
       effectKey: "blocks.preprocess.emsc.param_order_effect",
     },
     {
       paramId: "scaling",
       labelKey: "blocks.preprocess.emsc.params.scaling",
-      defaultText: "true",
-      rangeKey: "blocks.preprocess.emsc.param_scaling_range",
       effectKey: "blocks.preprocess.emsc.param_scaling_effect",
     },
   ],

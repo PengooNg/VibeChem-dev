@@ -38,8 +38,6 @@ const validateVenetianBlindsLearn: LearnContent = {
     {
       paramId: "k",
       labelKey: "blocks.validate.venetian_blinds.params.k",
-      defaultText: "5",
-      rangeKey: "blocks.validate.venetian_blinds.param_k_range",
       effectKey: "blocks.validate.venetian_blinds.param_k_effect",
     },
   ],

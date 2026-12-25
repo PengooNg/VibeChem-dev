@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/learn/DocsBrowser.test.tsx — the documentation browser: index, search,
 // Back/Forward history and family overview pages (plan_phase7.md §11.1).
-import "@/i18n";
+import i18next from "@/i18n";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -85,7 +85,7 @@ describe("docs index", () => {
 
   it.each([
     ["a title", "savitzky", "Savitzky–Golay"],
-    ["a summary", "cosmic-ray", "Spike removal"],
+    ["a summary", "cosmic rays", "Spike removal"],
     ["a block id", "select.vip", "Variable selection by VIP"],
     ["a keyword", "rubber band", "Baseline correction"],
     ["Japanese text", "ベースライン", "Baseline correction"],
@@ -96,6 +96,18 @@ describe("docs index", () => {
     await search(query);
     expect(button(title)).toBeDefined();
     expect(screen.queryByRole("button", { name: "Dataset" })).toBeNull();
+  });
+
+  it("finds pages by Chinese text in the Chinese interface", async () => {
+    await i18next.changeLanguage("zh");
+    await waitFor(() => {
+      expect(i18next.hasResourceBundle("zh", "learn")).toBe(true);
+    });
+    cleanups.push(() => void i18next.changeLanguage("en"));
+    render(panel(null));
+    await screen.findByRole("searchbox");
+    await search("宇宙射线"); // in the summary of spike removal, not in its title
+    expect(button(i18next.t("blocks.preprocess.despike.title", { ns: "common" }))).toBeDefined();
   });
 
   it("says when nothing matches", async () => {
@@ -175,11 +187,11 @@ describe("family overview pages", () => {
     ).toBeDefined();
     for (const name of [
       "Variable selection by VIP",
-      "Selectivity ratio selection",
+      "Selection by selectivity ratio",
       "Jackknife selection",
-      "Interval PLS selection",
-      "Successive projections selection",
-      "Competitive adaptive reweighted sampling",
+      "Interval selection for PLS",
+      "Successive projections (SPA)",
+      "Competitive selection (CARS)",
     ]) {
       expect(button(name)).toBeDefined();
     }

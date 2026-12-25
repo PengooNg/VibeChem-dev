@@ -66,15 +66,11 @@ const plsdaLearn: LearnContent = {
     {
       paramId: "n_components",
       labelKey: "blocks.model.plsda.params.n_components",
-      defaultText: "20",
-      rangeKey: "blocks.model.plsda.param_n_components_range",
       effectKey: "blocks.model.plsda.param_n_components_effect",
     },
     {
       paramId: "n_components_mode",
       labelKey: "blocks.model.plsda.params.n_components_mode",
-      defaultText: "search_max",
-      rangeKey: "blocks.model.plsda.param_n_components_mode_range",
       effectKey: "blocks.model.plsda.param_n_components_mode_effect",
     },
   ],

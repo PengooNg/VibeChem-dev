@@ -76,9 +76,7 @@ function collectLearnKeys(content: LearnContent): string[] {
     content.intro.overviewKey,
     content.intro.popoverUseKey,
     ...content.math.flatMap((m) => m.symbols.map((s) => s.meaningKey)),
-    ...content.params.flatMap((p) =>
-      [p.rangeKey, p.unitKey, p.effectKey].filter((k): k is string => k !== undefined),
-    ),
+    ...content.params.map((p) => p.effectKey),
     ...content.limits,
     ...content.refs.map((r) => `refs.${r}`),
   ];

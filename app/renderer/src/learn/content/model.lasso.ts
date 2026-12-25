@@ -92,15 +92,11 @@ const lassoLearn: LearnContent = {
     {
       paramId: "alpha",
       labelKey: "blocks.model.lasso.params.alpha",
-      defaultText: "0.001",
-      rangeKey: "blocks.model.lasso.param_alpha_range",
       effectKey: "blocks.model.lasso.param_alpha_effect",
     },
     {
       paramId: "max_iter",
       labelKey: "blocks.model.lasso.params.max_iter",
-      defaultText: "10000",
-      rangeKey: "blocks.model.lasso.param_max_iter_range",
       effectKey: "blocks.model.lasso.param_max_iter_effect",
     },
   ],

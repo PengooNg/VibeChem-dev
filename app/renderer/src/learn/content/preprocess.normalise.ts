@@ -25,14 +25,11 @@ const normaliseLearn: LearnContent = {
     {
       paramId: "method",
       labelKey: "blocks.preprocess.normalise.params.method",
-      defaultText: "vector",
-      rangeKey: "blocks.preprocess.normalise.param_method_range",
       effectKey: "blocks.preprocess.normalise.param_method_effect",
     },
     {
       paramId: "attribute",
       labelKey: "blocks.preprocess.normalise.params.attribute",
-      defaultText: '""',
       effectKey: "blocks.preprocess.normalise.param_attribute_effect",
     },
   ],

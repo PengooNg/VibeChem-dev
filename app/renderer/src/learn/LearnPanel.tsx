@@ -95,9 +95,9 @@ export default function LearnPanel({ blockId, onSelectBlock }: LearnPanelProps) 
     const unavailable = page !== HOME_PAGE;
     body = (
       <div className="flex flex-col gap-2" data-learn-panel={unavailable ? "unavailable" : "empty"}>
-        <p className="text-muted-foreground text-xs leading-relaxed">
-          {t(unavailable ? "panel.unavailable" : "panel.empty")}
-        </p>
+        {unavailable && (
+          <p className="text-muted-foreground text-xs leading-relaxed">{t("panel.unavailable")}</p>
+        )}
         <DocsIndex onOpen={open} />
       </div>
     );

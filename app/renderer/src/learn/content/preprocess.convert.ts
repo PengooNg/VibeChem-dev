@@ -26,8 +26,6 @@ const convertLearn: LearnContent = {
     {
       paramId: "conversion",
       labelKey: "blocks.preprocess.convert.params.conversion",
-      defaultText: "transmittance_to_absorbance",
-      rangeKey: "blocks.preprocess.convert.param_conversion_range",
       effectKey: "blocks.preprocess.convert.param_conversion_effect",
     },
   ],

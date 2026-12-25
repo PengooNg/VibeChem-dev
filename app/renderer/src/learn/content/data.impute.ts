@@ -25,21 +25,16 @@ const imputeLearn: LearnContent = {
     {
       paramId: "action",
       labelKey: "blocks.data.impute.params.action",
-      defaultText: "impute",
-      rangeKey: "blocks.data.impute.param_action_range",
       effectKey: "blocks.data.impute.param_action_effect",
     },
     {
       paramId: "strategy",
       labelKey: "blocks.data.impute.params.strategy",
-      defaultText: "mean",
-      rangeKey: "blocks.data.impute.param_strategy_range",
       effectKey: "blocks.data.impute.param_strategy_effect",
     },
     {
       paramId: "fill_value",
       labelKey: "blocks.data.impute.params.fill_value",
-      defaultText: "0",
       effectKey: "blocks.data.impute.param_fill_value_effect",
     },
   ],
