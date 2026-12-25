@@ -5,10 +5,10 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { errorText } from "@/api/errorText";
-import type { PlotKind } from "@/plots/explorationData";
+import { useNodeOutputs } from "@/inspector/useNodeOutputs";
 import { PlotSelectionProvider } from "@/plots/PlotSelectionProvider";
 import { PlotsTab } from "@/plots/PlotsTab";
-import { endBatch, startBatch, usePipeline } from "@/state/pipeline";
+import { endBatch, type PipelineNode, startBatch, usePipeline } from "@/state/pipeline";
 import { ResultViewer } from "@/viewers/ResultViewer";
 
 import { CompareModelsView } from "./CompareModelsView";
@@ -17,18 +17,6 @@ import { blockName, showNode, useSelectedNode } from "./nodes";
 import { useRoomForPlots } from "./useRoomForPlots";
 
 const VALIDATION = "validate.validation";
-/** Diagnostic and dendrogram views not covered by standalone plot.* blocks. */
-const DIAGNOSTIC_PLOTS: ReadonlySet<PlotKind> = new Set([
-  "cv_curve",
-  "influence",
-  "model_spectra",
-  "confusion_matrix",
-  "roc_curve",
-  "permutation",
-  "selection_stability",
-  "dendrogram",
-]);
-
 /** A second copy of a model, on the same inputs and in the same Validation block. */
 function duplicateModel(nodeId: string): void {
   const { nodes, edges, duplicate } = usePipeline.getState();
@@ -106,9 +94,27 @@ function Comparison() {
   );
 }
 
-function ThisBlock() {
+/** The numbers of a test first; where a block gives a table, its chart says more and comes first. */
+function BlockResults({ node }: { node: PipelineNode }) {
   const { t } = useTranslation();
   const full = useRoomForPlots();
+  const { list } = useNodeOutputs(node.id);
+  const charts = <PlotsTab node={node} />;
+  const numbers = list.some((output) => output.port_type === "Results");
+  return (
+    <div className="flex min-w-0 flex-col gap-3">
+      <h3 className="text-foreground text-sm font-semibold break-words">{blockName(node, t)}</h3>
+      {!numbers && charts}
+      <PlotSelectionProvider nodeId={node.id}>
+        <ResultViewer nodeId={node.id} full={full} />
+      </PlotSelectionProvider>
+      {numbers && charts}
+    </div>
+  );
+}
+
+function ThisBlock() {
+  const { t } = useTranslation();
   const node = useSelectedNode();
   if (node === undefined) {
     return (
@@ -119,15 +125,7 @@ function ThisBlock() {
       </p>
     );
   }
-  return (
-    <div className="flex min-w-0 flex-col gap-3">
-      <h3 className="text-foreground text-sm font-semibold break-words">{blockName(node, t)}</h3>
-      <PlotSelectionProvider nodeId={node.id}>
-        <ResultViewer nodeId={node.id} full={full} />
-      </PlotSelectionProvider>
-      {!node.data.blockId.startsWith("plot.") && <PlotsTab onlyKinds={DIAGNOSTIC_PLOTS} />}
-    </div>
-  );
+  return <BlockResults key={node.id} node={node} />;
 }
 
 export function ResultsTab() {

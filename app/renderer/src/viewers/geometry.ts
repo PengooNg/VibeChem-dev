@@ -39,15 +39,24 @@ export function linePath(
 ): string {
   let path = "";
   let pen = "M";
+  let run = 0;
+  /** A value between two missing ones has no line: a short dash shows it. */
+  const end = () => {
+    if (run === 1) path += "m-3 0h6";
+    run = 0;
+  };
   for (let i = 0; i < x.length; i++) {
     const [xi, yi] = [x[i] ?? Number.NaN, y[i] ?? Number.NaN];
     if (!Number.isFinite(xi) || !Number.isFinite(yi)) {
       pen = "M";
+      end();
       continue;
     }
+    run += 1;
     path += `${pen}${toX(xi, xRange, inverted).toFixed(1)} ${toY(yi, yRange).toFixed(1)}`;
     pen = "L";
   }
+  end();
   return path;
 }
 

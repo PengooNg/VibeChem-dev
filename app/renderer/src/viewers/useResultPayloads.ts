@@ -114,7 +114,8 @@ export function useResultPayloads(
     if (figure.data !== undefined && isFigure(figure.data)) {
       return [{ kind: "figure" as const, data: figure.data }];
     }
-    const list = summaryPayloads(summary, t);
+    if (figure.isLoading) return [];
+    const list = summaryPayloads(summary, t, portType);
     if (plots && spectra.data !== undefined && "axis" in summary) {
       const ids = table.data === undefined ? undefined : sampleIdsOf(table.data.data);
       list.push(spectraPayload(spectra.data, summary, t, ids));
@@ -126,7 +127,17 @@ export function useResultPayloads(
       list.push({ kind: "table", data: labelledTable(table.data.data, summary, t) });
     }
     return list;
-  }, [plots, summary, figure.data, spectra.data, scatter.data, table.data, t]);
+  }, [
+    plots,
+    portType,
+    summary,
+    figure.data,
+    figure.isLoading,
+    spectra.data,
+    scatter.data,
+    table.data,
+    t,
+  ]);
 
   return {
     payloads,

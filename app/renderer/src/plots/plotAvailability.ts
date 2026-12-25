@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Detect exploration views from the selected block's stored output ports.
+// Which charts the stored outputs of a block have, besides those of the plot blocks.
 import type { Schemas } from "@/api/client";
 
-import { GENERAL_PLOT_KINDS, type PlotKind } from "./explorationData";
+import type { PlotKind } from "./explorationData";
 
 export type ExplorationOutput = Schemas["NodeOutput"];
 
 function isResultsSummary(
   summary: ExplorationOutput["summary"],
 ): summary is Schemas["ResultsSummary"] {
-  return "metrics" in summary || "kind" in summary;
+  return "metrics" in summary; // not `kind`: a figure has one too
 }
 
 export function isTableOutput(output: ExplorationOutput): boolean {
@@ -23,7 +23,7 @@ export function outputPort(
   return outputs.find((output) => output.port_id === id);
 }
 
-/** Plot types supported by the selected block's actual outputs, in preferred default order. */
+/** The charts of the block's actual outputs; the first one says most. */
 export function availablePlotKinds(
   blockId: string,
   mode: unknown,
@@ -42,9 +42,7 @@ export function availablePlotKinds(
     if (model !== undefined) {
       add("pca_loadings");
       if (scores !== undefined) add("pca_biplot");
-      add("pca_variance");
     }
-    if (scores !== undefined) for (const kind of GENERAL_PLOT_KINDS) add(kind);
   } else if (blockId === "explore.correlation") {
     if (tables.length > 0) {
       if (mode === "spectrum") add("correlation_spectrum");
@@ -56,12 +54,6 @@ export function availablePlotKinds(
     }
   } else if (blockId === "explore.hierarchical") {
     if (outputPort(outputs, "dendrogram") !== undefined) add("dendrogram");
-    if (outputPort(outputs, "clusters") !== undefined) {
-      add("bar");
-      add("scatter");
-    }
-  } else if (tables.length > 0) {
-    for (const kind of GENERAL_PLOT_KINDS) add(kind);
   }
   for (const output of outputs) {
     const summary = output.summary;

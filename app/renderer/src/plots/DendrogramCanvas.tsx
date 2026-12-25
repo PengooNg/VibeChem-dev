@@ -3,8 +3,10 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { ChartReadout } from "./ChartReadout";
 import type { dendrogramGeometry } from "./explorationData";
 import { categoricalColour, registerThemeRedraw } from "./palette";
+import type { ReadoutData } from "./readout";
 import { formatValue } from "./units";
 
 export interface DendrogramModel {
@@ -41,7 +43,7 @@ export function DendrogramCanvas({ model }: { model: DendrogramModel }) {
   const container = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const layout = useRef<Layout>({ left: 0, top: 0, width: 0, height: 0 });
-  const [readout, setReadout] = useState<string | null>(null);
+  const [readout, setReadout] = useState<ReadoutData | null>(null);
   const summaryId = useId();
   const { geometry } = model;
 
@@ -148,12 +150,7 @@ export function DendrogramCanvas({ model }: { model: DendrogramModel }) {
 
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <p
-        aria-live="polite"
-        className="text-muted-foreground min-h-5 truncate font-mono text-xs tabular-nums"
-      >
-        {readout ?? t("plots.exploration.hover_hint")}
-      </p>
+      <ChartReadout readout={readout} />
       <div
         ref={container}
         role="img"
@@ -208,13 +205,16 @@ export function DendrogramCanvas({ model }: { model: DendrogramModel }) {
             setReadout(null);
             return;
           }
-          setReadout(
-            t("plots.exploration.dendrogram_readout", {
-              distance: formatValue(node.distance),
-              size: node.size,
-              cluster: node.cluster ?? t("plots.exploration.cluster_mixed"),
-            }),
-          );
+          setReadout({
+            name:
+              node.cluster === undefined || node.cluster === null
+                ? t("plots.readout.cluster_mixed")
+                : t("plots.readout.cluster", { name: node.cluster }),
+            values: [
+              [t("plots.readout.samples"), String(node.size)],
+              [model.yLabel, formatValue(node.distance)],
+            ],
+          });
         }}
       >
         <canvas ref={canvas} aria-hidden className="h-full w-full" />

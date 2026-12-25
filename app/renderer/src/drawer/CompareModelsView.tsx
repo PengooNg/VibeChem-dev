@@ -5,8 +5,9 @@ import { ArrowDown, ArrowUp, Copy, Download, Eye, EyeOff, Repeat } from "lucide-
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { useAppPrefs } from "@/settings/appSettings";
 import { Button } from "@/ui/Button";
-import { copyText, toTsv } from "@/viewers/format";
+import { copyText, formatNumber, toTsv, withComma } from "@/viewers/format";
 import { PlotViewer } from "@/viewers/PlotViewer";
 
 import {
@@ -27,17 +28,19 @@ import {
 const COPIED_MS = 2000;
 const LINK =
   "hover:text-primary focus-visible:outline-focus flex min-h-8 cursor-pointer items-center gap-1 text-left focus-visible:outline-2 focus-visible:-outline-offset-2";
-const NOTE = "bg-surface-2 flex flex-wrap items-center gap-2 rounded-md border p-2 text-xs";
+const NOTE = "bg-surface-2 flex flex-wrap items-center gap-2 rounded-md p-2 text-xs";
+/** Models listed at first; "Show more" adds as many. */
+const PAGE = 10;
 
 const LABEL: Record<Exclude<ColumnId, "name" | "mainError">, string> = {
-  pValue: "p vs best",
+  pValue: "p-value",
   rmsep: "RMSEP",
   r2: "R² (CV)",
-  nComponents: "Components",
+  nComponents: "LVs or components",
   bias: "Bias (CV)",
   slope: "Slope (CV)",
   rpd: "RPD (CV)",
-  permP: "Permutation p",
+  permP: "p-value, permutation test",
   runtimeS: "Run time (s)",
 };
 
@@ -83,10 +86,13 @@ const totalError = (row: ModelRow) =>
 function ModelTable({
   rows,
   caption,
+  several,
   onSelectNode,
 }: {
   rows: readonly ModelRow[];
   caption: string;
+  /** There are other tables, so this one needs its caption on screen. */
+  several: boolean;
   onSelectNode: (nodeId: string) => void;
 }) {
   const { t } = useTranslation();
@@ -96,6 +102,10 @@ function ModelTable({
   const [hidden, setHidden] = useState<readonly string[]>([]);
   const [checked, setChecked] = useState<readonly string[]>([]);
   const [copied, setCopied] = useState<"done" | "failed" | null>(null);
+  const [limit, setLimit] = useState(PAGE);
+  const comma = useAppPrefs((s) => s.decimal_sign === "comma");
+  /** A number as the user reads it; the copy keeps the point. */
+  const shown = (value: string) => (comma ? withComma(value) : value).replace("-", "−");
 
   const { column, descending } = sort ?? { column: "mainError" as const, descending: classes };
   const visible = sortRows(
@@ -187,6 +197,7 @@ function ModelTable({
       >
         <button
           type="button"
+          title={id === "pValue" ? t("right_drawer.compare.p_value_hint") : undefined}
           onClick={() => {
             setSort({ column: id, descending: active && !descending });
           }}
@@ -213,8 +224,8 @@ function ModelTable({
 
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
-      <h4 className="text-foreground text-xs font-semibold">{caption}</h4>
-      {verdict !== null && <p className="text-foreground text-xs">{verdict}</p>}
+      {several && <h4 className="text-foreground text-xs font-semibold">{caption}</h4>}
+      {verdict !== null && <p className="text-foreground text-sm font-medium">{verdict}</p>}
       {/* Focusable, so the keyboard can scroll it (WCAG 2.1.1). */}
       <div
         role="region"
@@ -227,8 +238,12 @@ function ModelTable({
             <tr>
               {header("name")}
               {header("mainError")}
-              <th scope="col" className="border-b px-1.5 text-left font-semibold whitespace-nowrap">
-                {t("right_drawer.compare.fold_errors", { defaultValue: "Fold errors" })}
+              <th
+                scope="col"
+                title={t("right_drawer.compare.fold_errors_hint")}
+                className="border-b px-1.5 text-left font-semibold whitespace-nowrap"
+              >
+                {t("right_drawer.compare.fold_errors", { defaultValue: "Error per fold" })}
               </th>
               {columns.slice(1).map(header)}
               <th scope="col" className="border-b">
@@ -239,7 +254,7 @@ function ModelTable({
             </tr>
           </thead>
           <tbody>
-            {visible.map((row) => (
+            {visible.slice(0, limit).map((row) => (
               <tr
                 key={row.key}
                 data-best={row === best || undefined}
@@ -253,7 +268,10 @@ function ModelTable({
                 <th scope="row" className="border-b px-1.5 py-1 text-left font-normal">
                   <div className="flex items-center gap-1">
                     {row.points.length > 0 ? (
-                      <label className="flex size-8 shrink-0 cursor-pointer items-center justify-center">
+                      <label
+                        title={t("right_drawer.compare.overlay_hint")}
+                        className="flex size-8 shrink-0 cursor-pointer items-center justify-center"
+                      >
                         <input
                           type="checkbox"
                           checked={checked.includes(row.key)}
@@ -282,7 +300,10 @@ function ModelTable({
                         {row.name}
                       </button>
                       {row.upstreamSteps.length > 0 && (
-                        <span className="text-muted-foreground block max-w-[24ch] truncate">
+                        <span
+                          title={row.upstreamSteps.join(" → ")}
+                          className="text-muted-foreground block max-w-[24ch] truncate"
+                        >
                           {row.upstreamSteps.join(" → ")}
                         </span>
                       )}
@@ -290,7 +311,7 @@ function ModelTable({
                   </div>
                 </th>
                 <td className="border-b px-1.5 text-right font-mono tabular-nums">
-                  {text(row, "mainError").replace("-", "−") || "–"}
+                  {shown(text(row, "mainError")) || "–"}
                 </td>
                 <td className="border-b px-1.5">
                   <FoldErrorStrip
@@ -300,8 +321,8 @@ function ModelTable({
                     label={t("right_drawer.compare.strip", {
                       defaultValue: "{{n}} fold errors, {{low}} to {{high}}",
                       n: row.foldErrors.length,
-                      low: Math.min(...row.foldErrors).toPrecision(3),
-                      high: Math.max(...row.foldErrors).toPrecision(3),
+                      low: formatNumber(Math.min(...row.foldErrors), 3, comma),
+                      high: formatNumber(Math.max(...row.foldErrors), 3, comma),
                     })}
                   />
                   {row.repeatErrors.length > 1 && (
@@ -309,15 +330,19 @@ function ModelTable({
                       {t("right_drawer.compare.spread", {
                         defaultValue: "{{n}} repeats: {{low}} to {{high}}",
                         n: row.repeatErrors.length,
-                        low: Math.min(...row.repeatErrors).toPrecision(3),
-                        high: Math.max(...row.repeatErrors).toPrecision(3),
+                        low: formatNumber(Math.min(...row.repeatErrors), 3, comma),
+                        high: formatNumber(Math.max(...row.repeatErrors), 3, comma),
                       })}
                     </span>
                   )}
                 </td>
                 {columns.slice(1).map((id) => (
                   <td key={id} className="border-b px-1.5 text-right font-mono tabular-nums">
-                    {text(row, id).replace("-", "−") || "–"}
+                    {id === "pValue" && row === best && rows.length > 1 ? (
+                      <span className="font-sans">{t("right_drawer.compare.best")}</span>
+                    ) : (
+                      shown(text(row, id)) || "–"
+                    )}
                   </td>
                 ))}
                 <td className="border-b">
@@ -341,6 +366,16 @@ function ModelTable({
         </table>
       </div>
       <div className="flex flex-wrap items-center gap-2">
+        {visible.length > limit && (
+          <Button
+            className="px-2 text-xs"
+            onClick={() => {
+              setLimit((n) => n + PAGE);
+            }}
+          >
+            {t("viewers.table.more", { n: Math.min(PAGE, visible.length - limit) })}
+          </Button>
+        )}
         {hidden.length > 0 && (
           <Button
             className="px-2 text-xs"
@@ -357,11 +392,11 @@ function ModelTable({
         )}
         <Button className="px-2 text-xs" onClick={copy}>
           <Copy aria-hidden size={14} />
-          {t("right_drawer.compare.copy_tsv", { defaultValue: "Copy TSV" })}
+          {t("right_drawer.compare.copy_tsv", { defaultValue: "Copy table" })}
         </Button>
         <Button className="px-2 text-xs" onClick={download}>
           <Download aria-hidden size={14} />
-          {t("right_drawer.compare.export_csv", { defaultValue: "Export CSV" })}
+          {t("right_drawer.compare.export_csv", { defaultValue: "Save as CSV" })}
         </Button>
         <span role="status" className="text-muted-foreground text-xs">
           {copied === "done"
@@ -539,23 +574,17 @@ export function CompareModelsView({
                 <ModelTable
                   key={key}
                   rows={rows}
-                  caption={tables.length > 1 && y ? `${kind} · ${y}` : kind}
+                  caption={tables.length > 1 && y ? `${kind}: ${y}` : kind}
+                  several={tables.length > 1}
                   onSelectNode={onSelectNode}
                 />
               );
             })}
-            {ran && (
+            {ran && repeat !== null && (
               <Button
                 className="self-start text-xs"
-                disabled={repeat === null}
-                title={
-                  repeat === null
-                    ? t("right_drawer.compare.repeat_unavailable", {
-                        defaultValue: "Use a Repeated k-fold block to repeat these folds.",
-                      })
-                    : undefined
-                }
-                onClick={() => repeat?.()}
+                title={t("right_drawer.compare.repeat_hint")}
+                onClick={repeat}
               >
                 <Repeat aria-hidden size={14} />
                 {t("right_drawer.compare.repeat", {

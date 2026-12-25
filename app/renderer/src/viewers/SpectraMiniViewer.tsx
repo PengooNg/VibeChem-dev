@@ -6,7 +6,8 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { axisLabel, defaultInvertX, unitSymbol } from "@/plots/units";
+import { reading } from "@/plots/readout";
+import { axisLabel, defaultInvertX } from "@/plots/units";
 
 import { formatNumber } from "./format";
 import { extent, HEIGHT, linePath, nearest, type Range, toX, toY } from "./geometry";
@@ -71,7 +72,6 @@ export function SpectraMiniViewer({ data, dimmed = false }: SpectraMiniViewerPro
 
   const { xRange, y } = drawn;
   const hasBefore = data.before !== undefined && data.before.length > 0;
-  const unit = unitSymbol(data.xUnit);
   const withUnit = (value: number, symbol: string | undefined) =>
     symbol ? `${formatNumber(value, 4)}\u2009${symbol}` : formatNumber(value, 4);
 
@@ -91,24 +91,21 @@ export function SpectraMiniViewer({ data, dimmed = false }: SpectraMiniViewerPro
     return {
       left: toX(xValue, xRange, inverted),
       top: heights[line] ?? 0,
-      parts: [
+      readout: {
         ...(data.after.length > 1 && data.sampleIds?.[line] !== undefined
-          ? [data.sampleIds[line]]
-          : []),
-        withUnit(xValue, unit),
-        ...(was !== undefined && Number.isFinite(was)
-          ? [
-              t("viewers.spectra.before_value", {
-                defaultValue: "Before {{y}}",
-                y: withUnit(was, undefined),
-              }),
-              t("viewers.spectra.after_value", {
-                defaultValue: "After {{y}}",
-                y: withUnit(value, data.yUnit),
-              }),
-            ]
-          : [withUnit(value, data.yUnit)]),
-      ],
+          ? { name: data.sampleIds[line] }
+          : {}),
+        values: [
+          reading(axisLabel(data.xUnit, t), formatNumber(xValue, 4)),
+          ...(was !== undefined && Number.isFinite(was)
+            ? [[t("viewers.spectra.before"), withUnit(was, data.yUnit)] as const]
+            : []),
+          [
+            hasBefore ? t("viewers.spectra.after") : data.yLabel,
+            withUnit(value, data.yUnit),
+          ] as const,
+        ],
+      },
     };
   })();
 
@@ -188,6 +185,8 @@ export function SpectraMiniViewer({ data, dimmed = false }: SpectraMiniViewerPro
             />
           }
           onPointer={setPointer}
+          readout={hover?.readout ?? null}
+          values={hasBefore && data.unpaired !== true ? 3 : 2}
         >
           {hasBefore && (
             <path
@@ -238,9 +237,6 @@ export function SpectraMiniViewer({ data, dimmed = false }: SpectraMiniViewerPro
           )}
         </PlotFrame>
       </div>
-      <p className="text-muted-foreground min-h-4 text-xs break-words tabular-nums">
-        {hover === null ? t("plots.exploration.hover_hint") : hover.parts.join(" · ")}
-      </p>
       {drawn.separate && (
         <p className="text-muted-foreground text-xs">
           {t("viewers.spectra.separate_scales", {

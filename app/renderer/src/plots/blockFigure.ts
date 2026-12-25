@@ -26,7 +26,7 @@ function figurePanels(figure: FigureData, t: TFunction, limits?: Limits): Figure
   return withFigureDetails(figureCharts(figure, t, limits), figure, limits).flatMap((chart) => {
     if (chart.type === "figure") return figurePanels(chart.figure, t, chart.limits);
     if (chart.type !== "chart") return [];
-    return composerPanel(chart.spec, `block-panel-${String(panelSerial++)}`) ?? [];
+    return composerPanel(chart.spec, `block-panel-${String(panelSerial++)}`, t) ?? [];
   });
 }
 

@@ -3,16 +3,17 @@
 // read-out with the axis unit, the lines / density mode switch, group mean ± SD, peak labels, inverted x,
 // line selection linked to rows and colour by variable over `spectraChart.ts` (T6.11b); range slider,
 // "Fit height", "Lock view" and Shift+drag selection (Stage 8.1).
-import { ZoomIn, ZoomOut } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Spectra, SpectraPreview } from "@/api/client";
 
+import { ChartReadout } from "./ChartReadout";
 import type { PlotArea } from "./chartView";
 import { categoricalColour, rebuildChart, registerThemeRedraw, viridis } from "./palette";
-import { FitHeightButton, LockViewButton, PlotIconButton, ResetZoomButton } from "./PlotButtons";
+import { SelectionBar, ViewButtons } from "./PlotButtons";
 import { PlotRangeSlider } from "./PlotRangeSlider";
+import { type ReadoutData, reading } from "./readout";
 import {
   createSpectraChart,
   type ChartDisplay,
@@ -34,6 +35,7 @@ import {
   defaultInvertX,
   formatColumn,
   formatValue,
+  local,
   previewRange,
   unitSymbol,
 } from "./units";
@@ -73,10 +75,6 @@ interface SpectraViewerProps {
   /** The same two under the names the Spectra tab uses. */
   selectedRows?: readonly number[] | undefined;
   onSelectedRowsChange?: ((rows: number[]) => void) | undefined;
-}
-
-function Value({ children }: { children: string }) {
-  return <span className="text-foreground font-mono tabular-nums">{children}</span>;
 }
 
 function chartHeight(): number {
@@ -202,7 +200,7 @@ export function SpectraViewer({
         onBrushRows: addRows,
         onArea: setArea,
         locked: isLocked(),
-        formatPeak: (value) => `${formatValue(value, 5)}${x === "" ? "" : ` ${x}`}`,
+        formatPeak: (value) => local(`${formatValue(value, 5)}${x === "" ? "" : ` ${x}`}`),
       });
       next.setDisplay(displayRef.current);
       return next;
@@ -305,6 +303,27 @@ export function SpectraViewer({
     };
   }, [preview]);
   const y = yUnit === "" ? "" : ` ${yUnit}`;
+  const nameOf = (row: number): string => {
+    const id = meta?.sampleIds?.[lookup?.get(row) ?? -1];
+    return id === undefined || id === "" ? t("plots.viewer.row", { row }) : id;
+  };
+  const readoutData: ReadoutData | null =
+    readout === null
+      ? null
+      : {
+          ...(readout.row === undefined ? {} : { name: nameOf(readout.row) }),
+          values: [
+            reading(xLabel, xText(readout.x)),
+            [
+              readout.sd === undefined ? yLabel : t("plots.readout.mean"),
+              `${yText(readout.y)}${y}`.replaceAll("-", "−"),
+            ],
+            ...(readout.sd === undefined ? [] : [["SD", yText(readout.sd)] as const]),
+            ...(readout.count === undefined
+              ? []
+              : [[t("plots.readout.spectra_here"), String(readout.count)] as const]),
+          ],
+        };
   const modes: ViewerMode[] = ["lines", "density"];
   // Lines cannot show more than the engine's cap: the switch stays on density then.
   const linesPossible = preview.mode === "lines" || preview.nSpectra <= MAX_LINES;
@@ -323,16 +342,13 @@ export function SpectraViewer({
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <div className="flex flex-wrap items-center gap-1.5">
-        {onModeChange === undefined ? (
-          <span />
-        ) : (
+        {onModeChange !== undefined && linesPossible && densityPossible && (
           <div role="group" aria-label={t("plots.viewer.mode")} className="flex rounded-md border">
             {modes.map((mode) => (
               <button
                 key={mode}
                 type="button"
                 aria-pressed={preview.mode === mode}
-                disabled={mode === "lines" ? !linesPossible : !densityPossible}
                 onClick={() => {
                   onModeChange(mode);
                 }}
@@ -347,17 +363,19 @@ export function SpectraViewer({
             ))}
           </div>
         )}
-        <button
-          type="button"
-          aria-pressed={showMeanSd}
-          disabled={preview.mode === "density"}
-          onClick={() => {
-            setShowMeanSd((on) => !on);
-          }}
-          className={toggleClass(showMeanSd)}
-        >
-          {t("plots.viewer.mean_sd")}
-        </button>
+        {/* Density always shows them. */}
+        {preview.mode === "lines" && densityPossible && (
+          <button
+            type="button"
+            aria-pressed={showMeanSd}
+            onClick={() => {
+              setShowMeanSd((on) => !on);
+            }}
+            className={toggleClass(showMeanSd)}
+          >
+            {t("plots.viewer.mean_sd")}
+          </button>
+        )}
         <button
           type="button"
           aria-pressed={showPeaks}
@@ -378,39 +396,21 @@ export function SpectraViewer({
         >
           {t("plots.viewer.invert_x")}
         </button>
-        <LockViewButton locked={locked} onToggle={lock.toggle} />
-        <FitHeightButton locked={locked} onClick={() => chart.current?.fitHeight()} />
-        <PlotIconButton
-          label={t("plots.viewer.zoom_in")}
-          disabled={locked}
-          onClick={() => chart.current?.zoomBy(0.7)}
-        >
-          <ZoomIn aria-hidden size={16} />
-        </PlotIconButton>
-        <PlotIconButton
-          label={t("plots.viewer.zoom_out")}
-          disabled={locked}
-          onClick={() => chart.current?.zoomBy(1.4)}
-        >
-          <ZoomOut aria-hidden size={16} />
-        </PlotIconButton>
-        <ResetZoomButton locked={locked} onClick={() => chart.current?.reset()} />
+        <div className="ml-auto">
+          <ViewButtons
+            locked={locked}
+            onLock={lock.toggle}
+            onZoom={(factor) => chart.current?.zoomBy(factor)}
+            onFitHeight={() => chart.current?.fitHeight()}
+            onReset={() => chart.current?.reset()}
+          />
+        </div>
       </div>
-      <p aria-live="polite" className="text-muted-foreground h-4 truncate text-xs">
-        {readout === null ? (
-          t("plots.viewer.hover_hint")
-        ) : (
-          <>
-            <Value>{`${xText(readout.x)}${x === "" ? "" : ` ${x}`}`}</Value>
-            {" · "}
-            <Value>{`${yText(readout.y)}${y}`}</Value>
-            {readout.row !== undefined && ` · ${t("plots.viewer.row", { row: readout.row })}`}
-            {readout.sd !== undefined && ` ± ${yText(readout.sd)}`}
-            {readout.count !== undefined &&
-              ` · ${t("plots.viewer.count", { count: readout.count })}`}
-          </>
-        )}
-      </p>
+      <ChartReadout
+        readout={readoutData}
+        values={preview.mode === "density" ? 4 : 2}
+        hint={t("plots.viewer.hover_hint")}
+      />
       <div
         ref={container}
         role="img"
@@ -477,69 +477,58 @@ export function SpectraViewer({
         })}
       </p>
       <div className="flex min-w-0 flex-col gap-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-muted-foreground text-xs">{t("plots.viewer.rows")}</span>
-          <span className="text-muted-foreground font-mono text-xs tabular-nums">
-            {t("plots.viewer.selected_count", { count: selectedRows.length })}
-          </span>
-          <button
-            type="button"
-            disabled={selectedRows.length === 0}
-            onClick={() => {
-              select([]);
-            }}
-            className={toggleClass(false)}
-          >
-            {t("plots.viewer.clear_selection")}
-          </button>
-          {preview.mode === "lines" && (
-            <span className="text-muted-foreground text-xs">
-              {t("plots.view.brush_hint", { defaultValue: "Shift+drag on the plot to select." })}
-            </span>
+        <SelectionBar
+          count={selectedRows.length}
+          onClear={() => {
+            select([]);
+          }}
+          hint={t(
+            preview.mode === "lines" ? "plots.view.click_spectra_hint" : "plots.view.list_hint",
           )}
-        </div>
+        />
         {shownRows.length > 0 && (
-          <ul
-            ref={list}
-            className="flex max-h-[8rem] min-w-0 flex-wrap content-start gap-1 overflow-y-auto"
-          >
-            {shownRows.map((row) => {
-              const at = lookup?.get(row);
-              const id = at === undefined ? undefined : meta?.sampleIds?.[at];
-              const value = column?.values[at ?? -1];
-              return (
-                <li key={row}>
-                  <button
-                    type="button"
-                    aria-pressed={selectedSet.has(row)}
-                    onClick={() => {
-                      toggleRow(row);
-                    }}
-                    className={`focus-visible:outline-focus inline-flex h-8 min-w-8 cursor-default items-center gap-1 rounded-sm border px-1.5 text-xs focus-visible:outline-2 focus-visible:outline-offset-2 ${
-                      selectedSet.has(row)
-                        ? "bg-surface-2 text-foreground"
-                        : "text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    <span className="max-w-[12rem] truncate">
-                      {id === undefined || id === "" ? t("plots.viewer.row", { row }) : id}
-                    </span>
-                    {value !== undefined && (
-                      <span className="font-mono tabular-nums">{String(value)}</span>
-                    )}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-        {listedRows.length > shownRows.length && (
-          <p className="text-muted-foreground text-xs">
-            {t("plots.viewer.rows_truncated", {
-              shown: shownRows.length,
-              total: listedRows.length,
-            })}
-          </p>
+          <details>
+            <summary className="text-muted-foreground hover:text-foreground focus-visible:outline-focus min-h-8 w-fit cursor-pointer content-center rounded-sm text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-2">
+              {t("plots.viewer.rows")}
+            </summary>
+            <ul
+              ref={list}
+              className="flex max-h-[8rem] min-w-0 flex-wrap content-start gap-1 overflow-y-auto"
+            >
+              {shownRows.map((row) => {
+                const value = column?.values[lookup?.get(row) ?? -1];
+                return (
+                  <li key={row}>
+                    <button
+                      type="button"
+                      aria-pressed={selectedSet.has(row)}
+                      onClick={() => {
+                        toggleRow(row);
+                      }}
+                      className={`focus-visible:outline-focus inline-flex h-8 min-w-8 cursor-default items-center gap-1 rounded-sm border px-1.5 text-xs focus-visible:outline-2 focus-visible:outline-offset-2 ${
+                        selectedSet.has(row)
+                          ? "bg-surface-2 text-foreground"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      <span className="max-w-[12rem] truncate">{nameOf(row)}</span>
+                      {value !== undefined && (
+                        <span className="font-mono tabular-nums">{String(value)}</span>
+                      )}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            {listedRows.length > shownRows.length && (
+              <p className="text-muted-foreground text-xs">
+                {t("plots.viewer.rows_truncated", {
+                  shown: shownRows.length,
+                  total: listedRows.length,
+                })}
+              </p>
+            )}
+          </details>
         )}
       </div>
     </div>

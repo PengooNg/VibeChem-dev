@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/viewers/format.ts — numbers and copied text of the result viewers (UI_GUIDE.md §0 C3, C15).
-import { formatValue } from "@/plots/units";
+import { formatValue, withComma } from "@/plots/units";
 
 import type { TableCell, TableColumnData } from "./types";
 
-/** `text` with a decimal comma, and points between the thousands. */
-export const withComma = (text: string): string =>
-  text.replace(/[.,]/g, (mark) => (mark === "." ? "," : "."));
+export { withComma };
 
 /** Counts stay exact with thousands separators; other values get `digits` significant figures. */
 export function formatNumber(value: number, digits = 3, comma = false): string {

@@ -4,6 +4,7 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
+import { codedText } from "@/api/errorText";
 import { ExplorationChart } from "@/plots/ExplorationChart";
 import type { ExplorationChartSpec } from "@/plots/explorationCharts";
 import { MAX_FIGURE_PANELS, useFigureComposer } from "@/plots/figureComposer";
@@ -20,13 +21,13 @@ let panelSerial = 0;
 function AddToFigure({ spec }: { spec: ExplorationChartSpec }) {
   const { t } = useTranslation();
   const count = useFigureComposer((state) => state.panels.length);
-  if (composerPanel(spec, "") === null) return null;
+  if (composerPanel(spec, "", t) === null) return null;
   return (
     <Button
       className="self-start text-xs"
       disabled={count >= MAX_FIGURE_PANELS}
       onClick={() => {
-        const panel = composerPanel(spec, `result-panel-${String(panelSerial++)}`);
+        const panel = composerPanel(spec, `result-panel-${String(panelSerial++)}`, t);
         if (panel !== null) useFigureComposer.getState().addPanel(panel);
       }}
     >
@@ -58,7 +59,10 @@ export function FigureViewer({ figure, limits }: { figure: FigureData; limits?: 
             key={`${code}-${JSON.stringify(params)}`}
             data={{
               tone: "warning",
-              verdict: t(`errors.${area}.${name.join("_")}`, { ...params, defaultValue: code }),
+              verdict:
+                code === "BLOCK_MISSING_VALUES"
+                  ? t("warnings.block.values_not_drawn", params)
+                  : codedText(`errors.${area}.${name.join("_")}`, params ?? {}, t),
             }}
           />
         );

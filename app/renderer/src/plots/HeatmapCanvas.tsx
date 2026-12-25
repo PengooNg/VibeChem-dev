@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Canvas 2D heat map with viridis colourbar, scientific axes and cell hover readout.
 import { useEffect, useId, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
 
+import { ChartReadout } from "./ChartReadout";
 import type { ChartStyle } from "./explorationCharts";
 import type { TableMatrix } from "./explorationData";
 import { chartFont, titleGap } from "./figureStyle";
 import { registerThemeRedraw, scaleColour } from "./palette";
-import { formatValue } from "./units";
+import { type ReadoutData, reading } from "./readout";
+import { formatValue, local } from "./units";
 
 export interface HeatmapModel extends TableMatrix {
   kind: "heatmap" | "correlation_matrix" | "confusion_matrix";
@@ -31,11 +32,10 @@ function token(name: string): string {
 }
 
 export function HeatmapCanvas({ model }: { model: HeatmapModel }) {
-  const { t } = useTranslation();
   const container = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const layout = useRef<Layout>({ left: 0, top: 0, width: 0, height: 0 });
-  const [readout, setReadout] = useState<string | null>(null);
+  const [readout, setReadout] = useState<ReadoutData | null>(null);
   const summaryId = useId();
 
   useEffect(() => {
@@ -145,10 +145,10 @@ export function HeatmapCanvas({ model }: { model: HeatmapModel }) {
       ctx.fillStyle = muted;
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
-      ctx.fillText(formatValue(model.max), barX + barWidth + rem * 0.3, current.top);
+      ctx.fillText(local(formatValue(model.max)), barX + barWidth + rem * 0.3, current.top);
       ctx.textBaseline = "bottom";
       ctx.fillText(
-        formatValue(model.min),
+        local(formatValue(model.min)),
         barX + barWidth + rem * 0.3,
         current.top + current.height,
       );
@@ -167,12 +167,7 @@ export function HeatmapCanvas({ model }: { model: HeatmapModel }) {
 
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <p
-        aria-live="polite"
-        className="text-muted-foreground min-h-5 truncate font-mono text-xs tabular-nums"
-      >
-        {readout ?? t("plots.exploration.hover_hint")}
-      </p>
+      <ChartReadout readout={readout} />
       <div
         ref={container}
         role="img"
@@ -207,13 +202,13 @@ export function HeatmapCanvas({ model }: { model: HeatmapModel }) {
             Math.floor(((y - current.top) / current.height) * model.rows),
           );
           const value = model.values[row * model.cols + col] ?? Number.NaN;
-          setReadout(
-            t("plots.exploration.heatmap_readout", {
-              row: model.rowLabels[row] ?? String(row + 1),
-              col: model.colLabels[col] ?? String(col + 1),
-              value: formatValue(value),
-            }),
-          );
+          setReadout({
+            name: `${model.valueLabel} ${formatValue(value).replaceAll("-", "−")}`,
+            values: [
+              reading(model.yLabel, model.rowLabels[row] ?? String(row + 1)),
+              reading(model.xLabel, model.colLabels[col] ?? String(col + 1)),
+            ],
+          });
         }}
       >
         <canvas ref={canvas} aria-hidden className="h-full w-full" />

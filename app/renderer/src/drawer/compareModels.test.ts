@@ -283,7 +283,7 @@ describe("p-values and verdict", () => {
     expect(p([-0.5, 0, -0.5])).toEqual([1, null, 0.01]);
     expect(p([0.5, 0, 0.5])).toEqual([0.02, null, 1]);
     expect(computeComparisonVerdict(applyPValues(rows, pairs([-0.5, 0, 0.5])), i18n.t)).toBe(
-      "No model is clearly better than the others (p ≥ 0.05).",
+      "b has the lowest error, but the others may be just as good.",
     );
   });
 
@@ -297,16 +297,16 @@ describe("p-values and verdict", () => {
 
   it("says how sure the best model is", () => {
     expect(verdict(table([0.2, 0.9, 0.1]))).toBe(
-      "No model is clearly better than the others (p ≥ 0.05).",
+      "b has the lowest error, but the others may be just as good.",
     );
     expect(verdict(table([0.07, 0.9, 0.06]))).toBe(
-      "No model is clearly better than the others (p ≥ 0.05).", // 0.10 was the limit (audit F18)
+      "b has the lowest error, but the others may be just as good.", // 0.10 was the limit (audit F18)
     );
-    expect(verdict(table([0.02, 0.9, 0.01]))).toBe(
-      "b is clearly better than the others (p < 0.05).",
+    expect(verdict(table([0.02, 0.9, 0.01]))).toBe("b is clearly the best.");
+    expect(verdict(table([0.02, 0.9, 0.5]))).toBe(
+      "b has the lowest error, but c may be just as good.",
     );
-    expect(verdict(table([0.02, 0.9, 0.5]))).toBe("b is not clearly better than c (p ≥ 0.05).");
-    expect(verdict([])).toMatch(/^Not tested: add a Model comparison block to see if b /);
+    expect(verdict([])).toMatch(/^b has the lowest error\. To see whether/);
     expect(computeComparisonVerdict([row("a", 2)], i18n.t)).toBeNull();
   });
 

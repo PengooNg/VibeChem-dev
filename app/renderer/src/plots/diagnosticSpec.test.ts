@@ -23,6 +23,7 @@ import {
   type SelectionFoldEntry,
 } from "./diagnosticSpec";
 import { availablePlotKinds } from "./plotAvailability";
+import { readoutText } from "./readout";
 
 const t = ((key: string, options?: Record<string, unknown>) =>
   i18next.t(key, options)) as unknown as TFunction;
@@ -37,7 +38,7 @@ function expectFiniteChart(spec: ExplorationChartSpec): void {
   expect(spec.yLabel).not.toBe("");
   expect(spec.summary).not.toBe("");
   expect(spec.readouts.length).toBe(spec.x.length);
-  expect(spec.readouts.every((readout) => readout !== "")).toBe(true);
+  expect(spec.readouts.every((readout) => readout.values.length > 0)).toBe(true);
   expect(spec.xRange.every(Number.isFinite)).toBe(true);
   expect(spec.yRange.every(Number.isFinite)).toBe(true);
 }
@@ -75,9 +76,10 @@ describe("cvCurveSpec", () => {
     expect(spec.yLabel).toBe("RMSECV (ppm)");
     expect(spec.summary).toContain("chosen 2 latent variables");
     expect(spec.summary).toContain("RMSECV 1.5");
-    expect(spec.readouts[0]).toContain("SE=0.1");
-    expect(spec.readouts[1]).toContain("chosen");
-    expect(spec.readouts[0]).not.toContain("chosen");
+    expect(spec.readouts.slice(0, 2).map(readoutText)).toEqual([
+      "1 LV, RMSECV 2.000\u2009ppm, Standard error 0.100\u2009ppm",
+      "2 LV (chosen), RMSECV 1.500\u2009ppm, Standard error 0.200\u2009ppm",
+    ]);
     expect(spec.xRange[0]).toBeLessThan(1);
     expect(spec.xRange[1]).toBeGreaterThan(4);
     expect(spec.yRange[1]).toBeGreaterThan(2.1);
@@ -91,27 +93,29 @@ describe("cvCurveSpec", () => {
     );
     expectFiniteChart(spec);
     expect(spec.extraLines).toBeUndefined();
-    expect(spec.yLabel).toBe("RMSECV (a.u.)");
+    expect(spec.yLabel).toBe("RMSECV");
     expect(spec.summary).toContain("not recorded");
   });
 });
 
 describe("outerFoldSpec", () => {
   it("plots outer fold indices against inner RMSECV and carries each chosen n_lv", () => {
+    const snv = '[{"block_id":"preprocess.snv","params":{}}]';
     const outer: OuterFoldChoice[] = [
-      { fold: 0, repeat: 0, candidate: 0, chain: "pls", n_lv: 3, inner_rmsecv: 1.2 },
-      { fold: 1, repeat: 0, candidate: 1, chain: "snv+pls", n_lv: 4, inner_rmsecv: null },
-      { fold: 0, repeat: 1, candidate: 0, chain: "pls", n_lv: 5, inner_rmsecv: 0.9 },
+      { fold: 0, repeat: 0, candidate: 0, chain: snv, n_lv: 3, inner_rmsecv: 1.2 },
+      { fold: 1, repeat: 0, candidate: 1, chain: "[]", n_lv: 4, inner_rmsecv: null },
+      { fold: 0, repeat: 1, candidate: 0, chain: "[]", n_lv: 5, inner_rmsecv: 0.9 },
     ];
     const spec = outerFoldSpec(outer, "g/L", t);
     expectFiniteChart(spec);
     expect(spec.kind).toBe("cv_curve");
-    expect(Array.from(spec.x)).toEqual([0, 0]);
+    // People count folds from one.
+    expect(Array.from(spec.x)).toEqual([1, 1]);
     expect(Array.from(spec.y)).toEqual([1.2, 0.9]);
-    expect(spec.readouts).toHaveLength(2);
-    expect(spec.readouts[0]).toContain("chosen LV=3");
-    expect(spec.readouts[1]).toContain("chosen LV=5");
-    expect(spec.readouts[0]).toContain("pls");
+    expect(spec.readouts.map(readoutText)).toEqual([
+      "Fold 1, repeat 1, Inner RMSECV 1.200\u2009g/L, Latent variables 3, Steps SNV",
+      "Fold 1, repeat 2, Inner RMSECV 0.900\u2009g/L, Latent variables 5",
+    ]);
     expect(spec.summary).toContain("3 outer folds");
     expect(spec.summary).toContain("→ 3");
     expect(spec.summary).toContain("→ 4");
@@ -153,9 +157,9 @@ describe("influenceSpec", () => {
     expect(spec.yLabel).toBe("Residual (%)");
     expect(spec.summary).toContain("octane");
     expect(spec.summary).toContain("2 samples");
-    expect(spec.readouts[0]).toContain("s1");
-    expect(spec.readouts[0]).toContain("T²=1");
-    expect(spec.readouts[0]).toContain("Q=0.1");
+    expect(readoutText(spec.readouts[0] as never)).toBe(
+      "s1, Leverage 0.5, Residual 0.2\u2009%, T² 1, Q 0.1",
+    );
   });
 
   it("falls back to DModX when the residual column is absent", () => {
@@ -186,8 +190,7 @@ describe("influenceSpec", () => {
     ]);
     expect(spec.xLabel).toContain("T²");
     expect(spec.yLabel).toContain("Q");
-    expect(spec.readouts[1]).toContain("T²=2");
-    expect(spec.readouts[1]).toContain("Q=0.2");
+    expect(readoutText(spec.readouts[1] as never)).toBe("s2, T² 2, Q 0.2");
   });
 });
 
@@ -235,7 +238,7 @@ describe("modelSpectraSpec", () => {
     expect(spec.extraLines?.[0]?.dashed).toBe(true);
     expect(Array.from(spec.extraLines?.[0]?.y ?? [])).toEqual([1, 1]);
     expect(spec.extraLines?.[0]?.x.length).toBe(2);
-    expect(spec.yLabel).toBe("VIP score (a.u.)");
+    expect(spec.yLabel).toBe("VIP score");
     expect(spec.yRange[0]).toBeLessThan(0.8);
     expect(spec.yRange[1]).toBeGreaterThan(1.4);
     expect(spec.summary).toContain("VIP = 1");
@@ -248,7 +251,7 @@ describe("modelSpectraSpec", () => {
     expect(Array.from(spec.y)).toEqual([0.5, -0.5, 0.25]);
     expect(spec.xDirection).toBe(1);
     expect(spec.zero).toBe("y");
-    expect(spec.yLabel).toBe("Loading 1 (a.u.)");
+    expect(spec.yLabel).toBe("Loading 1");
     expect(spec.xLabel).toBe("Wavelength (nm)");
   });
 });
@@ -276,7 +279,7 @@ describe("confusionHeatmap", () => {
     expect(model.max).toBe(5);
     expect(model.xLabel).toBe("Predicted class");
     expect(model.yLabel).toBe("True class");
-    expect(model.valueLabel).toBe("Count (samples)");
+    expect(model.valueLabel).toBe("Samples");
     expect(model.summary).toContain("2 classes");
     expect(model.summary).toContain("12 samples");
     expect(model.summary).toContain("75 %");
@@ -309,22 +312,22 @@ describe("rocCurveSpec", () => {
     expect(spec.summary).not.toBe("");
     expect(spec.xRange).toEqual([0, 1]);
     expect(spec.yRange).toEqual([0, 1]);
-    expect(spec.extraLines).toHaveLength(3);
-    expect(spec.extraLines?.slice(0, 2).map((line) => line.colour)).toEqual([0, 1]);
-    expect(spec.extraLines?.slice(0, 2).every((line) => line.dashed === false)).toBe(true);
-    expect(Array.from(spec.extraLines?.[0]?.x ?? [])).toEqual([0, 0.5, 1]);
-    expect(Array.from(spec.extraLines?.[0]?.y ?? [])).toEqual([0, 0.8, 1]);
-    const diagonal = spec.extraLines?.[2];
+    expect(spec.lines?.map((line) => line.colour)).toEqual([0, 1]);
+    expect(Array.from(spec.lines?.[0]?.x ?? [])).toEqual([0, 0.5, 1]);
+    expect(Array.from(spec.lines?.[0]?.y ?? [])).toEqual([0, 0.8, 1]);
+    expect(spec.legend).toEqual(["A", "B"]);
+    expect(spec.extraLines).toHaveLength(1);
+    const diagonal = spec.extraLines?.[0];
     expect(diagonal?.dashed).toBe(true);
     expect(diagonal?.colour).toBe("muted");
     expect(Array.from(diagonal?.x ?? [])).toEqual([0, 1]);
     expect(Array.from(diagonal?.y ?? [])).toEqual([0, 1]);
-    expect(spec.summary).toContain("A=0.95");
-    expect(spec.summary).toContain("B=–");
-    expect(spec.readouts).toHaveLength(2);
-    expect(spec.readouts[0]).toContain("AUC=0.95");
-    expect(spec.readouts[0]).toContain("3 points");
-    expect(spec.readouts[1]).toContain("AUC=–");
+    expect(spec.summary).toContain("A, AUC 0.95");
+    expect(spec.summary).toContain("B, AUC –");
+    const read = spec.lineReadout?.(spec.lines?.[0] as never, 1);
+    expect(read && readoutText(read)).toBe(
+      "A, AUC 0.95, False positive rate 0.5, True positive rate 0.8",
+    );
   });
 });
 
@@ -354,7 +357,8 @@ describe("permutationSpec", () => {
     expect(spec.points?.map((point) => point.colour)).toEqual([0, 1, 0, 1]);
     expect(spec.points?.map((point) => point.sampleId)).toEqual(["1", "1", "2", "2"]);
     expect(spec.colour?.kind).toBe("category");
-    expect(spec.colour?.categories).toEqual(["Train", "CV"]);
+    expect(spec.colour?.categories).toEqual(["Calibration", "Cross-validation"]);
+    expect(spec.legend).toEqual(spec.colour?.categories);
     expect(spec.extraLines).toHaveLength(2);
     expect(spec.extraLines?.map((line) => line.colour)).toEqual([0, 1]);
     expect(Array.from(spec.extraLines?.[0]?.x ?? [])).toEqual([0, 1]);
@@ -368,9 +372,9 @@ describe("permutationSpec", () => {
     expect(spec.summary).toContain("0.02");
     expect(spec.summary).toContain("0.7");
     expect(spec.yLabel).toContain("R²");
-    expect(spec.readouts[0]).toContain("Train");
-    expect(spec.readouts[0]).toContain("permutation 1");
-    expect(spec.readouts[0]).toContain("|r|=0.1");
+    expect(readoutText(spec.readouts[0] as never)).toBe(
+      "Calibration, Correlation of shuffled Y with Y 0.1, R² 0.8",
+    );
   });
 
   it("skips regression lines whose intercept or slope is missing", () => {
@@ -408,9 +412,10 @@ describe("selectionStabilitySpec", () => {
     expect(spec.summary).toContain("3 unique variables selected");
     expect(spec.summary).toContain("3 selected in at least 50 % of folds");
     expect(spec.readouts).toHaveLength(3);
-    expect(spec.readouts[0]).toContain("frequency=1");
-    expect(spec.readouts[0]).toContain("4 / 4 folds");
-    expect(spec.readouts[1]).toContain("2 / 4 folds");
+    expect(spec.readouts.slice(0, 2).map(readoutText)).toEqual([
+      "Wavenumber 400\u2009cm⁻¹, Selected in 4 of 4 folds",
+      "Wavenumber 500\u2009cm⁻¹, Selected in 2 of 4 folds",
+    ]);
   });
 
   it("keeps an ascending axis for non-IR units and handles an empty selection list", () => {

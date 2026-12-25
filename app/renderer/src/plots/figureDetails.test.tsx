@@ -120,8 +120,8 @@ describe("point sizes", () => {
     expect(drawn.radii[0]).toBe(10);
     // The point without a size is a ring: two fills for three points.
     expect(drawn.radii.length).toBe((drawn.fills.length / 2) * 3);
-    expect(spec.readouts[1]).toContain("protein=9");
-    expect(spec.readouts[2]).toContain("protein=–");
+    expect(spec.readouts[1]?.values).toContainEqual(["protein", "9"]);
+    expect(spec.readouts[2]?.values).toContainEqual(["protein", "–"]);
   });
 
   it("have one scale for all panels, and are left alone without `size_by`", () => {
@@ -349,15 +349,15 @@ describe("brushing", () => {
         <ExplorationChart spec={spec} />
       </PlotSelectionProvider>,
     );
-    const clear = screen.getByRole("button", { name: "Clear selection" });
-    expect(clear.hasAttribute("disabled")).toBe(true);
+    expect(screen.queryByRole("button", { name: "Clear selection" })).toBeNull();
+    expect(screen.getByText("Shift+drag on the plot to select.")).toBeDefined();
     await dragAll(container);
     await waitFor(() => {
       expect(rowsOf()).toBe("10,11,12");
     });
     expect(steps()).toBe(1);
     expect(screen.getByText("3 selected")).toBeDefined();
-    fireEvent.click(clear);
+    fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
     expect(rowsOf()).toBeUndefined();
     expect(steps()).toBe(2);
     usePipeline.temporal.getState().undo();
@@ -390,7 +390,7 @@ describe("brushing", () => {
         </PlotSelectionProvider>
       </>,
     );
-    expect(screen.queryByRole("button", { name: "Clear selection" })).toBeNull();
+    expect(screen.queryByText("Shift+drag on the plot to select.")).toBeNull();
   });
 
   it("reads the rows a user typed", () => {

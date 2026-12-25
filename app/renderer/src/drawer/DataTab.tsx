@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/drawer/DataTab.tsx — every dataset of the project and every table or spectra the
-// pipeline holds, like the variable list of Spyder or RStudio; also the content of the Data window.
-import { useQueries } from "@tanstack/react-query";
+// pipeline holds, one line each; also the content of the Data window.
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, ChevronRight } from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { getEngineConnection, request, type Schemas } from "@/api/client";
+import { EngineRequestError, getEngineConnection, request, type Schemas } from "@/api/client";
 import { errorText } from "@/api/errorText";
+import { portLabel } from "@/canvas/connection";
+import { notifyDatasetsChanged, useDatasetsVersion } from "@/data/importData";
 import { unitSymbol } from "@/plots/units";
+import { useAppPrefs } from "@/settings/appSettings";
 import { usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 import { useRun } from "@/state/run";
+import { Button } from "@/ui/Button";
 import { formatNumber } from "@/viewers/format";
 import type { LoadedTable, ResultSource } from "@/viewers/payloads";
 import { ResultViewer } from "@/viewers/ResultViewer";
@@ -27,20 +31,18 @@ interface DataItem {
   name: string;
   rows: number;
   columns: number;
-  /** The axis range with its unit; empty for a table. */
-  range: string;
+  /** The axis of spectra; a table has none. */
+  axis?: Schemas["SummaryAxis"];
   source: ResultSource;
 }
 
-const SORT_LABEL = { name: "Name", type: "Type", size: "Size", missing: "Missing values" } as const;
+/** Search and sorting come with a list that is longer than one look. */
+const LONG_LIST = 8;
+const SORT_LABEL = { name: "Name", type: "Type", size: "Size" } as const;
 type SortKey = keyof typeof SORT_LABEL;
 const SORTS = Object.keys(SORT_LABEL) as SortKey[];
 
-function axisRange({ min, max, unit }: Schemas["SummaryAxis"]): string {
-  const ends = `${formatNumber(min, 4)} – ${formatNumber(max, 4)}`;
-  const symbol = unitSymbol(unit);
-  return symbol === "" ? ends : `${ends}\u2009${symbol}`;
-}
+type NamedPort = Parameters<typeof portLabel>[0];
 
 /** The project's datasets, and the `Spectra` and `Table` outputs of blocks that have run. */
 function useDataItems() {
@@ -81,7 +83,7 @@ function useDataItems() {
     name: d.name,
     rows: d.n_samples,
     columns: d.n_variables,
-    range: axisRange(d.axis),
+    axis: d.axis,
     source: {
       resultKey: d.result_key,
       portType: "Spectra",
@@ -95,16 +97,17 @@ function useDataItems() {
   stored.forEach((node, i) => {
     const all = outputs[i]?.data?.outputs ?? [];
     const several = all.filter((o) => "shape" in o.summary).length > 1;
-    for (const { port_id, port_type, result_key, summary } of all) {
+    for (const output of all) {
+      const { port_id, port_type, result_key, summary } = output;
       if (!("shape" in summary)) continue;
       const name = blockName(node, t);
       items.push({
         id: `${node.id}:${port_id}`,
         origin: "output",
-        name: several ? `${name} · ${port_id}` : name,
+        name: several ? `${name}: ${portLabel(output as NamedPort, all as NamedPort[], t)}` : name,
         rows: summary.shape[0] ?? 0,
         columns: summary.shape[1] ?? 0,
-        range: "axis" in summary ? axisRange(summary.axis) : "",
+        ...("axis" in summary ? { axis: summary.axis } : {}),
         source: { resultKey: result_key, portType: port_type, summary },
       });
     }
@@ -118,12 +121,106 @@ function useDataItems() {
   };
 }
 
-/** Missing values among the rows read; unknown until the item was opened once. */
-function missingText(loaded: LoadedTable | undefined): string {
-  if (loaded === undefined) return "–";
-  const partial = (loaded.data.totalRows ?? 0) > loaded.data.rows.length;
-  // Only the first rows of a long table are read: the count is a lower bound.
-  return partial ? `≥ ${formatNumber(loaded.missing)}` : formatNumber(loaded.missing);
+type DamagedDataset = Schemas["DamagedDataset"];
+
+/** The datasets of the project whose files cannot be read (`useDatasets` holds the others). */
+function useDamagedDatasets(): DamagedDataset[] {
+  const projectId = useProject((s) => s.project?.project_id);
+  const version = useDatasetsVersion((s) => s.version);
+  const { data } = useQuery({
+    queryKey: ["damaged-datasets", projectId, version],
+    enabled: projectId !== undefined,
+    queryFn: async () => {
+      const list = await request(
+        await getEngineConnection(),
+        "get",
+        "/api/v1/projects/{project_id}/datasets",
+        { path: { project_id: projectId ?? "" } },
+      );
+      // An answer without the list comes from tests and older engines only.
+      return (list as Partial<typeof list>).damaged ?? [];
+    },
+  });
+  return data ?? [];
+}
+
+/** What happened to a dataset, what to do, and the button that takes it out of the project. */
+function DamagedRow({ projectId, dataset }: { projectId: string; dataset: DamagedDataset }) {
+  const { t } = useTranslation();
+  const [step, setStep] = useState<"shown" | "asked" | "deleting">("shown");
+  const [error, setError] = useState<Error | null>(null);
+  const { dataset_id: id, name } = dataset;
+
+  const remove = async () => {
+    setStep("deleting");
+    setError(null);
+    try {
+      // Its blocks cannot run without the files, so they do not hold it back (`force`).
+      await request(
+        await getEngineConnection(),
+        "delete",
+        "/api/v1/projects/{project_id}/datasets/{dataset_id}",
+        { path: { project_id: projectId, dataset_id: id }, query: { force: true } },
+      );
+    } catch (cause) {
+      // Gone already, for example deleted in the Data window.
+      if (!(cause instanceof EngineRequestError && cause.status === 404)) {
+        setError(cause instanceof Error ? cause : new Error(String(cause)));
+        setStep("shown");
+        return;
+      }
+    }
+    notifyDatasetsChanged();
+  };
+
+  return (
+    <li className="flex flex-col items-start gap-2 text-xs">
+      {/* The engine gives the ID when the name is lost too. */}
+      <p className="text-state-error break-words">
+        {name === id
+          ? t("right_drawer.data.damaged_unnamed")
+          : t("right_drawer.data.damaged", { name })}
+      </p>
+      {step === "shown" ? (
+        <Button
+          onClick={() => {
+            setStep("asked");
+          }}
+        >
+          {t("right_drawer.data.delete_dataset")}
+        </Button>
+      ) : (
+        <>
+          <p>{t("right_drawer.data.delete_note")}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              autoFocus
+              disabled={step === "deleting"}
+              onClick={() => {
+                setStep("shown");
+              }}
+            >
+              {t("tabs.confirm.cancel")}
+            </Button>
+            <Button
+              disabled={step === "deleting"}
+              onClick={() => {
+                void remove();
+              }}
+              className="bg-state-error hover:bg-state-error dark:text-background border-transparent text-white hover:opacity-90"
+            >
+              {t("right_drawer.data.delete_dataset")}
+            </Button>
+          </div>
+        </>
+      )}
+      {error !== null && (
+        <p role="alert" className="text-state-error">
+          {errorText(error, t)}
+        </p>
+      )}
+    </li>
+  );
 }
 
 export function DataTab() {
@@ -133,8 +230,34 @@ export function DataTab() {
   const [filter, setFilter] = useState("");
   const [sort, setSort] = useState<SortKey>("name");
   const [descending, setDescending] = useState(false);
-  const [opened, setOpened] = useState<string | null>(null);
+  /** `undefined`: nothing chosen yet, so the only item is open. */
+  const [choice, setOpened] = useState<string | null | undefined>(undefined);
   const { projectId, items, loading, error } = useDataItems();
+  const damaged = useDamagedDatasets();
+  const opened = choice === undefined && items.length === 1 ? items[0]?.id : choice;
+  const comma = useAppPrefs((s) => s.decimal_sign === "comma");
+  const number = (value: number) => formatNumber(value, 4, comma);
+  /** What is in it, in one line; the missing values once it was opened and has some. */
+  const line = ({ rows, columns, axis }: DataItem, loaded: LoadedTable | undefined) => {
+    const size = { n: number(rows), p: number(columns) };
+    const parts = [
+      t(axis ? "right_drawer.data.spectra_line" : "right_drawer.data.table_line", size),
+    ];
+    if (axis) {
+      const range = { from: number(axis.min), to: number(axis.max) };
+      const symbol = unitSymbol(axis.unit);
+      parts.push(
+        t("right_drawer.data.range_line", range) + (symbol === "" ? "" : `\u2009${symbol}`),
+      );
+    }
+    if (loaded !== undefined && loaded.missing > 0) {
+      // Only the first rows of a long table are read: the count is a lower bound.
+      const more = (loaded.data.totalRows ?? 0) > loaded.data.rows.length;
+      const key = more ? "right_drawer.data.missing_line_more" : "right_drawer.data.missing_line";
+      parts.push(t(key, { n: number(loaded.missing) }));
+    }
+    return parts;
+  };
   // Reads what opening an item has fetched; asks the engine for nothing itself. Two outputs can
   // hold the same result, and a query may be listed once only.
   const keys = [...new Map(items.map((item) => [item.source.resultKey, item.source])).values()];
@@ -172,7 +295,6 @@ export function DataTab() {
     name: byName,
     type: (a, b) => a.type.localeCompare(b.type),
     size: (a, b) => a.rows * a.columns - b.rows * b.columns,
-    missing: (a, b) => (a.loaded?.missing ?? -1) - (b.loaded?.missing ?? -1),
   };
   const shown = listed
     .filter((item) => `${item.name} ${item.type}`.toLowerCase().includes(words))
@@ -180,31 +302,6 @@ export function DataTab() {
 
   const row = (item: Listed) => {
     const open = opened === item.id;
-    const facts = [
-      { label: t("right_drawer.data.type", { defaultValue: "Type" }), value: item.type },
-      {
-        label: t("right_drawer.data.size", { defaultValue: "Size" }),
-        value: `${formatNumber(item.rows)} × ${formatNumber(item.columns)}`,
-      },
-      ...(item.range === ""
-        ? []
-        : [
-            {
-              label: t("right_drawer.data.range", { defaultValue: "Range" }),
-              value: item.range,
-            },
-          ]),
-      {
-        label: t("right_drawer.data.missing", { defaultValue: "Missing" }),
-        value: missingText(item.loaded),
-        hint:
-          item.loaded === undefined
-            ? t("right_drawer.data.missing_unknown", {
-                defaultValue: "Open this item to count its missing values.",
-              })
-            : undefined,
-      },
-    ];
     return (
       <li key={item.id} className="border-b last:border-b-0">
         <button
@@ -225,10 +322,8 @@ export function DataTab() {
               {item.name}
             </span>
             <span className="text-muted-foreground flex flex-wrap gap-x-3 tabular-nums">
-              {facts.map(({ label, value, hint }) => (
-                <span key={label} title={hint}>
-                  {label} <span className="text-foreground">{value}</span>
-                </span>
+              {line(item, item.loaded).map((part) => (
+                <span key={part}>{part}</span>
               ))}
             </span>
           </span>
@@ -252,53 +347,62 @@ export function DataTab() {
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <input
-          type="search"
-          value={filter}
-          onChange={(event) => {
-            setFilter(event.target.value);
-          }}
-          aria-label={t("right_drawer.data.filter", { defaultValue: "Filter data" })}
-          placeholder={t("right_drawer.data.filter", { defaultValue: "Filter data" })}
-          className="bg-surface-2 text-foreground focus-visible:outline-focus h-8 min-w-24 flex-1 rounded-md border px-2 text-xs focus-visible:outline-2 focus-visible:outline-offset-2"
-        />
-        <div className="flex items-center gap-1">
-          <label htmlFor={sortId} className="text-muted-foreground text-xs">
-            {t("right_drawer.data.sort_by", { defaultValue: "Sort by" })}
-          </label>
-          <select
-            id={sortId}
-            value={sort}
+      {items.length > LONG_LIST && (
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="search"
+            value={filter}
             onChange={(event) => {
-              setSort(event.target.value as SortKey);
+              setFilter(event.target.value);
             }}
-            className="bg-surface-2 text-foreground focus-visible:outline-focus h-8 cursor-pointer rounded-md border px-2 text-xs focus-visible:outline-2 focus-visible:outline-offset-2"
-          >
-            {SORTS.map((key) => (
-              <option key={key} value={key}>
-                {t(`right_drawer.data.sort.${key}`, { defaultValue: SORT_LABEL[key] })}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            aria-pressed={descending}
-            aria-label={t("right_drawer.data.descending", { defaultValue: "Descending order" })}
-            title={t("right_drawer.data.descending", { defaultValue: "Descending order" })}
-            onClick={() => {
-              setDescending((d) => !d);
-            }}
-            className="text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:outline-focus inline-flex size-8 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
-          >
-            {descending ? <ArrowDown aria-hidden size={16} /> : <ArrowUp aria-hidden size={16} />}
-          </button>
+            aria-label={t("right_drawer.data.filter", { defaultValue: "Filter data" })}
+            placeholder={t("right_drawer.data.filter", { defaultValue: "Filter data" })}
+            className="bg-surface-2 text-foreground focus-visible:outline-focus h-8 min-w-24 flex-1 rounded-md border px-2 text-xs focus-visible:outline-2 focus-visible:outline-offset-2"
+          />
+          <div className="flex items-center gap-1">
+            <label htmlFor={sortId} className="text-muted-foreground text-xs">
+              {t("right_drawer.data.sort_by", { defaultValue: "Sort by" })}
+            </label>
+            <select
+              id={sortId}
+              value={sort}
+              onChange={(event) => {
+                setSort(event.target.value as SortKey);
+              }}
+              className="bg-surface-2 text-foreground focus-visible:outline-focus h-8 cursor-pointer rounded-md border px-2 text-xs focus-visible:outline-2 focus-visible:outline-offset-2"
+            >
+              {SORTS.map((key) => (
+                <option key={key} value={key}>
+                  {t(`right_drawer.data.sort.${key}`, { defaultValue: SORT_LABEL[key] })}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              aria-pressed={descending}
+              aria-label={t("right_drawer.data.descending", { defaultValue: "Descending order" })}
+              title={t("right_drawer.data.descending", { defaultValue: "Descending order" })}
+              onClick={() => {
+                setDescending((d) => !d);
+              }}
+              className="text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:outline-focus inline-flex size-8 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
+            >
+              {descending ? <ArrowDown aria-hidden size={16} /> : <ArrowUp aria-hidden size={16} />}
+            </button>
+          </div>
         </div>
-      </div>
+      )}
       {error !== null && (
         <p role="alert" className="text-state-error text-xs">
           {errorText(error, t)}
         </p>
+      )}
+      {damaged.length > 0 && (
+        <ul className="flex flex-col gap-4">
+          {damaged.map((dataset) => (
+            <DamagedRow key={dataset.dataset_id} projectId={projectId} dataset={dataset} />
+          ))}
+        </ul>
       )}
       {sections.map(({ origin, title }) => {
         const part = shown.filter((item) => item.origin === origin);
@@ -309,7 +413,7 @@ export function DataTab() {
           </section>
         );
       })}
-      {shown.length === 0 && error === null && (
+      {shown.length === 0 && error === null && (items.length > 0 || damaged.length === 0) && (
         <p className="text-muted-foreground text-xs">
           {loading
             ? t("right_drawer.data.loading", { defaultValue: "Loading data…" })

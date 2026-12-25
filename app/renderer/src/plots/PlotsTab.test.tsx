@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Schemas } from "@/api/client";
 import "@/i18n";
-import { usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 
 import { useFigureComposer } from "./figureComposer";
@@ -63,11 +62,11 @@ const node = (id: string, selected: boolean, blockId = "data.dataset") => ({
   selected,
 });
 
-const renderTab = () => {
+const renderTab = (blockId = "validate.validation") => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <PlotsTab />
+      <PlotsTab node={node("a", true, blockId) as never} />
     </QueryClientProvider>,
   );
 };
@@ -82,24 +81,24 @@ afterEach(() => {
 });
 
 describe("availablePlotKinds", () => {
-  it("offers all general views for Table and Spectra outputs", () => {
-    expect(availablePlotKinds("data.dataset", undefined, [output("spectra", "Spectra")])).toEqual([
-      "scatter",
-      "line",
-      "box_violin",
-      "histogram_kde",
-      "bar",
-      "heatmap",
-    ]);
+  it("leaves the charts of any table to the plot blocks", () => {
+    expect(availablePlotKinds("data.dataset", undefined, [output("spectra", "Spectra")])).toEqual(
+      [],
+    );
   });
 
-  it("defaults PCA to scores and exposes its model views before general table plots", () => {
+  it("finds none in the figure of a plot block, whose summary has a `kind` as results do", () => {
+    const summary = { kind: "scatter", title: "Scatter plot", n_series: 1 } as unknown;
+    const figure = { ...output("figure", "Figure"), summary } as Output;
+    expect(availablePlotKinds("plot.scatter", undefined, [figure])).toEqual([]);
+  });
+
+  it("draws the scores of a PCA first, then its loadings and both", () => {
     const kinds = availablePlotKinds("explore.pca", undefined, [
       output("scores"),
       output("model", "Model"),
     ]);
-    expect(kinds.slice(0, 4)).toEqual(["pca_scores", "pca_loadings", "pca_biplot", "pca_variance"]);
-    expect(kinds).toContain("heatmap");
+    expect(kinds).toEqual(["pca_scores", "pca_loadings", "pca_biplot"]);
   });
 
   it("uses correlation mode and hierarchical output ports for detection", () => {
@@ -114,22 +113,34 @@ describe("availablePlotKinds", () => {
         output("dendrogram"),
         output("clusters"),
       ]),
-    ).toEqual(["dendrogram", "bar", "scatter"]);
+    ).toEqual(["dendrogram"]);
   });
 });
 
 describe("PlotsTab", () => {
-  it("asks for exactly one selected block", () => {
-    usePipeline.setState({ nodes: [node("a", false), node("b", false)] as never });
-    render(<PlotsTab />);
-    expect(screen.getByText(/Select one block/)).toBeDefined();
+  it("is not there for a block without charts", () => {
+    outputs.mockReturnValue({ list: [] });
+    expect(renderTab().container.textContent).toBe("");
   });
 
-  it("explains when the selected block has no stored plot output", () => {
-    outputs.mockReturnValue({ list: [] });
-    usePipeline.setState({ nodes: [node("a", true)] as never });
+  it("leaves its charts closed under predicted against measured; one click opens or closes one", () => {
+    outputs.mockReturnValue({
+      list: [
+        results({
+          kind: "kfold",
+          leakage_safe: true,
+          y_unit: "%",
+          metrics: { rmsecv: 1.5 },
+          cv_curve: { lv: [1, 2, 3], rmsecv: [2, 1.5, 1.8], n_lv: 2 },
+        }),
+      ],
+    });
     renderTab();
-    expect(screen.getByText(/no stored outputs/)).toBeDefined();
+    expect(screen.queryByTestId("chart")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "CV curve" }));
+    expect(screen.getByTestId("chart")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "CV curve" }));
+    expect(screen.queryByTestId("chart")).toBeNull();
   });
 });
 
@@ -146,8 +157,8 @@ describe("PlotsTab diagnostic views (T6.10b)", () => {
         }),
       ],
     });
-    usePipeline.setState({ nodes: [node("a", true)] as never });
     renderTab();
+    fireEvent.click(screen.getByRole("button", { name: "CV curve" }));
     expect(mockChart).toHaveBeenCalledTimes(1);
     const spec = mockChart.mock.calls[0]?.[0] as Record<string, string>;
     expect(spec["kind"]).toBe("cv_curve");
@@ -174,7 +185,6 @@ describe("PlotsTab diagnostic views (T6.10b)", () => {
         }),
       ],
     });
-    usePipeline.setState({ nodes: [node("a", true)] as never });
     renderTab();
     expect(mockChart).not.toHaveBeenCalled();
     const model = mockHeatmap.mock.calls[0]?.[0] as Record<string, string>;
@@ -209,16 +219,13 @@ describe("PlotsTab diagnostic views (T6.10b)", () => {
         }),
       ],
     });
-    usePipeline.setState({ nodes: [node("a", true)] as never });
     renderTab();
     const spec = (call: number) => mockChart.mock.calls[call]?.[0] as Record<string, string>;
     expect(spec(0)["kind"]).toBe("permutation");
     expect(spec(0)["summary"]).toContain("p = 0.09");
-    fireEvent.change(screen.getByLabelText("Plot type"), {
-      target: { value: "selection_stability" },
-    });
+    fireEvent.click(screen.getByRole("button", { name: "Selected variables" }));
     expect(spec(1)["kind"]).toBe("selection_stability");
-    expect(spec(1)["xLabel"]).toBe("Point index");
+    expect(spec(1)["xLabel"]).toBe("Point number");
     expect(mockRequestArrow).not.toHaveBeenCalled();
   });
 
@@ -246,10 +253,10 @@ describe("PlotsTab diagnostic views (T6.10b)", () => {
         }),
       ],
     });
-    usePipeline.setState({ nodes: [node("a", true)] as never });
     useProject.setState({ project: { project_id: "prj_1" } as never });
     renderTab();
-    expect(await screen.findByText(/no finite numeric data/)).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Unusual samples" }));
+    expect(await screen.findByText(/no numbers to draw/)).toBeDefined();
     expect(mockChart).not.toHaveBeenCalled();
   });
 });
@@ -267,9 +274,9 @@ describe("PlotsTab figure composer wiring (T6.12b)", () => {
         }),
       ],
     });
-    usePipeline.setState({ nodes: [node("a", true)] as never });
     useFigureComposer.getState().reset();
     renderTab();
+    fireEvent.click(screen.getByRole("button", { name: "CV curve" }));
 
     expect(screen.getByRole("button", { name: "Add to figure" })).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "Add to figure" }));

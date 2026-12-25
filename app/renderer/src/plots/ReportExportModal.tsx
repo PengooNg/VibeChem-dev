@@ -6,11 +6,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { errorText } from "@/api/errorText";
+import { type Language, LANGUAGES } from "@/i18n";
+import { uiLanguage } from "@/state/execution";
 import { usePipeline } from "@/state/pipeline";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/utils";
 
-import { OptionCheck, OptionSelect } from "./PlotOptions";
+import { OptionCheck } from "./PlotOptions";
 import {
   previewReport,
   REPORT_TYPES,
@@ -43,6 +45,14 @@ export interface ReportExportModalProps {
   initialType?: ReportType;
 }
 
+/** File-format names, the same in every language. */
+const TYPE_NAMES: Record<ReportType, string> = {
+  pdf: "PDF",
+  html: "HTML",
+  md: "Markdown",
+  txt: "TXT",
+};
+
 /** Changes made in quick succession ask for one preview. */
 const PREVIEW_DELAY_MS = 250;
 
@@ -71,7 +81,7 @@ export function ReportExportModal({ open, onClose, ...rest }: ReportExportModalP
               event.preventDefault();
               if (opener.current instanceof HTMLElement) opener.current.focus();
             }}
-            className="bg-surface text-foreground shadow-float flex max-h-full w-full max-w-5xl min-w-0 origin-center flex-col rounded-lg border transition-[opacity,scale] duration-200 ease-(--ease-out) outline-none motion-reduce:transition-none starting:scale-[0.96] starting:opacity-0"
+            className="bg-surface text-foreground shadow-float flex max-h-full w-full max-w-6xl min-w-0 origin-center flex-col rounded-lg border transition-[opacity,scale] duration-200 ease-(--ease-out) outline-none motion-reduce:transition-none starting:scale-[0.96] starting:opacity-0"
           >
             <Dialog.Title className="shrink-0 border-b px-4 py-3 text-sm font-semibold">
               {rest.text.title}
@@ -94,6 +104,7 @@ function Choices({ onClose, text, initialType = "html" }: Omit<ReportExportModal
   const [scope, setScope] = useState<ReportScope>("pipeline");
   const [form, setForm] = useState<ReportForm>("full");
   const [type, setType] = useState<ReportType>(initialType);
+  const [language, setLanguage] = useState<Language>(uiLanguage);
   const [include, setInclude] = useState({
     include_warnings: true,
     include_tables: true,
@@ -106,8 +117,8 @@ function Choices({ onClose, text, initialType = "html" }: Omit<ReportExportModal
   const [saving, setSaving] = useState(false);
   const [result, setResult] = useState<{ path: string } | { error: Error } | null>(null);
   const choices = useMemo<ReportChoices>(
-    () => ({ scope, form, type, nodeIds, ...include }),
-    [scope, form, type, nodeIds, include],
+    () => ({ scope, form, type, language, nodeIds, ...include }),
+    [scope, form, type, language, nodeIds, include],
   );
 
   useEffect(() => {
@@ -144,28 +155,28 @@ function Choices({ onClose, text, initialType = "html" }: Omit<ReportExportModal
     }
   };
 
-  const scopes: { value: ReportScope; label: string }[] = [
-    { value: "project", label: text.project },
-    { value: "pipeline", label: t("hud.pipeline") },
-  ];
-  if (nodeIds.length > 0) scopes.push({ value: "selected_blocks", label: text.selected });
-  if (nodeIds.length === 1) {
-    const label = t("right_drawer.results.this_block", { defaultValue: "This block" });
-    scopes.push({ value: "single_block", label });
-  }
+  const typeName = (value: ReportType) =>
+    TYPE_NAMES[value] ??
+    (value === "html" ? t("report_export.type_html") : t("report_export.type_txt"));
+  const scopes: Record<string, string> = {
+    pipeline: t("report_export.pipeline"),
+    project: text.project,
+    ...(nodeIds.length > 0 ? { selected_blocks: text.selected } : {}),
+  };
+  // Only what this kind of report and file can hold.
   const checks = [
-    ["include_warnings", text.warnings],
-    ["include_tables", text.tables],
-    ["include_plots", text.figures],
+    ["include_plots", text.figures, form !== "methods_text" && type !== "txt"],
+    ["include_tables", text.tables, form === "full"],
+    ["include_warnings", text.warnings, true],
   ] as const;
-  const previewTitle = t("panel.preview.title", { defaultValue: "Live preview" });
+  const previewTitle = t("report_export.preview");
   const failed = result !== null && "error" in result;
 
   return (
     <>
-      <div className="grid min-h-0 grow gap-4 overflow-y-auto p-4 md:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]">
-        <div className="flex min-w-0 flex-col items-start gap-3">
-          <OptionSelect
+      <div className="grid min-h-0 grow gap-4 overflow-y-auto p-4 md:grid-cols-[14rem_minmax(0,1fr)]">
+        <div className="flex min-w-0 flex-col gap-3">
+          <Choice
             label={text.scope}
             value={scope}
             options={scopes}
@@ -173,49 +184,60 @@ function Choices({ onClose, text, initialType = "html" }: Omit<ReportExportModal
               setScope(next as ReportScope);
             }}
           />
-          <OptionSelect
+          <Choice
             label={text.form}
             value={form}
-            options={[
-              { value: "summary", label: t("report_export.summary") },
-              { value: "full", label: text.full },
-              { value: "methods_text", label: text.methods },
-            ]}
+            options={{
+              full: text.full,
+              summary: t("report_export.summary"),
+              methods_text: text.methods,
+            }}
             onChange={(next) => {
               setForm(next as ReportForm);
             }}
           />
-          <OptionSelect
-            label={t("plots.figure.format")}
+          <fieldset className="flex flex-col">
+            <legend className="text-muted-foreground text-xs">{t("report_export.include")}</legend>
+            {checks.map(
+              ([key, label, used]) =>
+                used && (
+                  <OptionCheck
+                    key={key}
+                    label={label}
+                    checked={include[key]}
+                    onChange={(on) => {
+                      setInclude({ ...include, [key]: on });
+                    }}
+                  />
+                ),
+            )}
+          </fieldset>
+          <Choice
+            label={t("report_export.language")}
+            value={language}
+            options={Object.fromEntries(
+              LANGUAGES.map((lng) => [lng, t(`settings.languages.${lng}`)]),
+            )}
+            onChange={(next) => {
+              setLanguage(next as Language);
+            }}
+          />
+          <Choice
+            label={t("report_export.type")}
             value={type}
-            options={REPORT_TYPES.map((value) => ({ value, label: `.${value}` }))}
+            options={Object.fromEntries(REPORT_TYPES.map((value) => [value, typeName(value)]))}
             onChange={(next) => {
               setType(next as ReportType);
             }}
           />
-          <div className="flex flex-col">
-            {checks.map(([key, label]) => (
-              <OptionCheck
-                key={key}
-                label={label}
-                checked={include[key]}
-                onChange={(on) => {
-                  setInclude({ ...include, [key]: on });
-                }}
-              />
-            ))}
-          </div>
         </div>
-        <div className="flex min-w-0 flex-col gap-1">
-          <span aria-hidden className="text-muted-foreground text-xs">
-            {previewTitle}
-          </span>
+        <div className="flex h-[clamp(16rem,66vh,50rem)] min-w-0 flex-col rounded-md border">
           {preview === null ? (
-            <p role="status" className="text-muted-foreground text-xs">
-              {t("panel.preview.loading", { defaultValue: "Calculating the preview…" })}
+            <p role="status" className="text-muted-foreground m-auto p-4 text-xs">
+              {t("report_export.loading")}
             </p>
           ) : "error" in preview ? (
-            <p role="alert" className="text-state-error text-xs">
+            <p role="alert" className="text-state-error m-auto p-4 text-sm">
               {errorText(preview.error, t)}
             </p>
           ) : (
@@ -226,7 +248,7 @@ function Choices({ onClose, text, initialType = "html" }: Omit<ReportExportModal
               referrerPolicy="no-referrer"
               srcDoc={preview.html}
               title={previewTitle}
-              className="h-[clamp(16rem,60vh,44rem)] w-full rounded-md border bg-white"
+              className="h-full w-full rounded-md bg-white"
             />
           )}
         </div>
@@ -251,14 +273,45 @@ function Choices({ onClose, text, initialType = "html" }: Omit<ReportExportModal
         <Button
           variant="primary"
           className="text-xs"
-          disabled={saving}
+          disabled={saving || (preview !== null && "error" in preview)}
           onClick={() => {
             void save();
           }}
         >
-          {t("toolbar.export")}
+          {t("report_export.save", { type: TYPE_NAMES[type] })}
         </Button>
       </div>
     </>
+  );
+}
+
+function Choice({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: Record<string, string>;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <label className="text-muted-foreground flex min-w-0 flex-col gap-1 text-xs">
+      {label}
+      <select
+        value={value}
+        onChange={(event) => {
+          onChange(event.target.value);
+        }}
+        className="bg-surface-2 text-foreground focus-visible:outline-focus h-8 w-full min-w-0 rounded-md border px-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2"
+      >
+        {Object.entries(options).map(([id, name]) => (
+          <option key={id} value={id}>
+            {name}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }

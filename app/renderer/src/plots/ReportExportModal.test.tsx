@@ -77,7 +77,7 @@ afterEach(() => {
 
 const open = async () => {
   render(<ReportExportModal open onClose={vi.fn()} text={TEXT} />);
-  return screen.findByTitle<HTMLIFrameElement>("Live preview");
+  return screen.findByTitle<HTMLIFrameElement>("Preview of the report");
 };
 
 describe("the preview", () => {
@@ -87,12 +87,22 @@ describe("the preview", () => {
     expect(frame.getAttribute("sandbox")).toBe("");
     expect(frame.getAttribute("srcdoc")).toBe("<p>hello</p>");
     expect(frame.hasAttribute("src")).toBe(false);
+    const [body] = bodies(PREVIEW) as { options: { labels: Record<string, string> } }[];
+    // The report names things as the app does.
+    expect(body?.options.labels).toMatchObject({
+      "blocks.preprocess.snv.title": "SNV",
+      "blocks.model.pls.params.algorithm.options.simpls": "SIMPLS",
+    });
+    expect(Object.keys(body?.options.labels ?? {}).some((key) => key.endsWith(".tip"))).toBe(false);
     expect(bodies(PREVIEW)).toEqual([
       {
         pipeline_id: "ppl_1",
         format: "html",
         options: {
           language: "en",
+          labels: expect.any(Object) as unknown,
+          number_format: "sigfigs",
+          precision: 4,
           scope: "pipeline",
           form: "full",
           include_warnings: true,
@@ -105,23 +115,41 @@ describe("the preview", () => {
 
   it("follows every choice, and names the blocks of a part of the pipeline", async () => {
     await open();
-    choose("Range", "single_block");
-    choose("Contents", "methods_text");
+    choose("Range", "selected_blocks");
     fireEvent.click(screen.getByLabelText("Figures"));
+    choose("Contents", "summary");
     // The preview of the old choices is gone at once.
-    expect(screen.queryByTitle("Live preview")).toBeNull();
-    await screen.findByTitle("Live preview");
+    expect(screen.queryByTitle("Preview of the report")).toBeNull();
+    await screen.findByTitle("Preview of the report");
     expect(lastPreview().options).toMatchObject({
-      scope: "single_block",
-      node_id: "nd_1",
-      form: "methods_text",
+      scope: "selected_blocks",
+      node_ids: ["nd_1"],
+      form: "summary",
       include_plots: false,
     });
     expect(bodies(PREVIEW)).toHaveLength(2); // three quick changes, one request
-    choose("Range", "selected_blocks");
-    await screen.findByTitle("Live preview");
-    expect(lastPreview().options).toMatchObject({ node_ids: ["nd_1"] });
-    expect(lastPreview().options).not.toHaveProperty("node_id");
+  });
+
+  it("offers only the contents that the kind of report and the file can hold", async () => {
+    await open();
+    const shown = () =>
+      screen.getAllByRole("checkbox").map((box) => box.parentElement?.textContent);
+    expect(shown()).toEqual(["Figures", "Tables", "Warnings"]);
+    choose("File type", "txt");
+    expect(shown()).toEqual(["Tables", "Warnings"]);
+    choose("File type", "pdf");
+    choose("Contents", "methods_text");
+    expect(shown()).toEqual(["Warnings"]);
+  });
+
+  it("writes in the chosen language, with the names of that language", async () => {
+    await open();
+    choose("Language", "vi");
+    await screen.findByTitle("Preview of the report");
+    expect(lastPreview().options).toMatchObject({
+      language: "vi",
+      labels: { "blocks.model.pls.title": "Hồi quy PLS" },
+    });
   });
 
   it("offers no block when none is selected, and shows why there is no preview", async () => {
@@ -130,7 +158,7 @@ describe("the preview", () => {
     render(<ReportExportModal open onClose={vi.fn()} text={TEXT} />);
     expect(await screen.findByRole("alert")).toBeDefined();
     const names = [...screen.getByRole("combobox", { name: "Range" }).children];
-    expect(names.map((option) => option.textContent)).toEqual(["Whole project", "Pipeline"]);
+    expect(names.map((option) => option.textContent)).toEqual(["This pipeline", "Whole project"]);
   });
 
   it("never shows a late answer to earlier choices", async () => {
@@ -149,15 +177,15 @@ describe("the preview", () => {
       answers[0]?.({ html: "old" });
       await Promise.resolve();
     });
-    expect((await screen.findByTitle("Live preview")).getAttribute("srcdoc")).toBe("new");
+    expect((await screen.findByTitle("Preview of the report")).getAttribute("srcdoc")).toBe("new");
   });
 });
 
 describe("saving", () => {
   const save = async (type: string) => {
     await open();
-    choose("Format", type);
-    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    choose("File type", type);
+    fireEvent.click(screen.getByRole("button", { name: /^Save report as/ }));
   };
 
   it("writes HTML where the dialog says", async () => {
@@ -184,7 +212,7 @@ describe("saving", () => {
     expect(bridge.printReportPdf).toHaveBeenCalledWith("C:/out/NIR_one-report.pdf");
     expect(bridge.discardReport).not.toHaveBeenCalled();
     bridge.printReportPdf.mockRejectedValueOnce(new Error("printer"));
-    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Save report as/ }));
     expect(await screen.findByRole("alert")).toBeDefined();
     expect(bridge.discardReport).toHaveBeenCalledOnce();
   });
@@ -193,7 +221,9 @@ describe("saving", () => {
     bridge.saveFile.mockResolvedValueOnce(null as never);
     await save("html");
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: "Export" }).hasAttribute("disabled")).toBe(false);
+      expect(screen.getByRole("button", { name: /^Save report as/ }).hasAttribute("disabled")).toBe(
+        false,
+      );
     });
     expect(bodies(EXPORT)).toEqual([]);
   });

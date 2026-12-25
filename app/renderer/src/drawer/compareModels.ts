@@ -467,24 +467,16 @@ export function computeComparisonVerdict(rows: readonly ModelRow[], t: TFunction
   const unclear = others.filter((row) => row.pValue !== null && row.pValue >= CLEAR_P);
   if (others.some((row) => row.pValue === null)) {
     return t("right_drawer.compare.verdict.untested", {
-      defaultValue:
-        "Not tested: add a Model comparison block to see if {{name}} is really better than the others.",
       name: best.name,
     });
   }
   if (unclear.length === others.length) {
-    return t("right_drawer.compare.verdict.none", {
-      defaultValue: "No model is clearly better than the others (p ≥ 0.05).",
-    });
+    return t("right_drawer.compare.verdict.none", { name: best.name });
   }
   if (unclear.length === 0) {
-    return t("right_drawer.compare.verdict.best", {
-      defaultValue: "{{name}} is clearly better than the others (p < 0.05).",
-      name: best.name,
-    });
+    return t("right_drawer.compare.verdict.best", { name: best.name });
   }
   return t("right_drawer.compare.verdict.some", {
-    defaultValue: "{{name}} is not clearly better than {{others}} (p ≥ 0.05).",
     name: best.name,
     others: unclear.map((row) => row.name).join(", "),
   });
@@ -772,7 +764,7 @@ export function useValidationComparisons(t: TFunction): Comparisons {
           key: `${source.validationNodeId}/shown`,
           nodeId: source.validationNodeId,
           name: t("right_drawer.compare.first_passed", {
-            defaultValue: "First model that passed",
+            defaultValue: "First model that ran",
           }),
           upstreamSteps: [],
           hasTestSet: false,

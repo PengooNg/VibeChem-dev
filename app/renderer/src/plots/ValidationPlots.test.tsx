@@ -104,7 +104,7 @@ describe("ValidationPlots", () => {
     expect(mockRequestArrow).toHaveBeenCalledTimes(1);
 
     // PLS2 response selector switches both plots.
-    const select = screen.getByLabelText("Response (y)");
+    const select = screen.getByLabelText("Y column");
     fireEvent.change(select, { target: { value: "moisture" } });
     await waitFor(() => {
       expect(

@@ -9,6 +9,7 @@ import { pollExport } from "@/api/exportPoll";
 // The one editable publisher table: the engine reads the same file (figures.py).
 import presetData from "../../../../packages/engine/src/vibechem_engine/journal_presets.json";
 import type { ExplorationChartSpec } from "./explorationCharts";
+import { paletteColour, type PaletteName } from "./palette";
 
 export type FigureTemplate = "single" | "one_and_half" | "double" | "custom";
 export type FigureFormat = "tiff" | "pdf" | "eps" | "svg" | "png";
@@ -48,9 +49,10 @@ export interface FigurePanel {
   invert_x: boolean;
 }
 
-export type FigureWarning = "FONT_BELOW_6PT" | "DPI_BELOW_300" | "FILE_SIZE_ABOVE_LIMIT";
+/** The texts of a panel that the user can type. */
+export type PanelText = Pick<FigurePanel, "title" | "x_label" | "y_label">;
 
-/** A size limit of the chosen journal that the figure breaks, at the size it prints (pt or mm). */
+/** A size limit (6 pt text without a journal) that the figure breaks, at the size it prints. */
 export interface JournalWarning {
   code: "TEXT_BELOW_MIN" | "HEIGHT_ABOVE_MAX";
   value: number;
@@ -62,18 +64,8 @@ export interface LivePreflight {
   heightMm: number;
   widthPx: number;
   heightPx: number;
-  dpi: number;
-  minFontPt: number;
   columns: number;
   rows: number;
-  warnings: FigureWarning[];
-}
-
-export interface FigureLastExport {
-  format: FigureFormat;
-  outputPath: string;
-  fileSizeBytes: number;
-  warnings: string[];
 }
 
 export const TEMPLATE_WIDTHS_MM: Record<Exclude<FigureTemplate, "custom">, number> = {
@@ -83,7 +75,8 @@ export const TEMPLATE_WIDTHS_MM: Record<Exclude<FigureTemplate, "custom">, numbe
 };
 
 export const MAX_FIGURE_PANELS = 12;
-export const MAX_PANEL_SERIES = 12;
+export const MAX_PANEL_SERIES = 500;
+export const MAX_LEGEND_SERIES = 12;
 
 const GENERIC_TEMPLATES: Record<JournalColumn, Exclude<FigureTemplate, "custom">> = {
   one: "single",
@@ -92,58 +85,15 @@ const GENERIC_TEMPLATES: Record<JournalColumn, Exclude<FigureTemplate, "custom">
 };
 
 const DEFAULT_TEXT_PT_MIN = 6;
-const MAX_COLUMNS = 4;
+export const MAX_COLUMNS = 4;
 
-/** Best formats for plots (`vector`) or images and spectral maps (`raster`), as in figures.py. */
-export const RECOMMENDED_FORMATS: Record<"vector" | "raster", FigureFormat[]> = {
-  vector: ["pdf", "svg"],
-  raster: ["tiff", "png"],
-};
-
-export const FIGURE_TEMPLATE_LABEL_KEYS: Record<FigureTemplate, string> = {
-  single: "plots.figure.templates.single",
-  one_and_half: "plots.figure.templates.one_and_half",
-  double: "plots.figure.templates.double",
-  custom: "plots.figure.templates.custom",
-};
-
-export const FIGURE_WARNING_MESSAGE_KEYS: Record<FigureWarning, string> = {
-  FONT_BELOW_6PT: "plots.figure.warnings.FONT_BELOW_6PT",
-  DPI_BELOW_300: "plots.figure.warnings.DPI_BELOW_300",
-  FILE_SIZE_ABOVE_LIMIT: "plots.figure.warnings.FILE_SIZE_ABOVE_LIMIT",
-};
-
-export const FIGURE_I18N_KEYS = {
-  tab: "drawer.figure",
-  add_to_figure: "plots.exploration.add_to_figure",
-  title: "plots.figure.title",
-  empty: "plots.figure.empty",
-  template: "plots.figure.template",
-  width: "plots.figure.width",
-  height: "plots.figure.height",
-  dpi: "plots.figure.dpi",
-  font_size: "plots.figure.font_size",
-  line_width: "plots.figure.line_width",
-  columns: "plots.figure.columns",
-  panel_labels: "plots.figure.panel_labels",
-  provenance: "plots.figure.provenance",
-  max_file_size: "plots.figure.max_file_size",
-  format: "plots.figure.format",
-  batch_formats: "plots.figure.batch_formats",
-  export: "plots.figure.export",
-  batch_export: "plots.figure.batch_export",
-  clear: "plots.figure.clear",
-  move_up: "plots.figure.move_up",
-  move_down: "plots.figure.move_down",
-  remove: "plots.figure.remove",
-  preflight: {
-    title: "plots.figure.preflight.title",
-    size: "plots.figure.preflight.size",
-    pixels: "plots.figure.preflight.pixels",
-    dpi: "plots.figure.preflight.dpi",
-    font: "plots.figure.preflight.font",
-    file_size: "plots.figure.preflight.file_size",
-  },
+/** A slide of 10 inches: text and lines must be read from the back of the room. */
+export const SLIDE = {
+  template: "custom",
+  customWidthMm: 254,
+  customHeightMm: 143,
+  fontPt: 14,
+  linePt: 2,
 } as const;
 
 /** Everything the export API and live preflight need from the composer state. */
@@ -156,15 +106,14 @@ export interface FigureComposerInput {
   fontPt: number;
   linePt: number;
   columnsOverride: number | null;
-  rowsOverride: number | null;
   panelLabels: boolean;
   panelLetterStyle: PanelLetterStyle;
   shareX: boolean;
   shareY: boolean;
   sharedLegend: boolean;
+  palette: PaletteName;
   journal: string;
   provenance: boolean;
-  maxFileMb: number | null;
 }
 
 export interface FigureComposerSettings {
@@ -175,23 +124,20 @@ export interface FigureComposerSettings {
   fontPt: number;
   linePt: number;
   columnsOverride: number | null;
-  rowsOverride: number | null;
   panelLabels: boolean;
   panelLetterStyle: PanelLetterStyle;
   shareX: boolean;
   shareY: boolean;
   sharedLegend: boolean;
+  palette: PaletteName;
   journal: string;
   provenance: boolean;
-  maxFileMb: number | null;
-  format: FigureFormat;
-  batchFormats: FigureFormat[];
+  formats: FigureFormat[];
 }
 
 export interface FigureComposerData extends FigureComposerInput {
-  format: FigureFormat;
-  batchFormats: FigureFormat[];
-  lastExport: FigureLastExport | null;
+  /** The files to save, at least one. */
+  formats: FigureFormat[];
 }
 
 export interface FigureComposerState extends FigureComposerData {
@@ -199,10 +145,9 @@ export interface FigureComposerState extends FigureComposerData {
   removePanel: (id: string) => void;
   movePanel: (index: number, delta: number) => void;
   setSeriesLabel: (panelId: string, seriesIndex: number, label: string) => void;
-  clearPanels: () => void;
+  setPanelText: (panelId: string, text: Partial<PanelText>) => void;
   setSettings: (partial: Partial<FigureComposerSettings>) => void;
-  toggleBatchFormat: (format: FigureFormat) => void;
-  setLastExport: (lastExport: FigureLastExport | null) => void;
+  toggleFormat: (format: FigureFormat) => void;
   reset: () => void;
 }
 
@@ -216,18 +161,15 @@ export function initialFigureComposerState(): FigureComposerData {
     fontPt: 8,
     linePt: 1,
     columnsOverride: null,
-    rowsOverride: null,
     panelLabels: true,
     panelLetterStyle: "a",
     shareX: false,
     shareY: false,
     sharedLegend: false,
+    palette: "okabe_ito",
     journal: GENERIC_JOURNAL,
     provenance: false,
-    maxFileMb: null,
-    format: "tiff",
-    batchFormats: ["tiff", "pdf"],
-    lastExport: null,
+    formats: ["pdf"],
   };
 }
 
@@ -238,32 +180,49 @@ export function panelLetter(index: number, style: PanelLetterStyle): string {
   return style === "A" ? letter.toUpperCase() : `(${letter})`;
 }
 
+/** The sharpness a journal asks for in the finest kind of picture that a plot is. */
+function journalDpi({ dpi }: JournalPreset): number {
+  return dpi["lines"] ?? dpi["mixed"] ?? dpi["recommended"] ?? dpi["images"] ?? 300;
+}
+
 /** The settings that give a journal's column width; null when the journal states none. */
 export function journalColumnSettings(
   journal: string,
   column: JournalColumn,
 ): Partial<FigureComposerSettings> | null {
-  if (journal === GENERIC_JOURNAL) return { template: GENERIC_TEMPLATES[column] };
-  const width = JOURNAL_PRESETS[journal]?.widths_mm[column] ?? null;
-  return width === null ? null : { template: "custom", customWidthMm: width };
+  if (journal === GENERIC_JOURNAL) return { journal, template: GENERIC_TEMPLATES[column] };
+  const preset = JOURNAL_PRESETS[journal];
+  const width = preset?.widths_mm[column] ?? null;
+  if (preset === undefined || width === null) return null;
+  return { journal, template: "custom", customWidthMm: width, dpi: journalDpi(preset) };
 }
 
 /** Choosing a journal starts from its one-column width, or a custom width when it states none. */
 export function journalSettings(journal: string): Partial<FigureComposerSettings> {
-  return { journal, ...(journalColumnSettings(journal, "one") ?? { template: "custom" }) };
+  return journalColumnSettings(journal, "one") ?? { journal, template: "custom" };
 }
 
-/** Panel grid; a fixed row count grows when it cannot hold every panel. */
-function resolveGrid(
-  state: Pick<FigureComposerInput, "panels" | "columnsOverride" | "rowsOverride">,
-): { columns: number; rows: number } {
+/** The colours of the series, for the preview and the file, as `#rrggbb` (at most 12, figures.py). */
+export function figureColours(state: Pick<FigureComposerInput, "palette" | "panels">): string[] {
+  const count = Math.min(
+    MAX_LEGEND_SERIES,
+    Math.max(1, ...state.panels.map((panel) => panel.series.length)),
+  );
+  return Array.from({ length: Math.min(MAX_LEGEND_SERIES, Math.max(count, 8)) }, (_, index) => {
+    const colour = paletteColour(state.palette, index, count);
+    if (colour.startsWith("#")) return colour;
+    const [r = 0, g = 0, b = 0] = (colour.match(/\d+/g) ?? []).map(Number);
+    return `#${[r, g, b].map((part) => part.toString(16).padStart(2, "0")).join("")}`;
+  });
+}
+
+function resolveGrid(state: Pick<FigureComposerInput, "panels" | "columnsOverride">): {
+  columns: number;
+  rows: number;
+} {
   const count = Math.max(1, state.panels.length);
-  const columns =
-    state.columnsOverride ??
-    (state.rowsOverride === null
-      ? Math.min(count, 2)
-      : Math.min(MAX_COLUMNS, Math.ceil(count / state.rowsOverride)));
-  return { columns, rows: Math.max(state.rowsOverride ?? 1, Math.ceil(count / columns)) };
+  const columns = Math.min(count, state.columnsOverride ?? 2);
+  return { columns, rows: Math.ceil(count / columns) };
 }
 
 /**
@@ -275,9 +234,12 @@ export function journalWarnings(
   size: Pick<LivePreflight, "widthMm" | "heightMm">,
 ): JournalWarning[] {
   const preset = JOURNAL_PRESETS[state.journal];
-  if (state.journal === GENERIC_JOURNAL || preset === undefined) return [];
+  if (preset === undefined) return [];
   const widths = Object.values(preset.widths_mm).filter((width) => width !== null);
-  const scale = widths.length === 0 ? 1 : Math.min(1, Math.max(...widths) / size.widthMm);
+  const scale =
+    state.journal === GENERIC_JOURNAL || widths.length === 0
+      ? 1
+      : Math.min(1, Math.max(...widths) / size.widthMm);
   const text = state.fontPt * scale;
   const height = size.heightMm * scale;
   const textMin = preset.text_pt_min ?? DEFAULT_TEXT_PT_MIN;
@@ -289,22 +251,11 @@ export function journalWarnings(
   return found;
 }
 
-/**
- * Live preflight: the page size and pixel grid `figures.py` will render, plus the warnings
- * that are known before the export runs (font and DPI; file size is reported after export).
- */
+/** The page size, pixels and panel grid that `figures.py` will render. */
 export function computeLivePreflight(
   state: Pick<
     FigureComposerInput,
-    | "panels"
-    | "template"
-    | "customWidthMm"
-    | "customHeightMm"
-    | "dpi"
-    | "fontPt"
-    | "columnsOverride"
-    | "rowsOverride"
-    | "journal"
+    "panels" | "template" | "customWidthMm" | "customHeightMm" | "dpi" | "columnsOverride"
   >,
 ): LivePreflight {
   const widthMm =
@@ -313,23 +264,7 @@ export function computeLivePreflight(
   const heightMm = state.customHeightMm ?? rows * (widthMm / columns) * 0.75;
   const widthPx = Math.round((widthMm / 25.4) * state.dpi);
   const heightPx = Math.round((heightMm / 25.4) * state.dpi);
-  const warnings: FigureWarning[] = [];
-  // With a journal chosen, `journalWarnings` checks that journal's minimum instead.
-  if (state.journal === GENERIC_JOURNAL && state.fontPt < DEFAULT_TEXT_PT_MIN) {
-    warnings.push("FONT_BELOW_6PT");
-  }
-  if (state.dpi < 300) warnings.push("DPI_BELOW_300");
-  return {
-    widthMm,
-    heightMm,
-    widthPx,
-    heightPx,
-    dpi: state.dpi,
-    minFontPt: state.fontPt,
-    columns,
-    rows,
-    warnings,
-  };
+  return { widthMm, heightMm, widthPx, heightPx, columns, rows };
 }
 
 const LINE_ONLY_KINDS = new Set<string>([
@@ -393,10 +328,10 @@ export function specToFigurePanel(spec: ExplorationChartSpec, id: string): Figur
   };
 }
 
-/** The same data in the same axes; the name a series got in the composer does not count. */
+/** The same data in the same axes; texts typed in the composer do not count. */
 export function samePanel(a: FigurePanel, b: FigurePanel): boolean {
-  const content = ({ kind, series, x_label, y_label, title, invert_x }: FigurePanel) =>
-    JSON.stringify([kind, series.map(({ x, y }) => [x, y]), x_label, y_label, title, invert_x]);
+  const content = ({ kind, series, invert_x }: FigurePanel) =>
+    JSON.stringify([kind, series.map(({ x, y }) => [x, y]), invert_x]);
   return content(a) === content(b);
 }
 
@@ -424,7 +359,7 @@ function serialisePanel(panel: FigurePanel): Record<string, unknown> {
  * figures.py): optional keys appear only when they are actually set, and panel `id`s are dropped.
  */
 export function buildFigureOptions(state: FigureComposerInput): Record<string, unknown> {
-  const grid = resolveGrid(state);
+  const several = state.panels.length > 1;
   return {
     template: state.template,
     ...(state.template === "custom" ? { width_mm: state.customWidthMm } : {}),
@@ -432,19 +367,16 @@ export function buildFigureOptions(state: FigureComposerInput): Record<string, u
     dpi: state.dpi,
     font_pt: state.fontPt,
     line_pt: state.linePt,
-    ...(state.columnsOverride === null && state.rowsOverride === null
-      ? {}
-      : { columns: grid.columns }),
-    ...(state.rowsOverride === null ? {} : { rows: grid.rows }),
-    panel_labels: state.panelLabels,
+    ...(state.columnsOverride === null ? {} : { columns: resolveGrid(state).columns }),
+    panel_labels: state.panelLabels && several, // one panel needs no letter
+    colours: figureColours(state),
     ...(state.panelLetterStyle === "a" ? {} : { panel_label_style: state.panelLetterStyle }),
-    ...(state.shareX ? { share_x: true } : {}),
-    ...(state.shareY ? { share_y: true } : {}),
-    ...(state.sharedLegend ? { shared_legend: true } : {}),
+    ...(state.shareX && several ? { share_x: true } : {}),
+    ...(state.shareY && several ? { share_y: true } : {}),
+    ...(state.sharedLegend && several ? { shared_legend: true } : {}),
     ...(state.journal === GENERIC_JOURNAL ? {} : { journal: state.journal }),
     panels: state.panels.map(serialisePanel),
     provenance: state.provenance,
-    ...(state.maxFileMb === null ? {} : { max_file_mb: state.maxFileMb }),
   };
 }
 
@@ -493,21 +425,20 @@ export const useFigureComposer = create<FigureComposerState>()((set) => ({
       ),
     }));
   },
-  clearPanels: () => {
-    set({ panels: [] });
+  setPanelText: (panelId, text) => {
+    set((state) => ({
+      panels: state.panels.map((panel) => (panel.id === panelId ? { ...panel, ...text } : panel)),
+    }));
   },
   setSettings: (partial) => {
     set(partial);
   },
-  toggleBatchFormat: (format) => {
-    set((state) => ({
-      batchFormats: state.batchFormats.includes(format)
-        ? state.batchFormats.filter((item) => item !== format)
-        : [...state.batchFormats, format],
-    }));
-  },
-  setLastExport: (lastExport) => {
-    set({ lastExport });
+  toggleFormat: (format) => {
+    set((state) => {
+      const rest = state.formats.filter((item) => item !== format);
+      if (rest.length === state.formats.length) return { formats: [...rest, format] };
+      return rest.length === 0 ? state : { formats: rest };
+    });
   },
   reset: () => {
     set(initialFigureComposerState());

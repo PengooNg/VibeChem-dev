@@ -13,6 +13,8 @@ import type { TableCell, TableData } from "./types";
 
 /** Rows added to the page at a time. */
 const PAGE = 100;
+/** A table of up to this many rows is seen at a glance and needs no search. */
+const SHORT = 10;
 /** Columns shown; the copy holds all of them. */
 const MAX_COLUMNS = 40;
 /** How long the copy button says what happened, ms. */
@@ -156,23 +158,25 @@ export function TableViewer({ data }: { data: TableData }) {
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <div className="flex flex-wrap items-center gap-2">
-        <input
-          type="search"
-          value={search}
-          onChange={(event) => {
-            setSearch(event.target.value);
-            setLimit(PAGE);
-          }}
-          aria-label={t("viewers.table.search", { defaultValue: "Search the table" })}
-          placeholder={t("viewers.table.search", { defaultValue: "Search the table" })}
-          className="bg-surface-2 text-foreground focus-visible:outline-focus h-8 min-w-24 flex-1 rounded-md border px-2 text-xs focus-visible:outline-2 focus-visible:outline-offset-2"
-        />
+        {total > SHORT && (
+          <input
+            type="search"
+            value={search}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              setLimit(PAGE);
+            }}
+            aria-label={t("viewers.table.search", { defaultValue: "Search the table" })}
+            placeholder={t("viewers.table.search", { defaultValue: "Search the table" })}
+            className="bg-surface-2 text-foreground focus-visible:outline-focus h-8 min-w-24 flex-1 rounded-md border px-2 text-xs focus-visible:outline-2 focus-visible:outline-offset-2"
+          />
+        )}
         <span
           role="status"
-          className="bg-surface-2 text-muted-foreground rounded-md px-2 py-0.5 text-xs whitespace-nowrap tabular-nums"
+          className="text-muted-foreground text-xs whitespace-nowrap tabular-nums"
         >
-          {rows.length === total
-            ? t("viewers.table.rows", { defaultValue: "Rows: {{n}}", n: count(total) })
+          {query === "" || rows.length === total
+            ? ""
             : t("viewers.table.rows_filtered", {
                 defaultValue: "Rows: {{shown}} of {{n}}",
                 shown: count(rows.length),

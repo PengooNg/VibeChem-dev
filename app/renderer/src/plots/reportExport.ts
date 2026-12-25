@@ -1,40 +1,67 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/plots/reportExport.ts — what the report dialog asks of the engine: a preview, and the
 // file (DATA_MODEL.md §2.9 `kind: report`). PDF is the engine's HTML, printed by the main process.
+import i18next from "i18next";
+
 import { EngineRequestError, getEngineConnection, request } from "@/api/client";
 import { pollExport } from "@/api/exportPoll";
-import { safeFileName, uiLanguage } from "@/state/execution";
+import type { Language } from "@/i18n";
+import { safeFileName } from "@/state/execution";
 import { usePipeline } from "@/state/pipeline";
 import { flush, useProject } from "@/state/project";
 
 export const REPORT_TYPES = ["html", "pdf", "md", "txt"] as const;
 export type ReportType = (typeof REPORT_TYPES)[number];
-export type ReportScope = "project" | "pipeline" | "selected_blocks" | "single_block";
+export type ReportScope = "project" | "pipeline" | "selected_blocks";
 export type ReportForm = "summary" | "full" | "methods_text";
 
 export interface ReportChoices {
   scope: ReportScope;
   form: ReportForm;
   type: ReportType;
-  /** The blocks of `selected_blocks`, or the one of `single_block`. */
+  language: Language;
+  /** The blocks of `selected_blocks`. */
   nodeIds: readonly string[];
   include_warnings: boolean;
   include_tables: boolean;
   include_plots: boolean;
 }
 
+/** The sections of the texts that a report names things from. */
+const REPORT_TEXTS = [["blocks"], ["warnings"], ["metrics", "names"]] as const;
+
+/** The names of blocks, settings, metrics and warnings as the app shows them, by i18n key. */
+export function reportLabels(language: Language): Record<string, string> {
+  const found: Record<string, string> = {};
+  const add = (key: string, value: unknown) => {
+    if (typeof value === "string") {
+      if (!/\.(tip|search)$/.test(key)) found[key] = value;
+    } else if (typeof value === "object" && value !== null) {
+      for (const [name, item] of Object.entries(value)) add(`${key}.${name}`, item);
+    }
+  };
+  // English first: it stands in for a text that a user's translation file does not have.
+  for (const lng of new Set(["en", language])) {
+    for (const path of REPORT_TEXTS)
+      add(path.join("."), i18next.getResource(lng, "common", path.join(".")));
+  }
+  return found;
+}
+
 /** `ReportOptions` of the engine, which refuses any other field. */
 export function reportOptions(choices: ReportChoices): Record<string, unknown> {
   const { scope, form, nodeIds, include_warnings, include_tables, include_plots } = choices;
   return {
-    language: uiLanguage(),
+    language: choices.language,
+    labels: reportLabels(choices.language),
+    number_format: "sigfigs",
+    precision: 4,
     scope,
     form,
     include_warnings,
     include_tables,
     include_plots,
     ...(scope === "selected_blocks" ? { node_ids: [...nodeIds] } : {}),
-    ...(scope === "single_block" ? { node_id: nodeIds[0] } : {}),
   };
 }
 

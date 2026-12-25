@@ -99,7 +99,7 @@ describe("numbers", () => {
   it("shows units, and says which number cannot be computed", () => {
     show(<ResultViewer payload={{ kind: "numbers", data: { items } }} />);
     expect(value("RMSECV")).toBe("0.2765\u2009%"); // 4 significant figures, the default
-    expect(value("RPD")).toBe("Cannot be computed");
+    expect(value("RPD")).toBe("Cannot be calculated");
     expect(screen.queryByText(/out of date/)).toBeNull();
   });
 
@@ -115,7 +115,7 @@ describe("numbers", () => {
     const variants = [{ label: "Sucrose", items: [{ id: "rmsecv", label: "RMSECV", value: 2 }] }];
     show(<ResultViewer payload={{ kind: "numbers", data: { items, stale: true, variants } }} />);
     expect(screen.getByText(/out of date/)).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Response (y)"), { target: { value: "Sucrose" } });
+    fireEvent.change(screen.getByLabelText("Y column"), { target: { value: "Sucrose" } });
     expect(value("RMSECV")).toBe("2");
   });
 });
@@ -157,13 +157,16 @@ describe("table", () => {
 
   it("filters rows and counts them", async () => {
     show(<ResultViewer payload={{ kind: "table", data }} />);
-    expect(screen.getByText("Rows: 3")).toBeTruthy();
+    expect(screen.queryByRole("searchbox")).toBeNull(); // three rows need no search
+    cleanup();
+    const rows = [...data.rows, ...Array.from({ length: 9 }, (_, i) => [`T${String(i)}`, i])];
+    show(<ResultViewer payload={{ kind: "table", data: { ...data, rows } }} />);
     const search = screen.getByRole("searchbox", { name: "Search the table" });
     fireEvent.change(search, { target: { value: "s1" } });
     await waitFor(() => {
       expect(samples()).toEqual(["S10", "S1"]);
     });
-    expect(screen.getByText("Rows: 2 of 3")).toBeTruthy();
+    expect(screen.getByText("2 of 12 rows")).toBeTruthy();
     fireEvent.change(search, { target: { value: "zzz" } });
     expect(await screen.findByText("No row matches your search.")).toBeTruthy();
   });
@@ -241,7 +244,9 @@ describe("spectra", () => {
   it("runs wavenumbers from high to low and breaks the line at a missing value", () => {
     const data = { ...single, xUnit: "cm-1", after: [[0, Number.NaN, 1]] };
     show(<ResultViewer payload={{ kind: "spectra", data }} />);
-    expect(path("after")?.getAttribute("d")).toBe("M1000.0 500.0M0.0 0.0");
+    expect(path("after")?.getAttribute("d")).toBe(
+      "M1000.0 500.0m-3 0h6M0.0 0.0m-3 0h6", // each value alone is a short dash
+    );
   });
 
   it("draws Before under After with a legend, and reads both under the pointer", () => {
@@ -262,7 +267,9 @@ describe("spectra", () => {
 
     hover(100, 48);
     expect(document.querySelector("[data-crosshair]")).not.toBeNull();
-    expect(screen.getByText(/^S1 · 1,500\snm · Before 0.2 · After 0.5$/)).toBeTruthy();
+    expect(document.querySelector("[data-readout]")?.textContent).toMatch(
+      /^S1Wavelength 1,500\snmBefore 0.2After 0.5$/,
+    );
     fireEvent.pointerLeave(screen.getByRole("img"));
     expect(document.querySelector("[data-crosshair]")).toBeNull();
   });
@@ -309,8 +316,8 @@ describe("plot", () => {
     expect(
       document.querySelector('[data-box="A"] [data-outliers]')?.getAttribute("data-outliers"),
     ).toBe("1");
-    expect(screen.getByRole("img").getAttribute("aria-label")).toContain("median=3.5");
-    expect(screen.getByText("n=6")).toBeTruthy();
+    expect(screen.getByRole("img").getAttribute("aria-label")).toContain("Median 3.5");
+    expect(screen.getByText("6 values")).toBeTruthy();
   });
 
   it("draws a histogram that counts every finite value once", () => {
@@ -352,7 +359,7 @@ describe("plot", () => {
   it("says so when there is no finite value", () => {
     showPlot({ ...labels, plot: "histogram", values: [Number.NaN] });
     expect(screen.queryByRole("img")).toBeNull();
-    expect(screen.getByText(/no finite numeric data/)).toBeTruthy();
+    expect(screen.getByText(/no numbers to draw/)).toBeTruthy();
   });
 });
 
@@ -444,13 +451,65 @@ describe("a node's stored outputs", () => {
     );
   });
 
+  it("gives the columns and words of a statistics table readable names", async () => {
+    stored([{ ...SPECTRA_OUT, port_id: "table", port_type: "Table", summary: { columns: [] } }]);
+    engine.requestArrow.mockImplementation(() =>
+      Promise.resolve(
+        tableToIPC(
+          new Table({
+            test: vectorFromArray(["ttest_ind"]),
+            reject_h0: vectorFromArray([true]),
+            "my column": vectorFromArray(["ttest_ind"]),
+          }),
+        ),
+      ),
+    );
+    show(<ResultViewer nodeId="nd_1" />);
+    expect((await screen.findAllByRole("columnheader")).map((h) => h.textContent)).toEqual([
+      "Test",
+      "Significant",
+      "my column",
+    ]);
+    expect(screen.getAllByRole("cell").map((c) => c.textContent)).toEqual([
+      "t-test, two groups",
+      "Yes",
+      "ttest_ind",
+    ]);
+  });
+
+  it("formats generated prediction, component and band-integration columns in human words", async () => {
+    stored([{ ...SPECTRA_OUT, port_id: "table", port_type: "Table", summary: { columns: [] } }]);
+    engine.requestArrow.mockImplementation(() =>
+      Promise.resolve(
+        tableToIPC(
+          new Table({
+            sample_id: vectorFromArray(["s1"]),
+            y_pred_conc: floats([1.5]),
+            pc_1: floats([0.2]),
+            "area_baseline_-1e+09_1e+09": floats([12.3]),
+            area_baseline_1000_1400: floats([4.5]),
+            value_at_1400: floats([0.8]),
+          }),
+        ),
+      ),
+    );
+    show(<ResultViewer nodeId="nd_1" />);
+    expect((await screen.findAllByRole("columnheader")).map((h) => h.textContent)).toEqual([
+      "Sample",
+      "conc, predicted",
+      "PC 1",
+      "Area above baseline",
+      "Area above baseline (1000–1400)",
+      "Signal in the middle of the band (1400)",
+    ]);
+  });
+
   it("draws spectra and lists the samples without one column per wavelength", async () => {
     stored([SPECTRA_OUT]);
     show(<ResultViewer nodeId="nd_1" />);
     expect((await screen.findAllByRole("columnheader")).map((h) => h.textContent)).toEqual([
       "Sample",
       "Brix",
-      "Row",
     ]);
     await waitFor(() => {
       expect(document.querySelector('path[data-series="after"]')).not.toBeNull();
@@ -484,7 +543,7 @@ describe("a node's stored outputs", () => {
     rerender(view(true)); // the small plot is in the cache now, and must go all the same
     expect(await screen.findByText(/^spectra res_\S+ (nm|cm-1) Absorbance$/)).toBeTruthy();
     expect(document.querySelector('path[data-series="after"]')).toBeNull();
-    expect(screen.getAllByRole("columnheader")).toHaveLength(3); // the table stays
+    expect(screen.getAllByRole("columnheader")).toHaveLength(2); // the table stays
 
     cleanup();
     stored([RESULTS_OUT]);
@@ -503,7 +562,7 @@ describe("a node's stored outputs", () => {
       },
     ]);
     show(<ResultViewer nodeId="nd_1" />);
-    expect(await screen.findByText(/leakage check did not pass/)).toBeTruthy();
+    expect(await screen.findByText(/may have been used for training/)).toBeTruthy();
     expect(screen.getAllByRole("definition").map((d) => d.textContent)).toEqual([
       "0.5000\u2009%",
       "0.04000",
@@ -535,6 +594,72 @@ describe("a node's stored outputs", () => {
     }
   });
 
+  it("puts the numbers that decide first, and says what they mean", async () => {
+    const metrics = { press: 4, bias_cv: 0.1, rmsecv: 0.6, r2cv: 0.64, n_lv: 3 };
+    stored([{ ...RESULTS_OUT, summary: { ...RESULTS_OUT.summary, metrics } }]);
+    show(<ResultViewer nodeId="nd_1" />);
+    const lead = await screen.findByLabelText("Key numbers");
+    expect(
+      within(lead)
+        .getAllByRole("term")
+        .map((d) => d.textContent),
+    ).toEqual(["Prediction error (RMSECV)", "R² (cross-validation)"]);
+    // 0.6 / √(1 − 0.64) = 1: the error of the mean of the same samples.
+    expect(
+      screen.getByText(/typically off by 0.6\s%. Always guessing the mean would be off by 1\s%/),
+    ).toBeTruthy();
+    expect(screen.getByText("Bias").closest("details")?.open).toBe(false);
+  });
+
+  it("warns when guessing the mean is as good as the model", async () => {
+    const metrics = { rmsecv: 0.67, r2cv: -0.3 };
+    stored([{ ...RESULTS_OUT, summary: { ...RESULTS_OUT.summary, metrics } }]);
+    show(<ResultViewer nodeId="nd_1" />);
+    expect(await screen.findByText(/no better than guessing the mean/)).toBeTruthy();
+  });
+
+  it("counts the right classes and compares with always guessing the largest one", async () => {
+    const summary = {
+      kind: "kfold",
+      y_unit: null,
+      leakage_safe: true,
+      metrics: { accuracy_cv: 0.8 },
+      confusion: {
+        classes: ["a", "b"],
+        matrix: [
+          [5, 1],
+          [1, 3],
+        ],
+      },
+    };
+    stored([{ ...RESULTS_OUT, summary }]);
+    show(<ResultViewer nodeId="nd_1" />);
+    expect(await screen.findByText(/^8 of 10 samples .* would get 6 right\.$/)).toBeTruthy();
+  });
+
+  it("gives the numbers of a test names of their own", async () => {
+    const metrics = { statistic: 2.5, p_value: 0.01, df: 9 };
+    const summary = { kind: "statistics", y_unit: "%", leakage_safe: true, metrics };
+    stored([{ ...RESULTS_OUT, summary }]);
+    show(<ResultViewer nodeId="nd_1" />);
+    expect(await screen.findByText("p-value")).toBeTruthy();
+    expect(screen.getByText("Test statistic")).toBeTruthy();
+    expect(screen.getByText("Degrees of freedom")).toBeTruthy();
+  });
+
+  it("leaves out a trained model beside its results, which say more", async () => {
+    const producer = { block_id: "model.pls", block_version: "1", params: {} };
+    const model = { ...RESULTS_OUT, port_id: "model", port_type: "Model", summary: { producer } };
+    stored([RESULTS_OUT, model]);
+    show(<ResultViewer nodeId="nd_1" />);
+    expect(await screen.findByLabelText("Key numbers")).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "Model" })).toBeNull();
+    cleanup();
+    stored([model]);
+    show(<ResultViewer nodeId="nd_1" />);
+    expect(await screen.findByText(/Connect it to a Validation block/)).toBeTruthy();
+  });
+
   it("marks outputs that are out of date", async () => {
     stored([RESULTS_OUT]);
     useProject.setState({
@@ -555,7 +680,7 @@ describe("a node's stored outputs", () => {
     const per_column = { octane: { rmsecv: 0.25, press: 4.5678 }, moisture: { rmsecv: 0.75 } };
     stored([{ ...RESULTS_OUT, summary: { ...RESULTS_OUT.summary, per_column } }]);
     show(<ResultViewer nodeId="nd_1" />);
-    const pick = await screen.findByLabelText("Response (y)");
+    const pick = await screen.findByLabelText("Y column");
     fireEvent.change(pick, { target: { value: "octane" } });
     expect(screen.getAllByRole("definition").map((d) => d.textContent)).toEqual([
       "0.2500\u2009%",
@@ -570,7 +695,7 @@ describe("a node's stored outputs", () => {
     stored([]);
     engine.request.mockRejectedValue(new Error("boom"));
     show(<ResultViewer nodeId="nd_1" />);
-    expect((await screen.findByRole("alert")).textContent).toContain("Cannot reach the engine");
+    expect((await screen.findByRole("alert")).textContent).toContain("not responding");
   });
 });
 

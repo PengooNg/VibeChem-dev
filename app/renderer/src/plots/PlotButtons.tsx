@@ -1,55 +1,46 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/plots/PlotButtons.tsx — the view buttons that every interactive plot shows.
-import { Lock, LockOpen, MoveVertical, RotateCcw } from "lucide-react";
+import { Lock, LockOpen, MoveVertical, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-const BASE =
-  "focus-visible:outline-focus inline-flex h-8 min-w-8 cursor-default items-center justify-center gap-1.5 rounded-md text-xs font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40";
+import { Button } from "@/ui/Button";
 
-/** Freezes zoom and pan while it is pressed. */
-export function LockViewButton({ locked, onToggle }: { locked: boolean; onToggle: () => void }) {
-  const { t } = useTranslation();
-  const Icon = locked ? Lock : LockOpen;
+/** Opens and closes one chart; the open one is marked by its border and surface. */
+export function ChartToggle({
+  pressed,
+  onClick,
+  children,
+}: {
+  pressed: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
   return (
     <button
       type="button"
-      aria-pressed={locked}
-      onClick={onToggle}
-      className={`${BASE} border px-2 ${
-        locked ? "bg-surface-2 text-foreground" : "text-muted-foreground hover:text-foreground"
+      aria-pressed={pressed}
+      onClick={onClick}
+      className={`focus-visible:outline-focus inline-flex min-h-8 cursor-default items-center rounded-md border px-2.5 text-xs font-medium active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 ${
+        pressed ? "border-primary bg-surface-2" : "bg-surface hover:bg-surface-2"
       }`}
     >
-      <Icon aria-hidden size={16} />
-      {t("plots.view.lock", { defaultValue: "Lock view" })}
-    </button>
-  );
-}
-
-/** Fits the vertical scale to the visible part of the x axis. */
-export function FitHeightButton({ locked, onClick }: { locked: boolean; onClick: () => void }) {
-  const { t } = useTranslation();
-  return (
-    <button
-      type="button"
-      disabled={locked}
-      onClick={onClick}
-      className={`${BASE} text-muted-foreground hover:text-foreground border px-2`}
-    >
-      <MoveVertical aria-hidden size={16} />
-      {t("plots.view.fit_height", { defaultValue: "Fit height" })}
+      {children}
     </button>
   );
 }
 
 /** A square button with an icon only; `label` is its name and tooltip. */
-export function PlotIconButton({
+function PlotIconButton({
   label,
+  pressed,
   disabled = false,
   onClick,
   children,
 }: {
   label: string;
+  /** For a button that stays on. */
+  pressed?: boolean;
   disabled?: boolean;
   onClick: () => void;
   children: ReactNode;
@@ -58,21 +49,112 @@ export function PlotIconButton({
     <button
       type="button"
       aria-label={label}
+      aria-pressed={pressed}
       title={label}
       disabled={disabled}
       onClick={onClick}
-      className={`${BASE} text-muted-foreground hover:text-foreground hover:bg-surface-2 w-8 shrink-0`}
+      className={`focus-visible:outline-focus inline-flex size-8 shrink-0 cursor-default items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40 ${
+        pressed === true
+          ? "bg-surface-2 text-foreground"
+          : "text-muted-foreground hover:text-foreground hover:bg-surface-2"
+      }`}
     >
       {children}
     </button>
   );
 }
 
-export function ResetZoomButton({ locked, onClick }: { locked: boolean; onClick: () => void }) {
+/** The view buttons over every interactive chart, always in this order; a chart leaves out what it has not. */
+export function ViewButtons({
+  locked,
+  onLock,
+  onZoom,
+  onFitHeight,
+  onReset,
+}: {
+  /** Zoom and pan are frozen. */
+  locked: boolean;
+  onLock: () => void;
+  /** Factor of the visible range. */
+  onZoom?: (factor: number) => void;
+  /** Fits the vertical scale to the visible part of the x axis. */
+  onFitHeight?: () => void;
+  onReset: () => void;
+}) {
+  const { t } = useTranslation();
+  const LockIcon = locked ? Lock : LockOpen;
+  return (
+    <div className="flex shrink-0">
+      {onZoom !== undefined && (
+        <>
+          <PlotIconButton
+            label={t("plots.viewer.zoom_in")}
+            disabled={locked}
+            onClick={() => {
+              onZoom(0.7);
+            }}
+          >
+            <ZoomIn aria-hidden size={16} />
+          </PlotIconButton>
+          <PlotIconButton
+            label={t("plots.viewer.zoom_out")}
+            disabled={locked}
+            onClick={() => {
+              onZoom(1.4);
+            }}
+          >
+            <ZoomOut aria-hidden size={16} />
+          </PlotIconButton>
+        </>
+      )}
+      {onFitHeight !== undefined && (
+        <PlotIconButton
+          label={t("plots.view.fit_height", { defaultValue: "Fit height" })}
+          disabled={locked}
+          onClick={onFitHeight}
+        >
+          <MoveVertical aria-hidden size={16} />
+        </PlotIconButton>
+      )}
+      <PlotIconButton label={t("plots.viewer.reset_zoom")} disabled={locked} onClick={onReset}>
+        <RotateCcw aria-hidden size={16} />
+      </PlotIconButton>
+      <PlotIconButton
+        label={t("plots.view.lock", { defaultValue: "Lock view" })}
+        pressed={locked}
+        onClick={onLock}
+      >
+        <LockIcon aria-hidden size={16} />
+      </PlotIconButton>
+    </div>
+  );
+}
+
+/** Under a chart whose points can be selected: how to select, or how many are and a way back. */
+export function SelectionBar({
+  count,
+  onClear,
+  hint,
+}: {
+  count: number;
+  onClear: () => void;
+  hint: string;
+}) {
   const { t } = useTranslation();
   return (
-    <PlotIconButton label={t("plots.viewer.reset_zoom")} disabled={locked} onClick={onClick}>
-      <RotateCcw aria-hidden size={16} />
-    </PlotIconButton>
+    <div className="text-muted-foreground flex min-h-8 flex-wrap items-center gap-2 text-xs">
+      {count === 0 ? (
+        <p>{hint}</p>
+      ) : (
+        <>
+          <span className="text-foreground tabular-nums">
+            {t("plots.viewer.selected_count", { count })}
+          </span>
+          <Button className="px-2 text-xs" onClick={onClear}>
+            {t("plots.viewer.clear_selection")}
+          </Button>
+        </>
+      )}
+    </div>
   );
 }

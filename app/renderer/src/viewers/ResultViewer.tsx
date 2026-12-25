@@ -155,6 +155,13 @@ function NodeView({
       </p>
     );
   }
+  // A fitted model or preprocessing beside other results has nothing of its own to show.
+  const own = list.filter(
+    ({ port_id: port, summary }) =>
+      // The merges of a tree are drawn as its dendrogram; as a table they are only row numbers.
+      port !== "dendrogram" && (!("producer" in summary) || summary.projection != null),
+  );
+  const shown = own.length > 0 ? own : list.slice(0, 1);
   return (
     <div className="flex min-w-0 flex-col gap-4">
       {error !== null && <ErrorNote error={error} />}
@@ -165,13 +172,13 @@ function NodeView({
           })}
         </p>
       )}
-      {list.map((output) => {
+      {shown.map((output) => {
         // The name the port has on the canvas, in the user's language.
         const name = portLabel(output as NamedPort, list as NamedPort[], t);
         return (
           // A group, not a landmark: a port can have the name of a section of the page ("model").
           <div key={output.port_id} role="group" aria-label={name} className="min-w-0">
-            {list.length > 1 && (
+            {shown.length > 1 && (
               <h3 className="text-muted-foreground mb-2 text-xs font-semibold">{name}</h3>
             )}
             <SourceView

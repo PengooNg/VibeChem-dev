@@ -44,7 +44,7 @@ function profileOptions({
     ...journal,
     ...(template && { template }),
     ...(dpi === undefined ? {} : { dpi }),
-    ...(format && { format }),
+    ...(format && { formats: [format] }),
   };
 }
 
@@ -85,19 +85,17 @@ export function FigureComposerModal({ open, onClose }: { open: boolean; onClose:
               event.preventDefault();
               if (opener.current instanceof HTMLElement) opener.current.focus();
             }}
-            className="bg-surface text-foreground shadow-float flex max-h-full w-full max-w-5xl min-w-0 origin-center flex-col rounded-lg border transition-[opacity,scale] duration-200 ease-(--ease-out) outline-none motion-reduce:transition-none starting:scale-[0.96] starting:opacity-0"
+            className="bg-surface text-foreground shadow-float flex max-h-full w-full max-w-6xl min-w-0 origin-center flex-col rounded-lg border transition-[opacity,scale] duration-200 ease-(--ease-out) outline-none motion-reduce:transition-none starting:scale-[0.96] starting:opacity-0"
           >
             <div className="flex shrink-0 items-center justify-between gap-3 border-b px-4 py-2">
               <Dialog.Title className="text-sm font-semibold">
-                {t("plots.figure.modal_title", { defaultValue: "Figure composer" })}
+                {t("plots.figure.modal_title")}
               </Dialog.Title>
               <Button className="text-xs" onClick={onClose}>
                 {t("settings.all.close")}
               </Button>
             </div>
-            <div className="min-h-0 overflow-y-auto">
-              <FigureComposerTab />
-            </div>
+            <FigureComposerTab />
           </Dialog.Content>
         </Dialog.Overlay>
       </Dialog.Portal>
