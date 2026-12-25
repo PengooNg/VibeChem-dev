@@ -108,7 +108,11 @@ Technical decisions: ARCHITECTURE.md §7–8.
 ## 10. Future features (backlog, post-v1.0)
 Planned ideas to be scheduled and assigned `F-xx` IDs when prioritised (not part of v1.0 scope):
 
-- **Optional local profiles for shared PCs.** During setup or in settings, allow users to create multiple local profiles protected by a local password (for multi-user lab computers) or skip profile setup entirely for single-user use. Remains fully offline with no online accounts or cloud sync.
+- **Optional local profiles for shared PCs.** During setup or in settings, allow users to create multiple local profiles protected by a local password (for multi-user lab computers) or skip profile setup entirely for single-user use. Remains fully offline with no online accounts or cloud sync. *(Quan, 2026-12-25: wanted, as in chromatography software with its own users, but too large for now.)* Today a profile holds preferences only, without a password (DATA_MODEL.md §9.7). Proposal:
+  - A project belongs to the profile that made it. Its owner chooses: only me, others can view, or everyone can edit. Others cannot see, open, change or delete it in the app; projects made before stay open to everyone until somebody takes them.
+  - Stage A, ownership in the app: a password per profile and a lab manager who resets passwords and hands projects over. It prevents mistakes. It does not protect the files: anyone who opens the folder in the file manager can read, copy or delete them, and the app must say so.
+  - Stage B, encrypted projects: also secret outside the app, but a lost password loses the data unless there is a recovery key. Needs an ADR and a dependency.
+  - To decide first: one Windows login for the whole lab or one per person (then folder permissions already protect); mistakes or secrecy; a lab manager or not.
 - **Guided tour tracks across all functions.** Provide a designated guided tour introducing all application functions, with tailored tracks for both non-experienced researchers (P1) and experienced chemometricians (P2). Complements `F-06` (step-by-step pipeline wizard) and `F-08` (student tooltips).
 
 ---
