@@ -46,7 +46,7 @@ from vibechem_core.data import Results
 from vibechem_core.errors import ParamError, VibeChemWarning
 from vibechem_core.registry import Registry
 from vibechem_engine import references
-from vibechem_engine.figures import FigureSpec, render_figure, write_atomic
+from vibechem_engine.figures import FigureSpec, can_draw, render_figure, write_atomic
 from vibechem_engine.pipeline import DATASET_BLOCK
 from vibechem_engine.report_text import TEMPLATE, TEXT
 
@@ -523,6 +523,8 @@ def _plot(results: Results, options: ReportOptions, model: str) -> _Block | None
     t = TEXT[options.language]
     predictions = results.predictions or {}
     unit = f" ({results.y_unit})" if results.y_unit else ""
+    # A computer without a Japanese or Chinese font labels the axes in English, not in boxes
+    axes = t if can_draw(t["col_measured"] + t["col_predicted"]) else TEXT["en"]
     panels: list[dict[str, object]] = []
     n_points = 0
     for name in _y_columns(results):
@@ -541,8 +543,8 @@ def _plot(results: Results, options: ReportOptions, model: str) -> _Block | None
             {
                 "kind": "scatter",
                 "series": [{"x": truth[finite].tolist(), "y": pred[finite].tolist()}],
-                "x_label": t["col_measured"].format(column=name) + unit,
-                "y_label": t["col_predicted"].format(column=name) + unit,
+                "x_label": axes["col_measured"].format(column=name) + unit,
+                "y_label": axes["col_predicted"].format(column=name) + unit,
             }
         )
         if len(panels) >= 4:

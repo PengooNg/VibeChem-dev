@@ -15,6 +15,7 @@ from pydantic import ValidationError
 
 from vibechem_core.blocks import default_registry
 from vibechem_core.data import Results
+from vibechem_engine import figures, report
 from vibechem_engine.api.routes import Settings
 from vibechem_engine.figures import FigureSpec, render_figure
 from vibechem_engine.report import (
@@ -216,6 +217,30 @@ def test_every_language_renders_and_differs() -> None:
         assert TEXT[language]["title"].partition("{date}")[0] in html
         rendered.add(html)
     assert len(rendered) == len(LANGUAGES)
+
+
+def test_a_computer_without_east_asian_fonts_labels_the_chart_in_english(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """As on a plain Linux: a missing letter is a warning (an error here) and an empty box."""
+    monkeypatch.setattr(figures, "_cjk_fonts", list)
+    drawn: list[FigureSpec] = []
+
+    def spy(spec: FigureSpec, fmt: Any, **kwargs: Any) -> Any:
+        drawn.append(spec)
+        return render_figure(spec, fmt, **kwargs)
+
+    monkeypatch.setattr(report, "render_figure", spy)
+    for language in ("ja", "zh", "vi"):
+        html = render_report(_source(), KEYS, _options(language=language))
+        assert TEXT[language]["section_repeat"] in html
+    labels = [spec.panels[0].x_label or "" for spec in drawn]
+    english = TEXT["en"]["col_measured"].partition("{column}")[2]
+    assert [english in label for label in labels] == [
+        True,
+        True,
+        False,
+    ]  # Vietnamese letters are in the font we ship
 
 
 def test_a_chinese_report_asks_for_fonts_with_chinese_letter_shapes() -> None:

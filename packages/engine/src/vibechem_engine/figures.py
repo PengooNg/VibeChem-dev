@@ -299,6 +299,17 @@ def _cjk_fonts() -> list[str]:
     return [name for name in found if name is not None]
 
 
+def can_draw(text: str) -> bool:
+    """Whether a font of this computer has every letter of ``text`` (else a figure shows boxes)."""
+    from matplotlib.font_manager import (  # noqa: PLC0415 — lazy: slow
+        findfont,  # pyright: ignore[reportUnknownVariableType]
+        get_font,  # pyright: ignore[reportUnknownVariableType]
+    )
+
+    fonts = [get_font(findfont(name)) for name in ("DejaVu Sans", *_cjk_fonts())]
+    return all(any(font.get_char_index(ord(c)) for font in fonts) for c in text if c.strip())
+
+
 def _rc_params(spec: FigureSpec) -> dict[RcKeyType, Any]:
     return {
         "pdf.fonttype": 42,
