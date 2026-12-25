@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/ui/shell/TitleBar.tsx — accent bar at the top of the window (DC-14): the logo,
-// the open project and its save state. The project name shows where the project lives.
+// the open project, its save state, and the system's window buttons, which the system draws
+// (main/index.ts). The bar moves the window; index.css (`.titlebar`) keeps the room for the buttons.
 import * as Dialog from "@radix-ui/react-dialog";
 import { useTranslation } from "react-i18next";
 
@@ -12,15 +13,10 @@ export function TitleBar() {
   const project = useProject((s) => s.project);
   const save = useProject((s) => s.save);
   return (
-    <div className="bg-titlebar text-titlebar-foreground grid min-h-8 shrink-0 grid-cols-[1fr_minmax(0,auto)_1fr] items-center gap-3 px-3 text-xs">
+    <div className="titlebar bg-titlebar text-titlebar-foreground grid shrink-0 items-center gap-3 text-xs">
       <h1 className="flex items-center gap-1.5 font-semibold">
-        {/* The plate keeps the teal parts of the prism visible on the accent colour. */}
-        <img
-          src={logoUrl}
-          alt=""
-          aria-hidden
-          className="bg-titlebar-foreground size-[18px] shrink-0 rounded-sm"
-        />
+        {/* No plate: a hairline of light round its shape keeps its teal foot visible on the bar. */}
+        <img src={logoUrl} alt="" aria-hidden className="logo-edge size-6 shrink-0" />
         {t("app.name")}
       </h1>
       <div className="flex min-w-0 items-center gap-2">

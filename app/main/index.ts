@@ -59,13 +59,13 @@ import {
   NATIVE_EDITS,
   type NativeCommand,
   type NativeEdit,
+  pageMenu,
 } from "./menu";
 import { createPopoutManager, POPOUT_KINDS, type PopoutKind } from "./popout";
 import { createProfilesStore, readProfileFile } from "./profiles";
 import { createReportPrinter, type ReportPrinter } from "./report";
 import { denyPermissions, lockNavigation, WEB_PREFERENCES } from "./security";
 import { createSettingsStore, replaySettings } from "./settings";
-import { createTranslationsStore } from "./translations";
 import { trashPipelineCopy } from "./trashPipeline";
 import { createUpdateCheck, RELEASE_PAGE } from "./update";
 
@@ -202,6 +202,8 @@ function showMenu(): void {
     menu.state,
   );
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+  // Windows, Linux: a window with its own title bar shows no native menu; the page draws it.
+  if (process.platform !== "darwin") menu.page?.send("menu:show", pageMenu(template));
 }
 
 /** Show the command state of `page`; its commands go back to it while it lives. */
@@ -276,9 +278,21 @@ const popouts = createPopoutManager({
   },
 });
 
+/**
+ * The page draws the title bar (renderer/src/ui/shell/TitleBar.tsx); the system draws its window
+ * buttons over it. They have no background of their own, so the bar's colour shows by day and
+ * night, and `--titlebar-fg`, the colour of their symbols, is white in both.
+ */
+const TITLE_BAR = {
+  titleBarStyle: "hidden",
+  titleBarOverlay: { color: "#00000000", symbolColor: "#ffffff", height: 32 },
+  trafficLightPosition: { x: 12, y: 9 }, // macOS: centred in the 32 px bar
+} as const;
+
 function createWindow(): void {
   const icon = windowIconPath();
   const window = new BrowserWindow({
+    ...TITLE_BAR,
     width: 1280,
     height: 800,
     minWidth: 800, // R127 (c): the top bar keeps every control on screen at the smallest size
@@ -307,6 +321,14 @@ function createWindow(): void {
     // A print still under way has a hidden window, which would keep the app running.
     void reports?.discard();
   });
+
+  // The title bar of the page uses the room of the window buttons while they are hidden.
+  const fullScreen = (): void => {
+    window.webContents.send("window:full-screen", window.isFullScreen());
+  };
+  window.on("enter-full-screen", fullScreen);
+  window.on("leave-full-screen", fullScreen);
+  window.webContents.on("did-finish-load", fullScreen);
 
   void window.loadURL(PAGE_URL);
 }
@@ -534,6 +556,18 @@ void app.whenReady().then(() => {
     if (trusted(event)) syncMenu(event.sender, menuState(state));
     else console.warn("[menu] ignored state from an untrusted page");
   });
+  // A pick in the menu bar of the page: the same as a click on that item of the native menu, so
+  // the page can start nothing that is not in the menu.
+  ipcMain.on("menu:pick", (event, id: unknown) => {
+    const item =
+      trusted(event) && typeof id === "string"
+        ? Menu.getApplicationMenu()?.getMenuItemById(id)
+        : null;
+    const window = BrowserWindow.fromWebContents(event.sender);
+    if (item == null || !item.enabled || window === null) {
+      console.warn(`[menu] ignored pick ${String(id)}`);
+    } else item.click({}, window, event.sender);
+  });
   // Edit → Undo, Cut, … while a text field has the focus: Chromium's own text editing.
   ipcMain.handle("edit:native", (event, action: unknown) => {
     if (!trusted(event)) throw new Error("edit:native refused for an untrusted page");
@@ -706,24 +740,6 @@ void app.whenReady().then(() => {
     if (typeof path !== "string") return null;
     profiles.importProfile(readProfileFile(path));
     return profileList();
-  });
-
-  // "Load a translation file" (plan_phase7.md §11.2); translations.ts checks what is in the file.
-  const translations = createTranslationsStore(
-    join(app.getPath("userData"), "translation-override.json"),
-  );
-  handle("translations:pick-and-load", (event, language) =>
-    translations.pickAndLoad(async () => {
-      const path = await pickPaths(event, {
-        properties: ["openFile"],
-        filters: [{ name: "CSV, JSON", extensions: ["csv", "json"] }],
-      });
-      return typeof path === "string" ? path : null;
-    }, language),
-  );
-  handle("translations:get", () => translations.get());
-  handle("translations:clear", () => {
-    translations.clear();
   });
 
   // Restore after a crash, and the block to blame for an engine crash (plan_phase7.md §12.6).

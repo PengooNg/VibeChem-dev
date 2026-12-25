@@ -29,6 +29,17 @@
   --z-modal: 70;
 }
 
+/* Chinese: the bundled Japanese face lacks the simplified characters, and a text would mix two faces.
+   The system's own Chinese face draws all of them (Windows, macOS, Linux). */
+:root:lang(zh) {
+  --font-ui:
+    "IBM Plex Sans", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC",
+    "Noto Sans SC", system-ui, sans-serif;
+  --font-read:
+    "Source Serif 4 Variable", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC",
+    "Noto Sans CJK SC", "Noto Sans SC", serif;
+}
+
 /* Day: 2026 Transformative Teal accent + Cloud Dancer neutral canvas. Default when no data-theme. */
 :root,
 [data-theme="daylight"] {
@@ -48,6 +59,18 @@
   --focus: #0f6e7a;
   --titlebar: #0f6e7a;
   --titlebar-fg: #ffffff;
+  /* The light of the bars (ui/shell/BarArt.tsx): decoration, no meaning. */
+  --beam: linear-gradient(#8fa9b4, #ffffff 40%, #ffffff 60%, #8fa9b4);
+  --beam-glow: rgb(15 110 122 / 0.5);
+  --prism-fill: rgb(96 134 156 / 0.28);
+  --prism-edge: rgb(70 98 114 / 0.6);
+  --ray-red: #d8344a;
+  --ray-orange: #e07a1c;
+  --ray-yellow: #cfa800;
+  --ray-green: #1fa463;
+  --ray-cyan: #1c93cc;
+  --ray-indigo: #4a55dc;
+  --ray-violet: #8f3fe0;
   --state-done: #15803d;
   --state-error: #c42b23;
   --state-warning: #9a5b00;
@@ -78,7 +101,7 @@
   --banner-deploy: #4f5d6d;
   --banner-validation: #6e42ae;
   --banner-groups: #8a5600;
-  --banner-plots: #9d2f6a;
+  --banner-plot: #9d2f6a;
 }
 
 /* Night: Luminous Transformative Teal accent on cool slate dark surfaces. */
@@ -99,6 +122,17 @@
   --focus: #4ec4d1;
   --titlebar: #0e434b;
   --titlebar-fg: #ffffff;
+  --beam: linear-gradient(#8f9dab, #ffffff, #8f9dab);
+  --beam-glow: rgb(255 255 255 / 0.35);
+  --prism-fill: rgb(150 180 200 / 0.28);
+  --prism-edge: rgb(235 243 250 / 0.7);
+  --ray-red: #e0455a;
+  --ray-orange: #d9772b;
+  --ray-yellow: #c9b13a;
+  --ray-green: #35b071;
+  --ray-cyan: #3aa9dc;
+  --ray-indigo: #6b74f2;
+  --ray-violet: #a45cf5;
   --state-done: #34d399;
   --state-error: #f87171;
   --state-warning: #f5b342;
@@ -129,5 +163,5 @@
   --banner-deploy: #374452;
   --banner-validation: #4c2d80;
   --banner-groups: #6b4200;
-  --banner-plots: #7a2252;
+  --banner-plot: #7a2252;
 }

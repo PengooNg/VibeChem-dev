@@ -203,8 +203,8 @@ describe("TopBar actions", () => {
     openPipeline();
     renderBar();
     let item = await openMenu("Save and export options");
-    expect(isOff(item(/Model \(\.vcm\)/))).toBe(true);
-    expect(item(/Model \(\.vcm\)/).textContent).toContain("No model selected");
+    expect(isOff(item(/Export model/))).toBe(true);
+    expect(item(/Export model/).textContent).toContain("Select a model");
     let stops: (() => void)[] = [];
     act(() => {
       stops = [
@@ -212,7 +212,7 @@ describe("TopBar actions", () => {
         registerCommandHandler("file.export_figure", figure),
       ];
     });
-    fireEvent.click(item(/Model \(\.vcm\)/));
+    fireEvent.click(item(/Export model/));
     expect(model).toHaveBeenCalledOnce();
     // The closing menu hands the focus back to its button before it can be opened again.
     await waitFor(() => {
@@ -221,7 +221,7 @@ describe("TopBar actions", () => {
       );
     });
     item = await openMenu("Save and export options");
-    fireEvent.click(item(/Figures/));
+    fireEvent.click(item(/Export figures/));
     expect(figure).toHaveBeenCalledOnce();
     act(() => {
       for (const stop of stops) stop();
@@ -235,7 +235,7 @@ describe("TopBar actions", () => {
     openPipeline();
     renderBar();
     fireEvent.click(screen.getByRole("button", { name: "Import data" }));
-    expect((await screen.findByRole("alert")).textContent).toContain("HTTP 500");
+    expect((await screen.findByRole("alert")).textContent).toContain("could not do this");
     expect(pickDataFile).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     await waitFor(() => {
@@ -258,7 +258,7 @@ describe("TopBar actions", () => {
     renderBar();
     const { useImport } = await import("@/data/importData");
     const item = await openMenu("More ways to bring in data");
-    fireEvent.click(item(/Import files/));
+    fireEvent.click(item(/Import data/));
     await waitFor(() => {
       expect(useImport.getState().opener).toBe(screen.getByRole("button", { name: "Import data" }));
     });
@@ -337,7 +337,7 @@ describe("Save & Export", () => {
   it("shows a save failure in words", () => {
     useProject.setState({ project: PROJECT, save: "failed", error: new EngineRequestError(500) });
     renderBar();
-    expect(screen.getByRole("alert").textContent).toBe("The engine returned an error (HTTP 500).");
+    expect(screen.getByRole("alert").textContent).toContain("could not do this");
   });
 
   it("needs a block for the script and for a report", async () => {
@@ -358,7 +358,7 @@ describe("Save & Export", () => {
   it.each([
     [
       /Save project copy \(\.vcz\)/,
-      "Export VibeChem project archive",
+      "Save project copy",
       "My_Demo.vcz",
       { kind: "project", format: "vcz", options: { include_cache: false } },
     ],
@@ -435,7 +435,7 @@ describe("Stop and the Auto-run banner", () => {
 });
 
 describe("the rest of the bar", () => {
-  it("shows why a run failed when no block did, and opens Jobs (R124)", () => {
+  it("shows why a run failed when no block did, and opens the runs (R124)", () => {
     useRun.setState({
       hud: {
         ...EMPTY_HUD,
@@ -449,24 +449,42 @@ describe("the rest of the bar", () => {
     });
     const onOpenJobs = renderBar();
     const pill = screen.getByTestId("progress-pill");
-    expect(pill.textContent).toContain("Out of memory");
+    expect(pill.textContent).toMatch(/out of memory/i);
     fireEvent.click(pill);
     expect(onOpenJobs).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps the theme inside Settings, where every on/off setting is a switch", () => {
+  it("fills Import data while the blocks have no data, else Run, and nothing on an empty canvas", () => {
+    const filled = () =>
+      ["Import data", "Run"].filter((name) =>
+        screen.getByRole("button", { name }).className.split(" ").includes("bg-primary"),
+      );
+    const dataset = (params: object) =>
+      act(() => {
+        usePipeline.getState().load({
+          ...DOC,
+          nodes: [...DOC.nodes, { ...block("nd_3", "data.dataset"), params }] as never,
+        });
+      });
+    useProject.setState({ project: PROJECT });
+    renderBar();
+    expect(filled()).toEqual([]); // the start screen has the filled button
+    dataset({ dataset_id: "" });
+    expect(filled()).toEqual(["Import data"]);
+    dataset({ dataset_id: "ds_1" });
+    expect(filled()).toEqual(["Run"]);
+  });
+
+  it("keeps the theme inside Settings, and each control that has its place in the bar out", () => {
     renderBar();
     expect(screen.queryByRole("switch", { name: "Night theme" })).toBeNull();
     const button = screen.getByRole("button", { name: "Settings" });
     fireEvent.click(button);
     const panel = within(screen.getByRole("group", { name: "Settings" }));
-    for (const name of ["Night theme", "Auto-run", "Show tips for students"]) {
-      expect(panel.getByRole("switch", { name })).toBeDefined();
-    }
+    expect(panel.getByRole("switch", { name: "Night theme" })).toBeDefined();
     expect(panel.queryByRole("checkbox")).toBeNull();
-    expect(panel.getByRole("combobox", { name: "CPU cores to use" })).toBeDefined();
-    fireEvent.click(panel.getByRole("switch", { name: "Auto-run" }));
-    expect(useExecution.getState().autoRun).toBe(false);
+    expect(panel.queryByRole("switch", { name: "Auto-run" })).toBeNull();
+    expect(panel.queryByRole("combobox", { name: "CPU cores to use" })).toBeNull();
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("group", { name: "Settings" })).toBeNull();
     expect(document.activeElement).toBe(button);

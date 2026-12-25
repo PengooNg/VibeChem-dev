@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/jobs/ResourceMeter.test.tsx — unit tests with recorded `system.usage` events
-// (TASKS.md T4.09c): initial state, GPU present, no GPU, > 90% warning, multi-GPU, formatting.
+// (TASKS.md T4.09c): initial state, GPU, no GPU, memory almost full, formatting.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@/i18n";
 import { type SystemUsage, useSystemUsage } from "@/state/run";
 
-import { clampPercent, formatGb, formatUsageTooltip, ramPercent } from "./format";
+import { clampPercent, formatGb, ramPercent, usageRows } from "./format";
 import { ResourceMeter } from "./ResourceMeter";
 
 vi.mock("@/api/client", async (importOriginal) => ({
@@ -80,15 +80,14 @@ describe("ResourceMeter formatting helpers", () => {
     expect(ramPercent(0, 0)).toBe(0);
   });
 
-  it("formats the exact hover label with GPU and without GPU", () => {
+  it("describes each part in words, a GPU only where there is one", () => {
     const t = i18n.t.bind(i18n);
-    expect(formatUsageTooltip(null, t)).toBe("Waiting for system usage…");
-    expect(formatUsageTooltip(WITH_GPU, t)).toBe(
-      "CPU 63 % · 7 / 8 cores · RAM 9.1 / 32 GB · GPU RTX 4070 41 % · 3.2 / 12 GB",
-    );
-    expect(formatUsageTooltip(NO_GPU, t)).toBe(
-      "CPU 25 % · 2 / 8 cores · RAM 8 / 32 GB · No supported GPU detected",
-    );
+    expect(usageRows(WITH_GPU, t)).toEqual([
+      { label: "CPU", value: "63 %, 7 of 8 cores" },
+      { label: "RAM", value: "9.1 of 32 GB" },
+      { label: "RTX 4070", value: "41 %, 3.2 of 12 GB" },
+    ]);
+    expect(usageRows(NO_GPU, t)).toHaveLength(2);
   });
 });
 
@@ -99,42 +98,27 @@ describe("ResourceMeter component", () => {
     render(<ResourceMeter />);
     expect(screen.getByTestId("meter-cpu").textContent).toBe("CPU —");
     expect(screen.getByTestId("meter-ram").textContent).toBe("RAM —");
-    expect(screen.getByTestId("meter-cpu").getAttribute("data-warning")).toBe("false");
-    expect(screen.queryByTestId("meter-gpu-0")).toBeNull();
     // The name holds the visible text (WCAG 2.5.3, axe `label-content-name-mismatch`).
-    expect(chip().textContent).toBe("CPU — · RAM —");
-    expect(chip().getAttribute("aria-label")).toBe(
-      "System resources: CPU — · RAM — (Waiting for system usage…)",
-    );
+    expect(chip().textContent).toBe("CPU — RAM —");
+    expect(chip().getAttribute("aria-label")).toBe("System resources: CPU — RAM — (Measuring…)");
   });
 
   it("is one plain chip: one button, one name that holds what it shows, no battery (U18)", () => {
-    useSystemUsage.setState({ usage: NO_GPU });
-    render(<ResourceMeter />);
-    expect(chip().textContent).toBe("CPU 25% · RAM 25%");
-    expect(chip().getAttribute("aria-label")).toBe("System resources: CPU 25% · RAM 25%");
-    expect(chip().querySelector("button, svg, [style]")).toBeNull();
-    expect(screen.queryByTestId("meter-gpu-0")).toBeNull();
-  });
-
-  it("adds each GPU", () => {
     useSystemUsage.setState({ usage: WITH_GPU });
-    const { unmount } = render(<ResourceMeter />);
-    expect(chip().textContent).toBe("CPU 63% · RAM 28% · GPU 41%");
-    unmount();
-    useSystemUsage.setState({ usage: { ...WITH_GPU, gpus: [...WITH_GPU.gpus, ...WITH_GPU.gpus] } });
     render(<ResourceMeter />);
-    expect(screen.getByTestId("meter-gpu-0").textContent).toBe("GPU 1 41%");
-    expect(screen.getByTestId("meter-gpu-1").textContent).toBe("GPU 2 41%");
+    expect(chip().textContent).toBe("CPU 63% RAM 28%");
+    expect(chip().getAttribute("aria-label")).toBe("System resources: CPU 63% RAM 28%");
+    expect(chip().querySelector("button, svg, [style]")).toBeNull();
   });
 
-  it("marks usage above 90% on the chip and in its name", () => {
+  it("stands out when the memory is almost full, not when the CPU is busy", () => {
     useSystemUsage.setState({ usage: HIGH_LOAD });
     render(<ResourceMeter />);
-    for (const id of ["meter-cpu", "meter-ram", "meter-gpu-0"]) {
-      expect(screen.getByTestId(id).getAttribute("data-warning")).toBe("true");
-    }
-    expect(chip().getAttribute("aria-label")).toContain("CPU 94% (high usage)");
+    expect(screen.getByTestId("meter-cpu").getAttribute("data-warning")).toBe("false");
+    expect(screen.getByTestId("meter-ram").getAttribute("data-warning")).toBe("true");
+    expect(chip().getAttribute("aria-label")).toBe(
+      "System resources: CPU 94% RAM 94% (almost full)",
+    );
   });
 
   it("opens the usage, the cores and the runs; Escape closes it and returns the focus", async () => {
@@ -147,10 +131,10 @@ describe("ResourceMeter component", () => {
     const button = chip();
     fireEvent.click(button);
     const popover = screen.getByRole("dialog", { name: "System resources" });
-    expect(within(popover).getByText("CPU 63 % · 7 / 8 cores")).toBeDefined();
-    expect(within(popover).getByText("GPU RTX 4070 41 % · 3.2 / 12 GB")).toBeDefined();
+    expect(within(popover).getByText("63 %, 7 of 8 cores")).toBeDefined();
+    expect(within(popover).getByText("41 %, 3.2 of 12 GB")).toBeDefined();
     expect(within(popover).getByLabelText("CPU cores to use")).toBeDefined();
-    expect(within(popover).getByRole("region", { name: "Jobs" })).toBeDefined();
+    expect(within(popover).getByRole("region", { name: "Runs" })).toBeDefined();
     fireEvent.keyDown(popover, { key: "Escape" });
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).toBeNull();

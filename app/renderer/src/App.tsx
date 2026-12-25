@@ -37,7 +37,6 @@ import { BlockPanel } from "./panel/BlockPanel";
 import { usePanel } from "./panel/panelState";
 import { closePopOut, popOut, usePopoutHost } from "./panel/popoutLink";
 import { RegionCard } from "./panel/RegionCard";
-import { useJobSize } from "./panel/useJobSize";
 import { addSelectedFigure } from "./plots/blockFigure";
 import { FigureComposerModal } from "./plots/FigureComposerModal";
 import { useFigureComposer } from "./plots/figureComposer";
@@ -139,7 +138,6 @@ function CanvasCards({ focusMode }: { focusMode: boolean }) {
   const noBlock = usePipeline((s) => !s.nodes.some((n) => n.selected === true));
   const drawerOpen = useDrawer((s) => s.open) && !focusMode;
   const showRegion = !focusMode && region !== null && noBlock;
-  const jobSize = useJobSize(usePanel((s) => s.nodeId));
   const cards = useRef<HTMLDivElement>(null);
   usePopoutHost();
 
@@ -199,7 +197,6 @@ function CanvasCards({ focusMode }: { focusMode: boolean }) {
           <RegionCard region={region} />
         ) : (
           <BlockPanel
-            jobSize={jobSize}
             onOpenDocs={openDocs}
             onPopOut={
               canPopOut

@@ -100,6 +100,20 @@ contextBridge.exposeInMainWorld("vibechem", {
       ipcRenderer.removeListener("menu:command", handler);
     };
   },
+  /** Calls `listener` with the menu to draw, now and after every change (Windows, Linux). */
+  onAppMenu: (listener: (menu: unknown) => void): (() => void) => {
+    const handler = (_event: unknown, menu: unknown): void => {
+      listener(menu);
+    };
+    ipcRenderer.on("menu:show", handler);
+    return () => {
+      ipcRenderer.removeListener("menu:show", handler);
+    };
+  },
+  /** Does what a click on this item of the native menu does. */
+  pickMenuItem: (id: string): void => {
+    ipcRenderer.send("menu:pick", id);
+  },
   /** Which commands the native menu shows as enabled and checked, and its undo labels. */
   syncMenuState: (state: unknown): void => {
     ipcRenderer.send("menu:sync-state", state);
@@ -140,13 +154,6 @@ contextBridge.exposeInMainWorld("vibechem", {
     exportProfile: (id: string): Promise<unknown> => ipcRenderer.invoke("profiles:export", id),
     importProfile: (): Promise<unknown> => ipcRenderer.invoke("profiles:import"),
   },
-  /** The user's translation file: chosen in a dialog of the main process, kept on this computer. */
-  translations: {
-    pickAndLoad: (language: string): Promise<unknown> =>
-      ipcRenderer.invoke("translations:pick-and-load", language),
-    get: (): Promise<unknown> => ipcRenderer.invoke("translations:get"),
-    clear: (): Promise<unknown> => ipcRenderer.invoke("translations:clear"),
-  },
   /** What there is to restore after a crash, or null. */
   recoveryStatus: (): Promise<unknown> => ipcRenderer.invoke("recovery:status"),
   dismissRecovery: (): Promise<unknown> => ipcRenderer.invoke("recovery:dismiss"),
@@ -161,6 +168,10 @@ contextBridge.exposeInMainWorld("vibechem", {
   /** Hands a problem report to the browser or the mail program. */
   openReport: (target: "github" | "email", report: unknown): Promise<unknown> =>
     ipcRenderer.invoke("problem:open", target, report),
+});
+
+ipcRenderer.on("window:full-screen", (_event, on: unknown) => {
+  document.documentElement.toggleAttribute("data-full-screen", on === true); // index.css `.titlebar`
 });
 
 // The native menu is in the main process; tell it the page's language, now and on every change.

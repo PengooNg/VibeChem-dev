@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/ui/shell/TopBar.tsx — the bar under the title bar (DC-14, plan_phase7.md §2.2):
-// Import data, Open, Save & Export; the progress pill; Auto-run, Run/Stop, CPU · RAM, Settings.
+// the menu bar, then Import data, Open, Save & Export; the progress pill; Auto-run, Run/Stop,
+// CPU and RAM, Settings. One button is filled: Import data while the blocks have no data, else Run.
 // It also autosaves the canvas and shows what went wrong with a project or import action.
 import { useMutation } from "@tanstack/react-query";
 import { FileUp, FolderOpen, Save } from "lucide-react";
@@ -18,10 +19,13 @@ import { SettingsMenu } from "@/settings/SettingsMenu";
 import { type CommandId, COMMANDS, dispatchCommand, useCommandHandled } from "@/state/commands";
 import { useExecution } from "@/state/execution";
 import { useArchive } from "@/state/openAt";
-import { usePipeline } from "@/state/pipeline";
+import { type PipelineNode, usePipeline } from "@/state/pipeline";
 import { flush, newProject, openProject, useAutosave, useProject } from "@/state/project";
 import { Button } from "@/ui/Button";
 import { SplitButton } from "@/ui/SplitButton";
+
+import { PrismArt } from "./BarArt";
+import { MenuBar } from "./MenuBar";
 
 /** "Stopped. Auto-run is now off.", until it is dismissed or Auto-run is on again. */
 export function AutoRunStoppedBanner() {
@@ -50,7 +54,7 @@ export function AutoRunStoppedBanner() {
 }
 
 export interface TopBarProps {
-  /** Show the Jobs list (a click on the progress pill). */
+  /** Show the list of runs (a click on the progress pill). */
   onOpenJobs: () => void;
   /** Open the example data; the menu item is disabled without it. */
   onExampleData?: () => void;
@@ -60,8 +64,13 @@ export interface TopBarProps {
 const blocked = (reason: string | null) =>
   reason === null ? {} : { disabled: true, disabledReason: reason };
 
+/** A Dataset block that holds a dataset. */
+const isFilledDataset = ({ data }: PipelineNode) =>
+  data.blockId === "data.dataset" && Boolean(data.params?.["dataset_id"]);
+
 const shortcutOf = (id: CommandId) => {
-  const shortcut = COMMANDS[id].shortcut?.display;
+  const mac = navigator.userAgent.includes("Mac");
+  const shortcut = COMMANDS[id].shortcut?.display.replace("Ctrl/⌘", mac ? "⌘" : "Ctrl");
   return shortcut === undefined ? {} : { shortcut };
 };
 
@@ -138,152 +147,161 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
 
   const noProject = project === null ? t("execution.refuse.no_project") : null;
   const noPipeline = meta === null ? t("execution.refuse.no_project") : noProject;
+  const hasData = nodes.some(isFilledDataset);
   const noBlocks = noPipeline ?? (nodes.length === 0 ? t("execution.refuse.empty_pipeline") : null);
 
   return (
     <>
-      {/* The bar wraps to a second row rather than clip a button (R101 (i), R127 (c)). */}
-      <div className="bg-surface flex min-h-11 shrink-0 flex-wrap items-center gap-1.5 border-b px-2 py-1.5">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <SplitButton
-            ref={importButton}
-            variant="primary"
-            title={project === null ? t("import.button_disabled") : undefined}
-            disabled={project === null || read.isPending}
-            onClick={importData}
-            menuLabel={t("topbar.import_menu", { defaultValue: "More ways to bring in data" })}
-            items={[
-              {
-                label: t("topbar.import_files", { defaultValue: "Import files…" }),
-                ...shortcutOf("file.import_data"),
-                ...blocked(noProject),
-                onSelect: importData,
-              },
-              {
-                label: predictOpen
-                  ? t("predict.close")
-                  : t("topbar.apply_model", { defaultValue: "Apply a saved model (.vcm)" }),
-                ...blocked(noProject),
-                onSelect: togglePredict,
-              },
-              {
-                label: t("app_menu.example_data", { defaultValue: "Example data" }),
-                separator: true,
-                ...blocked(
-                  noProject ??
-                    (onExampleData === undefined
-                      ? t("topbar.not_available", { defaultValue: "Not available yet" })
-                      : null),
-                ),
-                onSelect: () => {
-                  // As for an import: Cancel gives the focus back to this, not to the menu's item.
-                  importButton.current?.focus();
-                  onExampleData?.();
-                },
-              },
-            ]}
-          >
-            <FileUp aria-hidden size={16} />
-            {t("import.button")}
-          </SplitButton>
-          <SplitButton
-            aria-label={t("project.open")}
-            title={t("project.open")}
-            disabled={pick.isPending}
-            onClick={() => {
-              pickProject("open");
-            }}
-            menuLabel={t("topbar.open_menu", { defaultValue: "More project options" })}
-            menuDisabled={pick.isPending}
-            items={[
-              {
-                label: t("project.open"),
-                ...shortcutOf("file.open_project"),
-                onSelect: () => {
-                  pickProject("open");
-                },
-              },
-              {
-                label: t("project.open_archive"),
-                ...blocked(openingCopy ? t("project.archive_unpacking") : null),
-                onSelect: () => dispatchCommand("file.open_archive"),
-              },
-              {
-                label: t("project.new"),
-                ...shortcutOf("file.new_project"),
-                onSelect: () => {
-                  pickProject("new");
-                },
-              },
-            ]}
-          >
-            <FolderOpen aria-hidden size={16} />
-            {t("topbar.open", { defaultValue: "Open" })}
-          </SplitButton>
-          <SplitButton
-            title={noPipeline ?? undefined}
-            disabled={noPipeline !== null || write.isPending}
-            onClick={savePipeline}
-            menuLabel={t("topbar.save_menu", { defaultValue: "Save and export options" })}
-            items={[
-              {
-                label: t("app_menu.save", { defaultValue: "Save" }),
-                ...shortcutOf("file.save"),
-                ...blocked(noPipeline),
-                onSelect: savePipeline,
-              },
-              {
-                label: t("topbar.save_copy", { defaultValue: "Save project copy (.vcz)" }),
-                ...shortcutOf("file.save_as"),
-                ...blocked(noProject),
-                onSelect: () => dispatchCommand("file.save_as"),
-              },
-              {
-                label: t("toolbar.export_pipeline"),
-                separator: true,
-                ...blocked(noPipeline),
-                onSelect: () => dispatchCommand("file.export_pipeline"),
-              },
-              {
-                label: t("topbar.export_python", { defaultValue: "Export Python script (.py)" }),
-                ...blocked(noBlocks),
-                onSelect: () => dispatchCommand("file.export_python"),
-              },
-              {
-                label: t("toolbar.export_report_html_title"),
-                ...blocked(noBlocks),
-                onSelect: () => dispatchCommand("file.export_report_html"),
-              },
-              {
-                label: t("toolbar.export_report_pdf_title"),
-                ...blocked(noBlocks),
-                onSelect: () => dispatchCommand("file.export_report_pdf"),
-              },
-              {
-                label: t("app_menu.export_model"),
-                separator: true,
-                ...blocked(noPipeline ?? (canExportModel ? null : t("predict.no_model"))),
-                onSelect: () => dispatchCommand("file.export_model"),
-              },
-              {
-                label: t("app_menu.export_figure"),
-                ...blocked(noPipeline ?? (canExportFigure ? null : t("topbar.not_available"))),
-                onSelect: () => dispatchCommand("file.export_figure"),
-              },
-            ]}
-          >
-            <Save aria-hidden size={16} />
-            {t("topbar.save_export", { defaultValue: "Save & Export" })}
-          </SplitButton>
+      {/* The light lies behind both rows: they are positioned, so they are drawn over it. */}
+      <div className="bg-surface relative shrink-0 border-b">
+        <PrismArt />
+        <div className="relative min-h-8">
+          <MenuBar />
         </div>
-        {/* The slot keeps its room, so a run that starts never moves the buttons (C16). */}
-        <div className="flex min-w-28 flex-1 basis-0 justify-center">
-          <ProgressPill onFocusNode={requestFocusNode} onOpenJobs={onOpenJobs} />
-        </div>
-        <div ref={runTools} className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
-          <ExecutionToolbar />
-          <ResourceMeter />
-          <SettingsMenu />
+        {/* The bar wraps to a second row rather than clip a button (R101 (i), R127 (c)). */}
+        <div className="relative flex min-h-11 flex-wrap items-center gap-1.5 px-2 pt-2 pb-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <SplitButton
+              ref={importButton}
+              // The start screen has the filled button while the canvas is empty.
+              variant={nodes.length > 0 && !hasData ? "primary" : "outline"}
+              title={project === null ? t("import.button_disabled") : undefined}
+              disabled={project === null || read.isPending}
+              onClick={importData}
+              menuLabel={t("topbar.import_menu", { defaultValue: "More ways to bring in data" })}
+              items={[
+                {
+                  label: t("import.button"),
+                  ...shortcutOf("file.import_data"),
+                  ...blocked(noProject),
+                  onSelect: importData,
+                },
+                {
+                  label: predictOpen
+                    ? t("predict.close")
+                    : t("topbar.apply_model", { defaultValue: "Apply a saved model (.vcm)" }),
+                  ...blocked(noProject),
+                  onSelect: togglePredict,
+                },
+                {
+                  label: t("app_menu.example_data", { defaultValue: "Example data" }),
+                  separator: true,
+                  ...blocked(
+                    noProject ??
+                      (onExampleData === undefined
+                        ? t("topbar.not_available", { defaultValue: "Not available yet" })
+                        : null),
+                  ),
+                  onSelect: () => {
+                    // As for an import: Cancel gives the focus back to this, not to the menu's item.
+                    importButton.current?.focus();
+                    onExampleData?.();
+                  },
+                },
+              ]}
+            >
+              <FileUp aria-hidden size={16} />
+              {t("import.button")}
+            </SplitButton>
+            <SplitButton
+              aria-label={t("project.open")}
+              title={t("project.open")}
+              disabled={pick.isPending}
+              onClick={() => {
+                pickProject("open");
+              }}
+              menuLabel={t("topbar.open_menu", { defaultValue: "More project options" })}
+              menuDisabled={pick.isPending}
+              items={[
+                {
+                  label: t("project.open"),
+                  ...shortcutOf("file.open_project"),
+                  onSelect: () => {
+                    pickProject("open");
+                  },
+                },
+                {
+                  label: t("project.open_archive"),
+                  ...blocked(openingCopy ? t("project.archive_unpacking") : null),
+                  onSelect: () => dispatchCommand("file.open_archive"),
+                },
+                {
+                  label: t("project.new"),
+                  ...shortcutOf("file.new_project"),
+                  onSelect: () => {
+                    pickProject("new");
+                  },
+                },
+              ]}
+            >
+              <FolderOpen aria-hidden size={16} />
+              {t("topbar.open", { defaultValue: "Open" })}
+            </SplitButton>
+            <SplitButton
+              title={noPipeline ?? undefined}
+              disabled={noPipeline !== null || write.isPending}
+              onClick={savePipeline}
+              menuLabel={t("topbar.save_menu", { defaultValue: "Save and export options" })}
+              items={[
+                {
+                  label: t("app_menu.save", { defaultValue: "Save" }),
+                  ...shortcutOf("file.save"),
+                  ...blocked(noPipeline),
+                  onSelect: savePipeline,
+                },
+                {
+                  label: t("app_menu.save_copy"),
+                  ...shortcutOf("file.save_as"),
+                  ...blocked(noProject),
+                  onSelect: () => dispatchCommand("file.save_as"),
+                },
+                {
+                  label: t("toolbar.export_pipeline"),
+                  separator: true,
+                  ...blocked(noPipeline),
+                  onSelect: () => dispatchCommand("file.export_pipeline"),
+                },
+                {
+                  label: t("toolbar.export_python"),
+                  ...blocked(noBlocks),
+                  onSelect: () => dispatchCommand("file.export_python"),
+                },
+                {
+                  label: t("toolbar.export_report_html"),
+                  ...blocked(noBlocks),
+                  onSelect: () => dispatchCommand("file.export_report_html"),
+                },
+                {
+                  label: t("toolbar.export_report_pdf"),
+                  ...blocked(noBlocks),
+                  onSelect: () => dispatchCommand("file.export_report_pdf"),
+                },
+                {
+                  label: t("app_menu.export_model"),
+                  separator: true,
+                  ...blocked(noPipeline ?? (canExportModel ? null : t("predict.no_model"))),
+                  onSelect: () => dispatchCommand("file.export_model"),
+                },
+                {
+                  label: t("app_menu.export_figure"),
+                  ...blocked(noPipeline ?? (canExportFigure ? null : t("topbar.not_available"))),
+                  onSelect: () => dispatchCommand("file.export_figure"),
+                },
+              ]}
+            >
+              <Save aria-hidden size={16} />
+              {t("topbar.save_export", { defaultValue: "Save & Export" })}
+            </SplitButton>
+          </div>
+          {/* The slot keeps its room, so a run that starts never moves the buttons (C16). */}
+          <div className="flex min-w-28 flex-1 basis-0 justify-center">
+            <ProgressPill onFocusNode={requestFocusNode} onOpenJobs={onOpenJobs} />
+          </div>
+          <div ref={runTools} className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
+            <ExecutionToolbar filled={hasData} />
+            <ResourceMeter />
+            <SettingsMenu />
+          </div>
         </div>
       </div>
       {(actionErrorText !== null || saveErrorText !== null) && (

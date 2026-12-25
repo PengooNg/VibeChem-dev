@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/jobs/ProgressPill.tsx — top-centre Run HUD pill (TASKS.md T4.09b; UI_GUIDE.md
-// §0 C3/C16, §5, §8): live block count, fixed-width tabular clock, optional node bar/ETA, click to
-// focus running block, second click opens Jobs tab, 4 s Done summary, Error click focuses node.
+// §0 C16, §5, §8): the running block and its place in the run, with the block's bar; a click goes to
+// that block, a second one opens the runs. "Done in 5 s" stays 4 s; a failure goes to its block.
 import { AlertCircle, Check } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -10,7 +10,7 @@ import { useBlocks } from "@/library/useBlocks";
 import { usePipeline } from "@/state/pipeline";
 import { useRun } from "@/state/run";
 
-import { pillText, runFailureText } from "./format";
+import { formatSeconds, pillText, runFailureText } from "./format";
 
 const DONE_VISIBLE_MS = 4000;
 const SEARCH_BLOCKS = new Set(["validate.grid_search", "validate.nested_cv"]);
@@ -26,23 +26,8 @@ export function ProgressPill({ onFocusNode, onOpenJobs }: ProgressPillProps) {
   const nodes = usePipeline((s) => s.nodes);
   const runNodes = useRun((s) => s.nodes);
   const blocks = useBlocks().data;
-  const [elapsedS, setElapsedS] = useState(0);
   const [hiddenDoneRunId, setHiddenDoneRunId] = useState<string | null>(null);
   const clickedRunRef = useRef<string | null>(null);
-
-  // Live elapsed clock while running (fixed-width tabular-nums, C16 CLS 0).
-  useEffect(() => {
-    if (hud.kind !== "running" || hud.startedAtMs === null) return;
-    const start = hud.startedAtMs;
-    const tick = () => {
-      setElapsedS(Math.max(0, (Date.now() - start) / 1000));
-    };
-    tick();
-    const id = window.setInterval(tick, 100);
-    return () => {
-      window.clearInterval(id);
-    };
-  }, [hud.kind, hud.startedAtMs]);
 
   // Done summary disappears after 4 s (TASKS.md T4.09b).
   useEffect(() => {
@@ -77,16 +62,17 @@ export function ProgressPill({ onFocusNode, onOpenJobs }: ProgressPillProps) {
   const targetNode = nodes.find((n) => n.id === targetNodeId);
   const targetBlock = blocks?.find((b) => b.block_id === targetNode?.data.blockId);
   const nodeTitle =
-    targetNode?.data.label ??
-    (targetBlock !== undefined ? t(targetBlock.title_key) : t("hud.pipeline"));
+    targetNode?.data.label ?? (targetBlock !== undefined ? t(targetBlock.title_key) : null);
 
   const isDoneHidden = hud.kind === "done" && hiddenDoneRunId === (hud.runId ?? "__done__");
-  const text = isDoneHidden ? null : pillText(hud, nodeTitle, elapsedS, t);
-  // The pill truncates; hovering it shows the whole reason, and Jobs lists it.
-  const reason =
+  const text = isDoneHidden ? null : pillText(hud, nodeTitle, t);
+  // The pill truncates; hovering it shows the whole reason, or the time left.
+  const detail =
     hud.kind === "error" && hud.failure !== null
       ? runFailureText(hud.failure, hud.failedNodeId !== null, t)
-      : undefined;
+      : hud.kind === "running" && hud.etaS !== null && hud.etaS > 0 // 0 s: one stage ends, not the run
+        ? t("jobs.eta", { time: formatSeconds(hud.etaS) })
+        : (text ?? undefined);
 
   return (
     // Never `shrink-0`: the pill truncates in its own flex slot and never covers the top bar
@@ -100,7 +86,7 @@ export function ProgressPill({ onFocusNode, onOpenJobs }: ProgressPillProps) {
         <button
           type="button"
           data-testid="progress-pill"
-          title={reason}
+          title={detail}
           onClick={() => {
             if (hud.kind === "running") {
               const runKey = hud.runId ?? "__running__";
@@ -122,12 +108,6 @@ export function ProgressPill({ onFocusNode, onOpenJobs }: ProgressPillProps) {
               : "border-border text-foreground"
           }`}
         >
-          {hud.kind === "running" && (
-            <span
-              aria-hidden
-              className="bg-primary size-2 shrink-0 rounded-full motion-safe:animate-pulse"
-            />
-          )}
           {hud.kind === "done" && <Check aria-hidden size={13} className="text-primary shrink-0" />}
           {hud.kind === "error" && (
             <AlertCircle aria-hidden size={13} className="text-state-error shrink-0" />

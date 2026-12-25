@@ -27,7 +27,7 @@ it("says that the copy is unpacked, and no second one can be started meanwhile",
   act(() => {
     useArchive.setState({ step: "unpacking" });
   });
-  expect(screen.getByRole("status").textContent).toMatch(/^Unpacking the project copy/);
+  expect(screen.getByRole("status").textContent).toMatch(/^Opening the project copy/);
   expect(screen.queryByRole("button")).toBeNull();
 });
 

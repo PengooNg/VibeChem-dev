@@ -122,8 +122,8 @@ describe("App", () => {
   it("shows a failed run start under the app bar until it is dismissed", () => {
     useExecution.setState({ error: new EngineRequestError(500) });
     renderApp();
-    expect(screen.getByRole("alert").querySelector("span")?.textContent).toBe(
-      "The engine returned an error (HTTP 500).",
+    expect(screen.getByRole("alert").querySelector("span")?.textContent).toContain(
+      "could not do this",
     );
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByRole("alert")).toBeNull();
@@ -166,7 +166,7 @@ describe("App", () => {
     const panel = screen.getByRole("dialog", { name: "SNV" });
     // Both float inside the canvas's own box.
     expect(panel.closest("main")).not.toBeNull();
-    fireEvent.click(within(panel).getByRole("button", { name: "Open the docs of this block" }));
+    fireEvent.click(within(panel).getByRole("button", { name: "Help for this block" }));
     expect(screen.getByRole("tab", { name: "Docs" }).getAttribute("aria-selected")).toBe("true");
     fireEvent.click(within(panel).getByRole("button", { name: "Open in a separate window" }));
     await waitFor(() => {
@@ -241,31 +241,6 @@ describe("App", () => {
     expect(useExecution.getState().refusalKey).toBeNull();
   });
 
-  it("tells the panel of a model block how much it computes", async () => {
-    engine.datasets = [
-      { dataset_id: "ds_1", n_samples: 60, n_variables: 700, axis: {}, outputs: [] },
-    ].map((d) => ({ ...d, y_columns: [], factor_columns: [], metadata_columns: [] }));
-    useProject.setState({ project: { project_id: "prj_1" } as never });
-    renderApp();
-    await waitFor(() => {
-      expect(useTabs.getState().open).toEqual([]);
-    });
-    act(() => {
-      usePipeline.setState({
-        nodes: ["data.dataset", "model.pls"].map((blockId, i) => ({
-          id: `nd_${String(i + 1)}`,
-          type: "library",
-          position: { x: 0, y: 0 },
-          data: { blockId, params: blockId === "data.dataset" ? { dataset_id: "ds_1" } : {} },
-        })),
-        edges: [{ id: "eg_1", source: "nd_1", target: "nd_2" }],
-      });
-      openBlockPanel("nd_2");
-    });
-    expect(await screen.findByText("Values to compute")).toBeTruthy();
-    expect(screen.getByText("42,000")).toBeTruthy();
-  });
-
   it("does not show an empty-canvas import error in another project", async () => {
     useProject.setState({ project: { project_id: "prj_1" } as never });
     renderApp();
@@ -283,7 +258,7 @@ describe("App", () => {
     const bar = screen.getByRole("banner");
     fireEvent.click(within(bar).getByRole("button", { name: "Import data" }));
     const openAlert = await within(bar).findByRole("alert");
-    expect(openAlert.textContent).toContain("Cannot reach the engine");
+    expect(openAlert.textContent).toContain("not responding");
 
     // A save failure that arrives later is shown next to the import error, never hidden behind it.
     act(() => {
@@ -291,16 +266,14 @@ describe("App", () => {
     });
     const alerts = within(bar).getAllByRole("alert");
     expect(alerts).toHaveLength(2);
-    expect(alerts[0]?.textContent).toContain("Cannot reach the engine");
-    expect(alerts[1]?.textContent).toBe("The engine returned an error (HTTP 500).");
+    expect(alerts[0]?.textContent).toContain("not responding");
+    expect(alerts[1]?.textContent).toContain("could not do this");
 
     fireEvent.click(within(bar).getByRole("button", { name: "Dismiss" }));
     await waitFor(() => {
-      expect(within(bar).queryByText(/Cannot reach the engine/)).toBeNull();
+      expect(within(bar).queryByText(/not responding/)).toBeNull();
     });
-    expect(within(bar).getByRole("alert").textContent).toBe(
-      "The engine returned an error (HTTP 500).",
-    );
+    expect(within(bar).getByRole("alert").textContent).toContain("could not do this");
   });
 
   it("shows the import window in focus mode, and its read error only there", async () => {
@@ -332,7 +305,7 @@ describe("App", () => {
       openChangeDataSource("nd_1");
     });
     const dialog = await screen.findByRole("dialog", { name: "Change data source" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Import new source…" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Import other data…" }));
     expect(await screen.findByRole("dialog", { name: "Import data" })).toBeDefined();
     expect(screen.queryByRole("dialog", { name: "Change data source" })).toBeNull();
     expect(useImport.getState().pending).toMatchObject({
@@ -357,15 +330,15 @@ describe("App", () => {
 
   it("opens the figure composer in a dialog from File → Export → Figures, and closes it on Esc", () => {
     renderApp();
-    expect(screen.queryByRole("dialog", { name: "Figure composer" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Save a figure" })).toBeNull();
     act(() => {
       expect(dispatchCommand("file.export_figure")).toBe(true);
     });
-    const dialog = screen.getByRole("dialog", { name: "Figure composer" });
+    const dialog = screen.getByRole("dialog", { name: "Save a figure" });
     // The hint names the button and the tab as they are labelled (audit F24).
     expect(within(dialog).getByText(/“Add to figure” in the Results tab/)).toBeDefined();
     fireEvent.keyDown(within(dialog).getByRole("button", { name: "Close" }), { key: "Escape" });
-    expect(screen.queryByRole("dialog", { name: "Figure composer" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Save a figure" })).toBeNull();
   });
 
   it("starts the figure composer with the plot of the selected block (audit F24)", async () => {
@@ -400,7 +373,7 @@ describe("App", () => {
     act(() => {
       dispatchCommand("file.export_figure");
     });
-    const dialog = screen.getByRole("dialog", { name: "Figure composer" });
+    const dialog = screen.getByRole("dialog", { name: "Save a figure" });
     expect(await within(dialog).findByText("Drift")).toBeDefined();
     expect(within(dialog).getAllByRole("listitem")).toHaveLength(1);
     useRun.setState(useRun.getInitialState(), true);
@@ -484,9 +457,7 @@ describe("App", () => {
     act(() => {
       dispatchCommand("help.report_problem");
     });
-    expect(
-      await screen.findByRole("dialog", { name: "Report a problem or send feedback" }),
-    ).toBeTruthy();
+    expect(await screen.findByRole("dialog", { name: "Report a problem" })).toBeTruthy();
   });
 
   it("restores the project of a crashed session and keeps track of where the user is", async () => {
@@ -500,7 +471,7 @@ describe("App", () => {
       setRecoveryPlace,
     } as never;
     renderApp();
-    fireEvent.click(await screen.findByRole("button", { name: "Restore" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Restore my work" }));
     await waitFor(() => expect(dismissRecovery).toHaveBeenCalledOnce());
     expect(useProject.getState().project?.path).toBe("/projects/a");
     expect(setRecoveryPlace).toHaveBeenLastCalledWith({

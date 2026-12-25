@@ -32,14 +32,12 @@ describe("jobs/format", () => {
     expect(jobPercent("failed", 2, 4)).toBe(50);
   });
 
-  it("counts the blocks of a finished run: 1 block, 2 blocks, never 0 blocks (F-14)", () => {
+  it("says that a run is done, and how long it took when that is worth a word", () => {
     const t = i18n.t.bind(i18n);
-    const done = { ...EMPTY_HUD, kind: "done" as const, durationS: 0.1 };
-    expect(pillText(done, "", 0, t)).toBe("Done · 00:00.1");
-    expect(pillText({ ...done, doneNodes: ["a"] }, "", 0, t)).toBe("Done · 1 block · 00:00.1");
-    expect(pillText({ ...done, doneNodes: ["a", "b"] }, "", 0, t)).toBe(
-      "Done · 2 blocks · 00:00.1",
-    );
+    const done = { ...EMPTY_HUD, kind: "done" as const };
+    expect(pillText({ ...done, durationS: 0.1 }, null, t)).toBe("Done");
+    expect(pillText({ ...done, durationS: 5.1 }, null, t)).toBe("Done in 5 s");
+    expect(pillText({ ...done, durationS: 135 }, null, t)).toBe("Done in 2 min 15 s");
   });
 
   it("shows why a run failed when no block did (R124)", () => {
@@ -50,8 +48,8 @@ describe("jobs/format", () => {
       params: {},
     };
     const hud = { ...EMPTY_HUD, kind: "error" as const, failure };
-    expect(pillText(hud, "PLS", 0, t)).toMatch(/^Out of memory/);
-    expect(pillText({ ...hud, failedNodeId: "nd_pls" }, "PLS", 0, t)).toBe("Stopped at PLS");
+    expect(pillText(hud, "PLS", t)).toMatch(/out of memory/i);
+    expect(pillText({ ...hud, failedNodeId: "nd_pls" }, "PLS", t)).toBe("Stopped at PLS");
   });
 
   it("formats ETA and duration seconds cleanly", () => {
@@ -61,7 +59,7 @@ describe("jobs/format", () => {
     expect(formatSeconds(0)).toBe("0 s");
     expect(formatSeconds(0.4)).toBe("< 1 s");
     expect(formatSeconds(41)).toBe("41 s");
-    expect(formatSeconds(135)).toBe("2m 15s");
-    expect(formatSeconds(3665)).toBe("1h 01m");
+    expect(formatSeconds(135)).toBe("2 min 15 s");
+    expect(formatSeconds(3665)).toBe("1 h 1 min");
   });
 });

@@ -6,7 +6,6 @@
 import { tableFromIPC, Type } from "apache-arrow";
 
 import type { ProfilesBridge } from "@/hints/profilesState";
-import type { TranslationOverride } from "@/i18n";
 import type { RecoveryInfo } from "@/shell/CrashRecoveryBanner";
 
 import type { components, paths } from "./schema";
@@ -19,6 +18,18 @@ export interface EngineConnection {
 
 /** What can be shown in a window of its own (main/popout.ts). */
 export type PopoutKind = "data" | "results" | "panel";
+
+/** One entry of the menu bar the page draws (main/menu.ts `PageMenuItem`). */
+export interface AppMenuItem {
+  /** Absent on a separator. */
+  id?: string;
+  type: "normal" | "separator" | "checkbox" | "radio";
+  label: string;
+  shortcut?: string;
+  enabled: boolean;
+  checked: boolean;
+  submenu?: AppMenuItem[];
+}
 
 declare global {
   interface Window {
@@ -84,13 +95,6 @@ declare global {
       openDownloadPage?(): Promise<void>;
       /** Run and node ids for Help → Copy diagnostics. */
       setRunContext?(context: { run_ids: string[]; node_ids: string[] }): void;
-      /** The user's translation file (main/translations.ts). */
-      translations?: {
-        /** `language` is the one on screen; null when cancelled, rejects on a file it cannot use. */
-        pickAndLoad(language: string): Promise<TranslationOverride | null>;
-        get(): Promise<TranslationOverride | null>;
-        clear(): Promise<void>;
-      };
       /** Named sets of defaults (main/profiles.ts). */
       profiles?: ProfilesBridge;
       /** What there is to restore after a crash, or null (main/crashRecovery.ts). */
@@ -114,6 +118,10 @@ declare global {
       saveSettings?(patch: Record<string, unknown>): Promise<void>;
       /** Calls `listener` for each command picked in the native menu; returns the unsubscribe. */
       onMenuCommand?(listener: (command: unknown) => void): () => void;
+      /** Calls `listener` with the menu to draw, now and after every change (Windows, Linux). */
+      onAppMenu?(listener: (menu: AppMenuItem[]) => void): () => void;
+      /** Does what a click on this item of the native menu does. */
+      pickMenuItem?(id: string): void;
       /** What the native menu shows (state/commands.ts). */
       syncMenuState?(state: {
         enabled: Record<string, boolean>;

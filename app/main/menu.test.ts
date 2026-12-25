@@ -13,6 +13,8 @@ import {
   type MenuDynamicState,
   menuState,
   menuTemplate,
+  pageMenu,
+  type PageMenuItem,
 } from "./menu";
 
 const noop = () => undefined;
@@ -245,8 +247,8 @@ describe("menuTemplate", () => {
     const exportItems = (exportItem?.submenu ?? []) as MenuItemConstructorOptions[];
     expect(exportItems.map((item) => [item.id, item.label])).toEqual(
       expect.arrayContaining([
-        ["file.export_model", "Model (.vcm)…"],
-        ["file.export_figure", "Figures…"],
+        ["file.export_model", "Export model (.vcm)…"],
+        ["file.export_figure", "Export figures…"],
       ]),
     );
     click(itemOf("file.export_model", { command }));
@@ -281,7 +283,7 @@ describe("menuTemplate", () => {
       ["window.focus_popout:data", "Data"],
       ["window.focus_popout:results", "Results"],
       ["window.focus_popout:panel", "Block panel"],
-      ["window.bring_all_back", "Bring all back"],
+      ["window.bring_all_back", "Bring all windows back"],
       ["window.close", "Close window"],
     ]);
     expect(
@@ -301,6 +303,40 @@ describe("menuTemplate", () => {
     expect(isMenuLanguage("fr")).toBe(false);
     expect(isMenuLanguage("toString")).toBe(false);
     expect(isMenuLanguage(undefined)).toBe(false);
+  });
+});
+
+describe("pageMenu", () => {
+  const entries = (items: PageMenuItem[]): PageMenuItem[] =>
+    items.flatMap((item) => [item, ...entries(item.submenu ?? [])]);
+  const state: MenuDynamicState = {
+    enabled: { "run.auto_run": true, "edit.undo": true },
+    checked: { "run.auto_run": true },
+    undoLabel: "Undo delete R&D",
+    cores: { current: 2, max: 4 },
+  };
+
+  it("is plain data with a different id for every item that can be picked", () => {
+    const menu = pageMenu(menuTemplate("en", "win32", true, actions(), state));
+    expect(structuredClone(menu)).toEqual(menu);
+    const ids = entries(menu)
+      .filter((item) => item.type !== "separator")
+      .map((item) => item.id);
+    expect(ids).not.toContain(undefined);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("carries the label, shortcut, state and submenu the native menu shows", () => {
+    const all = entries(pageMenu(menuTemplate("en", "win32", true, actions(), state)));
+    const item = (id: string) => all.find((entry) => entry.id === id);
+    expect(item("edit.undo")).toMatchObject({ label: "Undo delete R&D", shortcut: "Ctrl+Z" });
+    expect(item("run.auto_run")).toMatchObject({ type: "checkbox", checked: true, enabled: true });
+    expect(item("run.all")?.enabled).toBe(false);
+    expect(item("run.cores")?.submenu?.map((n) => n.checked)).toEqual([false, true, false, false]);
+    // Electron gives its own items their shortcut; the page has to be told.
+    expect(item("view.zoom_in")?.shortcut).toBe("Ctrl++");
+    expect(item("view.full_screen")?.shortcut).toBe("F11");
+    expect(item("edit.delete")?.shortcut).toBe("Del");
   });
 });
 

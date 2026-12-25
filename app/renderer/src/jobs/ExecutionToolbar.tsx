@@ -38,7 +38,7 @@ function Tipped({ tip, children }: { tip: string; children: ReactNode }) {
 }
 
 /** One button element in both states, so the keyboard focus stays on it through the change. */
-function RunStopButton() {
+function RunStopButton({ filled }: { filled: boolean }) {
   const { t } = useTranslation();
   const reduced = useReducedMotion();
   const canRun = useProject((s) => s.project !== null);
@@ -54,7 +54,7 @@ function RunStopButton() {
       )}
     >
       <Button
-        variant="primary"
+        variant={filled || running ? "primary" : "outline"}
         aria-label={label}
         disabled={disabled}
         onClick={(event) => {
@@ -64,7 +64,7 @@ function RunStopButton() {
           else void cancelActiveRun();
         }}
         // `text-primary-foreground` is white by day; at night the red is light and needs dark text.
-        className={`relative min-w-[4.5rem] overflow-hidden ${running ? "bg-state-error" : ""}`}
+        className={`relative min-w-20 justify-center overflow-hidden ${running ? "bg-state-error" : ""}`}
       >
         <AnimatePresence initial={false} mode="popLayout">
           <motion.span
@@ -84,20 +84,21 @@ function RunStopButton() {
   );
 }
 
-export function ExecutionToolbar() {
+/** `filled`: Run is the main action of the window. */
+export function ExecutionToolbar({ filled = true }: { filled?: boolean }) {
   const { t } = useTranslation();
   const autoRun = useExecution((s) => s.autoRun);
   const setAutoRunEnabled = useExecution((s) => s.setAutoRunEnabled);
   return (
     <Tooltip.Provider delayDuration={400} skipDelayDuration={150}>
       <div role="toolbar" aria-label={t("toolbar.label")} className="flex items-center gap-1.5">
-        <Tipped tip={t(autoRun ? "toolbar.auto_run_on" : "toolbar.auto_run_off")}>
+        <Tipped tip={t("toolbar.tip.auto_run")}>
           <label className="flex cursor-pointer items-center gap-1.5 text-xs font-medium whitespace-nowrap">
             <Switch checked={autoRun} onCheckedChange={setAutoRunEnabled} />
             {t("toolbar.auto_run", { defaultValue: "Auto-run" })}
           </label>
         </Tipped>
-        <RunStopButton />
+        <RunStopButton filled={filled} />
       </div>
     </Tooltip.Provider>
   );
