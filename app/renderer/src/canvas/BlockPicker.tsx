@@ -9,11 +9,14 @@ import { Command } from "cmdk";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { groupBlocks } from "@/library/groupBlocks";
+import { groupBlocks, GROUPS_SECTION, type LibraryItem } from "@/library/groupBlocks";
+import { GROUP_ICONS, groupEntryId, groupKindOf } from "@/library/groupEntries";
 import type { BlockSummary } from "@/library/useBlocks";
 import { cn } from "@/ui/utils";
 
 import { BlockGlyph } from "./glyphs/Glyph";
+import { EXEC_KINDS } from "./selectionActions";
+import { useReturnFocus } from "./shortcuts";
 
 /** A palette command other than adding a block. */
 export interface PaletteCommand {
@@ -28,7 +31,10 @@ interface BlockPickerProps {
   /** The blocks offered, already filtered by the caller (compatible ports). */
   blocks: readonly BlockSummary[];
   commands?: readonly PaletteCommand[];
-  onPick: (blockId: string) => void;
+  /** Offer the "Best of", "One of" and "All of" groups as well. */
+  withGroups?: boolean;
+  /** Gets the id of the block, or of the library entry of a group (`groupEntryId`). */
+  onPick: (entryId: string) => void;
   onClose: () => void;
   /** Where it opens, in the canvas box. */
   style: CSSProperties;
@@ -39,8 +45,24 @@ const ITEM =
 const HEADING =
   "[&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-semibold";
 
-export function BlockPicker({ label, blocks, commands, onPick, onClose, style }: BlockPickerProps) {
+function EntryIcon({ id }: { id: string }) {
+  const kind = groupKindOf(id);
+  if (kind === null) return <BlockGlyph blockId={id} size={20} />;
+  const Icon = GROUP_ICONS[kind];
+  return <Icon aria-hidden size={20} strokeWidth={1.5} className="shrink-0 text-(--block-split)" />;
+}
+
+export function BlockPicker({
+  label,
+  blocks,
+  commands,
+  withGroups = false,
+  onPick,
+  onClose,
+  style,
+}: BlockPickerProps) {
   const { t, i18n } = useTranslation();
+  useReturnFocus();
   const [query, setQuery] = useState("");
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -53,15 +75,29 @@ export function BlockPicker({ label, blocks, commands, onPick, onClose, style }:
     };
   }, [onClose]);
 
-  const groups = groupBlocks(
-    blocks.map((block) => ({
+  const entries = blocks.map((block): LibraryItem => {
+    // The name on the card, such as PLSR, finds the block too.
+    const shortKey = `${block.title_key.replace(/\.title$/, "")}.short_title`;
+    return {
       blockId: block.block_id,
       blockClass: block.block_class,
       classLabel: t(`library.class.${block.block_class}`, { defaultValue: block.block_class }),
       title: t(block.title_key),
+      ...(i18n.exists(shortKey) ? { shortTitle: t(shortKey) } : {}),
       tip: t(block.tooltip_key),
       aliases: t(block.search_key, { defaultValue: "" }),
-    })),
+    };
+  });
+  const groupEntries = EXEC_KINDS.map((kind): LibraryItem => ({
+    blockId: groupEntryId(kind),
+    blockClass: GROUPS_SECTION,
+    classLabel: t("library.groups"),
+    title: t(`canvas.exec_group.${kind}`),
+    tip: t(`library.group_tip.${kind}`),
+    aliases: "",
+  }));
+  const groups = groupBlocks(
+    withGroups ? [...entries, ...groupEntries] : entries,
     query,
     i18n.language,
   );
@@ -129,7 +165,7 @@ export function BlockPicker({ label, blocks, commands, onPick, onClose, style }:
                   }}
                   className={ITEM}
                 >
-                  <BlockGlyph blockId={item.blockId} size={20} />
+                  <EntryIcon id={item.blockId} />
                   <span className="min-w-0">{item.title}</span>
                 </Command.Item>
               ))}

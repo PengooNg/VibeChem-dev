@@ -24,7 +24,13 @@ import { temporal } from "zundo";
 import { create } from "zustand";
 
 import type { Schemas } from "@/api/client";
-import { type Compatibility, matchingPort, outputPorts, refusal } from "@/canvas/connection";
+import {
+  type Compatibility,
+  matchingPort,
+  outputPorts,
+  refusal,
+  typesMatch,
+} from "@/canvas/connection";
 import type { PillView } from "@/canvas/stage7/PillNodeShell";
 import type { ProfileSettings } from "@/hints/profilesState";
 import type { BlockSummary } from "@/library/useBlocks";
@@ -94,7 +100,10 @@ interface PipelineState {
   next: number;
   /** Add a block at `position` (canvas coordinates), or in the next grid slot; returns its id. */
   add: (blockId: string, position?: XYPosition) => string;
-  /** Copy blocks and the edges between them a little lower right; the copies become the selection. */
+  /**
+   * Copy blocks, whole executable groups and the edges between them a little lower right; the copies
+   * become the selection. A group is copied with all its blocks, or by its id.
+   */
   duplicate: (ids: readonly string[]) => void;
   /** Move blocks to new positions in one undo entry (align, distribute). */
   place: (positions: Readonly<Record<string, XYPosition>>) => void;
@@ -134,6 +143,18 @@ interface PipelineState {
    */
   addExecGroup: (kind: ExecGroup["kind"], ids: readonly string[]) => string;
   setExecGroup: (groupId: string, patch: { members?: string[]; folded?: boolean }) => void;
+  /** Turn a group into another kind, unless one of its blocks may not stand in that one. */
+  setExecGroupKind: (groupId: string, kind: ExecGroup["kind"]) => void;
+  /**
+   * Tie two members of a "Best of" in this order, or untie them when they are. A member follows one
+   * other at most, so the new tie takes the place of those in its way. Wires between members, which
+   * the engine reads as ties, become ties here; `isMainInput` tells them from other wires.
+   */
+  toggleTie: (
+    groupId: string,
+    tie: readonly [first: string, second: string],
+    isMainInput?: (edge: Edge) => boolean,
+  ) => void;
   /** Set options of an executable group; those its kind does not have are left out. */
   setExecGroupSettings: (groupId: string, patch: ExecGroupSettings) => void;
   /** Take an executable group away; its members stay. */
@@ -382,6 +403,26 @@ export const withInnerFolds = (tests: readonly ValidationTest[], id: string): Va
       : test,
   );
 
+/** Library entries of the kinds of test: `test:<type>`. */
+const TEST_ENTRY = "test:";
+/** The type of test a library entry stands for; `null` for anything else. */
+export function testTypeOf(entryId: string): string | null {
+  const type = entryId.slice(TEST_ENTRY.length);
+  const isTest = Object.hasOwn(TEST_BLOCKS, type) || type === "from_column";
+  return entryId.startsWith(TEST_ENTRY) && isTest ? type : null;
+}
+
+/** `tests` and one more; `chooses`: something is open on the way, so it gets folds inside. */
+function withTest(
+  tests: readonly ValidationTest[],
+  type: string,
+  chooses: boolean,
+): ValidationTest[] {
+  const id = freshTestId(tests);
+  const all = [...tests, { id, type, params: type === "kfold" ? { k: 5 } : {} }];
+  return chooses && type !== "permutation" ? withInnerFolds(all, id) : all;
+}
+
 /** How many values a `try` entry stands for: a list, or a range with both ends. */
 export function tryCount(raw: unknown): number {
   if (Array.isArray(raw)) return new Set(raw.map((v) => JSON.stringify(v))).size;
@@ -477,6 +518,66 @@ function mayJoin(id: string, group: ExecGroup, groups: readonly ExecGroup[]): bo
   );
 }
 
+/** May a group become one of this kind? Its blocks decide: models stand in a "One of" only. */
+export const canBeKind = (
+  groupId: string,
+  kind: ExecGroup["kind"],
+  { nodes, execGroups }: Pick<PipelineState, "nodes" | "execGroups">,
+): boolean => {
+  const leaves = leavesOf(groupId, execGroups);
+  return nodes.filter((n) => leaves.includes(n.id)).every((n) => fitsExecGroup(kind, n, []));
+};
+
+/** Would `id` in `group` make a third level? */
+export const tooDeep = (id: string, group: ExecGroup, groups: readonly ExecGroup[]): boolean => {
+  const inner = groups.find((g) => g.group_id === id);
+  return inner !== undefined && (isInside(group, groups) || holdsGroup(inner, groups));
+};
+
+/** May this block or group join `group`, as far as its blocks and the two levels allow? */
+export function canJoin(
+  id: string,
+  group: ExecGroup,
+  { nodes, execGroups }: Pick<PipelineState, "nodes" | "execGroups">,
+): boolean {
+  if (tooDeep(id, group, execGroups)) return false;
+  const parent = parentGroup(group.group_id, execGroups);
+  const around = parent === null ? [group] : [group, parent];
+  const own = leavesOf(id, execGroups);
+  const all = leavesOf((parent ?? group).group_id, execGroups);
+  const mates = nodes.filter((n) => all.includes(n.id) && !own.includes(n.id));
+  return nodes
+    .filter((n) => own.includes(n.id))
+    .every((n) => around.every((g) => fitsExecGroup(g.kind, n, mates)));
+}
+
+/** The wires between two members of a group, with the members they join. */
+function wiresInside(group: ExecGroup, groups: readonly ExecGroup[], edges: readonly Edge[]) {
+  const memberOf = new Map(
+    (group.members ?? []).flatMap((m) => leavesOf(m, groups).map((leaf) => [leaf, m] as const)),
+  );
+  return edges.flatMap((edge) => {
+    const [first, second] = [memberOf.get(edge.source), memberOf.get(edge.target)];
+    if (first === undefined || second === undefined || first === second) return [];
+    return [{ edge, tie: [first, second] as [string, string] }];
+  });
+}
+
+/** What a "Best of" keeps in order: its ties, and the wires between its members, which say the same. */
+export function tiesOf(
+  group: ExecGroup,
+  groups: readonly ExecGroup[],
+  edges: readonly Edge[],
+  isMainInput: (edge: Edge) => boolean = () => true,
+): [string, string][] {
+  if (group.kind !== "best_of") return [];
+  const wired = wiresInside(group, groups, edges).filter(({ edge }) => isMainInput(edge));
+  const all = [...(group.ties ?? []), ...wired.map(({ tie }) => tie)] as [string, string][];
+  return all.filter(
+    ([a, b], i) => all.findIndex(([first, second]) => first === a && second === b) === i,
+  );
+}
+
 /** The visual groups after these blocks went into an executable group: the file allows one only. */
 function withoutBlocks(groups: Group[], ids: readonly string[]): Group[] {
   const gone = new Set(ids);
@@ -517,6 +618,34 @@ function unitsOf(
     return { units: [], host: null };
   }
   return { units: [...new Set(units)], host: null };
+}
+
+/**
+ * The members, in their order, of a new group of this kind round the blocks `ids`; `leaves` are their
+ * blocks, `host` is the group the new one goes into, if any.
+ */
+export function membersFor(
+  kind: ExecGroup["kind"],
+  ids: readonly string[],
+  nodes: readonly PipelineNode[],
+  groups: readonly ExecGroup[],
+): { members: string[]; leaves: PipelineNode[]; host: ExecGroup | null } {
+  const { units, host } = unitsOf(ids, nodes, groups);
+  const axis = kind === "one_of" ? "y" : "x"; // one above the other, else side by side
+  const blocksOf = (unit: string) => {
+    const own = leavesOf(unit, groups);
+    return nodes.filter((n) => own.includes(n.id));
+  };
+  const startOf = (unit: string) => Math.min(...blocksOf(unit).map((n) => n.position[axis]));
+  const members: string[] = [];
+  const leaves: PipelineNode[] = [];
+  for (const unit of units.sort((a, b) => startOf(a) - startOf(b))) {
+    const blocks = blocksOf(unit);
+    if (!blocks.every((n) => fitsExecGroup(kind, n, leaves))) continue;
+    members.push(unit);
+    leaves.push(...blocks);
+  }
+  return { members, leaves, host };
 }
 
 /** The groups without one of them; its members go to the group round it. */
@@ -578,6 +707,165 @@ export function openChoices(
   };
 }
 
+/** Does a group stand for more than one way? An "All of" does when something inside it does. */
+function isOpenGroup(id: string, s: Pick<Drawn, "nodes" | "execGroups">): boolean {
+  const group = s.execGroups.find((g) => g.group_id === id);
+  if (group === undefined) {
+    const tried = s.nodes.find((n) => n.id === id)?.data.tryParams;
+    return Object.keys(tried ?? {}).length > 0;
+  }
+  return group.kind !== "all_of" || (group.members ?? []).some((m) => isOpenGroup(m, s));
+}
+const hasOpenGroup = (nodeId: string, s: Pick<Drawn, "nodes" | "edges" | "execGroups">) =>
+  openChoices(nodeId, s).groups.some((id) => isOpenGroup(id, s));
+
+/** Does a test of this type at this Validation block need folds inside, which choose? */
+function needsInner(nodeId: string, type: string, s: Drawn): boolean {
+  if (hasOpenGroup(nodeId, s) || openChoices(nodeId, s).tried.length > 0) return true;
+  // A test set cannot choose, not even the number of latent variables.
+  const lv = (id: string) => LV_MODELS.has(s.nodes.find((n) => n.id === id)?.data.blockId ?? "");
+  return (
+    type === "test_set" &&
+    chainedEdges(s.edges, s.execGroups).some((e) => e.target === nodeId && lv(e.source))
+  );
+}
+
+/** Add a test to a Validation block; `false` for a second test set, which the engine refuses. */
+export function addTest(nodeId: string, type: string): boolean {
+  const s = usePipeline.getState();
+  const node = s.nodes.find((n) => n.id === nodeId);
+  if (node === undefined) return false;
+  const tests = testsOf(node.data);
+  if (type === "test_set" && tests.some((test) => test.type === type)) return false;
+  s.setTests(nodeId, withTest(tests, type, needsInner(nodeId, type, s)));
+  return true;
+}
+
+/**
+ * Make `type` what a new Validation block runs. A permutation test measures no error, so it stands
+ * beside the folds the block starts with.
+ */
+export function startWithTest(nodeId: string, type: string): void {
+  const s = usePipeline.getState();
+  const node = s.nodes.find((n) => n.id === nodeId);
+  if (node === undefined) return;
+  const first = type === "permutation" ? testsOf(node.data) : [];
+  s.setTests(nodeId, withTest(first, type, needsInner(nodeId, type, s)));
+}
+
+/**
+ * The blocks after new wires: a Validation block that now has a group to choose for, and still has the
+ * one fold test it came with, gets folds inside it. The same folds must not choose and judge (§6.3).
+ */
+function withInnerWhereOpen(s: Drawn, edges: Edge[]): PipelineNode[] {
+  const starts = [DEFAULT_TESTS, defaultTests() ?? DEFAULT_TESTS].map((t) => JSON.stringify(t));
+  const nested = (n: PipelineNode): PipelineNode => {
+    if (n.data.blockId !== VALIDATION_BLOCK) return n;
+    const tests = testsOf(n.data);
+    const [test] = tests;
+    if (test === undefined || !starts.includes(JSON.stringify(tests))) return n;
+    if (hasOpenGroup(n.id, s) || !hasOpenGroup(n.id, { ...s, edges })) return n;
+    return { ...n, data: { ...n.data, tests: toFile(withInnerFolds(tests, test.id)) } };
+  };
+  const nodes = s.nodes.map(nested);
+  return nodes.some((n, i) => n !== s.nodes[i]) ? nodes : s.nodes;
+}
+
+/** The input a group feeds: the first one of a block. */
+export const mainInput = (blockId: string, blocks: readonly BlockSummary[]): string =>
+  blocks.find((b) => b.block_id === blockId)?.inputs[0]?.port_id ?? "";
+/** The output a group passes on: the model of a model, the spectra of a step. */
+export function mainOutput(blockId: string, blocks: readonly BlockSummary[]): string {
+  const outputs = blocks.find((b) => b.block_id === blockId)?.outputs ?? [];
+  const type = isModel(blockId) ? "Model" : "Spectra";
+  return (outputs.find((p) => p.port_type === type) ?? outputs[0])?.port_id ?? "";
+}
+
+/** The handles of the frame of a group; a wire keeps them while the group is empty. */
+export const GROUP_PORTS = { in: "in", out: "out" } as const;
+
+/**
+ * A wire drawn to or from the frame of a group, with the block that stands for the group there: the
+ * first one takes what enters, the last one gives what leaves. An empty group keeps the wire itself.
+ */
+export function anchorWire(
+  wire: Connection,
+  { nodes, execGroups }: Pick<Drawn, "nodes" | "execGroups">,
+  blocks: readonly BlockSummary[],
+): Connection {
+  const isGroup = (id: string) => execGroups.some((g) => g.group_id === id);
+  const blockId = (id: string) => nodes.find((n) => n.id === id)?.data.blockId ?? "";
+  const next = { ...wire };
+  if (isGroup(wire.source)) {
+    const leaf = leavesOf(wire.source, execGroups).at(-1);
+    next.source = leaf ?? wire.source;
+    next.sourceHandle = leaf === undefined ? GROUP_PORTS.out : mainOutput(blockId(leaf), blocks);
+  }
+  if (isGroup(wire.target)) {
+    const [leaf] = leavesOf(wire.target, execGroups);
+    next.target = leaf ?? wire.target;
+    next.targetHandle = leaf === undefined ? GROUP_PORTS.in : mainInput(blockId(leaf), blocks);
+  }
+  return next;
+}
+
+/**
+ * The wires after blocks went into or out of groups: what entered or left a group still does, at a
+ * block that is in it now. `before`: the groups until then.
+ */
+export function reanchored(
+  { nodes, edges, execGroups }: Pick<Drawn, "nodes" | "edges" | "execGroups">,
+  before: readonly ExecGroup[],
+  blocks: readonly BlockSummary[],
+  compatibility: readonly Compatibility[],
+): Edge[] {
+  const blockId = (id: string) => nodes.find((n) => n.id === id)?.data.blockId ?? "";
+  const groupOf = (id: string, groups: readonly ExecGroup[]) =>
+    outerGroup(id, groups)?.group_id ?? groups.find((g) => g.group_id === id)?.group_id ?? null;
+  /** The group this end of a wire stood for, when its block is not in that group any more. */
+  const groupLeft = (id: string, isMain: boolean) => {
+    const group = groupOf(id, before);
+    if (group === null || !(isMain || before.some((g) => g.group_id === id))) return null;
+    const stays = leavesOf(group, execGroups).includes(id);
+    return stays || !execGroups.some((g) => g.group_id === group) ? null : group;
+  };
+  const portType = (side: "inputs" | "outputs", id: string, port?: string | null) =>
+    blocks.find((b) => b.block_id === blockId(id))?.[side].find((p) => p.port_id === port)
+      ?.port_type;
+
+  const seen = new Set<string>();
+  return edges.flatMap((e) => {
+    const apart = groupOf(e.source, before) !== groupOf(e.target, before);
+    const isOut = e.sourceHandle === mainOutput(blockId(e.source), blocks);
+    const isIn = e.targetHandle === mainInput(blockId(e.target), blocks);
+    const from = apart ? groupLeft(e.source, isOut) : null;
+    const to = apart ? groupLeft(e.target, isIn) : null;
+    let wire = e;
+    if (from !== null || to !== null) {
+      const ends = {
+        source: from ?? e.source,
+        sourceHandle: e.sourceHandle ?? null,
+        target: to ?? e.target,
+        targetHandle: e.targetHandle ?? null,
+      };
+      wire = { ...e, ...anchorWire(ends, { nodes, execGroups }, blocks) };
+      // The block went into the group that its own wire fed.
+      const [out, into] = [groupOf(wire.source, execGroups), groupOf(wire.target, execGroups)];
+      if (out !== null && out === into) return [];
+      // A model came where a step was expected, or the other way round.
+      const given = portType("outputs", wire.source, wire.sourceHandle);
+      const taken = portType("inputs", wire.target, wire.targetHandle);
+      if (given !== undefined && taken !== undefined && !typesMatch(given, taken, compatibility)) {
+        return [];
+      }
+    }
+    const ends = [wire.source, wire.sourceHandle, wire.target, wire.targetHandle].join("\n");
+    if (seen.has(ends)) return [];
+    seen.add(ends);
+    return [wire];
+  });
+}
+
 /** One step of a winning combination, as `models[].upstream_steps` of a result has it. */
 export interface ChosenStep {
   node_id: string;
@@ -596,11 +884,9 @@ function withoutChoice(
 ): Drawn {
   const inside = new Set(leavesOf(groupId, s.execGroups));
   const chain = steps.filter((step) => inside.has(step.node_id)).map((step) => step.node_id);
-  const blockOf = (id: string) =>
-    blocks.find((b) => b.block_id === s.nodes.find((n) => n.id === id)?.data.blockId);
-  const inputOf = (id: string) => blockOf(id)?.inputs[0]?.port_id ?? "";
-  const outputOf = (id: string) =>
-    blockOf(id)?.outputs.find((p) => p.port_type === "Spectra")?.port_id ?? "";
+  const blockId = (id: string) => s.nodes.find((n) => n.id === id)?.data.blockId ?? "";
+  const inputOf = (id: string) => mainInput(blockId(id), blocks);
+  const outputOf = (id: string) => mainOutput(blockId(id), blocks);
   const gone = new Set([...inside].filter((id) => !chain.includes(id)));
 
   let next = s.next;
@@ -658,7 +944,8 @@ function withoutChoice(
 
 /**
  * "Use this": put the winning steps in the place of these groups, with their values fixed, as one
- * undo entry. Values tried by blocks in `tried` are fixed too, as far as `steps` names the block.
+ * undo entry. Values tried by blocks in `tried` are fixed too, as far as `steps` names the block. The
+ * model that won in a "One of" keeps its settings: Validation still chooses its latent variables.
  */
 export function applyCombination(
   { groups, tried }: { groups: readonly string[]; tried: readonly string[] },
@@ -672,7 +959,8 @@ export function applyCombination(
       ...plain,
       nodes: plain.nodes.map((n) => {
         const step = steps.find((c) => c.node_id === n.id);
-        if (step === undefined || !(inGroups.has(n.id) || tried.includes(n.id))) return n;
+        if (step === undefined || isModel(n.data.blockId)) return n;
+        if (!inGroups.has(n.id) && !tried.includes(n.id)) return n;
         return { ...n, data: { ...n.data, params: step.params, tryParams: undefined } };
       }),
     };
@@ -716,8 +1004,9 @@ export const usePipeline = create<PipelineState>()(
           let next = s.next;
           const copyOf = new Map<string, string>();
           const copies: PipelineNode[] = [];
+          const meant = new Set(ids.flatMap((id) => leavesOf(id, s.execGroups)));
           for (const n of s.nodes) {
-            if (!ids.includes(n.id)) continue;
+            if (!meant.has(n.id)) continue;
             const id = `nd_${String(next++)}`;
             copyOf.set(n.id, id);
             // A copy is measured afresh; selection moves to the copies.
@@ -729,6 +1018,22 @@ export const usePipeline = create<PipelineState>()(
               selected: true,
             });
           }
+          /** Copied with all its blocks; an empty one by its own id, or with the group round it. */
+          const isWhole = (g: ExecGroup): boolean => {
+            const leaves = leavesOf(g.group_id, s.execGroups);
+            const parent = parentGroup(g.group_id, s.execGroups);
+            return leaves.length > 0
+              ? leaves.every((leaf) => meant.has(leaf))
+              : ids.includes(g.group_id) || (parent !== null && isWhole(parent));
+          };
+          const whole = s.execGroups.filter(isWhole);
+          for (const g of whole) copyOf.set(g.group_id, `grp_${String(next++)}`);
+          const copied = (id: string) => copyOf.get(id) ?? id;
+          const groupCopies = whole.map((g): ExecGroup => {
+            const own = { group_id: copied(g.group_id), members: (g.members ?? []).map(copied) };
+            if (g.kind !== "best_of" || g.ties === undefined) return { ...g, ...own };
+            return { ...g, ...own, ties: g.ties.map(([a, b]) => [copied(a), copied(b)]) };
+          });
           const edges = s.edges.flatMap((e) => {
             const [source, target] = [copyOf.get(e.source), copyOf.get(e.target)];
             if (source === undefined || target === undefined) return [];
@@ -737,6 +1042,7 @@ export const usePipeline = create<PipelineState>()(
           return {
             nodes: [...s.nodes.map((n) => ({ ...n, selected: false })), ...copies],
             edges: [...s.edges, ...edges],
+            ...(groupCopies.length > 0 ? { execGroups: [...s.execGroups, ...groupCopies] } : {}),
             next,
           };
         });
@@ -772,7 +1078,8 @@ export const usePipeline = create<PipelineState>()(
           );
           if (isDrawn) return s;
           const wire = { id: `eg_${String(s.next)}`, source, sourceHandle, target, targetHandle };
-          return { edges: [...s.edges, wire], next: s.next + 1 };
+          const edges = [...s.edges, wire];
+          return { edges, nodes: withInnerWhereOpen(s, edges), next: s.next + 1 };
         });
       },
       setParam: (nodeId, paramId, value) => {
@@ -902,21 +1209,7 @@ export const usePipeline = create<PipelineState>()(
       },
       addExecGroup: (kind, ids) => {
         const { nodes, execGroups, next } = get();
-        const { units, host } = unitsOf(ids, nodes, execGroups);
-        const axis = kind === "one_of" ? "y" : "x"; // one above the other, else side by side
-        const blocksOf = (unit: string) => {
-          const leaves = leavesOf(unit, execGroups);
-          return nodes.filter((n) => leaves.includes(n.id));
-        };
-        const startOf = (unit: string) => Math.min(...blocksOf(unit).map((n) => n.position[axis]));
-        const members: string[] = [];
-        const leaves: PipelineNode[] = [];
-        for (const unit of units.sort((a, b) => startOf(a) - startOf(b))) {
-          const blocks = blocksOf(unit);
-          if (!blocks.every((n) => fitsExecGroup(kind, n, leaves))) continue;
-          members.push(unit);
-          leaves.push(...blocks);
-        }
+        const { members, leaves, host } = membersFor(kind, ids, nodes, execGroups);
         const id = `grp_${String(next)}`;
         const within = new Set(leaves.map((n) => n.id));
         const inside = (e: Edge) => within.has(e.source) && within.has(e.target);
@@ -953,6 +1246,49 @@ export const usePipeline = create<PipelineState>()(
           };
         });
       },
+      setExecGroupKind: (groupId, kind) => {
+        set((s) => {
+          const group = s.execGroups.find((g) => g.group_id === groupId);
+          if (group === undefined || group.kind === kind || !canBeKind(groupId, kind, s)) return s;
+          const { members = [], folded = false } = group;
+          // Ties, also those drawn as wires, mean nothing in the other kinds.
+          const wired = new Set(wiresInside(group, s.execGroups, s.edges).map(({ edge }) => edge));
+          return {
+            execGroups: s.execGroups.map((g) =>
+              g === group ? { group_id: groupId, kind, members, folded } : g,
+            ),
+            edges: wired.size === 0 ? s.edges : s.edges.filter((e) => !wired.has(e)),
+          };
+        });
+      },
+      toggleTie: (groupId, [first, second], isMainInput = () => true) => {
+        set((s) => {
+          const group = s.execGroups.find((g) => g.group_id === groupId);
+          const isMember = (id: string) => group?.members?.includes(id) === true;
+          if (group?.kind !== "best_of" || first === second) return s;
+          if (!isMember(first) || !isMember(second)) return s;
+          const old = tiesOf(group, s.execGroups, s.edges, isMainInput);
+          let ties = old.filter(([a, b]) => a !== first || b !== second);
+          if (ties.length === old.length) {
+            ties = old.filter(([a, b]) => a !== first && b !== second);
+            const after = new Map(ties);
+            const passed = new Set([second]);
+            for (const id of passed) passed.add(after.get(id) ?? id);
+            // The new tie would close a loop: the one behind it gives way.
+            if (passed.has(first)) ties = ties.filter(([a]) => a !== second);
+            ties = [...ties, [first, second]];
+          }
+          const wired = new Set(
+            wiresInside(group, s.execGroups, s.edges)
+              .filter(({ edge }) => isMainInput(edge))
+              .map(({ edge }) => edge),
+          );
+          return {
+            execGroups: s.execGroups.map((g) => (g === group ? { ...group, ties } : g)),
+            edges: wired.size === 0 ? s.edges : s.edges.filter((e) => !wired.has(e)),
+          };
+        });
+      },
       setExecGroupSettings: (groupId, { allow_skip, scaling_last, allow_none, ties }) => {
         const given = (options: ExecGroupSettings) =>
           Object.fromEntries(Object.entries(options).filter(([, value]) => value !== undefined));
@@ -969,7 +1305,12 @@ export const usePipeline = create<PipelineState>()(
         }));
       },
       removeExecGroup: (groupId) => {
-        set((s) => ({ execGroups: withoutGroup(s.execGroups, groupId) }));
+        const isOnFrame = (e: Edge) => e.source === groupId || e.target === groupId;
+        set((s) => ({
+          execGroups: withoutGroup(s.execGroups, groupId),
+          // Wires of an empty group end at its frame, which goes.
+          edges: s.edges.some(isOnFrame) ? s.edges.filter((e) => !isOnFrame(e)) : s.edges,
+        }));
       },
       setNote: (nodeId, text) => {
         const notes = text.trim() === "" ? null : text.slice(0, NOTE_MAX);
@@ -1290,6 +1631,10 @@ export function toDocument(
   versions: Readonly<Record<string, string>>,
 ): PipelineFile | null {
   if (meta === null) return null;
+  // The file cannot name the frame of an empty group: every wire ends at blocks (DATA_MODEL.md §6.3).
+  const isOnFrame = (e: Edge) =>
+    execGroups.some((g) => g.group_id === e.source || g.group_id === e.target);
+  const saved = edges.some(isOnFrame) ? edges.filter((e) => !isOnFrame(e)) : edges;
   const out: PipelineFile["nodes"] = [];
   for (const n of nodes) {
     const version = n.data.blockVersion ?? versions[n.data.blockId];
@@ -1314,7 +1659,7 @@ export function toDocument(
     frames,
     ...(annotations.length > 0 ? { annotations } : {}), // absent means none (§6.3)
     nodes: out,
-    edges: edges.map((e) => ({
+    edges: saved.map((e) => ({
       edge_id: e.id,
       from_node: e.source,
       from_port: e.sourceHandle ?? "",

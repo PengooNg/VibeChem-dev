@@ -23,6 +23,7 @@ import { SettingsMenu } from "@/settings/SettingsMenu";
 import { useCanvasView } from "@/state/canvasView";
 import { dispatchCommand } from "@/state/commands";
 import { usePipeline } from "@/state/pipeline";
+import { useProject } from "@/state/project";
 import { useTabs } from "@/state/tabs";
 
 const port = (port_id: string, port_type: string) => ({
@@ -36,6 +37,16 @@ vi.mock("./usePortTypes", () => {
   const portTypes = { data: { compatibility: [] }, error: null }; // one object, as the query has it
   return { usePortTypes: () => portTypes };
 });
+const project = vi.hoisted(() => ({ ensure: vi.fn(), openImport: vi.fn(), toast: vi.fn() }));
+vi.mock("@/state/project", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  ensureProject: project.ensure,
+}));
+vi.mock("@/data/importData", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  openImportModal: project.openImport,
+}));
+vi.mock("sonner", () => ({ toast: { error: project.toast } }));
 const redrawn = vi.hoisted(() => ({ blocks: [] as string[], wires: [] as string[] }));
 const flowStore = vi.hoisted(() => ({ state: () => ({}) as object }));
 vi.mock("./LibraryNode", () => ({
@@ -52,6 +63,17 @@ vi.mock("./ArcEdge", () => ({
   },
 }));
 
+const validation = {
+  block_id: "validate.validation",
+  block_class: "validate",
+  title_key: "blocks.validate.validation.title",
+  tooltip_key: "blocks.validate.validation.tip",
+  search_key: "blocks.validate.validation.search",
+  cost: "heavy",
+  tier: "P0",
+  inputs: [{ ...port("model", "Model"), multiple: true }],
+  outputs: [port("results", "Results")],
+};
 const blocks = ["preprocess.snv", "model.pls", "preprocess.pareto"].map((block_id) => ({
   block_id,
   block_class: block_id.split(".")[0],
@@ -111,7 +133,11 @@ beforeEach(() => {
     notes: [],
   });
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  useProject.setState({ project: null });
+  vi.clearAllMocks();
+});
 
 /** Blocks at the given places, measured, the first `selected` of them selected. */
 function draw(places: [number, number][], selected = 0) {
@@ -181,6 +207,7 @@ describe("control bar", () => {
   });
 
   it("puts a group from the menu where it is dropped, not round the selected block", async () => {
+    useProject.setState({ project: { project_id: "prj_1" } as never });
     draw([[0, 0]], 1);
     const { container } = render(
       <QueryClientProvider client={new QueryClient()}>
@@ -287,6 +314,116 @@ describe("control bar", () => {
   });
 });
 
+describe("what is dropped on the canvas", () => {
+  const show = async () => {
+    const { container } = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SkeletonCanvas />
+      </QueryClientProvider>,
+    );
+    await act(() => new Promise((done) => setTimeout(done, 60)));
+    const pane = container.querySelector(".react-flow");
+    if (pane === null) throw new Error("no canvas");
+    return pane;
+  };
+  const drop = (on: Element, dataTransfer: object) => {
+    const event = createEvent.drop(on, { dataTransfer });
+    Object.defineProperties(event, { clientX: { value: 640 }, clientY: { value: 300 } });
+    fireEvent(on, event);
+  };
+  const entry = (id: string) => ({ getData: () => id, types: [BLOCK_DRAG_TYPE] });
+  const made = { project_id: "prj_new" };
+  const settle = () => act(() => new Promise((done) => setTimeout(done, 20)));
+
+  it("waits for a project before it adds a block", async () => {
+    let open: (project: object) => void = () => undefined;
+    project.ensure.mockReturnValue(new Promise((done) => (open = done)));
+    drop(await show(), entry("preprocess.snv"));
+    expect(project.ensure).toHaveBeenCalledOnce();
+    await settle();
+    expect(state().nodes).toEqual([]);
+    open(made);
+    await settle();
+    expect(state().nodes.map((n) => n.data.blockId)).toEqual(["preprocess.snv"]);
+  });
+
+  it("adds nothing when there can be no project, and says why", async () => {
+    project.ensure.mockRejectedValue(new Error("no disk"));
+    const pane = await show();
+    drop(pane, entry("preprocess.snv"));
+    drop(pane, entry("group:one_of"));
+    await settle();
+    expect(state().nodes).toEqual([]);
+    expect(state().execGroups).toEqual([]);
+    expect(project.toast).toHaveBeenCalledTimes(2);
+  });
+
+  it("adds a block at once to the open project", async () => {
+    useProject.setState({ project: made as never });
+    drop(await show(), entry("preprocess.snv"));
+    expect(state().nodes).toHaveLength(1);
+    expect(project.ensure).not.toHaveBeenCalled();
+  });
+
+  it("imports files, in a new project when none is open", async () => {
+    project.ensure.mockResolvedValue(made);
+    project.openImport.mockResolvedValue(undefined);
+    vi.stubGlobal("vibechem", { pathForFile: (file: File) => `C:/data/${file.name}` });
+    const pane = await show();
+    const files = [new File([], "a.csv"), new File([], "b.csv")];
+    const over = createEvent.dragOver(pane, { dataTransfer: { types: ["Files"] } });
+    fireEvent(pane, over);
+    expect(over.defaultPrevented).toBe(true); // else no drop comes
+    fireEvent.dragEnter(pane, { dataTransfer: { types: ["Files"] } });
+    expect(screen.getByTestId("file-drop").textContent).toBe("Drop files here to import them");
+    drop(pane, { types: ["Files"], files, getData: () => "" });
+    expect(screen.queryByTestId("file-drop")).toBeNull();
+    await settle();
+    expect(project.openImport).toHaveBeenCalledExactlyOnceWith({
+      projectId: "prj_new",
+      paths: ["C:/data/a.csv", "C:/data/b.csv"],
+    });
+    // What has no place on the disk (a picture out of a browser) cannot be read.
+    vi.stubGlobal("vibechem", { pathForFile: () => "" });
+    drop(pane, { types: ["Files"], files, getData: () => "" });
+    expect(project.toast).toHaveBeenCalledWith(expect.stringContaining("could not be located"));
+    expect(project.openImport).toHaveBeenCalledOnce();
+    vi.stubGlobal("vibechem", undefined);
+  });
+
+  it("takes a test on a model or on Validation, and refuses it elsewhere", async () => {
+    const [snv, model, ...others] = blocks;
+    const pls = {
+      ...model,
+      inputs: [{ ...port("spectra", "Spectra"), requires: ["y"] }],
+      outputs: [port("model", "Model")],
+    };
+    blocks.splice(0, blocks.length, ...([snv, pls, validation] as unknown as typeof blocks));
+    state().add("model.pls", { x: 0, y: 0 });
+    state().add("preprocess.snv", { x: 0, y: 300 });
+    usePipeline.setState((s) => ({ nodes: s.nodes.map((n) => ({ ...n, measured: BLOCK })) }));
+    const pane = await show();
+    const on = (id: string) => pane.querySelector(`.react-flow__node[data-id="${id}"]`) as Element;
+    drop(on("nd_1"), entry("test:loo"));
+    const added = () => state().nodes.find((n) => n.data.blockId === "validate.validation");
+    expect(added()?.data.tests?.map((t) => t["type"])).toEqual(["loo"]);
+    expect(state().edges).toMatchObject([{ source: "nd_1", target: added()?.id }]);
+    await settle();
+    drop(on(added()?.id ?? ""), entry("test:permutation"));
+    expect(added()?.data.tests?.map((t) => t["type"])).toEqual(["loo", "permutation"]);
+    expect(project.toast).not.toHaveBeenCalled();
+    drop(on("nd_2"), entry("test:loo"));
+    drop(pane, entry("test:loo"));
+    expect(project.toast.mock.calls).toEqual([
+      ["Drop a test on Validation or on a model."],
+      ["Drop a test on Validation or on a model."],
+    ]);
+    expect(state().nodes).toHaveLength(3);
+    expect(project.ensure).not.toHaveBeenCalled(); // a refusal makes no project
+    blocks.splice(0, blocks.length, ...([snv, model, ...others] as typeof blocks));
+  });
+});
+
 describe("minimap (F-12)", () => {
   it("is 120 × 80 px, answers the menu command, and carries no React Flow watermark", () => {
     draw([[0, 0]]);
@@ -382,6 +519,17 @@ describe("shortcut sheet", () => {
     expect(fireEvent.keyDown(document.body, { key: "Escape" })).toBe(false); // prevented
     expect(screen.queryByRole("dialog")).toBeNull();
   });
+
+  it("gives the focus back to what had it", () => {
+    draw([[0, 0]]);
+    render(<SkeletonCanvas />);
+    const opener = button("Zoom in");
+    opener.focus();
+    fireEvent.keyDown(opener, { key: "?" });
+    expect(document.activeElement).toBe(button("Close shortcuts"));
+    fireEvent.click(button("Close shortcuts"));
+    expect(document.activeElement).toBe(opener);
+  });
 });
 
 describe("wires", () => {
@@ -414,6 +562,29 @@ describe("wires", () => {
     expect((await show()).getAttribute("aria-label")).toBe(
       "Connection from SNV to SNV: Spectra and Y → Spectra and Y",
     );
+  });
+
+  it("open Edit links on Enter and from their menu, which can also take them away", async () => {
+    const wire = await show();
+    fireEvent.keyDown(wire, { key: "Enter" });
+    const cancel = async () => {
+      expect(await screen.findByRole("dialog", { name: "Edit links" })).toBeDefined();
+      fireEvent.click(button("Cancel"));
+      await waitFor(() => {
+        expect(document.activeElement).toBe(wire); // the focus comes back to the wire
+      });
+    };
+    await cancel();
+    fireEvent.contextMenu(wire);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Edit links…" }));
+    await cancel();
+    fireEvent.contextMenu(wire);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Disconnect" }));
+    expect(state().edges).toEqual([]);
+    act(() => {
+      usePipeline.temporal.getState().undo();
+    });
+    expect(state().edges).toHaveLength(1);
   });
 
   it("open Edit links on a double-click, also when only one pair of ports fits", async () => {

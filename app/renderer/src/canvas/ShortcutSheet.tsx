@@ -12,6 +12,8 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/ui/Button";
 import { useOutsidePointerDown } from "@/ui/useOutsidePointerDown";
 
+import { useReturnFocus } from "./shortcuts";
+
 /** The name of an action and its keys; `Mod` is Ctrl, or ⌘ on a Mac. */
 type Row = readonly [labelKey: string, ...keys: string[]];
 
@@ -81,6 +83,7 @@ export function ShortcutSheet({ onClose }: { onClose: () => void }) {
   const title = useId();
   const box = useRef<HTMLElement>(null);
   useOutsidePointerDown(true, [box], onClose);
+  useReturnFocus();
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;

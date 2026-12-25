@@ -12,10 +12,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BlockSummary } from "@/library/useBlocks";
 import { usePipeline, type PipelineNode } from "@/state/pipeline";
 
-import { CanvasMenu } from "./CanvasMenu";
+import { CanvasMenu, type GroupMenu } from "./CanvasMenu";
 import { renameBlock, useRenameBlock } from "./renameBlock";
 import { RenameBlockDialog } from "./RenameBlockDialog";
-import { addValidation, canValidate, membersOf } from "./selectionActions";
+import { addValidation, addValidationFor, canValidate, membersOf } from "./selectionActions";
 import { SelectionBar } from "./SelectionBar";
 import { truncateMiddle } from "./truncateMiddle";
 
@@ -72,9 +72,20 @@ describe("membersOf", () => {
     expect(membersOf("all_of", [...steps, ...models], [])).toBe(2);
   });
 
-  it("leaves out blocks that already stand in a group", () => {
-    const groups = [{ group_id: "g", kind: "all_of" as const, members: ["a"] }];
-    expect(membersOf("best_of", steps, groups)).toBe(1);
+  const all = (...members: string[]) => ({ group_id: "g", kind: "all_of" as const, members });
+  const third = node("e", "preprocess.snv", 300);
+
+  it("takes a whole group as one member beside a block, but not a part of it", () => {
+    expect(membersOf("best_of", [...steps, third], [all("a", "b")])).toBe(2);
+    expect(membersOf("best_of", [node("a", "preprocess.snv", 0), third], [all("a", "b")])).toBe(1);
+    // Round that group alone there would be nothing to choose.
+    expect(membersOf("best_of", steps, [all("a", "b")])).toBe(0);
+  });
+
+  it("takes some members of a group into a new one inside it, two levels at most", () => {
+    expect(membersOf("one_of", steps, [all("a", "b", "e")])).toBe(2);
+    const outer = { group_id: "h", kind: "best_of" as const, members: ["g", "f"] };
+    expect(membersOf("one_of", steps, [all("a", "b", "e"), outer])).toBe(0);
   });
 });
 
@@ -97,6 +108,42 @@ describe("addValidation", () => {
     expect(usePipeline.getState().edges).toEqual([]);
   });
 
+  const testsAfter = (type: string, execGroups = usePipeline.getState().execGroups) => {
+    usePipeline.setState({
+      nodes: [node("s", "preprocess.snv", 0), node("t", "preprocess.snv", 100), node("m", "model.pls", 300)],
+      edges: [{ id: "e", source: "s", sourceHandle: "spectra", target: "m", targetHandle: "spectra" }],
+      execGroups,
+    }); // prettier-ignore
+    usePipeline.temporal.getState().clear();
+    const model = usePipeline.getState().nodes.filter((n) => n.id === "m");
+    const id = addValidationFor(model, BLOCKS, [], type);
+    const { nodes, edges } = usePipeline.getState();
+    expect(edges.some((e) => e.source === "m" && e.target === id)).toBe(true);
+    expect(usePipeline.temporal.getState().pastStates).toHaveLength(1);
+    const tests = nodes.find((n) => n.id === id)?.data.tests ?? [];
+    return tests.map((test) => [test["type"], (test["inner"] as { type?: string })?.type]);
+  };
+
+  it("starts with the test dropped on a model, with folds inside when something is open", () => {
+    expect(testsAfter("loo", [])).toEqual([["loo", undefined]]);
+    const open = [{ group_id: "g", kind: "one_of" as const, members: ["s", "t"] }];
+    expect(testsAfter("loo", open)).toEqual([["loo", "kfold"]]);
+    // "All of" leaves nothing to choose.
+    const unit = [{ group_id: "g", kind: "all_of" as const, members: ["s", "t"] }];
+    expect(testsAfter("loo", unit)).toEqual([["loo", undefined]]);
+  });
+
+  it("nests folds in a test set, which cannot choose the latent variables of a PLS", () => {
+    expect(testsAfter("test_set", [])).toEqual([["test_set", "kfold"]]);
+  });
+
+  it("puts a permutation test beside folds: alone it would measure no error", () => {
+    expect(testsAfter("permutation", [])).toEqual([
+      ["kfold", undefined],
+      ["permutation", undefined],
+    ]);
+  });
+
   it("is not offered without a selected model", () => {
     usePipeline.setState({ nodes: [node("a", "preprocess.snv", 0)] });
     expect(canValidate(usePipeline.getState().nodes, BLOCKS)).toBe(false);
@@ -106,7 +153,7 @@ describe("addValidation", () => {
 });
 
 describe("SelectionBar group menu", () => {
-  it("offers the group kinds that fit, and the plain group", async () => {
+  it("offers the group kinds that fit, and no plain group or frame any more", async () => {
     const onExecGroup = vi.fn();
     const onValidate = vi.fn();
     render(
@@ -115,12 +162,9 @@ describe("SelectionBar group menu", () => {
           <SelectionBar
             bounds={{ x: 0, y: 0, width: 10, height: 10 }}
             count={2}
-            canGroup
-            onGroup={vi.fn()}
             canExecGroup={(kind) => kind === "one_of"}
             onExecGroup={onExecGroup}
             onValidate={onValidate}
-            onFrame={vi.fn()}
             onArrange={vi.fn()}
             onDuplicate={vi.fn()}
             onDelete={vi.fn()}
@@ -135,7 +179,8 @@ describe("SelectionBar group menu", () => {
     const item = (name: string | RegExp) => screen.getByRole("menuitem", { name });
     expect(item("Best of").getAttribute("aria-disabled")).toBe("true");
     expect(item("All of").getAttribute("aria-disabled")).toBe("true");
-    expect(item(/^Plain group/)).toBeDefined();
+    expect(screen.getAllByRole("menuitem")).toHaveLength(3);
+    expect(screen.queryByRole("button", { name: /frame/i })).toBeNull();
     fireEvent.click(item("One of"));
     expect(onExecGroup).toHaveBeenCalledWith("one_of");
   });
@@ -176,8 +221,9 @@ describe("CanvasMenu on a block", () => {
     render(
       <CanvasMenu
         isDrawn={(id) => id !== "grp"}
-        isGroup={(id) => id === "grp"}
-        onUngroup={vi.fn()}
+        groupMenu={() => null}
+        onEditLinks={vi.fn()}
+        onDisconnect={vi.fn()}
         autoRunFor={() => null}
         onSetAutoRun={vi.fn()}
         onRename={vi.fn()}
@@ -198,6 +244,9 @@ describe("CanvasMenu on a block", () => {
         </div>
         <div className="react-flow__node" data-id="grp">
           group
+        </div>
+        <div className="react-flow__edge" data-id="eg_1">
+          wire
         </div>
         <div className="react-flow__pane">pane</div>
       </CanvasMenu>,
@@ -227,14 +276,56 @@ describe("CanvasMenu on a block", () => {
     expect(checked(await modes())).toEqual(["false", "false", "false"]);
   });
 
-  it("ungroups from the frame of a group", async () => {
-    const onUngroup = vi.fn();
-    show({ onUngroup });
-    fireEvent.contextMenu(screen.getByText("group"));
-    const items = await screen.findAllByRole("menuitem");
-    expect(items.map((i) => i.textContent)).toEqual(["Ungroup"]);
-    fireEvent.click(items[0] as HTMLElement);
-    expect(onUngroup).toHaveBeenCalledWith("grp");
+  it("runs, folds, changes, copies and ungroups a group from its frame", async () => {
+    const menu = {
+      kind: "best_of" as const,
+      folded: false,
+      kinds: ["best_of", "one_of"] as const,
+      onRun: vi.fn(),
+      onFold: vi.fn(),
+      onKind: vi.fn(),
+      onSettings: vi.fn(),
+      onDuplicate: vi.fn(),
+      onUngroup: vi.fn(),
+    } satisfies GroupMenu;
+    show({ groupMenu: (id) => (id === "grp" ? menu : null) });
+    const open = async () => {
+      fireEvent.contextMenu(screen.getByText("group"));
+      await screen.findByRole("menu", { name: "Group actions" });
+    };
+    for (const [name, spy] of [
+      ["Run group", menu.onRun],
+      ["Fold", menu.onFold],
+      ["Group settings", menu.onSettings],
+      ["Duplicate group", menu.onDuplicate],
+      ["Ungroup", menu.onUngroup],
+    ] as const) {
+      await open();
+      fireEvent.click(screen.getByRole("menuitem", { name }));
+      expect(spy).toHaveBeenCalledOnce();
+    }
+    await open();
+    const kinds = screen.getAllByRole("menuitemradio");
+    expect(kinds.map((k) => [k.textContent, k.getAttribute("aria-checked")])).toEqual([
+      ["Best of", "true"],
+      ["One of", "false"],
+      ["All of", "false"],
+    ]);
+    expect(kinds[2]?.getAttribute("aria-disabled")).toBe("true"); // its blocks may not stand there
+    fireEvent.click(kinds[1] as HTMLElement);
+    expect(menu.onKind).toHaveBeenCalledWith("one_of");
+  });
+
+  it("edits the links of a wire, or takes it away", async () => {
+    const [onEditLinks, onDisconnect] = [vi.fn(), vi.fn()];
+    show({ onEditLinks, onDisconnect });
+    fireEvent.contextMenu(screen.getByText("wire"));
+    await screen.findByRole("menu", { name: "Connection actions" });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Edit links…" }));
+    expect(onEditLinks).toHaveBeenCalledWith("eg_1");
+    fireEvent.contextMenu(screen.getByText("wire"));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Disconnect" }));
+    expect(onDisconnect).toHaveBeenCalledWith("eg_1");
   });
 
   it("offers no Fit or Tidy up on an empty canvas", async () => {

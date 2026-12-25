@@ -165,6 +165,10 @@ const results = (models: object[], more = {}) => ({
 const state = () => usePipeline.getState();
 const undoSteps = () => usePipeline.temporal.getState().pastStates.length;
 const find = (id: string) => state().nodes.find((n) => n.id === id);
+const ways = () =>
+  state()
+    .edges.map((e) => `${e.source}>${e.target}`)
+    .sort();
 
 function draw(nodes: PipelineNode[], edges: Edge[], execGroups: ExecGroup[] = []) {
   usePipeline.setState({ nodes, edges, execGroups, next: 50 });
@@ -481,7 +485,7 @@ describe("executable groups on the canvas", () => {
     expect(document.querySelector('[data-id="nd_2"]')).toBeNull();
     expect(state().execGroups[0]?.folded).toBe(true);
     expect(undoSteps()).toBe(1);
-    fireEvent.doubleClick(within(drawn("grp_1")).getByRole("button", { name: /^Best of \(5/ }));
+    fireEvent.doubleClick(within(drawn("grp_1")).getByRole("button", { name: "Best of, 2 items" }));
     await waitFor(() => {
       expect(drawn("nd_2")).toBeDefined();
     });
@@ -587,9 +591,212 @@ describe("executable groups on the canvas", () => {
   });
 });
 
+describe("a One of with models", () => {
+  const withModels = () => {
+    draw(
+      [
+        DATA,
+        node("nd_2", "model.pls", 200, 0, { label: "PLS A" }),
+        node("nd_3", "model.pls", 200, 200, { label: "PLS B" }),
+        node("nd_4", "validate.validation", 600),
+      ],
+      [wire("nd_1", "nd_2"), wire("nd_3", "nd_4", "model")],
+      [{ group_id: "grp_1", kind: "one_of", members: ["nd_2", "nd_3"], folded: false }],
+    );
+  };
+
+  it("shows the model that won, and puts it in the group's place", async () => {
+    withModels();
+    summary = results([model("nd_2", { n_combinations: 2 })]);
+    ran("nd_4");
+    await showCanvas();
+    fireEvent.click(await screen.findByRole("button", { name: "Use this: PLS A" }));
+    expect(state().execGroups).toEqual([]);
+    expect(ways()).toEqual(["nd_1>nd_2", "nd_2>nd_4"]);
+    expect(state().edges.find((e) => e.source === "nd_2")).toMatchObject({
+      sourceHandle: "model",
+      targetHandle: "model",
+    });
+  });
+});
+
+describe("wires of groups", () => {
+  /** Drag a wire from a port to an element and let go there. */
+  const draw_ = (from: Element, to: Element) => {
+    document.elementFromPoint = () => null; // jsdom has none: no port is near
+    fireEvent.mouseDown(from, { button: 0, clientX: 5, clientY: 5 });
+    fireEvent.mouseMove(document, { clientX: 60, clientY: 60 });
+    fireEvent.mouseUp(to, { clientX: 60, clientY: 60 });
+    Reflect.deleteProperty(document, "elementFromPoint");
+  };
+  const handle = (id: string, side: "source" | "target") => {
+    const found = drawn(id).querySelector(`.react-flow__handle.${side}`);
+    if (found === null) throw new Error(`no ${side} port on ${id}`);
+    return found;
+  };
+
+  it("tie two members of a Best of, and untie them when drawn again", async () => {
+    withGroup();
+    await showCanvas();
+    // SNV has the wire of the group already: that does not stand in the way of a tie.
+    draw_(handle("nd_3", "source"), drawn("nd_2"));
+    expect(state().execGroups[0]).toMatchObject({ ties: [["nd_3", "nd_2"]] });
+    expect(state().edges).toHaveLength(3);
+    expect(undoSteps()).toBe(1);
+    await waitFor(() => {
+      expect(drawn("grp_1").querySelector('[data-tie="nd_3>nd_2"]')).not.toBeNull();
+    });
+    expect(screen.getByText("1 combination")).toBeDefined();
+    draw_(handle("nd_3", "source"), drawn("nd_2"));
+    expect(state().execGroups[0]).toMatchObject({ ties: [] });
+    expect(screen.getByText("5 combinations")).toBeDefined();
+  });
+
+  it("are not needed inside the other kinds, which say so", async () => {
+    withGroup({ kind: "all_of" });
+    await showCanvas();
+    draw_(handle("nd_2", "source"), drawn("nd_3"));
+    expect(state().edges).toHaveLength(3);
+    expect(screen.getByText("All of needs no wires between its blocks.")).toBeDefined();
+  });
+
+  it("start and end at a folded group, for its first and last block", async () => {
+    withGroup({ folded: true });
+    usePipeline.setState({ edges: [wire("nd_4", "nd_5", "model")] });
+    await showCanvas();
+    const isOpen = (side: "source" | "target") =>
+      handle("grp_1", side).classList.contains("connectable");
+    expect([isOpen("target"), isOpen("source")]).toEqual([true, true]);
+    draw_(handle("nd_1", "source"), drawn("grp_1"));
+    draw_(handle("grp_1", "source"), drawn("nd_4"));
+    expect(ways()).toEqual(["nd_1>nd_2", "nd_3>nd_4", "nd_4>nd_5"]);
+  });
+
+  it("stay at the frame of an empty group, one in and any out", async () => {
+    draw(
+      [DATA, node("nd_2", "model.pls", 500), node("nd_3", "preprocess.snv", 0, 300)],
+      [],
+      [best([])],
+    );
+    await showCanvas();
+    draw_(handle("nd_1", "source"), drawn("grp_1"));
+    draw_(handle("grp_1", "source"), drawn("nd_2"));
+    expect(ways()).toEqual(["grp_1>nd_2", "nd_1>grp_1"]);
+    draw_(handle("nd_3", "source"), drawn("grp_1")); // it takes one
+    expect(state().edges).toHaveLength(2);
+    expect(screen.getByRole("alert").textContent).toMatch(/only one connection/);
+  });
+
+  it("feed a group once, whichever of its blocks the first wire ends at", async () => {
+    withGroup();
+    usePipeline.setState((s) => ({
+      nodes: [...s.nodes, node("nd_6", "preprocess.savgol", 0, 300)],
+      edges: [wire("nd_1", "nd_3")],
+    }));
+    await showCanvas();
+    draw_(handle("nd_6", "source"), drawn("grp_1")); // SNV, the first block, has no wire
+    expect(ways()).toEqual(["nd_1>nd_3"]);
+  });
+});
+
+describe("the menu of a group", () => {
+  const choose = async (name: string, role: "menuitem" | "menuitemradio" = "menuitem") => {
+    fireEvent.contextMenu(drawn("grp_1"));
+    fireEvent.click(await screen.findByRole(role, { name }));
+  };
+
+  it("runs the Validation that chooses for it", async () => {
+    withGroup();
+    await showCanvas();
+    await choose("Run group");
+    expect(startRun).toHaveBeenCalledWith({ targets: ["nd_5"], lane: "manual" });
+  });
+
+  it("changes its kind in one undo step; the corner of the frame stays", async () => {
+    withGroup();
+    await showCanvas();
+    const before = at("grp_1");
+    await choose("One of", "menuitemradio");
+    expect(state().execGroups[0]?.kind).toBe("one_of");
+    expect(undoSteps()).toBe(1);
+    expect(at("grp_1")).toEqual(before);
+  });
+
+  it("copies it below itself, whole, in one undo step", async () => {
+    withGroup();
+    await showCanvas();
+    const [x = 0, y = 0] = at("grp_1") ?? [];
+    await choose("Duplicate group");
+    const [, copy] = state().execGroups;
+    expect(copy?.members).toHaveLength(2);
+    expect(undoSteps()).toBe(1);
+    await waitFor(() => {
+      expect(at(copy?.group_id ?? "")).toEqual([x, y + 112 + 60]);
+    });
+  });
+
+  it("shows its options, as the button on the frame does", async () => {
+    withGroup();
+    await showCanvas();
+    const button = screen.getByRole("button", { name: "Settings of Best of" });
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    await choose("Group settings");
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(button);
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+  });
+});
+
+describe("a frame", () => {
+  it("can have the focus: Enter picks it and Delete takes it away", async () => {
+    withGroup();
+    await showCanvas();
+    const frame = drawn("grp_1");
+    expect(frame.tabIndex).toBe(0);
+    expect(frame.getAttribute("aria-label")).toBe("Best of");
+    fireEvent.keyDown(frame, { key: "Enter" });
+    expect(
+      screen.getByRole("button", { name: "Settings of Best of" }).getAttribute("aria-expanded"),
+    ).toBe("true");
+    fireEvent.keyDown(frame, { key: "Delete" });
+    expect(state().execGroups).toEqual([]);
+  });
+
+  it("is one box for Tidy up: nothing lies on it, and its blocks stay in it", async () => {
+    withGroup();
+    await showCanvas();
+    fireEvent.click(screen.getByRole("button", { name: "Tidy up" }));
+    await waitFor(() => {
+      expect(at("nd_4")?.[0]).toBeGreaterThan((at("grp_1")?.[0] ?? 0) + 276);
+    });
+    expect((at("nd_1")?.[0] ?? 0) + 112).toBeLessThan(at("grp_1")?.[0] ?? 0);
+    const [x = 0, y = 0] = at("grp_1") ?? [];
+    expect(at("nd_2")).toEqual([x + 18, y + 36]);
+    expect(find("nd_3")?.position).toEqual({ x: x + 146, y: y + 36 }); // saved as drawn
+    expect(undoSteps()).toBe(1);
+  });
+
+  it("makes room for its pills while the pointer is on the folded group", async () => {
+    withGroup({ folded: true });
+    usePipeline.setState((s) => ({
+      nodes: [...s.nodes, node("nd_6", "preprocess.savgol", 200, 60)],
+    }));
+    await showCanvas();
+    const before = at("nd_6");
+    fireEvent.pointerEnter(within(drawn("grp_1")).getByTestId("pill-node"));
+    await waitFor(() => {
+      expect(at("nd_6")).not.toEqual(before);
+    });
+    fireEvent.pointerLeave(within(drawn("grp_1")).getByTestId("pill-node"));
+    await waitFor(() => {
+      expect(at("nd_6")).toEqual(before);
+    });
+  });
+});
+
 describe("dragging with groups and open pills", () => {
   /** Drag a node by canvas px, as a hand does: a press, moves, and letting go. */
-  function drag(id: string, dx: number, dy: number) {
+  function drag(id: string, dx: number, dy: number, beforeDrop?: () => void) {
     const viewport = document.querySelector<HTMLElement>(".react-flow__viewport");
     const zoom = Number(/scale\(([\d.]+)\)/.exec(viewport?.style.transform ?? "")?.[1] ?? 1);
     const send = (type: "mouseDown" | "mouseMove" | "mouseUp", part: number, lead = 5) => {
@@ -604,6 +811,7 @@ describe("dragging with groups and open pills", () => {
     send("mouseDown", 0, 0);
     // The first few px only tell a drag from a click.
     for (const part of [0, 0.5, 1]) send("mouseMove", part);
+    beforeDrop?.();
     send("mouseUp", 1);
   }
   const rounded = (p?: { x: number; y: number }) => p && [Math.round(p.x), Math.round(p.y)];
@@ -644,7 +852,106 @@ describe("dragging with groups and open pills", () => {
     const [gx = 0, gy = 0] = at("grp_1") ?? [];
     drag("nd_3", gx - 40 - x, gy + 36 - y - 400);
     expect(state().execGroups[0]?.members).toEqual(["nd_3", "nd_2"]);
-    expect(state().edges.some((e) => e.source === "nd_2")).toBe(false); // no wire inside
+    // No wire inside; the way out of the group stayed with it all the time.
+    expect(ways()).toEqual(["nd_1>nd_2", "nd_2>nd_4", "nd_4>nd_5"]);
+  });
+
+  it("keeps the wires of a group whose blocks all leave, and gives them to the next one", async () => {
+    withGroup();
+    await showCanvas();
+    drag("nd_3", 0, 400);
+    drag("nd_2", 0, 300);
+    expect(state().execGroups[0]?.members).toEqual([]);
+    expect(ways()).toEqual(["grp_1>nd_4", "nd_1>grp_1", "nd_4>nd_5"]);
+    const [x = 0, y = 0] = at("nd_2") ?? [];
+    const [gx = 0, gy = 0] = at("grp_1") ?? []; // the frame has not moved
+    drag("nd_2", gx + 40 - x, gy + 30 - y);
+    expect(state().execGroups[0]?.members).toEqual(["nd_2"]);
+    expect(ways()).toEqual(["nd_1>nd_2", "nd_2>nd_4", "nd_4>nd_5"]);
+  });
+
+  it("moves an empty group, which keeps its place", async () => {
+    draw([DATA], [], [best([])]);
+    await showCanvas();
+    const [x = 0, y = 0] = at("grp_1") ?? [];
+    drag("grp_1", 90, 40);
+    await waitFor(() => {
+      expect(at("grp_1")?.map(Math.round)).toEqual([x + 90, y + 40]);
+    });
+  });
+
+  /** Two groups far apart: Best of (SNV, MSC) and One of (SNV, MSC). */
+  const twoGroups = (more: ExecGroup[] = []) => {
+    draw(
+      [
+        node("nd_1", "preprocess.snv", 0),
+        node("nd_2", "preprocess.msc", 200),
+        node("nd_3", "preprocess.snv", 0, 600),
+        node("nd_4", "preprocess.msc", 0, 700),
+        node("nd_6", "preprocess.savgol", 900, 600),
+      ],
+      [],
+      [
+        best(["nd_1", "nd_2"]),
+        { group_id: "grp_2", kind: "one_of", members: ["nd_3", "nd_4"] },
+        ...more,
+      ],
+    );
+  };
+  /** Drag a frame so that its middle comes to the middle of another one. */
+  const onto = (id: string, target: string) => {
+    const middle = (of: string) => {
+      const [x = 0, y = 0] = at(of) ?? [];
+      const box = drawn(of).querySelector<HTMLElement>("[data-testid=exec-group]");
+      const size = (key: "width" | "height") => Number.parseFloat(box?.style[key] ?? "0");
+      return [x + size("width") / 2, y + size("height") / 2] as const;
+    };
+    const [from, to] = [middle(id), middle(target)];
+    return [to[0] - from[0], to[1] - from[1]] as const;
+  };
+
+  it("puts a group into another one, and takes it out again", async () => {
+    twoGroups();
+    await showCanvas();
+    drag("grp_2", ...onto("grp_2", "grp_1"));
+    expect(state().execGroups[0]?.members).toContain("grp_2");
+    expect(state().execGroups[0]?.members).toHaveLength(3);
+    expect(undoSteps()).toBe(1);
+    await waitFor(() => {
+      expect(at("grp_2")?.[1]).toBe((at("grp_1")?.[1] ?? 0) + 36); // in its row
+    });
+    const [x = 0, y = 0] = at("grp_2") ?? [];
+    drag("grp_2", 0, 700);
+    expect(state().execGroups[0]?.members).toEqual(["nd_1", "nd_2"]);
+    await waitFor(() => {
+      expect(at("grp_2")?.map(Math.round)).toEqual([Math.round(x), Math.round(y + 700)]);
+    });
+    expect(state().execGroups[1]?.members).toEqual(["nd_3", "nd_4"]);
+  });
+
+  it("refuses a third level, and says so", async () => {
+    twoGroups([{ group_id: "grp_3", kind: "best_of", members: ["grp_2", "nd_6"] }]);
+    await showCanvas();
+    drag("grp_3", ...onto("grp_3", "grp_1"));
+    expect(state().execGroups[0]?.members).toEqual(["nd_1", "nd_2"]);
+    expect(screen.getByText(/but not three deep/)).toBeDefined();
+  });
+
+  it("marks the group under a block while it is dragged, also one that may not go in", async () => {
+    withGroup();
+    await showCanvas();
+    const mark = () => drawn("grp_1").querySelector("[data-drop]")?.getAttribute("data-drop");
+    for (const [id, expected] of [
+      ["nd_3", "joins"],
+      ["nd_4", "refused"],
+    ] as const) {
+      const [x = 0, y = 0] = at(id) ?? [];
+      const [gx = 0, gy = 0] = at("grp_1") ?? [];
+      const seen: (string | null | undefined)[] = [];
+      drag(id, gx + 60 - x, gy + 40 - y, () => seen.push(mark()));
+      expect(seen.at(-1)).toBe(expected);
+      expect(mark()).toBeUndefined(); // let go
+    }
   });
 
   it("refuses a block that cannot stand in the group, and says so", async () => {

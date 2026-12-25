@@ -4,7 +4,7 @@
 //
 // Presentational. `groupLayout` says where the members go; `renderMember` draws them there, or the
 // canvas puts its own nodes on those places and the frame only draws the lines between them.
-import { Trophy, Ungroup } from "lucide-react";
+import { SlidersHorizontal, Trophy, Ungroup } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -14,6 +14,7 @@ import { cn } from "@/ui/utils";
 
 import { ARC_GAP, arcPath, CARD_HEIGHT, CARD_RADIUS, CARD_WIDTH, wirePath } from "../nodeGeometry";
 import {
+  canTie,
   countGroupCombinations,
   type ExecutableGroup,
   groupLayout,
@@ -24,6 +25,8 @@ import {
 } from "./groupCombinations";
 import type { NodeStatus } from "./nodeStatus";
 import { PillNodeShell, type PillView } from "./PillNodeShell";
+import { StatusBadge } from "./StatusBadge";
+import type { Zoom } from "../cardLook";
 
 export interface ExecutableGroupFrameProps {
   group: ExecutableGroup;
@@ -33,6 +36,10 @@ export interface ExecutableGroupFrameProps {
   /** Pills of the folded group. */
   view: PillView;
   onViewChange: (view: PillView) => void;
+  /** Whether the pills of the folded group are open now, for the layout of the neighbours. */
+  onOpenChange?: (open: boolean) => void;
+  /** How much the folded card shows (`cardLook.ts`). */
+  zoom?: Zoom;
   /** Drawn size of each member, in order; a card by default. */
   memberSizes?: readonly { width: number; height: number }[];
   renderMember?: (member: GroupMember) => ReactNode;
@@ -43,6 +50,11 @@ export interface ExecutableGroupFrameProps {
   /** Another part of the pipeline is being pointed out. */
   dimmed?: boolean;
   selected?: boolean;
+  /** What is being dragged over the frame would join it, or may not. */
+  dropTarget?: "joins" | "refused";
+  /** Shows or hides the options of the group; left out for a kind without options. */
+  onSettings?: () => void;
+  settingsOpen?: boolean;
   /** Take the frame away and leave its blocks; the button shows under the pointer. */
   onUngroup?: () => void;
   children?: ReactNode;
@@ -77,6 +89,31 @@ function links(kind: ExecutableGroup["kind"], { width, height, members }: GroupL
   return [];
 }
 
+/** Room under the members where the arrows of the ties run, px. */
+const TIE_DROP = 11;
+/** An arrow leaves a card this far right of its middle and enters the next one as far left. */
+const TIE_ASIDE = 14;
+
+/**
+ * Arrows under the members a "Best of" keeps in order. They run below the cards: these stand too close
+ * for a wire between them, and tied ones need not be neighbours.
+ */
+function tieArrows({ ties = [], members }: ExecutableGroup, { members: places }: GroupLayout) {
+  return ties.flatMap(([first, second]) => {
+    const [from, to] = [first, second].map((id) => places[members.findIndex((m) => m.id === id)]);
+    if (from === undefined || to === undefined) return [];
+    const [x1, x2] = [from.left + from.width / 2 + TIE_ASIDE, to.left + to.width / 2 - TIE_ASIDE];
+    const [y1, y2] = [from.top + from.height, to.top + to.height + 2];
+    const y = Math.max(y1, y2) + TIE_DROP;
+    const line = `M ${String(x1)} ${String(y1)} V ${String(y)} H ${String(x2)} V ${String(y2)}`;
+    const head = `M ${String(x2 - 4)} ${String(y2 + 5)} L ${String(x2)} ${String(y2)} l 4 5`;
+    return [{ id: `${first}>${second}`, d: `${line} ${head}` }];
+  });
+}
+
+const HEADER_BUTTON =
+  "nodrag text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:outline-focus inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:-outline-offset-2";
+
 export function ExecutableGroupFrame(props: ExecutableGroupFrameProps) {
   const { t } = useTranslation();
   const { group, folded, winner } = props;
@@ -99,7 +136,8 @@ export function ExecutableGroupFrame(props: ExecutableGroupFrameProps) {
       defaultValue_one: "{{count, number}} option",
       defaultValue_other: "{{count, number}} options",
     }),
-    all_of: undefined, // nothing to try
+    // One unit, unless something inside it is still open.
+    all_of: count > 1 ? combinations : t("canvas.exec_group.unit", { defaultValue: "1 unit" }),
   }[kind];
 
   const refused = count > MAX_COMBINATIONS;
@@ -107,9 +145,10 @@ export function ExecutableGroupFrame(props: ExecutableGroupFrameProps) {
   const lacking = lacksMembers(group);
   let problem: string | undefined;
   if (lacking) {
-    problem = t("canvas.exec_group.add_member", {
-      defaultValue: "Drag two or more blocks in here.",
-    });
+    problem =
+      kind === "all_of"
+        ? t("canvas.exec_group.add_first", { defaultValue: "Drag blocks in here." })
+        : t("canvas.exec_group.add_member", { defaultValue: "Drag two or more blocks in here." });
   } else if (refused) {
     problem = t("canvas.exec_group.too_many", {
       count,
@@ -117,6 +156,12 @@ export function ExecutableGroupFrame(props: ExecutableGroupFrameProps) {
       defaultValue:
         "{{count, number}} combinations; the limit is {{limit, number}}. Remove a block or some values to try.",
     });
+    if (canTie(group)) {
+      const hint = t("canvas.exec_group.tie_hint", {
+        defaultValue: "Tie related steps with a wire to reduce combinations.",
+      });
+      problem = `${problem} ${hint}`;
+    }
   }
   const status: NodeStatus | undefined =
     problem === undefined ? undefined : { kind: "locked", text: problem };
@@ -166,7 +211,9 @@ export function ExecutableGroupFrame(props: ExecutableGroupFrameProps) {
     return (
       <div {...shared} data-folded className={cn("relative w-max", fade)}>
         <PillNodeShell
-          title={countText === undefined ? name : `${name} (${countText})`}
+          title={name}
+          summary={lacking ? undefined : countText}
+          zoom={props.zoom ?? "near"}
           icon={<Icon size={22} strokeWidth={1.5} className="text-(--block-split)" />}
           pills={members.map((m) => ({
             id: m.id,
@@ -177,6 +224,7 @@ export function ExecutableGroupFrame(props: ExecutableGroupFrameProps) {
           }))}
           view={props.view}
           onViewChange={props.onViewChange}
+          onOpenChange={props.onOpenChange}
           onOpenPanel={() => {
             props.onFoldedChange(false);
           }}
@@ -195,9 +243,21 @@ export function ExecutableGroupFrame(props: ExecutableGroupFrameProps) {
     members.map((_, i) => props.memberSizes?.[i] ?? { width: CARD_WIDTH, height: CARD_HEIGHT }),
   );
   const { width, height } = layout;
-  const tint = problem === undefined || lacking ? "var(--block-split)" : "var(--state-error)";
+  const { dropTarget } = props;
+  const isWrong = dropTarget === "refused" || (dropTarget === undefined && refused);
+  const tint = isWrong
+    ? "var(--state-error)"
+    : dropTarget === "joins"
+      ? "var(--focus)"
+      : "var(--block-split)";
+  const isStrong = highlighted || props.selected === true || dropTarget !== undefined;
   return (
-    <div {...shared} className={cn("group/frame relative", fade)} style={{ width, height }}>
+    <div
+      {...shared}
+      data-drop={dropTarget}
+      className={cn("group/frame relative", fade)}
+      style={{ width, height }}
+    >
       <svg
         aria-hidden
         width={width}
@@ -209,10 +269,11 @@ export function ExecutableGroupFrame(props: ExecutableGroupFrameProps) {
           width={width}
           height={height}
           rx={CARD_RADIUS}
-          fill={`color-mix(in oklab, ${tint} 6%, var(--bg))`}
+          fill={`color-mix(in oklab, ${tint} ${dropTarget === undefined ? "6" : "14"}%, var(--bg))`}
           stroke={tint}
-          strokeWidth={highlighted || props.selected === true ? 2.4 : 1.4}
-          strokeDasharray="6 5"
+          strokeWidth={isStrong ? 2.4 : 1.4}
+          // Solid while something is held over it: not told apart by colour alone (C6).
+          strokeDasharray={dropTarget === "joins" ? undefined : "6 5"}
         />
         {(["left", "right"] as const).map((side) => (
           <path
@@ -233,6 +294,19 @@ export function ExecutableGroupFrame(props: ExecutableGroupFrameProps) {
             strokeWidth={kind === "all_of" ? 1.6 : 1.2}
           />
         ))}
+        {kind === "best_of" &&
+          tieArrows(group, layout).map(({ id, d }) => (
+            <path
+              key={id}
+              data-tie={id}
+              d={d}
+              fill="none"
+              stroke="var(--text-muted)"
+              strokeWidth={1.6}
+              strokeLinejoin="round"
+              strokeLinecap="round"
+            />
+          ))}
       </svg>
       <div className="absolute inset-x-0 top-0 flex h-9 items-center justify-between gap-1 px-1">
         <button
@@ -256,6 +330,27 @@ export function ExecutableGroupFrame(props: ExecutableGroupFrameProps) {
         >
           {!lacking && countText}
         </span>
+        {props.onSettings !== undefined && (
+          <button
+            type="button"
+            aria-label={t("canvas.exec_group.settings", {
+              name,
+              defaultValue: "Settings of {{name}}",
+            })}
+            title={t("canvas.exec_group.settings", { name, defaultValue: "Settings of {{name}}" })}
+            aria-expanded={props.settingsOpen === true}
+            onClick={(event) => {
+              event.stopPropagation();
+              props.onSettings?.();
+            }}
+            className={cn(
+              HEADER_BUTTON,
+              "aria-expanded:bg-surface-2 aria-expanded:text-foreground",
+            )}
+          >
+            <SlidersHorizontal aria-hidden size={14} />
+          </button>
+        )}
         {props.onUngroup !== undefined && (
           <button
             type="button"
@@ -269,7 +364,8 @@ export function ExecutableGroupFrame(props: ExecutableGroupFrameProps) {
               props.onUngroup?.();
             }}
             className={cn(
-              "nodrag text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:outline-focus inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md transition-opacity duration-(--dur-1) group-hover/frame:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:-outline-offset-2 motion-reduce:transition-none",
+              HEADER_BUTTON,
+              "transition-opacity duration-(--dur-1) group-hover/frame:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none",
               props.selected !== true && "opacity-0",
             )}
           >
@@ -290,16 +386,17 @@ export function ExecutableGroupFrame(props: ExecutableGroupFrameProps) {
             </div>
           );
         })}
-      {status !== undefined && (
+      {members.length === 0 && (
+        // The badge says the same: hidden from a screen reader, so that it is read once.
         <p
-          role="status"
-          className={cn(
-            "absolute top-full right-0 left-0 mt-1 text-xs",
-            refused ? "text-state-error" : "text-muted-foreground",
-          )}
+          aria-hidden
+          className="text-muted-foreground pointer-events-none absolute inset-x-3 top-9 bottom-4 grid place-items-center text-center text-xs"
         >
-          {status.text}
+          {problem}
         </p>
+      )}
+      {status !== undefined && (
+        <StatusBadge status={status} className="absolute -top-2.5 -right-2.5" />
       )}
       {status === undefined && result}
       {props.children}

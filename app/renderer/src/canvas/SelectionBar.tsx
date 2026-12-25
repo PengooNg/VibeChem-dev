@@ -3,7 +3,7 @@
 //
 // Floats just above the box around the selected blocks, or under it when there is no room above, kept
 // inside the canvas, on the panel layer (§0 C10): over the canvas controls and the minimap. The canvas unmounts it below two selected blocks. Delete sits apart behind a divider (§0 C1b).
-// Group opens the kinds: Best of, One of, All of (§6.7), or a plain canvas group. With a model
+// Group opens the kinds: Best of, One of, All of (§6.7). With a model
 // selected, one press adds a Validation block for the models (§6.3).
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import * as Tooltip from "@radix-ui/react-tooltip";
@@ -14,7 +14,6 @@ import {
   AlignStartVertical,
   AlignVerticalDistributeCenter,
   Copy,
-  Frame,
   Group,
   type LucideIcon,
   ShieldCheck,
@@ -74,14 +73,11 @@ interface SelectionBarProps {
   /** The box around the selected blocks, canvas px. */
   bounds: Rect;
   count: number;
-  canGroup: boolean;
-  onGroup: () => void;
   /** Whether enough selected blocks may stand in a group of this kind. */
   canExecGroup: (kind: ExecGroup["kind"]) => boolean;
   onExecGroup: (kind: ExecGroup["kind"]) => void;
   /** Given while a model is selected. */
   onValidate?: () => void;
-  onFrame: () => void;
   onArrange: (how: Arrange) => void;
   onDuplicate: () => void;
   onDelete: () => void;
@@ -99,11 +95,9 @@ const ITEM =
 
 /** The Group button and its kinds. */
 function GroupMenu({
-  canGroup,
-  onGroup,
   canExecGroup,
   onExecGroup,
-}: Pick<SelectionBarProps, "canGroup" | "onGroup" | "canExecGroup" | "onExecGroup">) {
+}: Pick<SelectionBarProps, "canExecGroup" | "onExecGroup">) {
   const { t } = useTranslation();
   const label = t("library.groups");
   return (
@@ -142,11 +136,6 @@ function GroupMenu({
               </DropdownMenu.Item>
             );
           })}
-          <DropdownMenu.Separator className="bg-border my-1 h-px" />
-          <DropdownMenu.Item className={ITEM} disabled={!canGroup} onSelect={onGroup}>
-            <Group aria-hidden size={16} className="text-muted-foreground shrink-0" />
-            {canGroup ? t("selection.group") : t("selection.group_disabled")}
-          </DropdownMenu.Item>
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
@@ -156,12 +145,9 @@ function GroupMenu({
 export function SelectionBar({
   bounds,
   count,
-  canGroup,
-  onGroup,
   canExecGroup,
   onExecGroup,
   onValidate,
-  onFrame,
   onArrange,
   onDuplicate,
   onDelete,
@@ -203,12 +189,7 @@ export function SelectionBar({
           />
         ))}
         <Action label={t("selection.duplicate")} icon={Copy} onClick={onDuplicate} />
-        <GroupMenu
-          canGroup={canGroup}
-          onGroup={onGroup}
-          canExecGroup={canExecGroup}
-          onExecGroup={onExecGroup}
-        />
+        <GroupMenu canExecGroup={canExecGroup} onExecGroup={onExecGroup} />
         {onValidate !== undefined && (
           <Action
             label={t("blocks.validate.validation.title")}
@@ -216,7 +197,6 @@ export function SelectionBar({
             onClick={onValidate}
           />
         )}
-        <Action label={t("selection.frame")} icon={Frame} onClick={onFrame} />
         <span aria-hidden className="bg-border mx-1 h-5 w-px" />
         <Action label={t("selection.delete")} icon={Trash2} onClick={onDelete} />
       </div>

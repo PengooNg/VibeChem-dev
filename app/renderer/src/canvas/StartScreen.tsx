@@ -13,7 +13,9 @@ import { addDatasetBlock, importErrorText, useDatasetsVersion } from "@/data/imp
 import { ProfileMenu } from "@/hints/ProfileMenu";
 import { dispatchCommand } from "@/state/commands";
 import { Button } from "@/ui/Button";
+import { cn } from "@/ui/utils";
 
+import { useWindowDrag } from "./shortcuts";
 import { TemplateCards } from "./TemplateCards";
 
 export interface StartScreenProps {
@@ -200,10 +202,23 @@ function StartData({ projectId, onImport, onExampleData, importError }: StartScr
 
 /** The way in on a canvas with no block; the caller hides it once there is one. */
 export function StartScreen(props: StartScreenProps) {
+  const drag = useWindowDrag();
   return (
     // Over the canvas, keeping clearance above CanvasControls and beside the right drawer rail.
-    <div className="pointer-events-none absolute inset-0 flex p-4 pr-16 pb-16 min-[1000px]:px-16">
-      <div className="pointer-events-auto m-auto flex max-h-full w-full max-w-3xl flex-col gap-3 overflow-y-auto">
+    // A block or a file held over it goes to the canvas behind, which shows where files may drop.
+    <div
+      className={cn(
+        "pointer-events-none absolute inset-0 flex p-4 pr-16 pb-16 min-[1000px]:px-16",
+        drag?.kind === "files" && "invisible",
+      )}
+    >
+      <div
+        data-testid="start-card"
+        className={cn(
+          "m-auto flex max-h-full w-full max-w-3xl flex-col gap-3 overflow-y-auto transition-opacity duration-(--dur-1) ease-(--ease-out) motion-reduce:transition-none",
+          drag === null ? "pointer-events-auto" : "pointer-events-none opacity-60",
+        )}
+      >
         <StartData {...props} />
         {props.projectId !== undefined && <TemplateCards key={props.projectId} />}
         <ProfileMenu />

@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/canvas/EditLinksDialog.tsx — "Edit links": every wire between two blocks at once,
-// opened with a double-click on one of them (the idea is Orange's and Quasar's link editor).
+// opened from one of them (the idea is Orange's and Quasar's link editor).
 //
 // Outputs of the first block on the left, inputs of the second on the right, a line per wire. A port
-// and then one on the other side connects or disconnects the two; a press on a line disconnects it.
+// and then one on the other side connects or disconnects the two; dragging from one to the other
+// connects them; a press on a line disconnects it.
 // Nothing changes on the canvas until "Done", which is one undo entry.
 import * as Dialog from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
-import { useState } from "react";
+import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { blockName } from "@/drawer/nodes";
@@ -28,12 +29,15 @@ import {
   saveLinks,
   toggleLink,
 } from "./links";
+import { returnFocus } from "./shortcuts";
 
 type Side = "source" | "target";
 type Port = BlockSummary["outputs"][number];
 
 /** Height of a port, rem: the lines are drawn from it, so nothing has to be measured. */
 const ROW_REM = 2.75;
+/** A press that moves less than this is a click, px. */
+const DRAG_THRESHOLD = 4;
 /** The same in units of the drawing, which is stretched over the rows. */
 const ROW = 100;
 
@@ -52,6 +56,9 @@ function PortButton(props: {
   /** Why it cannot be chosen now. */
   refused: string | undefined;
   onPress: () => void;
+  /** A wire may start here with the pointer, or end here. */
+  onPointerDown: (event: ReactPointerEvent<HTMLElement>) => void;
+  onPointerUp: () => void;
 }) {
   const { side, label, type } = props;
   return (
@@ -63,8 +70,10 @@ function PortButton(props: {
       disabled={props.refused !== undefined}
       title={props.refused}
       onClick={props.onPress}
+      onPointerDown={props.onPointerDown}
+      onPointerUp={props.onPointerUp}
       className={cn(
-        "focus-visible:outline-focus hover:bg-surface-2 flex size-full min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 focus-visible:outline-2 focus-visible:-outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-transparent",
+        "select-none focus-visible:outline-focus hover:bg-surface-2 flex size-full min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 focus-visible:outline-2 focus-visible:-outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-transparent",
         side === "source" ? "text-right" : "flex-row-reverse text-left",
         props.armed && "bg-surface-2 outline-focus outline-2 -outline-offset-2",
       )}
@@ -77,8 +86,10 @@ function PortButton(props: {
       </span>
       <span
         aria-hidden
+        data-dot
         className={cn(
-          "size-2.5 shrink-0 rounded-full border-[1.5px]",
+          // A finger on the dot draws a wire; elsewhere on the row it scrolls the list.
+          "size-2.5 shrink-0 touch-none rounded-full border-[1.5px]",
           props.armed ? "border-focus" : "border-muted-foreground",
           props.linked && (props.armed ? "bg-focus" : "bg-muted-foreground"),
         )}
@@ -100,6 +111,52 @@ export function EditLinksDialog(props: {
   const [links, setLinks] = useState<readonly Link[]>(() => linksBetween(edges, ends));
   /** The port that waits for its other end. */
   const [armed, setArmed] = useState<{ side: Side; id: string } | null>(null);
+  /** The wire in hand, from the dot of its port to the pointer, px in the grid. */
+  const [inHand, setInHand] = useState<{ from: [number, number]; to: [number, number] } | null>(
+    null,
+  );
+  const grid = useRef<HTMLDivElement>(null);
+  /** The port under the pressed pointer; `moved` once that is a drag. */
+  const lifted = useRef<{
+    side: Side;
+    id: string;
+    x: number;
+    y: number;
+    dot: DOMRect;
+    moved: boolean;
+  } | null>(null);
+  useEffect(() => {
+    const onMove = (event: PointerEvent) => {
+      const start = lifted.current;
+      const box = grid.current?.getBoundingClientRect();
+      if (start === null || box === undefined) return;
+      const far = Math.hypot(event.clientX - start.x, event.clientY - start.y) > DRAG_THRESHOLD;
+      if (!start.moved && !far) return;
+      if (!start.moved) setArmed({ side: start.side, id: start.id });
+      start.moved = true;
+      const { dot } = start;
+      setInHand({
+        from: [dot.left + dot.width / 2 - box.left, dot.top + dot.height / 2 - box.top],
+        to: [event.clientX - box.left, event.clientY - box.top],
+      });
+    };
+    // After the port under the pointer had it (`drop`).
+    const onEnd = () => {
+      if (lifted.current?.moved === true) {
+        setArmed(null);
+        setInHand(null);
+      }
+      lifted.current = null;
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onEnd);
+    window.addEventListener("pointercancel", onEnd);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onEnd);
+      window.removeEventListener("pointercancel", onEnd);
+    };
+  }, []);
 
   const find = (id: string) => {
     const node = nodes.find((n) => n.id === id);
@@ -132,15 +189,33 @@ export function EditLinksDialog(props: {
           defaultValue: "Nothing in {{name}} fits this.",
         });
   };
+  const toggle = (l: Link) => {
+    const multiple = inputs.find((p) => p.port_id === l.targetHandle)?.multiple === true;
+    setLinks(toggleLink(links, l, multiple));
+  };
   const press = (side: Side, id: string) => {
     if (armed === null || armed.side === side) {
       setArmed(armed?.side === side && armed.id === id ? null : { side, id });
       return;
     }
-    const l = link(side, id, armed.id);
-    const multiple = inputs.find((p) => p.port_id === l.targetHandle)?.multiple === true;
-    setLinks(toggleLink(links, l, multiple));
+    toggle(link(side, id, armed.id));
     setArmed(null);
+  };
+  const lift = (side: Side, id: string, event: ReactPointerEvent<HTMLElement>) => {
+    if (event.button !== 0) return;
+    const { currentTarget: port, clientX: x, clientY: y, pointerId } = event;
+    // A finger keeps its element otherwise, and the port it is lifted from would never know.
+    if (port.hasPointerCapture?.(pointerId)) port.releasePointerCapture(pointerId);
+    const dot = (port.querySelector("[data-dot]") ?? port).getBoundingClientRect();
+    lifted.current = { side, id, x, y, dot, moved: false };
+  };
+  /** The wire in hand is let go on a port. Drawn a second time it stays: dragging only connects. */
+  const drop = (side: Side, id: string) => {
+    const start = lifted.current;
+    if (start?.moved !== true || start.side === side) return;
+    const l = link(side, id, start.id);
+    if (links.some((other) => sameLink(other, l)) || whyNot(l) !== null) return;
+    toggle(l);
   };
   const change = (next: readonly Link[]) => {
     setLinks(next);
@@ -163,6 +238,12 @@ export function EditLinksDialog(props: {
             refused={refusedText(side, port.port_id)}
             onPress={() => {
               press(side, port.port_id);
+            }}
+            onPointerDown={(event) => {
+              lift(side, port.port_id, event);
+            }}
+            onPointerUp={() => {
+              drop(side, port.port_id);
             }}
           />
         </li>
@@ -192,6 +273,15 @@ export function EditLinksDialog(props: {
         <Dialog.Overlay className="fixed inset-0 z-(--z-modal) grid place-items-center bg-black/40 p-4 transition-opacity duration-200 ease-(--ease-out) motion-reduce:transition-none starting:opacity-0">
           <Dialog.Content
             aria-modal="true"
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              // The wire itself, if there still is one between the two blocks.
+              const wire = usePipeline
+                .getState()
+                .edges.find((e) => e.source === ends.source && e.target === ends.target);
+              const drawn = [...document.querySelectorAll(".react-flow__edge")];
+              returnFocus(drawn.find((el) => el.getAttribute("data-id") === wire?.id) ?? null);
+            }}
             // Keys in here are never the canvas's: Delete would remove the wire itself.
             onKeyDown={(event) => {
               event.stopPropagation();
@@ -205,9 +295,9 @@ export function EditLinksDialog(props: {
                 </Dialog.Title>
                 <Dialog.Description className="text-muted-foreground mt-1 text-[13px]">
                   {armed === null
-                    ? t("canvas.links.hint", {
+                    ? t("canvas.links.hint_drag", {
                         defaultValue:
-                          "Click a port, then one on the other side, to connect them. Click a line to disconnect it.",
+                          "Drag from one port to another, or click both, to connect them. Click a line to disconnect it.",
                       })
                     : t("canvas.links.hint_armed", {
                         name: names[armed.side === "source" ? "target" : "source"],
@@ -226,7 +316,10 @@ export function EditLinksDialog(props: {
               </Dialog.Close>
             </header>
             <div className="min-h-0 overflow-y-auto rounded-md border p-2">
-              <div className="grid grid-cols-[minmax(0,1fr)_minmax(3rem,6rem)_minmax(0,1fr)]">
+              <div
+                ref={grid}
+                className="relative grid grid-cols-[minmax(0,1fr)_minmax(3rem,6rem)_minmax(0,1fr)]"
+              >
                 <p className="mb-1 flex min-w-0 items-center justify-end gap-2 px-2 text-[13px] font-semibold">
                   <span className="truncate">{names.source}</span>
                   <BlockGlyph blockId={from.block.block_id} size={20} />
@@ -287,6 +380,20 @@ export function EditLinksDialog(props: {
                   })}
                 </svg>
                 {column("target", inputs)}
+                {inHand !== null && (
+                  <svg
+                    aria-hidden
+                    data-testid="link-in-hand"
+                    className="pointer-events-none absolute inset-0 size-full overflow-visible"
+                  >
+                    <path
+                      d={`M ${inHand.from.join(" ")} L ${inHand.to.join(" ")}`}
+                      fill="none"
+                      strokeWidth={2}
+                      className="stroke-focus"
+                    />
+                  </svg>
+                )}
               </div>
             </div>
             <footer className="flex flex-wrap items-center gap-2">

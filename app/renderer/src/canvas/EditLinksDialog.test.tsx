@@ -3,7 +3,7 @@
 // once, as a draft that "Done" writes back in one undo entry.
 import "@/i18n";
 
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { Edge } from "@xyflow/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -213,6 +213,66 @@ describe("EditLinksDialog", () => {
     expect(port("Chart", "Test samplesTable").title).toContain("only one connection");
     press("Protein", "ScoresTable"); // a second press lets go
     expect(port("Protein", "ScoresTable").getAttribute("aria-pressed")).toBe("false");
+  });
+
+  /** Press a port, move, and let go on another one (or elsewhere). */
+  const drag = (from: HTMLElement, to: Element) => {
+    fireEvent.pointerDown(from, { button: 0, clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(window, { clientX: 80, clientY: 40 });
+    const line = screen.queryByTestId("link-in-hand");
+    fireEvent.pointerUp(to, { clientX: 80, clientY: 40 });
+    return line;
+  };
+
+  it("connects by dragging from one port to another, from either side", () => {
+    show("pls", "plot", []);
+    expect(drag(port("Protein", "ScoresTable"), port("Chart", "Test samplesTable"))).not.toBeNull();
+    expect(lines()).toEqual(["Disconnect Scores → Test samples"]);
+    expect(screen.queryByTestId("link-in-hand")).toBeNull();
+    expect(port("Protein", "ScoresTable").getAttribute("aria-pressed")).toBe("false");
+    drag(port("Chart", "Training samplesTable"), port("Protein", "PredictionsTable"));
+    expect(lines()).toHaveLength(2);
+    // Drawn again it stays: only a click on both, or on the line, takes it away.
+    drag(port("Protein", "ScoresTable"), port("Chart", "Test samplesTable"));
+    expect(lines()).toHaveLength(2);
+    done();
+    expect(edges()).toEqual(["eg_50 pls.scores>test", "eg_51 pls.predictions>train"]);
+    expect(undoSteps()).toBe(1);
+  });
+
+  it("connects nothing when the wire is let go beside a port, or on one that does not fit", () => {
+    show("pls", "plot", []);
+    drag(port("Protein", "ScoresTable"), screen.getByRole("dialog"));
+    drag(port("Protein", "ScoresTable"), port("Protein", "PredictionsTable"));
+    drag(port("Protein", "ScoresTable"), port("Chart", "Reference spectrumSpectra and Y"));
+    expect(lines()).toEqual([]);
+    // A press that hardly moves is a click.
+    const scores = port("Protein", "ScoresTable");
+    fireEvent.pointerDown(scores, { button: 0, clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(window, { clientX: 11, clientY: 10 });
+    fireEvent.pointerUp(scores);
+    fireEvent.click(scores);
+    expect(scores.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("gives the focus back to the wire, or to the canvas when it is gone", async () => {
+    const canvas = document.body.appendChild(document.createElement("div"));
+    canvas.tabIndex = -1;
+    canvas.innerHTML =
+      '<div class="react-flow"><i class="react-flow__edge" data-id="e1" tabindex="0"></i></div>';
+    show("pls", "plot", [wire("e1", "pls", "scores", "plot", "test")]);
+    cleanup();
+    await waitFor(() => {
+      expect(document.activeElement?.getAttribute("data-id")).toBe("e1");
+    });
+    show("pls", "plot", [wire("e1", "pls", "scores", "plot", "test")]);
+    fireEvent.click(button("Disconnect all"));
+    done();
+    cleanup();
+    await waitFor(() => {
+      expect(document.activeElement).toBe(canvas);
+    });
+    canvas.remove();
   });
 
   it("lets an input that takes several have several", () => {

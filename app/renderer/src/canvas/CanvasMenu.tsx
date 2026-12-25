@@ -3,8 +3,9 @@
 //
 // On a block of the drawn pipeline: Run to here, when it runs by itself, Rename, Block settings,
 // Change data source (a Dataset block), Duplicate, Documentation, Delete. On the frame of an
-// executable group: Ungroup. On the empty canvas: Add block…, Fit, Tidy up. Elsewhere (edges,
-// minimap, controls) no menu opens.
+// executable group: Run, Fold, its kind, Group settings, Duplicate, Ungroup. On a wire: Edit links,
+// Disconnect. On the empty canvas: Add block…, Fit, Tidy up. Elsewhere (minimap, controls) no menu
+// opens.
 // Non-modal (§0 C11), on the menu layer (§0 C10).
 import * as ContextMenu from "@radix-ui/react-context-menu";
 import type { XYPosition } from "@xyflow/react";
@@ -12,9 +13,14 @@ import { Check } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import type { ExecGroup } from "@/state/pipeline";
+
+import { EXEC_KINDS } from "./selectionActions";
+
 type Target =
   | { kind: "block"; id: string }
   | { kind: "group"; id: string }
+  | { kind: "wire"; id: string }
   | { kind: "canvas"; at: XYPosition };
 
 /** When a block runs by itself: `null` leaves it to the app (its size and the limits). */
@@ -30,14 +36,31 @@ const AUTO_RUN: readonly { key: string; value: AutoRun; label: string; defaultLa
   { key: "wait", value: false, label: "menu.auto_run_never", defaultLabel: "Always wait for Run" },
 ];
 
+type GroupKind = ExecGroup["kind"];
+/** What the menu of a group shows and does; what is left out cannot be done now. */
+export interface GroupMenu {
+  kind: GroupKind;
+  folded: boolean;
+  /** The kinds its blocks may stand in. */
+  kinds: readonly GroupKind[];
+  onRun?: () => void;
+  onFold: () => void;
+  onKind: (kind: GroupKind) => void;
+  onSettings?: () => void;
+  onDuplicate: () => void;
+  /** Take the frame away; its blocks stay. */
+  onUngroup: () => void;
+}
+
 interface CanvasMenuProps {
   children: ReactNode;
   /** Whether a node id belongs to the drawn (editable) pipeline. */
   isDrawn: (id: string) => boolean;
-  /** Whether a node id is the frame of an executable group. */
-  isGroup: (id: string) => boolean;
-  /** Take the frame away; its blocks stay. */
-  onUngroup: (id: string) => void;
+  /** The menu of an executable group; `null` for any other node id. */
+  groupMenu: (id: string) => GroupMenu | null;
+  /** Change or take away the wire with this id. */
+  onEditLinks: (edgeId: string) => void;
+  onDisconnect: (edgeId: string) => void;
   /** What the blocks a menu acts on are set to; `undefined` when they differ. */
   autoRunFor: (id: string) => AutoRun | undefined;
   onSetAutoRun: (id: string, value: AutoRun) => void;
@@ -66,8 +89,9 @@ const ITEM =
 export function CanvasMenu({
   children,
   isDrawn,
-  isGroup,
-  onUngroup,
+  groupMenu,
+  onEditLinks,
+  onDisconnect,
   autoRunFor,
   onSetAutoRun,
   onRunToHere,
@@ -86,12 +110,20 @@ export function CanvasMenu({
   const { t } = useTranslation();
   const [target, setTarget] = useState<Target | null>(null);
   // R127 (b): when the menu closes by a choice or Esc, focus goes back to the element that opened
-  // it, else to the canvas pane — never `body`. Exceptions: what "Add block…", "Rename block" and
-  // "Change data source…" open takes the focus itself.
+  // it, else to the canvas pane — never `body`. Exceptions: what "Add block…", "Rename block",
+  // "Change data source…" and "Edit links…" open takes the focus itself.
   const opener = useRef<HTMLElement | null>(null);
   const pane = useRef<HTMLDivElement>(null);
   const focusMoves = useRef(false);
   const autoRun = target?.kind === "block" ? autoRunFor(target.id) : undefined;
+  const group = target?.kind === "group" ? groupMenu(target.id) : null;
+  const label = {
+    block: t("menu.block"),
+    group: t("menu.group", { defaultValue: "Group actions" }),
+    wire: t("menu.wire", { defaultValue: "Connection actions" }),
+    canvas: t("menu.canvas"),
+  }[target?.kind ?? "canvas"];
+  const separator = <ContextMenu.Separator className="bg-border my-1 h-px" />;
   return (
     <ContextMenu.Root modal={false}>
       <ContextMenu.Trigger asChild>
@@ -105,8 +137,10 @@ export function CanvasMenu({
               active instanceof HTMLElement && active !== document.body ? active : null;
             const el = event.target instanceof Element ? event.target : null;
             const id = el?.closest(".react-flow__node")?.getAttribute("data-id") ?? null;
+            const wire = el?.closest(".react-flow__edge")?.getAttribute("data-id") ?? null;
             if (id !== null && isDrawn(id)) setTarget({ kind: "block", id });
-            else if (id !== null && isGroup(id)) setTarget({ kind: "group", id });
+            else if (id !== null && groupMenu(id) !== null) setTarget({ kind: "group", id });
+            else if (wire !== null) setTarget({ kind: "wire", id: wire });
             else if (el?.classList.contains("react-flow__pane") === true)
               setTarget({ kind: "canvas", at: { x: event.clientX, y: event.clientY } });
             else event.preventDefault(); // no menu here (and no browser menu)
@@ -117,11 +151,7 @@ export function CanvasMenu({
       </ContextMenu.Trigger>
       <ContextMenu.Portal>
         <ContextMenu.Content
-          aria-label={
-            target?.kind === "group"
-              ? t("menu.group", { defaultValue: "Group actions" })
-              : t(target?.kind === "block" ? "menu.block" : "menu.canvas")
-          }
+          aria-label={label}
           collisionPadding={8}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
@@ -226,15 +256,79 @@ export function CanvasMenu({
               </ContextMenu.Item>
             </>
           )}
-          {target?.kind === "group" && (
-            <ContextMenu.Item
-              className={ITEM}
-              onSelect={() => {
-                onUngroup(target.id);
-              }}
-            >
-              {t("menu.ungroup", { defaultValue: "Ungroup" })}
-            </ContextMenu.Item>
+          {group !== null && (
+            <>
+              <ContextMenu.Item
+                className={ITEM}
+                disabled={group.onRun === undefined}
+                onSelect={group.onRun}
+              >
+                {t("menu.run_group", { defaultValue: "Run group" })}
+              </ContextMenu.Item>
+              <ContextMenu.Item className={ITEM} onSelect={group.onFold}>
+                {group.folded
+                  ? t("menu.unfold_group", { defaultValue: "Unfold" })
+                  : t("menu.fold_group", { defaultValue: "Fold" })}
+              </ContextMenu.Item>
+              {separator}
+              <ContextMenu.RadioGroup
+                aria-label={t("menu.group_kind", { defaultValue: "Kind of group" })}
+                value={group.kind}
+              >
+                {EXEC_KINDS.map((kind) => (
+                  <ContextMenu.RadioItem
+                    key={kind}
+                    value={kind}
+                    title={t(`library.group_tip.${kind}`)}
+                    disabled={!group.kinds.includes(kind)}
+                    className={`${ITEM} gap-2`}
+                    onSelect={() => {
+                      group.onKind(kind);
+                    }}
+                  >
+                    <span className="min-w-0 flex-1">{t(`canvas.exec_group.${kind}`)}</span>
+                    <ContextMenu.ItemIndicator>
+                      <Check aria-hidden size={14} />
+                    </ContextMenu.ItemIndicator>
+                  </ContextMenu.RadioItem>
+                ))}
+              </ContextMenu.RadioGroup>
+              {separator}
+              <ContextMenu.Item
+                className={ITEM}
+                disabled={group.onSettings === undefined}
+                onSelect={group.onSettings}
+              >
+                {t("panel.group_title", { defaultValue: "Group settings" })}
+              </ContextMenu.Item>
+              <ContextMenu.Item className={ITEM} onSelect={group.onDuplicate}>
+                {t("menu.duplicate_group", { defaultValue: "Duplicate group" })}
+              </ContextMenu.Item>
+              <ContextMenu.Item className={ITEM} onSelect={group.onUngroup}>
+                {t("menu.ungroup", { defaultValue: "Ungroup" })}
+              </ContextMenu.Item>
+            </>
+          )}
+          {target?.kind === "wire" && (
+            <>
+              <ContextMenu.Item
+                className={ITEM}
+                onSelect={() => {
+                  focusMoves.current = true;
+                  onEditLinks(target.id);
+                }}
+              >
+                {t("menu.edit_links", { defaultValue: "Edit links…" })}
+              </ContextMenu.Item>
+              <ContextMenu.Item
+                className={ITEM}
+                onSelect={() => {
+                  onDisconnect(target.id);
+                }}
+              >
+                {t("menu.disconnect", { defaultValue: "Disconnect" })}
+              </ContextMenu.Item>
+            </>
           )}
           {target?.kind === "canvas" && (
             <>

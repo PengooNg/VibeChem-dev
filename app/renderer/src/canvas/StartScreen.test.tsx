@@ -9,6 +9,7 @@ import "@/i18n";
 
 import { EngineRequestError, type ExampleDatasetInfo } from "@/api/client";
 import { notifyDatasetsChanged } from "@/data/importData";
+import { BLOCK_DRAG_TYPE } from "@/library/dragType";
 import { usePipeline } from "@/state/pipeline";
 
 import { StartScreen, type StartScreenProps } from "./StartScreen";
@@ -87,6 +88,46 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+});
+
+describe("StartScreen under something being dragged", () => {
+  const card = () => screen.getByTestId("start-card").className;
+  const send = (type: string, types: string[], more = {}) => {
+    const event = new Event(type, { bubbles: true });
+    Object.assign(event, { dataTransfer: { types, getData: () => "preprocess.snv" }, ...more });
+    act(() => void document.body.dispatchEvent(event));
+  };
+
+  it("lets a block through to the canvas behind it, until the drag ends", () => {
+    show();
+    expect(card()).toContain("pointer-events-auto");
+    send("dragstart", [BLOCK_DRAG_TYPE]);
+    expect(card()).toContain("pointer-events-none");
+    expect(card()).not.toContain("pointer-events-auto");
+    send("dragend", [BLOCK_DRAG_TYPE]);
+    expect(card()).toContain("pointer-events-auto");
+    send("dragstart", ["text/plain"]);
+    expect(card()).toContain("pointer-events-auto");
+  });
+
+  it("makes room for files, until they are let go or leave the window", () => {
+    show();
+    const isAway = () => screen.getByTestId("start-card").parentElement?.className;
+    for (const end of ["drop", "dragleave"]) {
+      send("dragenter", ["Files"]);
+      expect(isAway()).toContain("invisible");
+      // From one element to another is not out of the window.
+      send("dragleave", ["Files"], { relatedTarget: document.body });
+      expect(isAway()).toContain("invisible");
+      send(end, ["Files"], { relatedTarget: null });
+      expect(isAway()).not.toContain("invisible");
+    }
+    // A picture dragged from a plot of the app looks like a file, but is none to import.
+    send("dragstart", ["Files"]);
+    send("dragenter", ["Files"]);
+    expect(isAway()).not.toContain("invisible");
+    send("dragend", ["Files"]);
+  });
 });
 
 describe("StartScreen without a project", () => {

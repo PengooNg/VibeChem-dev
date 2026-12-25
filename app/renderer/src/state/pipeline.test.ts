@@ -6,15 +6,20 @@ import type { BlockSummary } from "@/library/useBlocks";
 
 import {
   addSmart,
+  addTest,
+  applyCombination,
   endBatch,
   type ExecGroup,
   flatTests,
   NOTE_MAX,
   type PipelineFile,
+  reanchored,
   setDataSource,
   setValidationDefaults,
   startBatch,
   testsOf,
+  testTypeOf,
+  tiesOf,
   toDocument,
   usePipeline,
 } from "./pipeline";
@@ -762,9 +767,239 @@ describe("values to try and executable groups", () => {
     expect(state().groups[0]?.node_ids).toEqual(["a", "b"]);
   });
 
+  const tiesNow = () => tiesOf(groupOf("g1") as ExecGroup, state().execGroups, state().edges);
+
+  it("ties and unties two members, each in one undo step", () => {
+    steps([best("g1", ["a", "b", "c"])]);
+    usePipeline.setState({ edges: [] });
+    usePipeline.temporal.getState().clear();
+    state().toggleTie("g1", ["a", "b"]);
+    state().toggleTie("g1", ["b", "c"]);
+    expect(tiesNow()).toEqual([["a", "b"], ["b", "c"]]); // prettier-ignore
+    expect(undoSteps()).toBe(2);
+    state().toggleTie("g1", ["a", "b"]);
+    expect(tiesNow()).toEqual([["b", "c"]]);
+    // Nobody is tied to a stranger or to itself.
+    state().toggleTie("g1", ["a", "e"]);
+    state().toggleTie("g1", ["a", "a"]);
+    expect(tiesNow()).toEqual([["b", "c"]]);
+    expect(undoSteps()).toBe(3);
+  });
+
+  it("lets a new tie take the place of those in its way, also of one that closes a loop", () => {
+    const tied = (ties: [string, string][], next: [string, string]) => {
+      steps([best("g1", ["a", "b", "c"], { ties })]);
+      usePipeline.setState({ edges: [] });
+      state().toggleTie("g1", next);
+      return tiesNow();
+    };
+    expect(tied([["a", "b"]], ["a", "c"])).toEqual([["a", "c"]]);
+    expect(tied([["a", "b"]], ["c", "b"])).toEqual([["c", "b"]]);
+    expect(tied([["a", "b"]], ["b", "a"])).toEqual([["b", "a"]]);
+    expect(tied([["a", "b"], ["b", "c"]], ["c", "a"])).toEqual([["b", "c"], ["c", "a"]]); // prettier-ignore
+    // A file may hold a loop: it must not hang the canvas.
+    expect(tied([["a", "b"], ["b", "a"]], ["c", "a"])).toEqual([["a", "b"], ["c", "a"]]); // prettier-ignore
+  });
+
+  it("reads a wire between two members as a tie, and turns it into one on the next change", () => {
+    steps([best("g1", ["b", "c", "d"])]);
+    expect(tiesNow()).toEqual([["b", "c"], ["c", "d"]]); // prettier-ignore
+    state().toggleTie("g1", ["b", "c"]);
+    expect(tiesNow()).toEqual([["c", "d"]]);
+    expect(state().edges.map((e) => e.id)).toEqual(["eg_b", "eg_e"]); // those of the group stay
+  });
+
+  it("changes the kind of a group and drops what the new one does not have", () => {
+    steps([best("g1", ["b", "c"], { ties: [["b", "c"]], allow_skip: false, folded: true })]);
+    state().setExecGroupKind("g1", "one_of");
+    expect(groupOf("g1")).toEqual({
+      group_id: "g1",
+      kind: "one_of",
+      members: ["b", "c"],
+      folded: true,
+    });
+    expect(state().edges.map((e) => e.id)).toEqual(["eg_b", "eg_d", "eg_e"]);
+    expect(undoSteps()).toBe(1);
+    // Models stand in a "One of" only.
+    usePipeline.setState((s) => ({
+      nodes: s.nodes.map((n) => ({ ...n, data: { blockId: "model.pls" } })),
+    }));
+    state().setExecGroupKind("g1", "all_of");
+    expect(groupOf("g1")?.kind).toBe("one_of");
+  });
+
+  it("duplicates whole groups with their ties and the groups inside them, but no part of one", () => {
+    steps([best("g1", ["a", "g2"], { ties: [["a", "g2"]] }), best("g2", ["b", "c"])]);
+    state().duplicate(["a", "b", "c", "d"]);
+    const [outer, inner, ...others] = state().execGroups.slice(2);
+    expect(others).toEqual([]);
+    expect(outer?.members).toHaveLength(2);
+    expect(outer?.members?.[1]).toBe(inner?.group_id);
+    expect(outer).toMatchObject({ ties: [outer?.members] });
+    expect(new Set(state().execGroups.map((g) => g.group_id)).size).toBe(4);
+    expect(valid()).toBe(true);
+    expect(undoSteps()).toBe(1);
+    // The inner group alone is a group of its own; one block of it is just a block.
+    steps([best("g1", ["a", "g2"]), best("g2", ["b", "c"])]);
+    state().duplicate(["b", "c"]);
+    expect(state().execGroups).toHaveLength(3);
+    state().duplicate(["b"]);
+    expect(state().execGroups).toHaveLength(3);
+    expect(valid()).toBe(true);
+    // An empty one has no blocks to go by: its own id says it.
+    steps([best("g1", [])]);
+    state().duplicate(["g1"]);
+    expect(state().execGroups.map((g) => g.members)).toEqual([[], []]);
+  });
+
+  it("saves no wire of an empty group, which the file cannot name, and drops it with the frame", () => {
+    steps([best("g1", [])]);
+    usePipeline.setState((s) => ({
+      meta: { pipeline_id: "ppl_1" } as never,
+      edges: [...s.edges, { id: "eg_f", source: "e", target: "g1", targetHandle: "in" }],
+    }));
+    const doc = () => toDocument(state(), { "preprocess.snv": "1.0.0" });
+    expect(doc()?.edges.map((e) => e.edge_id)).toEqual(["eg_b", "eg_c", "eg_d", "eg_e"]);
+    state().removeExecGroup("g1");
+    expect(state().edges).toHaveLength(4);
+    usePipeline.setState({ meta: null });
+  });
+
   it("leaves out what is no test in the older text parameter", () => {
     const data = { blockId: "validate.validation", params: { tests: '[null, 3, {"id": "t1"}]' } };
     expect(flatTests(testsOf(data))).toEqual([{ id: "t1" }]);
+  });
+});
+
+describe("a group and the wires and tests round it", () => {
+  const port = (port_id: string, port_type: string) => ({ port_id, port_type });
+  const BLOCKS = [
+    ["data.dataset", [], [port("out", "Spectra")]],
+    ["preprocess.snv", [port("spectra", "Spectra")], [port("spectra", "Spectra")]],
+    ["preprocess.msc", [port("x", "Spectra"), port("reference", "Spectra")], [port("y", "Spectra")]],
+    ["model.pls", [port("spectra", "Spectra")], [port("scores", "Table"), port("model", "Model")]],
+    ["model.ridge", [port("spectra", "Spectra")], [port("model", "Model")]],
+    ["validate.validation", [port("model", "Model")], [port("results", "Results")]],
+  ].map(([block_id, inputs, outputs]) => ({ block_id, inputs, outputs })) as unknown as BlockSummary[]; // prettier-ignore
+  const state = () => usePipeline.getState();
+  const draw = (blocks: Record<string, string>, wires: string[], execGroups: ExecGroup[]) => {
+    usePipeline.setState({
+      nodes: Object.entries(blocks).map(([id, blockId], i) => ({
+        id,
+        type: "library" as const,
+        position: { x: i * 200, y: 0 },
+        data: { blockId },
+      })),
+      edges: wires.map((w) => {
+        const [source = "", sourceHandle = "", target = "", targetHandle = ""] = w.split(/[.>]/);
+        return { id: w, source, sourceHandle, target, targetHandle };
+      }),
+      groups: [],
+      execGroups,
+      next: 50,
+    });
+    usePipeline.temporal.getState().clear();
+  };
+  const wires = (edges = state().edges) =>
+    edges.map((e) => `${e.source}.${e.sourceHandle ?? ""}>${e.target}.${e.targetHandle ?? ""}`);
+  const group = (kind: ExecGroup["kind"], ...members: string[]): ExecGroup => ({
+    group_id: "g",
+    kind,
+    members,
+  });
+  const STEPS = { d: "data.dataset", s: "preprocess.snv", m: "preprocess.msc", p: "model.pls" };
+  /** The wires after the members of `g` changed from `before` to what the store has now. */
+  const after = (before: ExecGroup[]) => wires(reanchored(state(), before, BLOCKS, []));
+
+  it("keeps its wires when the block they end at goes, at the ports of the one that stays", () => {
+    draw(STEPS, ["d.out>s.spectra", "s.spectra>p.spectra"], [group("best_of", "m")]);
+    expect(after([group("best_of", "s", "m")])).toEqual(["d.out>m.x", "m.y>p.spectra"]);
+  });
+
+  it("holds them at its frame when it is empty, and gives them to the first block it gets", () => {
+    draw(STEPS, ["d.out>s.spectra", "s.spectra>p.spectra"], [group("best_of")]);
+    expect(after([group("best_of", "s")])).toEqual(["d.out>g.in", "g.out>p.spectra"]);
+    draw(STEPS, ["d.out>g.in", "g.out>p.spectra"], [group("best_of", "m")]);
+    expect(after([group("best_of")])).toEqual(["d.out>m.x", "m.y>p.spectra"]);
+  });
+
+  it("leaves a second input with its block, and drops a wire that no longer fits", () => {
+    draw(STEPS, ["d.out>m.reference", "d.out>m.x"], [group("best_of", "s")]);
+    expect(after([group("best_of", "m", "s")])).toEqual(["d.out>m.reference", "d.out>s.spectra"]);
+    // A model came into a "One of" whose way out was wired to a step.
+    draw({ ...STEPS, r: "model.ridge" }, ["g.out>s.spectra"], [group("one_of", "r")]);
+    expect(after([group("one_of")])).toEqual([]);
+    // The block that fed the empty group is in it now.
+    draw(STEPS, ["s.spectra>g.in"], [group("best_of", "s")]);
+    expect(after([group("best_of")])).toEqual([]);
+  });
+
+  it("puts the model that won in the place of a One of, wired by its model output", () => {
+    draw(
+      { d: "data.dataset", p: "model.pls", r: "model.ridge", v: "validate.validation" },
+      ["d.out>p.spectra", "p.scores>v.x", "r.model>v.model"],
+      [group("one_of", "p", "r")],
+    );
+    state().setTryParam("p", "n_components", { from: 1, to: 9, step: 1 });
+    const steps = [{ node_id: "p", block_id: "model.pls", params: {} }];
+    applyCombination({ groups: ["g"], tried: [] }, steps, BLOCKS);
+    expect(state().nodes.map((n) => n.id)).toEqual(["d", "p", "v"]);
+    expect(wires().sort()).toEqual(["d.out>p.spectra", "p.model>v.model", "p.scores>v.x"]);
+    // Validation goes on choosing its latent variables.
+    expect(state().nodes[1]?.data.tryParams).toEqual({ n_components: { from: 1, to: 9, step: 1 } });
+  });
+
+  const WAY = { ...STEPS, v: "validate.validation" };
+  const connectModel = () => {
+    state().connect({ source: "p", sourceHandle: "model", target: "v", targetHandle: "model" });
+    return state().nodes.find((n) => n.id === "v")?.data ?? { blockId: "" };
+  };
+  const nested = [
+    { id: "t1", type: "kfold", params: { k: 5 }, inner: { id: "t2", type: "kfold", params: { k: 5 } } },
+  ]; // prettier-ignore
+
+  it("gives a new Validation block folds inside when it is wired behind an open group", () => {
+    const way = ["d.out>s.spectra", "m.y>p.spectra"];
+    draw(WAY, way, [group("best_of", "s", "m")]);
+    expect(testsOf(connectModel())).toEqual(nested);
+    expect(usePipeline.temporal.getState().pastStates).toHaveLength(1);
+    // Also when the wire that brings the group is not the last one.
+    draw(WAY, ["d.out>s.spectra", "p.model>v.model"], [group("one_of", "s", "m")]);
+    state().connect({ source: "m", sourceHandle: "y", target: "p", targetHandle: "spectra" });
+    expect(testsOf(state().nodes.at(-1)?.data ?? { blockId: "" })).toEqual(nested);
+    // "All of" leaves nothing to choose, unless a block in it tries values.
+    draw(WAY, way, [group("all_of", "s", "m")]);
+    expect(connectModel().tests).toBeUndefined();
+    draw(WAY, way, [group("all_of", "s", "m")]);
+    state().setTryParam("s", "ddof", [0, 1]);
+    expect(testsOf(connectModel())).toEqual(nested);
+  });
+
+  it("leaves the tests the user chose, and folds they took out, alone", () => {
+    const way = ["d.out>s.spectra", "m.y>p.spectra"];
+    draw(WAY, way, [group("best_of", "s", "m")]);
+    state().setTests("v", [{ id: "t1", type: "loo" }]);
+    expect(testsOf(connectModel())).toEqual([{ id: "t1", type: "loo" }]);
+    draw({ ...WAY, r: "model.ridge" }, [...way, "p.model>v.model"], [group("best_of", "s", "m")]);
+    state().connect({ source: "r", sourceHandle: "model", target: "v", targetHandle: "model" });
+    expect(state().nodes.find((n) => n.id === "v")?.data.tests).toBeUndefined();
+  });
+
+  it("knows the library entries of tests, and adds one to a Validation block", () => {
+    expect(["test:kfold", "test:from_column", "test:x", "test:toString", "kfold"].map(testTypeOf)).toEqual(
+      ["kfold", "from_column", null, null, null],
+    ); // prettier-ignore
+    draw(WAY, ["p.model>v.model"], []);
+    const types = () => testsOf(state().nodes.at(-1)?.data ?? { blockId: "" });
+    expect(addTest("v", "permutation")).toBe(true);
+    expect(addTest("v", "test_set")).toBe(true);
+    expect(types().map((t) => [t.id, t.type, t.inner?.type])).toEqual([
+      ["t1", "kfold", undefined],
+      ["t2", "permutation", undefined],
+      ["t3", "test_set", "kfold"], // it cannot choose the latent variables
+    ]);
+    expect(addTest("v", "test_set")).toBe(false); // the engine takes one
+    expect(types()).toHaveLength(3);
   });
 });
 
