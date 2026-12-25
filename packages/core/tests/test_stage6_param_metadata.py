@@ -109,3 +109,10 @@ def test_split_metadata_changes_neither_shared_rules_nor_duplex() -> None:
     assert not any(
         spec.essential or spec.control or spec.preview for _, spec in param_specs(SplitParams)
     )
+
+
+@pytest.mark.parametrize(
+    ("block", "param"), [(GroupTests, "alpha"), (KennardStone, "variance"), (SPXY, "variance")]
+)
+def test_a_fraction_is_a_slider_as_in_the_sibling_blocks(block: type[Block], param: str) -> None:
+    assert entries(block)[param].get("control") == "slider"

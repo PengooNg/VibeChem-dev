@@ -253,7 +253,9 @@ def test_searched_maximum_is_capped_at_n_min(algorithm: str) -> None:
     X, y = random_data(6, 4, 1, seed=9)
     data = make_dataset(X, y)
     with pytest.warns(VibeChemWarning) as caught:
-        state = PLS().fit(data, params(n_components=20, algorithm=algorithm))
+        state = PLS().fit(
+            data, params(n_components=20, n_components_mode="search_max", algorithm=algorithm)
+        )
     found = [(w.message.code, w.message.params) for w in caught]  # type: ignore[union-attr]
     assert found == [
         (BLOCK_PLS_COMPONENTS_CAPPED, {"from": 20, "to": 4}),

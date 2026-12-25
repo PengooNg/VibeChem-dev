@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 from scipy.stats import linregress, spearmanr  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 
+import vibechem_core.blocks.validate.permutation as permutation_module
 from vibechem_core.blocks.explore.pca import PCA, PCAParams
 from vibechem_core.blocks.model.pls import PLS, PLSParams
 from vibechem_core.blocks.model.plsda import PLSDA, PLSDAParams
@@ -243,6 +244,31 @@ def test_a_shuffle_never_loses_a_class() -> None:
     for seed in range(50):
         perm, _ = permute_target(ds, np.random.default_rng(seed))
         assert set(perm.classes or ()) == {"A", "B"}
+
+
+def test_a_shuffle_that_nearly_always_loses_a_class_ends(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Twelve large groups with a class of their own among 60 single rows: all twelve must draw
+    a large group, about 1 draw in 10^13."""
+    groups = [f"g{i}" for i in range(12) for _ in range(30)] + [f"s{i}" for i in range(60)]
+    classes = [c for i in range(12) for c in [f"c{i}", *["A"] * 29]] + ["A"] * 60
+    ds = _grouped(groups, classes=classes)
+    draws = 0
+    shuffled = permutation_module._shuffled_rows  # pyright: ignore[reportPrivateUsage]
+
+    def counted(*args: Any) -> Any:
+        nonlocal draws
+        draws += 1
+        assert draws <= 1000, "the loop does not end"
+        return shuffled(*args)
+
+    monkeypatch.setattr(permutation_module, "_shuffled_rows", counted)
+    perm, order = permute_target(ds, np.random.default_rng(0))
+    assert draws == 1000
+    assert set(perm.classes or ()) == set(classes)
+    assert sorted(order) == list(range(len(groups)))
+    # the last resort keeps every group in its place and shuffles the rows inside it
+    assert [groups[i] for i in order] == groups
+    assert not np.array_equal(order, np.arange(len(groups)))
 
 
 def test_rows_without_a_replicate_shuffle_as_before() -> None:

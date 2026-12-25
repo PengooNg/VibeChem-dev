@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import threading
 import warnings
 from dataclasses import replace
 from typing import Any, cast
@@ -30,7 +31,7 @@ from vibechem_core.blocks.model.simca import (
 )
 from vibechem_core.blocks.split import BLOCK_MISSING_VALUES
 from vibechem_core.data import Axis, SpectralDataset
-from vibechem_core.errors import BlockInputError, VibeChemWarning
+from vibechem_core.errors import WARNINGS_LOCK, BlockInputError, VibeChemWarning
 from vibechem_core.reference_datasets import load_expected, load_reference_dataset
 from vibechem_core.testing import assert_close
 
@@ -335,3 +336,21 @@ def test_the_self_check_leaves_replicates_out_together() -> None:
     assert _own_warnings(apart, n_components=2) == {}
     together = replace(apart, group_ids=[f"g{i // 3}" for i in range(72)])
     assert _own_warnings(together, n_components=2)["a"]["percent"] > 30
+
+
+@pytest.mark.parametrize("acceptance", ["dd_simca", "classic"])
+def test_warnings_are_recorded_under_the_shared_lock(acceptance: str) -> None:
+    """``catch_warnings`` swaps process-wide state: another thread that records must wait."""
+    rng = np.random.default_rng(3)
+    data = make_dataset(rng.normal(size=(20, 6)), ["a"] * 10 + ["b"] * 10)
+    fitted = threading.Event()
+
+    def fit() -> None:
+        SIMCA().fit(data, params(n_components=2, acceptance=acceptance))
+        fitted.set()
+
+    thread = threading.Thread(target=fit, daemon=True)
+    with WARNINGS_LOCK:
+        thread.start()
+        assert not fitted.wait(0.5)
+    assert fitted.wait(30)

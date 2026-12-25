@@ -423,3 +423,49 @@ def test_report_export_refusals(client: Any, auth: dict[str, str], tmp_path: Pat
     assert body["params"]["errors"][0]["location"] == "body.node_id"
     assert "Run the pipeline first" in body["params"]["errors"][0]["detail"]
     assert not out.exists()
+
+
+@pytest.mark.parametrize("language", ["en", "ja", "vi", "zh"])
+def test_preview_before_any_run_is_a_notice_and_the_export_is_refused(
+    client: Any, auth: dict[str, str], tmp_path: Path, language: str
+) -> None:
+    """The report dialog opens on a pipeline that never ran: nothing to show is no bad request."""
+    proj = Project(client, auth, tmp_path / "new.vibechem")
+    doc = _cv_pipeline(proj, proj.import_csv().json()["dataset_id"])
+    out = tmp_path / "report.html"
+
+    def post(route: str, options: dict[str, Any], **extra: Any) -> Any:
+        body = {"pipeline_id": doc["pipeline_id"], "options": options, **extra}
+        return proj.client.post(f"{proj.url}/{route}", json=body, headers=proj.auth)
+
+    ranges: list[tuple[dict[str, Any], dict[str, Any], str]] = [
+        ({"scope": "pipeline"}, {}, "body.options.scope"),
+        ({"scope": "project"}, {}, "body.options.scope"),
+        ({"scope": "project"}, {"pipeline_id": None}, "body.options.scope"),
+        ({"scope": "single_block", "node_id": "nd_cv"}, {}, "body.options.node_id"),
+        ({"scope": "selected_blocks", "node_ids": ["nd_pls", "nd_cv"]}, {}, "body.options.node_ids"),
+        ({}, {"node_id": "nd_cv"}, "body.node_id"),
+    ]  # fmt: skip
+    for options, extra, location in ranges:
+        for fmt in ("html", "md", "txt"):
+            shown = post("exports/preview", {**options, "language": language}, format=fmt, **extra)
+            assert shown.status_code == 200, shown.text
+            html = shown.json()["html"]
+            assert TEXT[language]["no_results"] in unescape(html)
+            assert "<table" not in html
+            assert "<script" not in html
+        # a file without results is still refused
+        kind = {"kind": "report", "format": "html", "output_path": str(out)}
+        body = check_error(post("exports", options, **kind, **extra), 422, "REQUEST_INVALID")
+        assert body["params"]["errors"][0]["location"] == location, options
+
+    # a request that is wrong stays wrong
+    for options, extra in (
+        ({"scope": "single_block", "node_id": "nd_gone"}, {}),
+        ({"scope": "selected_blocks", "node_ids": ["nd_cv", "nd_gone"]}, {}),
+        ({"scope": "pipeline"}, {"node_id": "nd_gone"}),
+        ({"scope": "pipeline"}, {"pipeline_id": "ppl_gone"}),
+        ({"scope": "nope"}, {}),
+    ):
+        check_error(post("exports/preview", options, **extra), 422, "REQUEST_INVALID")
+    assert not out.exists()

@@ -649,7 +649,7 @@ def test_other_results_have_no_model_rows() -> None:
 def test_a_model_validated_by_the_node_is_exported_at_its_lv_count(beside_cv: bool) -> None:
     """Also beside a ``validate.cv`` node with other folds (RISKS R150 b), a second model and a
     test set in the node."""
-    nodes = [SRC, _node("nd_snv", "preprocess.snv"), _node("nd_pls", "model.pls", {"n_components": 8}), _node("nd_pcr", "model.pcr", PLS), _val(NESTED, HELD, PERM)]  # fmt: skip
+    nodes = [SRC, _node("nd_snv", "preprocess.snv"), _node("nd_pls", "model.pls", {"n_components": 8, "n_components_mode": "search_max"}), _node("nd_pcr", "model.pcr", PLS), _val(NESTED, HELD, PERM)]  # fmt: skip
     wires = ["nd_src nd_snv", "nd_snv nd_pls", "nd_src nd_pcr", "nd_pcr nd_val", "nd_pls nd_val"]
     if beside_cv:
         nodes += [_node("nd_f", "validate.kfold"), _node("nd_cv", "validate.cv")]

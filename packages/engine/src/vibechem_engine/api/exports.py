@@ -12,7 +12,7 @@ tables, T6.03b), ``kind="figure"`` (SVG, PNG, PDF, EPS or TIFF via
 :mod:`vibechem_engine.figures`, T6.12a), ``kind="report"`` (a report as one self-contained
 HTML file, Markdown with its pictures in a folder beside it, or plain text, via
 :mod:`vibechem_engine.report`, T6.14a, Stage 8.3; ``POST …/exports/preview`` returns the
-HTML of the same report without writing a file) and
+HTML of the same report, or of a notice before there are results, without writing a file) and
 ``kind="python"`` / ``format="py"`` (a runnable script of the stored pipeline via
 :mod:`vibechem_engine.pyexport`, T6.14b). Other kinds/formats return
 ``422 EXPORT_FORMAT_UNAVAILABLE``.
@@ -36,6 +36,7 @@ from typing import Any, Literal, cast
 
 import numpy as np
 from fastapi import APIRouter
+from fastapi.exceptions import RequestValidationError
 from numpy.typing import NDArray
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -76,6 +77,7 @@ from vibechem_engine.report import (
     ReportSource,
     ReportStep,
     reference_keys,
+    render_empty_preview,
     render_preview,
     write_report,
 )
@@ -157,6 +159,18 @@ class _ReportPart:
     node_ids: frozenset[str]  # the node and every node before it
     keys: Sequence[str]  # its bibliography
     load: Callable[[], ReportSource]
+
+
+class _NoResults(RequestValidationError):
+    """A report of blocks that exist but have no up-to-date results: ``refusal`` for a file,
+    a notice for a preview."""
+
+    def __init__(
+        self, refusal: RequestValidationError, project_name: str, options: ReportOptions
+    ) -> None:
+        super().__init__(refusal.errors())
+        self.project_name = project_name
+        self.options = options
 
 
 @dataclass
@@ -711,7 +725,8 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
         project_id: str, body: ExportRequest | ReportPreviewRequest
     ) -> tuple[Callable[[], list[ReportSource]], list[str], ReportOptions]:
         """What a report request covers: the results (read when called), their bibliography and
-        the options; ``422`` at the request field when it covers nothing.
+        the options; ``422`` at the request field when it covers nothing (:class:`_NoResults`
+        when the request is good but none of its blocks has results).
 
         Without ``options.scope`` it is the result of ``node_id`` alone. A ``project`` or
         ``pipeline`` takes every up-to-date result, that of ``node_id`` first; chosen blocks
@@ -734,11 +749,14 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
                 raise invalid(("body", "pipeline_id"), "Not a pipeline of this project")
 
             parts: list[_ReportPart] = []
+            known: set[str] = set()
             named = False
+            refusal: RequestValidationError | None = None
             for pipeline_id in pipeline_ids:
                 file = path / "pipelines" / f"{pipeline_id}.vcp.json"
                 doc = load_pipeline(file, upgrade=False).model_dump(mode="json")
                 nodes = cast("list[dict[str, Any]]", doc["nodes"])
+                known.update(str(n["node_id"]) for n in nodes)
                 for node in sorted(nodes, key=lambda n: n["node_id"] != body.node_id):
                     is_named = pipeline_id == body.pipeline_id and node["node_id"] == body.node_id
                     named = named or is_named
@@ -748,21 +766,25 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
                     if not isinstance(part, str):
                         parts.append(part)
                     elif is_named and not options.selects_blocks:
-                        raise invalid(("body", "node_id"), part)
+                        refusal = invalid(("body", "node_id"), part)
             if not named and (one_result or body.node_id is not None):
                 raise invalid(("body", "node_id"), "Unknown node of this pipeline")
             if options.selects_blocks:
                 single = options.scope == "single_block"
                 wanted = {options.node_id or ""} if single else set(options.node_ids)
                 if missing := sorted(wanted.difference(*(part.node_ids for part in parts))):
-                    raise invalid(
+                    refusal = invalid(
                         ("body", "options", "node_id" if single else "node_ids"),
                         f"Run the pipeline first: no up-to-date results with {', '.join(missing)}",
                     )
-            if not parts:
-                raise invalid(
+                    if not wanted <= known:
+                        raise refusal
+            if refusal is None and not parts:
+                refusal = invalid(
                     ("body", "options", "scope"), "Run a pipeline first: no up-to-date results"
                 )
+            if refusal is not None:
+                raise refusal if parts else _NoResults(refusal, project.name, options)
         keys = list(dict.fromkeys(key for part in parts for key in part.keys))
         return lambda: [part.load() for part in parts], keys, options
 
@@ -897,7 +919,11 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
 
     @router.post("/projects/{project_id}/exports/preview", **documented(ReportPreview))
     def preview_report(project_id: str, body: ReportPreviewRequest) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
-        load, keys, options = _report(project_id, body)
+        try:
+            load, keys, options = _report(project_id, body)
+        except _NoResults as none:  # the dialog opens before the first run: say what to do
+            now = datetime.now(UTC).isoformat()
+            return {"html": render_empty_preview(none.project_name, now, none.options)}
         return {"html": render_preview(load(), keys, options, body.format)}
 
     @router.get(

@@ -254,7 +254,7 @@ def test_searched_maximum_wired_straight_to_the_test_set_warns(
     gasoline: tuple[SpectralDataset, SpectralDataset], block: type[Block], params_type: type[Any]
 ) -> None:
     train, test = gasoline
-    searched = block().fit(train, params_type(n_components=20))
+    searched = block().fit(train, params_type(n_components=20, n_components_mode="search_max"))
     assert lv_warnings(searched, test) == [
         {"port_id": "model", "requirement": "validated_n_components", "n_components": 20}
     ]

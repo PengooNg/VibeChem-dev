@@ -390,3 +390,15 @@ def test_an_export_names_a_file_that_no_copy_can_hold(
     (reports / names[0]).unlink()
     if os.name == "nt":
         assert _wait_export(proj, _export(proj, out).json()["export_id"])["status"] == "succeeded"
+
+
+def test_an_export_without_project_json_does_not_blame_a_file_name(
+    client: Any, auth: dict[str, str], tmp_path: Path
+) -> None:
+    proj = Project(client, auth, tmp_path / "gone.vibechem")
+    (proj.folder / "project.json").unlink()
+    done = _wait_export(proj, _export(proj, tmp_path / "gone.vcz").json()["export_id"])
+    assert done["status"] == "failed"
+    assert (done["error"]["status"], done["error"]["code"]) == (422, "PROJECT_FILE_INVALID")
+    assert done["error"]["params"] == {"reason": "entry", "entry": "project.json"}
+    assert not [f for f in tmp_path.iterdir() if f.suffix in (".vcz", ".tmp")]

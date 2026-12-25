@@ -520,7 +520,7 @@ def test_mlr_package_prediction_equals_the_pipeline_and_has_no_q_limit(tmp_path:
 def test_a_search_max_model_is_packaged_at_the_lv_count_cv_chose() -> None:
     """Bug #227 (R141): the package predicted with all ``n_components`` LV, not CV's choice."""
     doc = _doc(("nd_kf", "validate.kfold", {"k": 5}), ("nd_cv", "validate.cv", {}), split=False)
-    next(n for n in doc["nodes"] if n["node_id"] == "nd_pls")["params"] = {"n_components": 10}
+    next(n for n in doc["nodes"] if n["node_id"] == "nd_pls")["params"] = {"n_components": 10, "n_components_mode": "search_max"}  # fmt: skip
     doc["edges"] += [
         {"edge_id": f"eg_{9 + i}", "from_node": a, "from_port": ap, "to_node": b, "to_port": bp}
         for i, (a, ap, b, bp) in enumerate([("nd_src", "spectra", "nd_kf", "spectra"),
@@ -544,7 +544,7 @@ def test_a_search_max_model_is_packaged_at_the_lv_count_cv_chose() -> None:
 
 def test_a_search_max_model_without_a_cv_to_pick_its_lv_count_is_refused() -> None:
     doc = _doc(split=False)
-    next(n for n in doc["nodes"] if n["node_id"] == "nd_pls")["params"] = {"n_components": 4}
+    next(n for n in doc["nodes"] if n["node_id"] == "nd_pls")["params"] = {"n_components": 4, "n_components_mode": "search_max"}  # fmt: skip
     with pytest.raises(PackageError, match="search_max") as raised:
         check_exportable(doc, "nd_pls")
     assert raised.value.location == "node_id"

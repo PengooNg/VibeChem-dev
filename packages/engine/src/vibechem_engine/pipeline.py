@@ -30,6 +30,7 @@ from vibechem_engine.graph import (
     GraphIssue,
     known_metas,
     target_issues,
+    unchosen_lv_issues,
     unsupervised_model_issues,
 )
 from vibechem_engine.ports import edge_rule, is_compatible
@@ -96,7 +97,7 @@ class Pipeline:
 
     def validate(self, contents: Mapping[str, Collection[str]] | None = None) -> list[GraphIssue]:
         """Every problem found without running: blocks, versions, parameters, ports, cycles,
-        implicit conversions, leakage, unsupervised models in validation blocks.
+        implicit conversions, leakage, unsupervised models in validation blocks, LV counts nobody chose.
 
         ``contents`` says what each dataset has (``"y"``, ``"classes"``), by ``dataset_id``;
         with it, a block that needs a target its dataset lacks is an issue too. A dataset
@@ -130,6 +131,7 @@ class Pipeline:
         issues += [i for i in compiled.issues if i not in issues]
         issues += self._conversion_issues()
         issues += unsupervised_model_issues(self.document, self.registry)
+        issues += unchosen_lv_issues(self.document, self.registry)
         known = contents or {}
         sources = {
             n["node_id"]: known[d] for n in self._sources() if (d := _dataset_id(n)) in known

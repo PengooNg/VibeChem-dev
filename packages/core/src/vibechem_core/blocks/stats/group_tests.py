@@ -117,7 +117,7 @@ class GroupTestsParams:
     tukey_hsd: bool = Param(
         True, visible_if=("test", ("anova_oneway", "anova_twoway")), preview=True
     )
-    alpha: float = Param(0.05, min=0.0001, max=0.5, preview=True)
+    alpha: float = Param(0.05, min=0.0001, max=0.5, control="slider", preview=True)
 
 
 def _deviation_contrast(codes: NDArray[np.intp], n_levels: int) -> NDArray[np.float64]:

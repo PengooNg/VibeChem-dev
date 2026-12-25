@@ -17,10 +17,10 @@ Implementation: SIMPLS, LV sweep and VIP own NumPy; NIPALS is scikit-learn
 Fitted:         Yes (means, weights, loadings and rotations learned in ``fit``)
 Reviewer:       Quan
 
-``n_components_mode`` says what ``n_components`` is (Quan, 2026-11-26): ``search_max``
-(default) is the upper end of the LV sweep, capped at n_min = min(n_train - 1, p) with
-warning ``BLOCK_PLS_COMPONENTS_CAPPED``; ``fixed`` is the chosen model size, and above
-n_min the block does not run. A fit with exactly n_min components warns
+``n_components_mode`` says what ``n_components`` is (Quan, 2026-11-26): ``fixed`` (default,
+DC-18) is the chosen model size, and above n_min = min(n_train - 1, p) the block does not
+run; ``search_max`` is the upper end of the LV sweep, capped at n_min with warning
+``BLOCK_PLS_COMPONENTS_CAPPED``. A fit with exactly n_min components warns
 ``BLOCK_PLS_EQUIVALENT_MLR``. ``apply`` predicts with all fitted latent variables; :func:`predict_sweep`
 gives the predictions for every LV count 0 ... A from the same fit. When the
 ``y_transform`` input (a scaling block fitted with ``target = y``) is connected, the
@@ -86,9 +86,9 @@ _FITTED_ATTRIBUTES = {
 
 @dataclass(frozen=True)
 class PLSParams:
-    n_components: int = Param(20, min=1, essential=True, control="slider")
+    n_components: int = Param(5, min=1, essential=True, control="slider")
     n_components_mode: str = Param(
-        "search_max", choices=("search_max", "fixed"), essential=True, control="segmented"
+        "fixed", choices=("search_max", "fixed"), essential=True, control="segmented"
     )
     scale: bool = Param(False, advanced=True)
     algorithm: str = Param(
@@ -98,7 +98,7 @@ class PLSParams:
 
 class PLS(Block):
     block_id = "model.pls"
-    version = "1.2.0"  # SIMPLS is the default: 1.1.x default results must not be served
+    version = "1.3.0"  # fixed 5 LV is the default: older default results must not be served
     icon = "glyph-pls"
     references = (
         "wold1984collinearity",

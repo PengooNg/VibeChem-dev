@@ -49,7 +49,7 @@ from vibechem_core.blocks.model._classify import (
 )
 from vibechem_core.blocks.model._external_y import Table, attach_external_y
 from vibechem_core.data import SpectralDataset
-from vibechem_core.errors import BlockInputError, ParamError, VibeChemWarning
+from vibechem_core.errors import WARNINGS_LOCK, BlockInputError, ParamError, VibeChemWarning
 
 # Warning: n_components was above a class's n_max = min(n_class - 2, p - 1) and was capped.
 BLOCK_SIMCA_COMPONENTS_CAPPED = "BLOCK_SIMCA_COMPONENTS_CAPPED"
@@ -205,7 +205,7 @@ def _class_model(
     """The PCA of one class (mean, loadings, eigenvalues) and what its acceptance rule needs."""
     pca_params = PCAParams(n_components=n_components, confidence=1 - params.alpha)
     if params.acceptance == "dd_simca":
-        with warnings.catch_warnings(record=True) as recorded:
+        with WARNINGS_LOCK, warnings.catch_warnings(record=True) as recorded:
             warnings.simplefilter("always")
             pca_state = PCA().fit(sub, pca_params)
         for w in recorded:
@@ -264,7 +264,7 @@ def _own_rejections(sub: SpectralDataset, n_components: int, params: SIMCAParams
         if train.n_samples < n_components + 2:
             return None
         try:
-            with warnings.catch_warnings():
+            with WARNINGS_LOCK, warnings.catch_warnings():
                 warnings.simplefilter("ignore")
                 fitted, limit = _class_model(train, n_components, params)
         except (BlockInputError, ParamError):  # the rows that are left span fewer components

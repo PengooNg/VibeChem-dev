@@ -60,6 +60,7 @@ __all__ = [
     "dump_presets",
     "load_presets",
     "reference_keys",
+    "render_empty_preview",
     "render_markdown",
     "render_preview",
     "render_report",
@@ -1219,12 +1220,15 @@ def render_report(
     ``source`` is one result, or every result the ranges may choose from: ``project`` takes
     them all, the other ranges stay in the pipeline of the first one.
     """
+    return _html(_sections(source, keys, options), options)
+
+
+def _html(report: _Report, options: ReportOptions) -> str:
     from jinja2 import Environment, StrictUndefined  # noqa: PLC0415
 
     environment = Environment(
         autoescape=True, undefined=StrictUndefined, trim_blocks=True, lstrip_blocks=True
     )
-    report = _sections(source, keys, options)
     return environment.from_string(TEMPLATE).render(
         lang=options.language,
         title=report.title,
@@ -1243,6 +1247,14 @@ def render_preview(
 ) -> str:
     """HTML showing what a report of file type ``fmt`` will hold; writes nothing to disk."""
     return render_report(source, keys, _text_options(options) if fmt == "txt" else options)
+
+
+def render_empty_preview(project_name: str, generated_at: str, options: ReportOptions) -> str:
+    """The preview of a range without results: the title and what to do to get some."""
+    t = TEXT[options.language]
+    section = _Section("results", t["section_results"], [_Block("text", t["no_results"])])
+    byline = t["title"].format(date=_date(generated_at, options.language))
+    return _html(_Report(project_name, byline, [section]), options)
 
 
 def _one_line(text: str) -> str:

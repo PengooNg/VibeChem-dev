@@ -18,7 +18,7 @@ import pytest
 
 import vibechem_engine.formats.archive as archive_module
 from vibechem_engine.formats import FormatError
-from vibechem_engine.formats.archive import unpack_project
+from vibechem_engine.formats.archive import refused_name, unpack_project
 
 PROJECT: dict[str, Any] = {
     "format_version": 1,
@@ -332,3 +332,24 @@ def test_refuses_the_number_of_entries_before_it_reads_them(
     monkeypatch.setattr(zipfile, "ZipFile", opened.append)
     assert refused(path) == {"reason": "too_large", "limit": n - 1}
     assert not opened
+
+
+def test_refused_name_gives_only_a_name_that_is_at_fault() -> None:
+    good = ["project.json", "data/a.npy"]
+    assert refused_name(good, SUBFOLDERS) is None
+    assert refused_name([*good, "data/a?.npy"], SUBFOLDERS) == "data/a?.npy"
+    assert refused_name([*good, "data/A.npy"], SUBFOLDERS) == "data/A.npy"
+
+
+def test_refused_name_does_not_blame_a_project_json_that_is_not_there() -> None:
+    with pytest.raises(FormatError) as info:
+        refused_name(["data/a.npy"], SUBFOLDERS)
+    assert info.value.code == "PROJECT_FILE_INVALID"
+    assert dict(info.value.params) == {"reason": "entry", "entry": "project.json"}
+
+
+def test_refused_name_of_too_many_files_is_a_coded_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(archive_module, "MAX_ARCHIVE_ENTRIES", 2)
+    with pytest.raises(FormatError) as info:  # was KeyError: 'entry'
+        refused_name(["project.json", "data/a.npy"], SUBFOLDERS)
+    assert dict(info.value.params) == {"reason": "too_large", "limit": 2}

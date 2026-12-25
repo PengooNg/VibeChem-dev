@@ -125,7 +125,11 @@ def _checked(
 
 
 def refused_name(names: Iterable[str], subfolders: Iterable[str]) -> str | None:
-    """The first of ``names`` that :func:`unpack_project` would refuse, for the exporter."""
+    """The first of ``names`` that :func:`unpack_project` would refuse, for the exporter.
+
+    ``FormatError`` ``PROJECT_FILE_INVALID`` when it refuses them for another reason: there is no
+    ``project.json``, or there are too many."""
+    names = list(names)
     infos: list[zipfile.ZipInfo] = []
     for name in names:
         info = zipfile.ZipInfo(name)
@@ -134,7 +138,10 @@ def refused_name(names: Iterable[str], subfolders: Iterable[str]) -> str | None:
     try:
         _checked(infos, subfolders)
     except FormatError as exc:
-        return str(exc.params["entry"])
+        entry = exc.params.get("entry")
+        if entry is None or (entry == _PROJECT and _PROJECT not in names):
+            raise  # no name is at fault
+        return str(entry)
     return None
 
 

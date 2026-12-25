@@ -58,7 +58,7 @@ _NIR_PLS: dict[str, Any] = {
         {
             "node_id": "nd_pls",
             "block_id": "model.pls",
-            "block_version": "1.2.0",
+            "block_version": "1.3.0",
             "params": {"n_components": 8, "n_components_mode": "search_max"},
             "position": {"x": 820, "y": 120},
             "label": None,

@@ -90,7 +90,14 @@ class PanelSplitParams(SplitParams):
 class KennardStoneParams(PanelSplitParams):
     start: str = Param("most_distant", choices=("most_distant", "nearest_mean"), preview=True)
     space: str = Param("x", choices=("x", "pca"), preview=True)
-    variance: float = Param(0.99, min=0.01, max=1.0, visible_if=("space", ("pca",)), preview=True)
+    variance: float = Param(
+        0.99,
+        min=0.01,
+        max=1.0,
+        visible_if=("space", ("pca",)),
+        control="slider",
+        preview=True,
+    )
 
 
 class SpaceParams(Protocol):
