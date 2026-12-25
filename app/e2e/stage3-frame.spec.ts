@@ -91,9 +91,9 @@ test("U03: 12 tabs at 800 × 600 stay readable; the rest are in the +N menu", as
     expect(shown.length + hidden.length).toBe(12);
     await expect(more).toHaveText(`+${String(hidden.length)}`);
 
-    // The menu holds exactly the others; picking one brings it into the bar.
+    // The menu holds exactly the others (beside their Rename/Close actions); picking one brings it into the bar.
     await more.click();
-    const items = window.getByRole("menu").getByRole("menuitem");
+    const items = window.getByRole("menu").getByRole("menuitem", { name: /^Run \d\d$/ });
     await expect(items).toHaveText(hidden);
     await items.last().click();
     const picked = tabs.filter({ hasText: names.at(-1) ?? "" });
