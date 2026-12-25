@@ -271,7 +271,7 @@ const ClassSection = memo(function ClassSection({
             // `detail` counts pointer clicks; Enter and Space give 0.
             if (!searching) onToggle(group.blockClass, event.detail > 0);
           }}
-          className="bg-surface-2/60 hover:bg-surface-2 text-foreground border-border/60 focus-visible:outline-focus flex min-h-8 w-full cursor-pointer items-center gap-2 border-y px-2 py-1 text-left text-xs font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 aria-disabled:cursor-default"
+          className="bg-surface-2 hover:bg-border text-foreground border-border focus-visible:outline-focus flex min-h-8 w-full cursor-pointer items-center gap-2 border-y px-2 py-1 text-left text-xs font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 aria-disabled:cursor-default"
         >
           <span aria-hidden className={ICON_BOX} style={{ color: sectionColor(group.blockClass) }}>
             {Icon !== undefined && <Icon size={14} />}

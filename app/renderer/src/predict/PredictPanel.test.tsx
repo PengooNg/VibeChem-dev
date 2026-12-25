@@ -144,7 +144,7 @@ describe("PredictPanel", () => {
 
     fireEvent.click(runBtn);
     expect((await screen.findByRole("status")).textContent).toContain(
-      "1 of 2 spectra exceed T² or Q limits",
+      "1 of 2 spectra exceeds T² or Q limits",
     );
     expect(screen.getByRole("status").textContent).toContain(
       "1 predicted value is outside the range",
