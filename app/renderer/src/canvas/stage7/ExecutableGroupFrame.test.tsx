@@ -178,16 +178,15 @@ describe("ExecutableGroupFrame", () => {
     expect(links(container)).toBe(6);
   });
 
-  it("wires All of from left to right as one unit", () => {
+  it("wires All of from left to right, with nothing to count", () => {
     const { container } = show({ group: group("all_of", [SNV, SG6, SCALE]) });
-    expect(screen.getByText("1 unit")).toBeDefined();
+    expect(container.querySelector("[data-count]")?.textContent).toBe("");
     expect(links(container)).toBe(2);
   });
 
   it("refuses more than 1,000 combinations and says what to do", () => {
-    const { container } = show({ group: group("best_of", plain(6)) });
+    show({ group: group("best_of", plain(6)) });
     expect(screen.getByText("1,957 combinations")).toBeDefined();
-    expect(container.querySelector('[data-badge="locked"]')).not.toBeNull();
     expect(screen.getByRole("status").textContent).toBe(
       "1,957 combinations; the limit is 1,000. Remove a block or some values to try.",
     );
@@ -199,7 +198,7 @@ describe("ExecutableGroupFrame", () => {
     ["all_of", false],
   ])("%s with one member asks for another: %s", (kind, locked) => {
     show({ group: group(kind, [SNV]) });
-    expect(screen.queryByRole("button", { name: "Add another block." }) !== null).toBe(locked);
+    expect(screen.queryByText("Drag two or more blocks in here.") !== null).toBe(locked);
   });
 
   it("keeps a member's lock visible when folded", () => {
@@ -219,7 +218,7 @@ describe("ExecutableGroupFrame", () => {
     const again = show({ folded: true, view: "open" });
     expect(screen.getByTestId("pill-node").getAttribute("data-open")).toBe("true");
     expect(screen.getByText("×6")).toBeDefined();
-    fireEvent.doubleClick(screen.getByRole("button", { name: /^Best of · 60 combinations/ }));
+    fireEvent.doubleClick(screen.getByRole("button", { name: /^Best of \(60 combinations\)/ }));
     expect(again.onFoldedChange).toHaveBeenCalledWith(false);
   });
 

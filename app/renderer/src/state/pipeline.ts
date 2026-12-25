@@ -750,6 +750,7 @@ export const usePipeline = create<PipelineState>()(
         }));
       },
       onNodesChange: (changes) => {
+        if (changes.length === 0) return;
         const gone = new Set(changes.flatMap((c) => (c.type === "remove" ? [c.id] : [])));
         set((s) => ({
           nodes: applyNodeChanges(changes, s.nodes),
@@ -757,6 +758,7 @@ export const usePipeline = create<PipelineState>()(
         }));
       },
       onEdgesChange: (changes) => {
+        if (changes.length === 0) return;
         set((s) => ({ edges: applyEdgeChanges(changes, s.edges) }));
       },
       connect: ({ source, sourceHandle, target, targetHandle }) => {

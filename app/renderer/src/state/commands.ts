@@ -37,7 +37,6 @@ import {
 import { openProjectArchive, useArchive } from "./openAt";
 import { endBatch, type PipelineNode, startBatch, usePipeline } from "./pipeline";
 import { flush, newProject, openProject, useProject } from "./project";
-import { useRun } from "./run";
 
 export type MenuId = "file" | "edit" | "view" | "block" | "run" | "window" | "help";
 
@@ -69,6 +68,18 @@ export function isEditableElement(el: Element | null): boolean {
   return el !== null && el.closest(EDITABLE) !== null;
 }
 
+/** Whether `el` is in the menu bar of the page or in one of its open menus. */
+export const isInMenuBar = (el: Element | null): boolean => el?.closest("[data-menu-bar]") != null;
+
+let behindMenuBar: Element | null = null;
+/** Remember what has, or had, the focus before the menu bar takes it. */
+export function enterMenuBar(from: Element | null = document.activeElement): void {
+  if (!isInMenuBar(from)) behindMenuBar = from;
+}
+/** What has the focus; while the menu bar is in use, what had it: Edit → Paste still means that. */
+export const focusedElement = (): Element | null =>
+  isInMenuBar(document.activeElement) ? behindMenuBar : document.activeElement;
+
 /** The pop-out windows the drawer and Block panel say are open, in Window menu order. */
 const OPEN_POPOUT_KINDS = ["data", "results", "panel"] as const satisfies readonly PopoutKind[];
 const poppedOutKinds = (): PopoutKind[] =>
@@ -88,7 +99,7 @@ export function commandState() {
   const targets = selectedTargets(nodes, groups, frames, region);
   const now = { nodes, edges };
   return {
-    editing: isEditableElement(document.activeElement),
+    editing: isEditableElement(focusedElement()),
     textSelected: window.getSelection()?.isCollapsed === false,
     projectId: project?.project_id ?? null,
     hasPipeline: project !== null && meta !== null,
@@ -360,7 +371,7 @@ const DEFINITIONS = {
   "file.save_as": {
     menu: "file",
     labelKey: "app_menu.save_copy",
-    defaultLabel: "Save a copy…",
+    defaultLabel: "Save project copy (.vcz)…",
     shortcut: { display: "Ctrl/⌘+Shift+S", accelerator: "CmdOrCtrl+Shift+S" },
     when: (s) => s.projectId !== null,
     execute: () => exportProjectVcz(i18n.t("toolbar.export_project_title")),
@@ -368,47 +379,40 @@ const DEFINITIONS = {
   "file.export_pipeline": {
     menu: "file",
     labelKey: "toolbar.export_pipeline",
-    defaultLabel: "Export pipeline (.vcp.json)",
+    defaultLabel: "Export pipeline (.vcp.json)…",
     when: (s) => s.hasPipeline,
     execute: exportPipelineJson,
-  },
-  "file.export_project": {
-    menu: "file",
-    labelKey: "toolbar.export_project",
-    defaultLabel: "Export project (.vcz)",
-    when: (s) => s.projectId !== null,
-    execute: () => exportProjectVcz(i18n.t("toolbar.export_project_title")),
   },
   "file.export_python": {
     menu: "file",
     labelKey: "toolbar.export_python",
-    defaultLabel: "Python script (.py)",
+    defaultLabel: "Export Python script (.py)…",
     when: (s) => s.hasPipeline && s.hasBlocks,
     execute: () => exportPython(i18n.t("toolbar.export_python_title")),
   },
   "file.export_report_html": {
     menu: "file",
     labelKey: "toolbar.export_report_html",
-    defaultLabel: "Report (HTML)",
+    defaultLabel: "Export HTML report…",
     when: (s) => s.hasPipeline && s.hasBlocks,
   },
   "file.export_report_pdf": {
     menu: "file",
     labelKey: "toolbar.export_report_pdf",
-    defaultLabel: "Report (PDF)",
+    defaultLabel: "Export PDF report…",
     when: (s) => s.hasPipeline && s.hasBlocks,
   },
   // App registers the export handlers: a saved model needs a selected model block.
   "file.export_model": {
     menu: "file",
     labelKey: "app_menu.export_model",
-    defaultLabel: "Model (.vcm)…",
+    defaultLabel: "Export model (.vcm)…",
   },
   // App registers this one: it opens the figure composer with the plot of the selected block.
   "file.export_figure": {
     menu: "file",
     labelKey: "app_menu.export_figure",
-    defaultLabel: "Figures…",
+    defaultLabel: "Export figures…",
   },
   // App registers this one: it opens "All settings" at its Profile section.
   "file.switch_profile": {
@@ -530,7 +534,7 @@ const DEFINITIONS = {
   "view.toggle_drawer": {
     menu: "view",
     labelKey: "app_menu.toggle_drawer",
-    defaultLabel: "Show or hide the drawer",
+    defaultLabel: "Show or hide data and results",
   },
   "view.toggle_minimap": {
     menu: "view",
@@ -611,7 +615,7 @@ const DEFINITIONS = {
   "block.wait_for_run": {
     menu: "block",
     labelKey: "menu.auto_run_wait",
-    defaultLabel: "Wait for Run",
+    defaultLabel: "Do not run automatically",
     when: some,
     checked: waits,
     execute: toggleWaitForRun,
@@ -658,7 +662,7 @@ const DEFINITIONS = {
   "run.auto_run": {
     menu: "run",
     labelKey: "app_menu.auto_run",
-    defaultLabel: "Auto-run light blocks",
+    defaultLabel: "Auto-run",
     checked: (s) => s.autoRun,
     execute: () => {
       useExecution.getState().toggleAutoRun();
@@ -698,7 +702,7 @@ const DEFINITIONS = {
   "window.bring_all_back": {
     menu: "window",
     labelKey: "app_menu.bring_all_back",
-    defaultLabel: "Bring all back",
+    defaultLabel: "Bring all windows back",
     when: (s) => s.openPopouts.length > 0,
     execute: bringPopoutsBack,
   },
@@ -928,7 +932,6 @@ export function useMenuCommandBridge(): void {
       useArchive,
       useCanvasView,
       useExecution,
-      useRun,
       useCommands,
       useDrawer,
       usePanel,

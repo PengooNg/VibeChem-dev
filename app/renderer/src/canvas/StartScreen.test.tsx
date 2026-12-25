@@ -100,26 +100,28 @@ describe("StartScreen without a project", () => {
 describe("StartScreen with an empty project", () => {
   it("imports data and shows the templates, without an empty dataset list", async () => {
     const { onImport, onExampleData } = show();
-    await screen.findByRole("button", { name: /Explore: PCA/ });
+    await screen.findByRole("button", { name: /Find groups and outliers \(PCA\)/ });
     fireEvent.click(screen.getByRole("button", { name: "Import data" }));
     expect(onImport).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole("button", { name: "Example data" }));
     expect(onExampleData).toHaveBeenCalledOnce();
     expect(screen.getByRole("heading", { name: "Start from a template" })).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "Use an existing dataset" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Use data of this project" })).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("shows why an import failed", () => {
     show({ importError: new EngineRequestError(500) });
-    expect(screen.getByRole("alert").textContent).toBe("The engine returned an error (HTTP 500).");
+    expect(screen.getByRole("alert").textContent).toBe(
+      "VibeChem could not do this. Try again; if it fails again, restart VibeChem.",
+    );
   });
 
   it("shows a failed dataset list as an alert", async () => {
     engine.error = new EngineRequestError(500);
     show();
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "The engine returned an error (HTTP 500).",
+      "VibeChem could not do this. Try again; if it fails again, restart VibeChem.",
     );
   });
 });
@@ -128,12 +130,12 @@ describe("StartScreen with datasets in the project", () => {
   it("lists them by name and size, with headings in order", async () => {
     engine.datasets = [GASOLINE, CORN];
     show();
-    const list = await screen.findByRole("list", { name: "Use an existing dataset" });
+    const list = await screen.findByRole("list", { name: "Use data of this project" });
     expect(
       within(list)
         .getAllByRole("button")
         .map((b) => b.textContent),
-    ).toEqual(["Gasoline NIR · 60 × 401", "Corn · 80 × 1,557"]);
+    ).toEqual(["Gasoline NIR (60 samples)", "Corn (80 samples)"]);
     expect(levels()).toEqual([2, 3, 2]);
   });
 

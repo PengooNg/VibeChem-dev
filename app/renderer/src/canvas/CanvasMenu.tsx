@@ -2,7 +2,8 @@
 // app/renderer/src/canvas/CanvasMenu.tsx — right-click menus of the canvas (UI_GUIDE.md §8).
 //
 // On a block of the drawn pipeline: Run to here, auto-run, Rename, Block settings, Change data
-// source (a Dataset block), Duplicate, Learn, Delete. On the empty canvas: Add block…, Fit, Auto-layout. Elsewhere (edges, minimap, controls) no menu opens.
+// source (a Dataset block), Duplicate, Documentation, Delete. On the empty canvas: Add block…, Fit,
+// Tidy up. Elsewhere (edges, minimap, controls) no menu opens.
 // Non-modal (§0 C11), on the menu layer (§0 C10).
 import * as ContextMenu from "@radix-ui/react-context-menu";
 import type { XYPosition } from "@xyflow/react";
@@ -167,7 +168,7 @@ export function CanvasMenu({
                     onLearn(target.id);
                   }}
                 >
-                  {t("menu.learn")}
+                  {t("app_menu.block_docs")}
                 </ContextMenu.Item>
               )}
               <ContextMenu.Separator className="bg-border my-1 h-px" />
@@ -196,7 +197,7 @@ export function CanvasMenu({
                 {t("menu.fit")}
               </ContextMenu.Item>
               <ContextMenu.Item className={ITEM} onSelect={onAutoLayout}>
-                {t("menu.auto_layout")}
+                {t("canvas.tidy")}
               </ContextMenu.Item>
             </>
           )}

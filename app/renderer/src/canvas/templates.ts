@@ -11,7 +11,7 @@ export type TemplateEntry = Schemas["TemplateEntry"];
 export type SkippedTemplate = Schemas["SkippedTemplate"];
 
 /** Fallback key of a built-in entry whose engine metadata omits `title_key`/`description_key`. */
-export function builtinKey(entry: TemplateEntry, field: "title" | "description"): string {
+function builtinKey(entry: TemplateEntry, field: "title" | "description"): string {
   return `templates.${entry.template_id.replace(/^tpl_/, "")}.${field}`;
 }
 
@@ -20,6 +20,13 @@ export function templateTitle(entry: TemplateEntry, t: TFunction): string {
   return entry.kind === "builtin"
     ? t(entry.title_key ?? builtinKey(entry, "title"))
     : (entry.name ?? entry.template_id);
+}
+
+/** What a built-in template needs and answers, in one or two sentences; a user's own has none. */
+export function templateDescription(entry: TemplateEntry, t: TFunction): string | null {
+  const key =
+    entry.description_key ?? (entry.kind === "builtin" ? builtinKey(entry, "description") : null);
+  return key === null ? null : t(key);
 }
 
 /** The templates a new pipeline can start from (`GET /api/v1/templates`), loaded on mount. */

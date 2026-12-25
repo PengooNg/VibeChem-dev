@@ -4,7 +4,6 @@
 // or focus. Mount it once; `showHint` (hintsState.ts) says what it shows.
 import "./hints.css";
 
-import type { TFunction } from "i18next";
 import { X } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -20,31 +19,6 @@ const LOOK_MS = 250;
 const LOOK_PAUSE = 50;
 /** The second is for a window with no free place for the first. */
 const WIDTHS = ["min(18rem, calc(100vw - 1rem))", "min(12rem, calc(100vw - 1rem))"] as const;
-
-const TEXT: Record<HintId, (t: TFunction) => string> = {
-  double_click_block: (t) =>
-    t("hints.double_click_block", {
-      defaultValue: "Double-click a block to open its settings and live preview.",
-    }),
-  drag_from_port: (t) =>
-    t("hints.drag_from_port", { defaultValue: "Drag from a port dot to wire blocks together." }),
-  middle_button_pan: (t) =>
-    t("hints.middle_button_pan", {
-      defaultValue: "Hold the middle mouse button (or Space) to pan the canvas.",
-    }),
-  stop_autorun_off: (t) =>
-    t("hints.stop_autorun_off", {
-      defaultValue: "Stop turned Auto-run off so edits will not restart the job.",
-    }),
-  block_waiting: (t) =>
-    t("hints.block_waiting", {
-      defaultValue: "This block is over the auto-run limit; click Run or its play badge to run it.",
-    }),
-  drag_plot_out: (t) =>
-    t("hints.drag_plot_out", {
-      defaultValue: "Pop out Data, Results, or the Block panel into a separate window anytime.",
-    }),
-};
 
 interface PopupPlace {
   left: number;
@@ -167,10 +141,10 @@ function Bubble({ id, anchor }: { id: HintId; anchor: Element }) {
       }}
     >
       <div className="flex items-start gap-1 py-1 pr-1 pl-3">
-        <p className="min-w-0 flex-1 py-2">{TEXT[id](t)}</p>
+        <p className="min-w-0 flex-1 py-2">{t(`hints.${id}`)}</p>
         <button
           type="button"
-          aria-label={t("hints.dismiss", { defaultValue: "Dismiss hint" })}
+          aria-label={t("hints.dismiss")}
           onClick={() => {
             ignoreHint(id);
           }}

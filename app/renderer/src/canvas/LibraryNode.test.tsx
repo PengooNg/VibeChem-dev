@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/canvas/LibraryNode.test.tsx — the block node against the stores: its handles on
 // the arcs (U01), which block is locked and which only waits (§6.4), and the texts that say so (U06).
-import "@/i18n";
+import i18n from "@/i18n";
 
 import type { Edge } from "@xyflow/react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -17,7 +17,6 @@ import { type NodeRun, useRun } from "@/state/run";
 
 const xyflow = vi.hoisted(() => ({
   scale: 1,
-  wire: null as { nodeId: string; id: string; type: "source" | "target" } | null,
   measure: vi.fn(),
   drawn: vi.fn(),
 }));
@@ -37,7 +36,6 @@ vi.mock("@xyflow/react", async (importOriginal) => {
   const { createElement } = await import("react");
   return {
     ...(await importOriginal<object>()),
-    useConnection: () => xyflow.wire,
     useUpdateNodeInternals: () => xyflow.measure,
     useStore: (selector: (state: { transform: [number, number, number] }) => unknown) =>
       selector({ transform: [0, 0, xyflow.scale] }),
@@ -109,6 +107,7 @@ vi.mock("@/library/useBlocks", () => ({ useBlocks: () => ({ data: BLOCKS }) }));
 vi.mock("./usePortTypes", () => ({ usePortTypes: () => ({ data: { compatibility: [] } }) }));
 
 import { LibraryNode } from "./LibraryNode";
+import { announceWire, useWireStart } from "./wireStart";
 
 const node = (
   id: string,
@@ -184,7 +183,7 @@ const nextFrame = () => new Promise(requestAnimationFrame);
 
 beforeEach(() => {
   xyflow.scale = 1;
-  xyflow.wire = null;
+  useWireStart.setState({ from: null });
   startRun.mockClear();
   usePipeline.setState({ nodes: CHAIN, edges: WIRES });
   useProject.setState({ project: { project_id: "prj_1" } as never });
@@ -202,9 +201,9 @@ describe("LibraryNode handles", () => {
     show("pls");
     const input = handle("target", "spectra");
     expect([input?.style.left, input?.style.top]).toEqual(["-6px", "29px"]); // wired: the centre
-    expect(input?.title).toBe("X and Y");
-    expect(handle("target", "y_transform")?.title).toBe("Transform");
-    expect(handle("source", "predictions")?.title).toBe("Table");
+    expect(input?.title).toBe("Spectra and Y");
+    expect(handle("target", "y_transform")?.title).toBe("Y preprocessing");
+    expect(handle("source", "predictions")?.title).toBe("Predictions");
     expect(handle("source", "model")?.title).toBe("Model");
   });
 
@@ -227,21 +226,22 @@ describe("LibraryNode handles", () => {
         ],
         edges: [wire("pls", "model", "cv", "model"), wire("folds", "results", "cv", "folds")],
       });
-      show("cv");
-      const top = (id: string) => parseFloat(handle("target", id)?.style.top ?? "");
-      const foldsAbove = top("folds") < top("model");
-      cleanup();
-      return foldsAbove;
     };
-    expect(place(true)).toBe(true);
-    expect(place(false)).toBe(false);
+    const top = (id: string) => parseFloat(handle("target", id)?.style.top ?? "");
+    place(true);
+    show("cv");
+    expect(top("folds")).toBeLessThan(top("model"));
+    act(() => {
+      place(false);
+    });
+    expect(top("folds")).toBeGreaterThan(top("model"));
     await nextFrame();
     expect(xyflow.measure.mock.lastCall?.[0]).toContain("cv");
   });
 
   it("gives a drawn wire the whole card of a block with one matching port", () => {
     usePipeline.setState({ edges: [] });
-    xyflow.wire = { nodeId: "data", id: "spectra", type: "source" };
+    useWireStart.setState({ from: { nodeId: "data", id: "spectra", type: "source" } });
     show("snv");
     expect(handle("target", "spectra")?.style.getPropertyValue("--hit-width")).toBe("130px");
     expect(document.querySelector("[data-arc='left']")?.getAttribute("stroke")).toBe(
@@ -267,15 +267,15 @@ describe("LibraryNode outputs of a dataset with several named ranges", () => {
     dataset({ dataset_id: "ds_1", output_ports: "nir, ch,nir," });
     show("data");
     expect(sources()).toEqual([
-      ["nir", "X and Y (nir)"],
-      ["ch", "X and Y (ch)"],
+      ["nir", "Spectra and Y (nir)"],
+      ["ch", "Spectra and Y (ch)"],
     ]);
   });
 
   it.each([undefined, "", " , ", 3])("keeps the declared port for output_ports = %j", (value) => {
     dataset({ dataset_id: "ds_1", output_ports: value });
     show("data");
-    expect(sources()).toEqual([["spectra", "X and Y"]]);
+    expect(sources()).toEqual([["spectra", "Spectra and Y"]]);
   });
 
   it("ignores output_ports on any other block", () => {
@@ -284,7 +284,7 @@ describe("LibraryNode outputs of a dataset with several named ranges", () => {
       edges: [],
     });
     show("snv");
-    expect(sources()).toEqual([["spectra", "X and Y"]]);
+    expect(sources()).toEqual([["spectra", "Spectra and Y"]]);
   });
 
   it("measures the handles again when the ports change, and only then", async () => {
@@ -308,7 +308,7 @@ describe("LibraryNode outputs of a dataset with several named ranges", () => {
 
   it("lets a wire from a named port end on a block that takes spectra", () => {
     dataset({ dataset_id: "ds_1", output_ports: "nir,ch" });
-    xyflow.wire = { nodeId: "data", id: "ch", type: "source" };
+    useWireStart.setState({ from: { nodeId: "data", id: "ch", type: "source" } });
     const zone = () => {
       show("snv");
       const width = handle("target", "spectra")?.style.getPropertyValue("--hit-width");
@@ -316,7 +316,7 @@ describe("LibraryNode outputs of a dataset with several named ranges", () => {
       return width;
     };
     expect(zone()).toBe("130px"); // the whole card: this port takes the wire
-    xyflow.wire = { nodeId: "data", id: "spectra", type: "source" }; // no longer a port of "data"
+    useWireStart.setState({ from: { nodeId: "data", id: "spectra", type: "source" } }); // no longer a port of "data"
     expect(zone()).not.toBe("130px");
   });
 });
@@ -324,7 +324,7 @@ describe("LibraryNode outputs of a dataset with several named ranges", () => {
 describe("LibraryNode handles of ports a wire does not fit", () => {
   it("let the wire through to the one it fits", () => {
     usePipeline.setState({ nodes: [...CHAIN, node("cv", "validate.cv")] });
-    xyflow.wire = { nodeId: "pls", id: "model", type: "source" };
+    useWireStart.setState({ from: { nodeId: "pls", id: "model", type: "source" } });
     show("cv");
     expect(handle("target", "folds")?.style.pointerEvents).toBe("none");
     expect(handle("target", "model")?.style.pointerEvents).toBe("");
@@ -420,7 +420,7 @@ describe("LibraryNode states", () => {
   });
 
   it("asks for Run on a block auto-run leaves alone, and its badge runs it", () => {
-    const text = "PLS regression waits for Run. Click to run it.";
+    const text = "Click to run PLS regression.";
     expect(look("snv")[0]).toBeNull(); // light: auto-run takes it
     expect(look("pls").slice(0, 2)).toEqual(["wait", text]); // heavy
     useRun.setState({ nodes: { pls: run("done"), snv: run("done") } });
@@ -517,10 +517,15 @@ describe("many blocks (audit F21)", () => {
     );
   };
 
-  it("are measured together, not one after the other", async () => {
+  it("are measured by React Flow when they appear, and together when their dots move", async () => {
     await nextFrame();
     xyflow.measure.mockClear();
     showAll();
+    await nextFrame();
+    expect(xyflow.measure).not.toHaveBeenCalled();
+    act(() => {
+      usePipeline.setState({ edges: [] });
+    });
     await nextFrame();
     expect(xyflow.measure).toHaveBeenCalledExactlyOnceWith(ids);
   });
@@ -572,6 +577,52 @@ describe("many blocks (audit F21)", () => {
     expect(xyflow.drawn).toHaveBeenCalled();
     expect(width()).not.toBe(before);
   });
+
+  it("show where a wire may end after the frame that shows the wire, not in it", async () => {
+    render(at(0));
+    const arc = () => document.querySelector<HTMLElement>("[data-arc='left']")?.dataset.arcState;
+    announceWire({ nodeId: "pls", id: "model", type: "source" });
+    await act(nextFrame);
+    expect(arc()).toBe("connected");
+    await act(() => new Promise((done) => setTimeout(done, 5)));
+    expect(arc()).toBe("refused");
+    announceWire(null);
+    await act(() => new Promise((done) => setTimeout(done, 40)));
+    expect(arc()).toBe("connected");
+  });
+
+  it("are not drawn again when another block's check result or a manual run changes", () => {
+    usePipeline.setState({
+      nodes: [node("snv", "preprocess.snv"), node("other", "model.pls")],
+      edges: [],
+    });
+    useRun.setState({ nodes: { snv: run("done") } });
+    useProject.setState((s) => ({
+      ...s,
+      checked: { valid: true, leakageSafe: true, staleNodes: [], issues: [] },
+    }));
+    render(at(0));
+    xyflow.drawn.mockClear();
+    act(() => {
+      // Unrelated block becomes stale in checked: snv should not re-render.
+      useProject.setState((s) => ({
+        ...s,
+        checked: { valid: true, leakageSafe: true, staleNodes: ["other"], issues: [] },
+      }));
+    });
+    expect(xyflow.drawn).not.toHaveBeenCalled();
+    act(() => {
+      // Manual run starts and finishes while snv is idle/done auto-run: snv should not re-render.
+      useExecution.setState({ manualRunId: "run_99" });
+      useExecution.setState({ manualRunId: null });
+    });
+    expect(xyflow.drawn).not.toHaveBeenCalled();
+    act(() => {
+      // Parameter edited on unrelated block: snv should not re-render.
+      usePipeline.getState().setParam("other", "n_components", 6);
+    });
+    expect(xyflow.drawn).not.toHaveBeenCalled();
+  });
 });
 
 it("keeps the seed node of an upgraded test when its pills move (audit F09)", () => {
@@ -588,4 +639,168 @@ it("keeps the seed node of an upgraded test when its pills move (audit F09)", ()
   const pill = document.querySelector<HTMLElement>('[data-pill="t1"]');
   fireEvent.keyDown(pill as HTMLElement, { key: "ArrowDown", altKey: true });
   expect(usePipeline.getState().nodes[0]?.data.tests).toEqual([tests[1], tests[0]]);
+});
+
+describe("a block that stays on the canvas", () => {
+  /** The block as React Flow draws it: with the data the pipeline has now. */
+  function Shown({ id }: { id: string }) {
+    const data = usePipeline((s) => s.nodes.find((n) => n.id === id)?.data);
+    const props = { id, data, selected: false } as unknown as Parameters<typeof LibraryNode>[0];
+    return <LibraryNode {...props} />;
+  }
+  const setData = (id: string, data: Partial<PipelineNode["data"]>) => {
+    usePipeline.setState((s) => ({
+      nodes: s.nodes.map((n) => (n.id === id ? { ...n, data: { ...n.data, ...data } } : n)),
+    }));
+  };
+  const check = (over: object) => {
+    useProject.setState({ checked: { leakageSafe: false, staleNodes: [], issues: [], ...over } });
+  };
+  const memory = (free_memory: number) => ({
+    limits: {
+      pls: {
+        fits: null,
+        fits_limit: null,
+        values: null,
+        values_limit: null,
+        memory_bytes: 8e9,
+        free_memory,
+        wait_reason: "memory",
+      },
+    },
+  });
+  const failure = { code: "BLOCK_CONSTANT_SPECTRA", messageKey: null, params: {} };
+  // Each step changes what the block has to show, and nothing else tells it to draw itself again.
+  const STEPS: [string, () => unknown][] = [
+    [
+      "the block before it lacks data",
+      () => {
+        setData("data", { params: {} });
+      },
+    ],
+    [
+      "that block gets another name",
+      () => {
+        setData("data", { label: "Wheat" });
+      },
+    ],
+    [
+      "it has data again",
+      () => {
+        setData("data", { params: { dataset_id: "ds_1" } });
+      },
+    ],
+    [
+      "the engine refuses that block",
+      () => {
+        check({ issues: [issue("snv", "BLOCK_PARAM_INVALID")] });
+      },
+    ],
+    [
+      "the engine is content",
+      () => {
+        check({});
+      },
+    ],
+    [
+      "that block failed",
+      () => {
+        useRun.setState({ nodes: { snv: run("error", { error: failure }) } });
+      },
+    ],
+    [
+      "that failure is out of date",
+      () => {
+        check({ staleNodes: ["snv"] });
+      },
+    ],
+    [
+      "too much memory",
+      () => {
+        useRun.setState({ nodes: {} });
+        check(memory(4e9));
+      },
+    ],
+    [
+      "other free memory",
+      () => {
+        check(memory(2e9));
+      },
+    ],
+    [
+      "a long run",
+      () => {
+        check({ estS: { pls: 90 } });
+      },
+    ],
+    [
+      "an issue of its own",
+      () => {
+        check({ issues: [issue("pls", "BLOCK_PARAM_INVALID", { severity: "warning" })] });
+      },
+    ],
+    [
+      "its name",
+      () => {
+        setData("pls", { label: "Protein" });
+      },
+    ],
+    [
+      "a manual run",
+      () => {
+        useExecution.setState({ manualRunId: "run_1" });
+      },
+    ],
+    [
+      "it runs",
+      () => {
+        useRun.setState({ nodes: { pls: run("running", { progress: 0.5 }) } });
+      },
+    ],
+    [
+      "it is done",
+      () => {
+        useRun.setState({ nodes: { pls: run("done") } });
+        useExecution.setState({ manualRunId: null });
+      },
+    ],
+    [
+      "out of date",
+      () => {
+        check({ staleNodes: ["pls"] });
+      },
+    ],
+    ["the language", () => i18n.changeLanguage("ja")],
+    [
+      "a wire goes",
+      () => {
+        usePipeline.setState({ edges: WIRES.slice(0, 1) });
+      },
+    ],
+    [
+      "the project closes",
+      () => {
+        useProject.setState({ project: null, checked: null });
+      },
+    ],
+  ];
+
+  it("looks like a newly drawn one after every change around it", async () => {
+    const { container } = render(<Shown id="pls" />);
+    let before = container.innerHTML;
+    try {
+      for (const [name, change] of STEPS) {
+        await act(async () => {
+          await change();
+        });
+        const fresh = render(<Shown id="pls" />);
+        expect(container.isEqualNode(fresh.container), name).toBe(true);
+        expect(container.innerHTML, `${name}: nothing to see`).not.toBe(before);
+        before = container.innerHTML;
+        fresh.unmount();
+      }
+    } finally {
+      await i18n.changeLanguage("en");
+    }
+  });
 });

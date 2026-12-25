@@ -4,14 +4,7 @@
 //
 // Every port keeps its own React Flow handle, on the arc at its dot, so saved edges stay as they
 // are. While a wire is being drawn, the ports it may end on take over the arc (`connection.ts`).
-import {
-  Handle,
-  type NodeProps,
-  Position,
-  useConnection,
-  useStore,
-  useUpdateNodeInternals,
-} from "@xyflow/react";
+import { Handle, type NodeProps, Position, useStore, useUpdateNodeInternals } from "@xyflow/react";
 import type { TFunction } from "i18next";
 import { Play, Square } from "lucide-react";
 import {
@@ -21,6 +14,8 @@ import {
   useCallback,
   useDeferredValue,
   useEffect,
+  useRef,
+  useSyncExternalStore,
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
@@ -85,6 +80,7 @@ import { NodeMarkers } from "./NodeMarkers";
 import { issueStatus, type NodeStatus } from "./stage7/nodeStatus";
 import { PillNodeShell, type ShellPill } from "./stage7/PillNodeShell";
 import { usePortTypes } from "./usePortTypes";
+import { useWireStart } from "./wireStart";
 
 type Issue = Schemas["Issue"];
 
@@ -121,13 +117,16 @@ const roundScale = (scale: number) => Math.min(1, Math.round(scale * 100) / 100)
 const toMeasure = new Set<string>();
 
 /**
- * React Flow measures handles once: tell it when dots of `id` move along an arc, come or go
- * (`layout` changes). All blocks that change together are measured together: each measuring is a
+ * React Flow measures handles when a block appears: tell it when dots of `id` move along an arc, come
+ * or go afterwards (`layout` changes). All blocks that change together are measured together: each measuring is a
  * change that every block hears of.
  */
 function useMeasuredHandles(id: string, layout: string): void {
   const updateNodeInternals = useUpdateNodeInternals();
+  const measured = useRef(layout);
   useEffect(() => {
+    if (measured.current === layout) return;
+    measured.current = layout;
     if (toMeasure.size === 0) {
       requestAnimationFrame(() => {
         updateNodeInternals([...toMeasure]);
@@ -138,6 +137,8 @@ function useMeasuredHandles(id: string, layout: string): void {
   }, [id, layout, updateNodeInternals]);
 }
 
+/** A run that is estimated to take this long says so before it starts, s. */
+const SLOW_S = 5;
 const NO_PORTS: readonly string[] = [];
 const NO_ISSUES: readonly Issue[] = [];
 const NO_FACTS: BlockFacts = { missing: [], blockedBy: undefined };
@@ -152,26 +153,23 @@ function connectText(port: BlockSummary["inputs"][number], block: BlockSummary, 
       });
 }
 
-/** "1,260 fits. Limit: 500.": why the engine leaves a block to Run; `null` when it does not say. */
+/** "Too big for Auto-run: 1,260 model fits, limit 500.": why the engine leaves a block to Run; `null` when it does not say. */
 function limitText(limits: NodeLimits | undefined, t: TFunction): string | null {
   switch (limits?.wait_reason) {
     case "fits":
       return t("canvas.limit.fits", {
         fits: limits.fits,
         limit: limits.fits_limit,
-        defaultValue: "{{fits, number}} fits. Limit: {{limit, number}}.",
       });
     case "values":
       return t("canvas.limit.values", {
         values: limits.values,
         limit: limits.values_limit,
-        defaultValue: "{{values, number}} values to compute. Limit: {{limit, number}}.",
       });
     case "memory":
       return t("canvas.limit.memory", {
         needed: formatGb(limits.memory_bytes ?? 0),
         free: formatGb(limits.free_memory),
-        defaultValue: "Needs {{needed}} GB of memory; {{free}} GB are free.",
       });
     default:
       return null;
@@ -433,23 +431,47 @@ export function LibraryNode({ id, data, selected }: NodeProps<PipelineNode>) {
   return <BlockCard id={id} data={data} selected={selected} scale={scale} />;
 }
 
+/** This block's share of `blockFacts`, from what the stores hold now. */
+function factsNow(id: string, blocks: readonly BlockSummary[] | undefined): BlockFacts {
+  const { nodes, edges, execGroups } = usePipeline.getState();
+  const { checked } = useProject.getState();
+  const failed = failedNodes(useRun.getState().nodes);
+  return blockFacts(nodes, edges, execGroups, blocks, checked, failed).get(id) ?? NO_FACTS;
+}
+/** What holds a block up can change with the canvas, with the engine's check and with a run. */
+function onFactsChange(listener: () => void): () => void {
+  const stops = [usePipeline, useProject, useRun].map((store) => store.subscribe(listener));
+  return () => {
+    for (const stop of stops) stop();
+  };
+}
+
+/**
+ * Reads of each store only what this block shows: a check, a run or an edit touches a few blocks,
+ * and the other 200 must not be drawn again for it.
+ */
 const BlockCard = memo(function BlockCard({
   id,
   data,
   selected,
   scale,
-}: Pick<NodeProps<PipelineNode>, "id" | "data" | "selected"> & { scale: number }) {
+}: Pick<NodeProps<PipelineNode>, "id" | "data" | "selected"> & {
+  scale: number;
+}) {
   const { t } = useTranslation();
   const blocks = useBlocks().data;
   const compatibility = usePortTypes().data?.compatibility;
+  const block = blocks?.find((b) => b.block_id === data.blockId);
   const run = useRun((s) => s.nodes[id]);
-  const project = useProject((s) => s.project);
-  const checked = useProject((s) => s.checked);
-  const autoRun = useExecution((s) => s.autoRun);
-  const manual = useExecution((s) => s.manualRunId !== null);
-  const from = useConnection((c) =>
-    c.inProgress ? { nodeId: c.fromNode.id, id: c.fromHandle.id, type: c.fromHandle.type } : null,
+  const hasProject = useProject((s) => s.project !== null);
+  const issues = useProject((s) => checkByNode(s.checked).issues.get(id) ?? NO_ISSUES);
+  const isStale = useProject((s) => checkByNode(s.checked).stale.has(id));
+  const estS = useProject((s) => s.checked?.estS?.[id] ?? null);
+  const byItself = useProject((s) =>
+    runsByItself(data.autoRun, s.checked?.limits?.[id], block?.cost),
   );
+  const limitSays = useProject((s) => limitText(s.checked?.limits?.[id], t));
+  const from = useWireStart((s) => s.from);
   // One result for all blocks each; the selectors below only read this block's share of it.
   const wiredIn = usePipeline(
     useShallow((s) => wiredPorts(s.edges, s.nodes).get(id)?.left ?? NO_PORTS),
@@ -457,14 +479,18 @@ const BlockCard = memo(function BlockCard({
   const wiredOut = usePipeline(
     useShallow((s) => wiredPorts(s.edges, s.nodes).get(id)?.right ?? NO_PORTS),
   );
-  const failed = useRun((s) => failedNodes(s.nodes));
-  const factsOf = (s: ReturnType<typeof usePipeline.getState>) =>
-    blockFacts(s.nodes, s.edges, s.execGroups, blocks, checked, failed).get(id) ?? NO_FACTS;
-  const missing = usePipeline(useShallow((s) => factsOf(s).missing));
-  const blockedBy = usePipeline((s) => factsOf(s).blockedBy);
-  const { issues: allIssues, stale } = checkByNode(checked);
-  const issues = allIssues.get(id) ?? NO_ISSUES;
-  const block = blocks?.find((b) => b.block_id === data.blockId);
+  const missing = usePipeline(useShallow(() => factsNow(id, blocks).missing));
+  const blockedBy = useSyncExternalStore(onFactsChange, () => factsNow(id, blocks).blockedBy);
+
+  const live = run?.state ?? "idle";
+  const busy = live === "queued" || live === "running";
+  // `validate` lists nodes whose results are out of date; a live run state wins.
+  const state = isStale && !busy ? "stale" : live;
+  // Auto-run takes what is inside its limits.
+  const autoRun = useExecution((s) => s.autoRun);
+  const asksForRun = !(autoRun && byItself) && (state === "idle" || state === "stale");
+  // A manual run is told apart only where it shows.
+  const manual = useExecution((s) => (busy || asksForRun) && s.manualRunId !== null);
 
   const outputs = block === undefined ? [] : outputPorts(block, data.params);
 
@@ -520,10 +546,6 @@ const BlockCard = memo(function BlockCard({
       }));
   };
 
-  const live = run?.state ?? "idle";
-  const busy = live === "queued" || live === "running";
-  // `validate` lists nodes whose results are out of date; a live run state wins.
-  const state = stale.has(id) && !busy ? "stale" : live;
   const isData = block.block_id === "data.dataset";
   const noData = lacksData(data);
 
@@ -546,7 +568,7 @@ const BlockCard = memo(function BlockCard({
           defaultValue: "Waiting for {{name}}",
         })
       : undefined;
-  const runnable = project !== null && !isData && lacks.length === 0 && waitingFor === undefined;
+  const runnable = hasProject && !isData && lacks.length === 0 && waitingFor === undefined;
 
   const name = nameOf(data);
   const shortTitleKey = `${block.title_key.replace(/\.title$/, "")}.short_title`;
@@ -554,7 +576,7 @@ const BlockCard = memo(function BlockCard({
     void startRun({ targets: [id], lane: "manual" });
   };
   let runControl: RingRunControl | undefined;
-  if (project !== null && !isData && busy) {
+  if (hasProject && !isData && busy) {
     runControl = {
       action: "stop",
       label: t("canvas.stop_block", { name }),
@@ -563,34 +585,25 @@ const BlockCard = memo(function BlockCard({
       },
     };
   } else if (runnable) {
-    const estS = checked?.estS?.[id] ?? null;
     runControl = {
       action: "run",
       label:
-        estS !== null
+        estS !== null && estS >= SLOW_S
           ? t("canvas.run_block_est", { name, est: formatSeconds(estS) })
           : t("canvas.run_block", { name }),
       onTrigger: runHere,
     };
   }
-  // Auto-run takes what is inside its limits; a manual run already under way takes no second one.
-  const limits = checked?.limits?.[id];
-  const auto = autoRun && runsByItself(data.autoRun, limits, block.cost);
-  const waits = runnable && !auto && !manual && (state === "idle" || state === "stale");
+  const waits = runnable && asksForRun && !manual; // a manual run under way takes no second one
 
   const warnings = issues
     .filter((i) => i.severity === "warning")
     .map((i) => issueText(i, block.block_id, t));
 
   // A block pinned to wait, or with Auto-run off, waits whatever its size: then no limit is named.
-  const limit = autoRun && data.autoRun == null ? limitText(limits, t) : null;
+  const limit = autoRun && data.autoRun == null ? limitSays : null;
   const waitText =
-    limit === null
-      ? t("canvas.waits_for_run", {
-          name,
-          defaultValue: "{{name}} waits for Run. Click to run it.",
-        })
-      : `${limit} ${t("canvas.click_to_run", { defaultValue: "Click to run it." })}`;
+    limit === null ? t("canvas.waits_for_run", { name }) : `${limit} ${t("canvas.click_to_run")}`;
 
   const handle = (port: WidgetPort, side: PortSide, place: PortPlace) => {
     const siblings = side === "in" ? block.inputs : outputs;

@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import type { BlockSummary } from "@/library/useBlocks";
 import type { ExecGroup, PipelineNode } from "@/state/pipeline";
 
-import { blockFacts, wiredPorts } from "./blockFacts";
+import { blockFacts, checkByNode, wiredPorts } from "./blockFacts";
 
 const BLOCKS = [
   { block_id: "data.dataset", inputs: [] },
@@ -94,5 +94,17 @@ describe("blockFacts", () => {
     const ports = wiredPorts([wire("low", "j", "a"), wire("high", "j", "b")], all);
     expect(ports.get("j")).toEqual({ left: ["b", "a"], right: [] });
     expect(ports.get("low")).toEqual({ left: [], right: ["spectra"] });
+  });
+
+  it("keeps the issues of a block that a new check says the same about, whatever field differs", () => {
+    const issue = (node_id: string, params: object = {}, message_key = "errors.x") =>
+      ({ node_id, code: "X", severity: "warning", message_key, params }) as never;
+    const check = (...issues: never[]) => checkByNode({ issues, staleNodes: [] }).issues;
+    const first = check(issue("a"), issue("b"), issue("c"));
+    const next = check(issue("a"), issue("b", { limit: 2 }), issue("c", {}, "errors.y"));
+    expect(next.get("a")).toBe(first.get("a"));
+    expect(next.get("b")).toEqual([issue("b", { limit: 2 })]);
+    expect(next.get("c")).toEqual([issue("c", {}, "errors.y")]);
+    expect(check(issue("b")).has("a")).toBe(false);
   });
 });

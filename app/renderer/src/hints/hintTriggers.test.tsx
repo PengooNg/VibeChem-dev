@@ -49,6 +49,10 @@ const node = (id: string, blockId = "preprocess.snv"): PipelineNode => ({
   position: { x: 0, y: 0 },
   data: { blockId },
   measured: { width: 112, height: 58 },
+  // jsdom has no layout: where React Flow would have measured the dot a wire starts from.
+  handles: [
+    { id: "spectra", type: "source", position: Position.Right, x: 112, y: 29, width: 6, height: 6 },
+  ],
 });
 const active = () => useHints.getState().activeHint;
 const seen = () => useHints.getState().seenHints;

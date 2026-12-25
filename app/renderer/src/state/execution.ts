@@ -91,16 +91,6 @@ usePipeline.subscribe((s, before) => {
   }
 });
 
-/** Format elapsed seconds as fixed-width `MM:SS.d` (e.g. `00:04.2`, `00:12.8`). */
-export function formatClock(seconds: number): string {
-  const safe = Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
-  const tenths = Math.floor(safe * 10);
-  const mins = Math.floor(tenths / 600);
-  const secs = Math.floor((tenths % 600) / 10);
-  const frac = tenths % 10;
-  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}.${String(frac)}`;
-}
-
 /**
  * First stale or uncomputed computing block in topological order ("Run next block", UI_GUIDE §8).
  * Returns `null` when every computing block is already `done` (or the pipeline is empty).

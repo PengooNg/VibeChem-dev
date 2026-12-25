@@ -4,15 +4,25 @@
 import "@/i18n";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { getViewportForBounds, Handle, Position } from "@xyflow/react";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { getViewportForBounds, Handle, Position, useStoreApi } from "@xyflow/react";
+import {
+  act,
+  cleanup,
+  createEvent,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { BLOCK_DRAG_TYPE } from "@/library/dragType";
 import { usePanel } from "@/panel/panelState";
 import { SettingsMenu } from "@/settings/SettingsMenu";
 import { useCanvasView } from "@/state/canvasView";
 import { dispatchCommand } from "@/state/commands";
 import { usePipeline } from "@/state/pipeline";
+import { useTabs } from "@/state/tabs";
 
 const port = (port_id: string, port_type: string) => ({
   port_id,
@@ -26,9 +36,11 @@ vi.mock("./usePortTypes", () => {
   return { usePortTypes: () => portTypes };
 });
 const redrawn = vi.hoisted(() => ({ blocks: [] as string[], wires: [] as string[] }));
+const flowStore = vi.hoisted(() => ({ state: () => ({}) as object }));
 vi.mock("./LibraryNode", () => ({
   LibraryNode: ({ id }: { id: string }) => {
     redrawn.blocks.push(id);
+    flowStore.state = useStoreApi().getState;
     return <Handle id="spectra" type="source" position={Position.Right} />;
   },
 }));
@@ -86,6 +98,7 @@ beforeEach(() => {
     unplaced: 0,
     next: 1,
   });
+  useTabs.setState({ views: {} }); // where the test before left the canvas
   useCanvasView.setState({
     entered: null,
     region: null,
@@ -132,23 +145,69 @@ describe("control bar", () => {
       );
     const bounds = { x: 0, y: 0, width: 1780, height: 380 };
     const { zoom: fitted } = getViewportForBounds(bounds, 1200, 700, 0.25, 1.25, 0.1);
-    await waitFor(() => {
-      expect(Number.isFinite(zoom())).toBe(true);
-    });
-    // Wait for React Flow's initial tab-fit rAF so Fit and Zoom never overlap under CPU load.
-    await new Promise((r) => setTimeout(r, 40));
-    fireEvent.click(button("Fit all blocks"));
+    // A new tab fits its blocks by itself. Each click below changes the zoom, so the next one never
+    // starts before the last one is done.
     await waitFor(() => {
       expect(zoom()).toBeCloseTo(fitted, 3);
     });
+    await new Promise((r) => setTimeout(r, 40));
     fireEvent.click(button("Zoom in"));
     await waitFor(() => {
       expect(zoom()).toBeCloseTo(fitted * 1.2, 3);
     });
-    fireEvent.click(button("Zoom out"));
+    fireEvent.click(button("Fit all blocks"));
     await waitFor(() => {
       expect(zoom()).toBeCloseTo(fitted, 3);
     });
+    fireEvent.click(button("Zoom out"));
+    await waitFor(() => {
+      expect(zoom()).toBeCloseTo(fitted / 1.2, 3);
+    });
+  });
+
+  it("leaves the view alone when the first block is dropped on an empty canvas", async () => {
+    render(<SkeletonCanvas />);
+    await act(() => new Promise((done) => setTimeout(done, 80)));
+    const view = () =>
+      document.querySelector<HTMLElement>(".react-flow__viewport")?.style.transform;
+    const before = view();
+    act(() => {
+      draw([[640, 300]]);
+    });
+    await act(() => new Promise((done) => setTimeout(done, 80)));
+    expect(view()).toBe(before);
+  });
+
+  it("puts a group from the menu where it is dropped, not round the selected block", async () => {
+    draw([[0, 0]], 1);
+    const { container } = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SkeletonCanvas />
+      </QueryClientProvider>,
+    );
+    const pane = container.querySelector(".react-flow");
+    if (pane === null) throw new Error("no canvas");
+    const viewport = () =>
+      container.querySelector<HTMLElement>(".react-flow__viewport")?.style.transform ?? "";
+    await waitFor(() => {
+      expect(viewport()).toContain("scale");
+    });
+    const at = { x: 640, y: 300 };
+    const dataTransfer = { getData: () => "group:best_of", types: [BLOCK_DRAG_TYPE] };
+    const drop = createEvent.drop(pane, { dataTransfer });
+    Object.defineProperties(drop, { clientX: { value: at.x }, clientY: { value: at.y } });
+    fireEvent(pane, drop);
+
+    const [group] = state().execGroups;
+    expect(group?.members).toEqual([]);
+    const frame = container.querySelector<HTMLElement>(`[data-id="${group?.group_id ?? ""}"]`);
+    const [, x, y, zoom] = (
+      /translate\(([-\d.]+)px, ?([-\d.]+)px\) scale\(([\d.]+)\)/.exec(viewport()) ?? []
+    ).map(Number);
+    if (x === undefined || y === undefined || zoom === undefined) throw new Error("no view");
+    expect(frame?.style.transform).toBe(
+      `translate(${String((at.x - x) / zoom)}px,${String((at.y - y) / zoom)}px)`,
+    );
   });
 
   it("tidies up as one undo entry", () => {
@@ -170,10 +229,10 @@ describe("control bar", () => {
     draw([[0, 0]]);
     render(<SkeletonCanvas />);
     const pane = () => document.querySelector(".react-flow__pane")?.classList;
-    expect(pressed("Hand tool")).toBe("false");
+    expect(pressed("Move the canvas")).toBe("false");
     expect(pane()?.contains("selection")).toBe(true); // a drag selects
-    fireEvent.click(button("Hand tool"));
-    expect(pressed("Hand tool")).toBe("true");
+    fireEvent.click(button("Move the canvas"));
+    expect(pressed("Move the canvas")).toBe("true");
     expect(pane()?.contains("draggable")).toBe(true); // a drag pans
     expect(pane()?.contains("selection")).toBe(false);
     fireEvent.click(button("Focus mode"));
@@ -559,6 +618,50 @@ describe("many blocks (audit F21)", () => {
         state().setParam(moved, "ddof", 0);
       });
       expect(redrawn.wires).toEqual([]);
+      redrawn.blocks = [];
+      redrawn.wires = [];
+      act(() => {
+        state().onEdgesChange([{ type: "remove", id: `to-${moved}` }]);
+      });
+      expect(redrawn.wires).toEqual([]);
+      redrawn.blocks = [];
+      act(() => {
+        usePanel.getState().openPanel(moved);
+        usePanel.getState().closePanel();
+      });
+      expect(redrawn.blocks).toEqual([]);
+      expect(redrawn.wires).toEqual([]);
     },
   );
+
+  it("gives React Flow the same handlers after a change: a new one wakes every block", () => {
+    draw([
+      [0, 0],
+      [200, 0],
+    ]);
+    render(<SkeletonCanvas />);
+    const before = { ...flowStore.state() };
+    act(() => {
+      state().setParam("nd_1", "ddof", 0);
+    });
+    const now = flowStore.state();
+    const changed = Object.entries(before)
+      .filter(([name, value]) => typeof value === "function" && now[name as never] !== value)
+      .map(([name]) => name);
+    expect(before).toHaveProperty("onConnectEnd", expect.any(Function));
+    expect(changed).toEqual([]);
+  });
+});
+
+describe("connections behind block cards", () => {
+  it("keeps the edges layer at z-index 0 without raising it over block cards", async () => {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const css = fs.readFileSync(path.resolve(import.meta.dirname, "../index.css"), "utf8");
+    const nodesRule = /\.react-flow\s+\.react-flow__nodes\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    const edgesRule = /\.react-flow\s+\.react-flow__edges\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(nodesRule).toMatch(/z-index:\s*auto/);
+    expect(edgesRule).toMatch(/z-index:\s*0\b/);
+    expect(edgesRule).not.toMatch(/z-index:\s*[1-9]/);
+  });
 });

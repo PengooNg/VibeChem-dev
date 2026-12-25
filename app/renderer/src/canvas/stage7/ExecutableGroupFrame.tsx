@@ -4,10 +4,11 @@
 //
 // Presentational. `groupLayout` says where the members go; `renderMember` draws them there, or the
 // canvas puts its own nodes on those places and the frame only draws the lines between them.
-import { ArrowRight, GitFork, Shuffle, Trophy } from "lucide-react";
+import { Trophy } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import { GROUP_ICONS } from "@/library/groupEntries";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/utils";
 
@@ -23,7 +24,6 @@ import {
 } from "./groupCombinations";
 import type { NodeStatus } from "./nodeStatus";
 import { PillNodeShell, type PillView } from "./PillNodeShell";
-import { StatusBadge } from "./StatusBadge";
 
 export interface ExecutableGroupFrameProps {
   group: ExecutableGroup;
@@ -45,8 +45,6 @@ export interface ExecutableGroupFrameProps {
   selected?: boolean;
   children?: ReactNode;
 }
-
-const ICON = { best_of: Shuffle, one_of: GitFork, all_of: ArrowRight } as const;
 
 /** The lines inside the frame: a fork to and from each option, or the wires of a fixed order. */
 function links(kind: ExecutableGroup["kind"], { width, height, members }: GroupLayout): string[] {
@@ -99,13 +97,17 @@ export function ExecutableGroupFrame(props: ExecutableGroupFrameProps) {
       defaultValue_one: "{{count, number}} option",
       defaultValue_other: "{{count, number}} options",
     }),
-    all_of: t("canvas.exec_group.unit", { defaultValue: "1 unit" }),
+    all_of: undefined, // nothing to try
   }[kind];
 
   const refused = count > MAX_COMBINATIONS;
+  /** Not filled yet: the next thing to do, not an error. */
+  const lacking = lacksMembers(group);
   let problem: string | undefined;
-  if (lacksMembers(group)) {
-    problem = t("canvas.exec_group.add_member", { defaultValue: "Add another block." });
+  if (lacking) {
+    problem = t("canvas.exec_group.add_member", {
+      defaultValue: "Drag two or more blocks in here.",
+    });
   } else if (refused) {
     problem = t("canvas.exec_group.too_many", {
       count,
@@ -157,12 +159,12 @@ export function ExecutableGroupFrame(props: ExecutableGroupFrameProps) {
     </div>
   );
 
-  const Icon = ICON[kind];
+  const Icon = GROUP_ICONS[kind];
   if (folded) {
     return (
       <div {...shared} data-folded className={cn("relative w-max", fade)}>
         <PillNodeShell
-          title={`${name} · ${countText}`}
+          title={countText === undefined ? name : `${name} (${countText})`}
           icon={<Icon size={22} strokeWidth={1.5} className="text-(--block-split)" />}
           pills={members.map((m) => ({
             id: m.id,
@@ -191,7 +193,7 @@ export function ExecutableGroupFrame(props: ExecutableGroupFrameProps) {
     members.map((_, i) => props.memberSizes?.[i] ?? { width: CARD_WIDTH, height: CARD_HEIGHT }),
   );
   const { width, height } = layout;
-  const tint = problem === undefined ? "var(--block-split)" : "var(--state-error)";
+  const tint = problem === undefined || lacking ? "var(--block-split)" : "var(--state-error)";
   return (
     <div {...shared} className={cn("relative", fade)} style={{ width, height }}>
       <svg
@@ -246,11 +248,11 @@ export function ExecutableGroupFrame(props: ExecutableGroupFrameProps) {
         <span
           data-count
           className={cn(
-            "min-w-0 truncate text-[11.5px] tabular-nums",
+            "min-w-0 truncate text-xs tabular-nums",
             refused ? "text-state-error" : "text-muted-foreground",
           )}
         >
-          {countText}
+          {!lacking && countText}
         </span>
       </div>
       {props.renderMember !== undefined &&
@@ -267,15 +269,15 @@ export function ExecutableGroupFrame(props: ExecutableGroupFrameProps) {
           );
         })}
       {status !== undefined && (
-        <>
-          <StatusBadge status={status} className="absolute -top-2 -right-2" />
-          <p
-            role="status"
-            className="text-state-error absolute top-full right-0 left-0 mt-1 text-xs"
-          >
-            {status.text}
-          </p>
-        </>
+        <p
+          role="status"
+          className={cn(
+            "absolute top-full right-0 left-0 mt-1 text-xs",
+            refused ? "text-state-error" : "text-muted-foreground",
+          )}
+        >
+          {status.text}
+        </p>
       )}
       {status === undefined && result}
       {props.children}

@@ -7,6 +7,7 @@
 // glyph. The canvas node (LibraryNode) puts its React Flow handles on the ports through `portSlot`.
 import * as Tooltip from "@radix-ui/react-tooltip";
 import type { XYPosition } from "@xyflow/react";
+import type { TFunction } from "i18next";
 import { Lock, Play, Square, TriangleAlert } from "lucide-react";
 import { type ComponentProps, Fragment, type ReactNode, useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -145,9 +146,9 @@ function GlyphMark(props: {
   opacity: number;
   waitingFor?: string;
   runControl?: RingRunControl;
+  t: TFunction;
 }) {
-  const { t } = useTranslation();
-  const { state, runControl } = props;
+  const { state, runControl, t } = props;
   return (
     <span
       data-state={state}
@@ -381,9 +382,10 @@ export function BlockWidget(props: BlockWidgetProps) {
       ? t(props.shortTitleKey)
       : undefined;
   const displayTitle = props.label ?? shortTitle ?? title;
+  const shown = truncateMiddle(displayTitle, CARD_NAME_MAX);
+  // Not what the card says already.
   const notes = [
-    title,
-    props.label !== undefined && props.label !== title ? props.label : undefined,
+    ...[title, props.label].filter((name) => name !== shown),
     waitingFor,
     props.fitted === true ? t("canvas.fitted") : undefined,
   ];
@@ -409,7 +411,7 @@ export function BlockWidget(props: BlockWidgetProps) {
   return (
     <div
       data-testid="block-widget"
-      title={notes.filter((note) => note !== undefined).join("\n")}
+      title={notes.filter((note) => note !== undefined).join("\n") || undefined}
       className="block-card group/card relative"
       style={{ width: CARD_WIDTH, height: CARD_HEIGHT }}
     >
@@ -420,9 +422,10 @@ export function BlockWidget(props: BlockWidgetProps) {
           opacity={opacity}
           waitingFor={waitingFor}
           runControl={props.runControl}
+          t={t}
         />
         <span className="line-clamp-2 max-w-full text-center text-[11px] leading-3 font-medium break-words">
-          {truncateMiddle(displayTitle, CARD_NAME_MAX)}
+          {shown}
         </span>
       </div>
       <svg

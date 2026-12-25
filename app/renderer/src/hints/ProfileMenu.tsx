@@ -27,12 +27,12 @@ export function CreateProfileForm({ onDone }: { onDone?: () => void }) {
           setName(event.target.value);
         }}
         maxLength={80}
-        aria-label={t("profile.name", { defaultValue: "Profile name" })}
-        placeholder={t("profile.name", { defaultValue: "Profile name" })}
+        aria-label={t("profile.name")}
+        placeholder={t("profile.name")}
         className="bg-surface text-foreground focus-visible:outline-focus h-8 min-w-0 flex-1 rounded-md border px-2 focus-visible:outline-2 focus-visible:outline-offset-2"
       />
       <Button type="submit" disabled={name.trim() === ""}>
-        {t("profile.create", { defaultValue: "Create" })}
+        {t("profile.create")}
       </Button>
     </form>
   );
@@ -59,12 +59,12 @@ export function ProfileMenu() {
           }}
           className="text-muted-foreground hover:text-foreground focus-visible:outline-focus min-h-8 cursor-pointer rounded-md px-2 underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2"
         >
-          {t("profile.start_line", { defaultValue: "Shared computer? Create a profile." })}
+          {t("profile.start_line")}
         </button>
       )}
       {failed && (
         <p role="alert" className="text-state-error">
-          {t("profile.failed", { defaultValue: "The profile could not be saved or read." })}
+          {t("profile.failed")}
         </p>
       )}
     </div>

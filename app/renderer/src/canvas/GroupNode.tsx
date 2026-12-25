@@ -14,29 +14,26 @@ import { useProject } from "@/state/project";
 import { useRun } from "@/state/run";
 import { cn } from "@/ui/utils";
 
-import { outputPorts } from "./connection";
+import { outputPorts, portLabel } from "./connection";
 import type { GroupData, OuterPort } from "./groupView";
 import { PortShape, type PortType } from "./PortShape";
 
 export type GroupNodeType = Node<GroupData, "group">;
 
+/** What needs a look; a group that is done or never ran has no dot. */
 const STATE_DOT = {
-  idle: "bg-muted-foreground",
-  queued: "bg-muted-foreground",
   stale: "bg-state-warning",
-  running: "bg-focus motion-safe:animate-pulse",
-  done: "bg-state-done",
+  running: "bg-focus",
   error: "bg-state-error",
 } as const;
 
-type Aggregate = keyof typeof STATE_DOT;
+type Aggregate = keyof typeof STATE_DOT | null;
 
 /** One state for the whole group: the worst or busiest of its blocks. */
 function aggregate(states: readonly (string | undefined)[]): Aggregate {
   if (states.includes("error")) return "error";
   if (states.includes("running") || states.includes("queued")) return "running";
-  if (states.length > 0 && states.every((s) => s === "done")) return "done";
-  return states.includes("stale") ? "stale" : "idle";
+  return states.includes("stale") ? "stale" : null;
 }
 
 const CHIP_BUTTON =
@@ -71,7 +68,7 @@ export function GroupNode({ data }: NodeProps<GroupNodeType>) {
         type={side === "inputs" ? "target" : "source"}
         position={side === "inputs" ? Position.Left : Position.Right}
         isConnectable={false}
-        title={p.port}
+        title={portLabel({ port_id: p.port, port_type: typeOf(p, side) }, [], t)}
         style={{ top: `${String(((i + 1) * 100) / (list.length + 1))}%` }}
         className="!flex !size-2.5 !min-h-0 !min-w-0 !items-center !justify-center !rounded-none !border-0 !bg-transparent"
       >
@@ -101,12 +98,17 @@ export function GroupNode({ data }: NodeProps<GroupNodeType>) {
           {t("region.blocks", { count: data.members.length })}
         </span>
       </span>
-      <span
-        role="img"
-        aria-label={t(`state.${state}`)}
-        title={t(`state.${state}`)}
-        className={cn("size-2 shrink-0 rounded-full", STATE_DOT[state])}
-      />
+      {/* Its room is kept, so that the name does not move when the state changes. */}
+      <span className="size-2 shrink-0">
+        {state !== null && (
+          <span
+            role="img"
+            aria-label={t(`state.${state}`)}
+            title={t(`state.${state}`)}
+            className={cn("block size-2 rounded-full", STATE_DOT[state])}
+          />
+        )}
+      </span>
       <span className="flex shrink-0 flex-col">
         <button
           type="button"

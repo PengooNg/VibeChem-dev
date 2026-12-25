@@ -78,13 +78,13 @@ describe("start-screen line", () => {
     install(bridge);
     const { container } = render(<ProfileMenu />);
     await settle();
-    await click("Shared computer? Create a profile.");
-    const create = screen.getByRole("button", { name: "Create" });
+    await click("Several people use this computer? Create a profile.");
+    const create = screen.getByRole("button", { name: "Create profile" });
     expect((create as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByRole("textbox", { name: "Profile name" }), {
       target: { value: "  Raman  " },
     });
-    await click("Create");
+    await click("Create profile");
     expect(bridge.create).toHaveBeenCalledWith("Raman");
     expect(container.textContent).toBe("");
   });
@@ -98,7 +98,7 @@ describe("start-screen line", () => {
 });
 
 describe("Settings → Profile", () => {
-  const select = () => screen.getByRole<HTMLSelectElement>("combobox", { name: "Active profile" });
+  const select = () => screen.getByRole<HTMLSelectElement>("combobox", { name: "Profile in use" });
   const choose = async (value: string) => {
     fireEvent.change(select(), { target: { value } });
     await settle();
@@ -124,30 +124,33 @@ describe("Settings → Profile", () => {
     expect(bridge.switchTo).toHaveBeenLastCalledWith(null);
   });
 
-  it("imports, exports and removes after a second click", async () => {
+  it("imports, exports and deletes after a second click", async () => {
     const bridge = fakeBridge({ profiles: [ann], activeId: "a" });
     install(bridge);
     render(<ProfileSettingsSection />);
     await settle();
-    await click("Import");
+    await click("Import profile…");
     expect(screen.getByRole("option", { name: "Imported" })).toBeTruthy();
-    await click("Export");
+    await click("Export…");
     expect(bridge.exportProfile).toHaveBeenCalledWith("a");
-    await click("Remove");
+    await click("Delete…");
     expect(bridge.remove).not.toHaveBeenCalled();
     await click("Cancel");
-    await click("Remove");
-    await click("Remove Ann");
+    await click("Delete…");
+    await click("Delete Ann");
     expect(bridge.remove).toHaveBeenCalledWith("a");
     expect(screen.queryByRole("option", { name: "Ann" })).toBeNull();
   });
 
-  it("has nothing to export or remove with no profile", async () => {
+  it("offers export and delete only for a profile, and says what a profile is before the first", async () => {
     install(fakeBridge({ profiles: [], activeId: null }));
     render(<ProfileSettingsSection />);
     await settle();
-    for (const name of ["Export", "Remove"]) {
-      expect(screen.getByRole<HTMLButtonElement>("button", { name }).disabled).toBe(true);
+    expect(screen.getByText(/^A profile keeps/)).toBeTruthy();
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.getByRole("textbox", { name: "Profile name" })).toBeTruthy();
+    for (const name of ["Export…", "Delete…", "New profile…"]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
     }
   });
 
@@ -158,21 +161,21 @@ describe("Settings → Profile", () => {
     install(bridge);
     render(<ProfileSettingsSection />);
     await settle();
-    await click("Import");
+    await click("Import profile…");
     expect(screen.getByRole("alert").textContent).toContain("profile");
-    await click("Import");
+    await click("Import profile…");
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });
 
 describe("Show hints again", () => {
-  it("is off until a hint was used, and then brings them back", () => {
+  it("is there only after a hint was used, and brings them back", () => {
     render(<ShowHintsAgain />);
-    const button = screen.getByRole<HTMLButtonElement>("button", { name: "Show hints again" });
-    expect(button.disabled).toBe(true);
+    const button = () => screen.queryByRole("button", { name: "Show hints again" });
+    expect(button()).toBeNull();
     act(() => markUsed("drag_from_port"));
-    fireEvent.click(button);
+    fireEvent.click(button() as HTMLElement);
     expect(useHints.getState().seenHints).toEqual([]);
-    expect(button.disabled).toBe(true);
+    expect(button()).toBeNull();
   });
 });

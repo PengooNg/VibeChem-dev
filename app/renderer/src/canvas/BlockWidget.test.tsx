@@ -61,7 +61,7 @@ describe("BlockWidget card", () => {
       running: "Running",
       done: "Done",
       stale: "Out of date",
-      error: "Error",
+      error: "Failed",
     };
     for (const [state, label] of Object.entries(LABELS)) {
       render(<BlockWidget {...PLS} state={state as RunState} />);
@@ -92,7 +92,7 @@ describe("BlockWidget card", () => {
     expect(screen.queryByText("SNV")).toBeNull();
     const card = screen.getByTestId("block-widget");
     expect(card.title).toContain("PLS regression");
-    expect(card.title).toContain("Octane PLS");
+    expect(card.title).not.toContain("Octane PLS"); // the card says it
   });
 });
 
@@ -230,7 +230,7 @@ describe("BlockWidget running", () => {
 });
 
 describe("BlockWidget corner badge", () => {
-  const wait = { label: "PLS regression waits for Run. Click to run it.", onTrigger: vi.fn() };
+  const wait = { label: "Click to run PLS regression.", onTrigger: vi.fn() };
 
   it("shows one badge: Locked before Wait for Run before Warning, none while running", () => {
     const shown = (props: Partial<BlockWidgetProps>) => {
@@ -354,8 +354,8 @@ describe("PortPickerPopover", () => {
     expect(menu).toBeDefined();
     const items = screen.getAllByRole("menuitemradio");
     expect(items.map((i) => i.textContent)).toEqual([
-      "X and YX and Y (train)",
-      "X and YX and Y (test)",
+      "Spectra and YTraining samples",
+      "Spectra and YTest samples",
     ]);
     fireEvent.click(items[1] as HTMLElement);
     expect(onPick).toHaveBeenCalledWith(pairs[1]);

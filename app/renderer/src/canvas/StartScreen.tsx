@@ -55,13 +55,8 @@ function ExistingDatasets({ projectId }: { projectId: string }) {
   return (
     <div className="flex flex-col gap-2 border-t pt-4">
       <h3 id={headingId} className="text-sm font-medium">
-        {t("start.datasets", { defaultValue: "Use an existing dataset" })}
+        {t("start.datasets")}
       </h3>
-      <p className="text-muted-foreground text-xs">
-        {t("start.datasets_hint", {
-          defaultValue: "Already in this project. Sizes are samples × variables.",
-        })}
-      </p>
       {/* The padding keeps the focus ring of a button at the edge inside the scrolled list. */}
       <ul
         aria-labelledby={headingId}
@@ -76,10 +71,8 @@ function ExistingDatasets({ projectId }: { projectId: string }) {
                 addDatasetBlock(d);
               }}
             >
-              <span className="min-w-0 truncate">{d.name}</span>
-              <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
-                {" · "}
-                {t("inspector.output_shape", { rows: d.n_samples, cols: d.n_variables })}
+              <span className="min-w-0 truncate">
+                {t("predict.dataset_option", { name: d.name, count: d.n_samples })}
               </span>
             </Button>
           </li>
@@ -96,14 +89,9 @@ function Welcome() {
     <section aria-labelledby={headingId} className={PANEL}>
       <div className="flex flex-col gap-1">
         <h2 id={headingId} className="text-base font-semibold">
-          {t("start.welcome", { defaultValue: "Welcome to VibeChem" })}
+          {t("start.welcome")}
         </h2>
-        <p className="text-muted-foreground text-sm">
-          {t("start.welcome_hint", {
-            defaultValue:
-              "A project is a folder that keeps your data, pipelines and results together. Create or open one to import spectra or start from a template.",
-          })}
-        </p>
+        <p className="text-muted-foreground text-sm">{t("start.welcome_hint")}</p>
       </div>
       <div className="flex flex-wrap gap-2">
         <Button variant="primary" onClick={() => dispatchCommand("file.new_project")}>
@@ -129,12 +117,9 @@ function StartData({
   const headingId = useId();
   return (
     <section aria-labelledby={headingId} className={PANEL}>
-      <div className="flex flex-col gap-1">
-        <h2 id={headingId} className="text-base font-semibold">
-          {t("start.data", { defaultValue: "Start with your data" })}
-        </h2>
-        <p className="text-muted-foreground text-sm">{t("import.empty_hint")}</p>
-      </div>
+      <h2 id={headingId} className="text-base font-semibold">
+        {t("start.data")}
+      </h2>
       {importError !== null && (
         <p role="alert" className="text-state-error text-xs">
           {importErrorText(importError, t)}
@@ -147,7 +132,7 @@ function StartData({
         </Button>
         <Button onClick={onExampleData}>
           <FileSpreadsheet aria-hidden size={16} />
-          {t("app_menu.example_data", { defaultValue: "Example data" })}
+          {t("app_menu.example_data")}
         </Button>
       </div>
       <ExistingDatasets projectId={projectId} />
@@ -158,8 +143,8 @@ function StartData({
 /** The way in on a canvas with no block; the caller hides it once there is one. */
 export function StartScreen({ projectId, ...data }: StartScreenProps) {
   return (
-    // Over the canvas, keeping bottom clearance above CanvasControls so nothing overlaps.
-    <div className="pointer-events-none absolute inset-0 flex p-4 pb-16">
+    // Over the canvas, keeping clearance above CanvasControls and beside the right drawer rail.
+    <div className="pointer-events-none absolute inset-0 flex p-4 pr-16 pb-16 min-[1000px]:px-16">
       <div className="pointer-events-auto m-auto flex max-h-full w-full max-w-3xl flex-col gap-3 overflow-y-auto">
         {projectId === undefined ? (
           <Welcome />

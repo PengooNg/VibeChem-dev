@@ -12,7 +12,7 @@ import { bindHints, showHint, useHints } from "./hintsState";
 const motion = vi.hoisted(() => ({ reduced: false }));
 vi.mock("motion/react", () => ({ useReducedMotion: () => motion.reduced }));
 
-const TEXT = "Drag from a port dot to wire blocks together.";
+const TEXT = "To connect two blocks, drag from the dot of one to the other.";
 
 let anchor: HTMLElement;
 beforeEach(() => {
@@ -64,7 +64,7 @@ describe("HintPopup", () => {
 
   it("stops its countdown while it has the focus", () => {
     open();
-    const dismiss = screen.getByRole("button", { name: "Dismiss hint" });
+    const dismiss = screen.getByRole("button", { name: "Close hint" });
     fireEvent.focus(dismiss);
     wait(60_000);
     expect(ignored()).toBe(0);
@@ -177,7 +177,7 @@ describe("HintPopup", () => {
 
   it("counts a dismiss as ignored", () => {
     open();
-    fireEvent.click(screen.getByRole("button", { name: "Dismiss hint" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close hint" }));
     expect(screen.queryByText(TEXT)).toBeNull();
     expect(ignored()).toBe(1);
     wait(8000);

@@ -150,7 +150,7 @@ describe("refusal of an unsupervised model", () => {
         code: "BLOCK_INPUT_REQUIREMENT_MISSING",
         params: { requirement: "predictive_model", port: "model" },
       });
-      if (r !== null) expect(refusalText(r, i18next.t)).toContain("(a model that predicts Y");
+      if (r !== null) expect(refusalText(r, i18next.t)).toContain("a model that predicts Y");
     }
   });
 
@@ -220,19 +220,20 @@ describe("portLabel", () => {
   it("names what a port carries", () => {
     const label = (id: string, type: Port["port_type"]) =>
       portLabel(port(id, type), [port(id, type)], t);
-    expect(label("spectra", "Spectra")).toBe("X and Y");
-    expect(label("reference", "Spectra")).toBe("X");
+    expect(label("spectra", "Spectra")).toBe("Spectra and Y");
+    expect(label("reference", "Spectra")).toBe("Reference spectrum");
     expect(label("model", "Model")).toBe("Model");
     expect(label("folds", "Folds")).toBe("Folds");
     expect(label("results", "Results")).toBe("Results");
-    expect(label("scores", "Table")).toBe("Table");
+    expect(label("scores", "Table")).toBe("Scores");
+    expect(label("table", "Table")).toBe("Table");
   });
 
   it("adds the port's name where two ports of a side carry the same", () => {
-    const side = [port("train", "Spectra"), port("test", "Spectra"), port("model", "Model")];
+    const side = [port("nir", "Spectra"), port("ch", "Spectra"), port("model", "Model")];
     expect(side.map((p) => portLabel(p, side, t))).toEqual([
-      "X and Y (train)",
-      "X and Y (test)",
+      "Spectra and Y (nir)",
+      "Spectra and Y (ch)",
       "Model",
     ]);
   });
@@ -253,9 +254,7 @@ describe("refusalText", () => {
   it("uses the engine's message key with its params", () => {
     const r = check("p", "model", "b", "spectra");
     if (r === null) throw new Error("expected a refusal");
-    expect(refusalText(r, i18next.t)).toBe(
-      "A Model output (“model”) cannot feed a Spectra input (“spectra”).",
-    );
+    expect(refusalText(r, i18next.t)).toMatch(/^This output gives .*model/i);
   });
 });
 

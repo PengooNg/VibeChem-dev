@@ -173,7 +173,11 @@ export function applyEvent(view: RunView, event: EngineEvent, projectId: string)
       const cleared: RunView = {
         ...next,
         nodes: Object.fromEntries(
-          Object.entries(next.nodes).map(([id, n]) => [id, { ...n, warning: false }]),
+          // A block without one stays the same object, so its card is not drawn again.
+          Object.entries(next.nodes).map(([id, n]) => [
+            id,
+            n.warning ? { ...n, warning: false } : n,
+          ]),
         ),
         hud: {
           ...EMPTY_HUD,

@@ -69,11 +69,22 @@ export const wiredPorts = shared((edges: readonly Edge[], nodes: readonly Pipeli
   );
 });
 
-/** What the engine's last check says: its issues by block, and the blocks that are out of date. */
-export const checkByNode = shared((checked: Checked) => ({
-  issues: grouped(checked?.issues ?? [], (i) => i.node_id),
-  stale: new Set(checked?.staleNodes),
-}));
+let keptIssues: ReadonlyMap<string, readonly Issue[]> = new Map();
+/**
+ * What the engine's last check says: its issues by block, and the blocks that are out of date. A
+ * block with the same issues as before keeps its list: every edit asks for a new check, and only
+ * the blocks it says something new about are drawn again.
+ */
+export const checkByNode = shared((checked: Checked) => {
+  const kept = keptIssues;
+  keptIssues = new Map(
+    [...grouped(checked?.issues ?? [], (i) => i.node_id)].map(([id, list]) => {
+      const old = kept.get(id);
+      return [id, old !== undefined && JSON.stringify(old) === JSON.stringify(list) ? old : list];
+    }),
+  );
+  return { issues: keptIssues, stale: new Set(checked?.staleNodes) };
+});
 
 /** The engine's errors on a block; its missing-input ones lag behind `BlockFacts.missing`. */
 export const engineErrors = (issues: readonly Issue[]) =>

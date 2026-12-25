@@ -27,13 +27,22 @@ import {
   Position,
   ReactFlow,
   type ReactFlowInstance,
+  type ReactFlowProps,
   type Rect,
   SelectionMode,
   useReactFlow,
   useStore,
   type XYPosition,
 } from "@xyflow/react";
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   ChevronRight,
   Focus,
@@ -59,6 +68,7 @@ import { downstreamNodeIds } from "@/inspector/schema";
 import { useNodeOutputs } from "@/inspector/useNodeOutputs";
 import { useLearn } from "@/learn/state";
 import { BLOCK_DRAG_TYPE, LIBRARY_SEARCH_ID } from "@/library/dragType";
+import { groupKindOf } from "@/library/groupEntries";
 import { useBlocks } from "@/library/useBlocks";
 import { usePanel } from "@/panel/panelState";
 import { openBlockPanel } from "@/panel/popoutLink";
@@ -146,6 +156,7 @@ import {
 import { issueStatus, type NodeStatus, worstStatus } from "./stage7/nodeStatus";
 import { type LayoutNode, type Offset, pillNodeSize, solvePillLayout } from "./stage7/pillLayout";
 import { usePortTypes } from "./usePortTypes";
+import { announceWire } from "./wireStart";
 
 // ---- Executable groups and open pills: where things are drawn ----
 
@@ -156,6 +167,8 @@ interface Size {
 interface Graph {
   nodes: readonly PipelineNode[];
   groups: readonly ExecGroup[];
+  /** Where a group was dropped, if it was. */
+  droppedAt?: (groupId: string) => XYPosition | undefined;
 }
 
 interface Drawing {
@@ -170,7 +183,8 @@ interface Drawing {
 }
 
 const CLOSED: ReadonlySet<string> = new Set();
-/** An empty group has no saved place: it stands this far under the pipeline, canvas px. */
+const EMPTY_DRAWING: Drawing = { offsets: {}, frames: {}, origins: {}, moved: {} };
+/** An empty group that was not dropped somewhere stands this far under the pipeline, canvas px. */
 const EMPTY_GAP = 60;
 
 /** Drawn size of a block or group while the pills in `open` show. */
@@ -238,7 +252,8 @@ function drawingOf(
   open: ReadonlySet<string>,
   still?: Offset & { id: string },
 ): Drawing {
-  const { nodes, groups } = graph;
+  const { nodes, groups, droppedAt } = graph;
+  if (groups.length === 0 && open.size === 0) return EMPTY_DRAWING;
   const saved = new Map(nodes.map((n) => [n.id, n.position]));
   const outer = groups.filter((g) => parentGroup(g.group_id, groups) === null);
   const grouped = new Set(outer.flatMap((g) => leavesOf(g.group_id, groups)));
@@ -252,7 +267,10 @@ function drawingOf(
     const id = group.group_id;
     const leaves = leavesOf(id, groups);
     const { width, height } = sizeOf(id, graph, CLOSED);
-    if (leaves.length === 0) {
+    const put = droppedAt?.(id);
+    if (leaves.length === 0 && put !== undefined) {
+      origins[id] = put;
+    } else if (leaves.length === 0) {
       const { x } = nodes.length === 0 ? { x: 0 } : least(nodes.map((n) => n.position));
       origins[id] = { x, y: nodes.length === 0 ? 0 : bottom + EMPTY_GAP };
       bottom += EMPTY_GAP + height;
@@ -317,7 +335,8 @@ function throughGroups(
     const from = apart && out !== null ? out.group_id : foldedRound(e.source, groups);
     const to =
       apart && into !== null && isMainInput(e) ? into.group_id : foldedRound(e.target, groups);
-    if (from !== null && from === to) return [];
+    if (from === null && to === null) return [e];
+    if (from === to) return [];
     return [
       {
         ...e,
@@ -584,6 +603,44 @@ function inside(at: XYPosition, size: { width: number; height: number }): XYPosi
   return { x: fit(at.x, size.width, PICKER.width), y: fit(at.y, size.height, PICKER.height) };
 }
 
+/** The handlers that React Flow keeps in its store. */
+type StoredHandlers = Required<
+  Pick<
+    ReactFlowProps<CanvasNode>,
+    | "onNodesChange"
+    | "onNodeDragStart"
+    | "onNodeDragStop"
+    | "onSelectionDragStart"
+    | "onSelectionDragStop"
+    | "onBeforeDelete"
+    | "onConnectStart"
+    | "onConnect"
+    | "onConnectEnd"
+    | "isValidConnection"
+    | "onMoveEnd"
+  >
+>;
+/**
+ * The handlers as functions that stay the same and call the newest ones. React Flow writes every new
+ * handler into its store in a step of its own, and each step wakes all blocks: handlers made anew by
+ * every render cost more than the change that was drawn.
+ */
+function useStable(handlers: StoredHandlers): StoredHandlers {
+  const newest = useRef(handlers);
+  useLayoutEffect(() => {
+    newest.current = handlers;
+  });
+  const [stable] = useState(() => {
+    const calling =
+      (name: keyof StoredHandlers) =>
+      (...args: never[]): unknown =>
+        (newest.current[name] as (...a: never[]) => unknown)(...args);
+    const names = Object.keys(handlers) as (keyof StoredHandlers)[];
+    return Object.fromEntries(names.map((name) => [name, calling(name)])) as StoredHandlers;
+  });
+  return stable;
+}
+
 /** The last drawn form of every saved block: see `drawnNode`. */
 const drawnNodes = new WeakMap<PipelineNode, PipelineNode>();
 /**
@@ -604,6 +661,16 @@ function drawnNode(n: PipelineNode, by: Offset | undefined, ariaLabel?: string):
   }
   const drawn = { ...n, position, ...(ariaLabel === undefined ? {} : { ariaLabel }) };
   drawnNodes.set(n, drawn);
+  return drawn;
+}
+
+/** The same for wires: a wire more or less must not redraw the others. */
+const drawnWires = new WeakMap<Edge, Edge>();
+function drawnWire(e: Edge, ariaLabel: string): Edge {
+  const last = drawnWires.get(e);
+  if (last?.ariaLabel === ariaLabel) return last;
+  const drawn = { ...e, ariaLabel };
+  drawnWires.set(e, drawn);
   return drawn;
 }
 
@@ -705,7 +772,7 @@ function CanvasControls({
         />
         {DIVIDER}
         <Action
-          label={t("canvas.hand_tool", { defaultValue: "Hand tool" })}
+          label={t("canvas.hand_tool")}
           icon={Hand}
           aria-pressed={handMode}
           onClick={toggleHandMode}
@@ -803,7 +870,16 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
     };
     return execGroups.filter(isDrawn);
   }, [groups, execGroups, inGroup]);
-  const graph = useMemo((): Graph => ({ nodes, groups: drawnGroups }), [nodes, drawnGroups]);
+  const active = useTabs((s) => s.active);
+  const dropped = useCanvasView((s) => s.dropped);
+  const droppedAt = useCallback(
+    (groupId: string) => dropped[`${active ?? ""}/${groupId}`], // pipelines number groups alike
+    [dropped, active],
+  );
+  const graph = useMemo(
+    (): Graph => ({ nodes, groups: drawnGroups, droppedAt }),
+    [nodes, drawnGroups, droppedAt],
+  );
   const openPills = usePills((s) => s.open);
   /** The node that opened last stays where it was; its neighbours move. */
   const [room, setRoom] = useState<{ open: readonly string[]; still?: Offset & { id: string } }>({
@@ -845,8 +921,11 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
   const remove = (ids: readonly string[]) =>
     void flow.current?.deleteElements({ nodes: ids.map((id) => ({ id })) });
   const flow = useRef<ReactFlowInstance<CanvasNode> | null>(null);
+  /** React Flow says so a moment after the first frame; a fit before that would be lost. */
+  const [ready, setReady] = useState(false);
   const onInit = (instance: ReactFlowInstance<CanvasNode>) => {
     flow.current = instance;
+    setReady(true);
   };
   const pane = useRef<HTMLDivElement>(null);
   /** The wire in hand; `dropped`: `Esc` lets it go, so where it ends must not count. */
@@ -874,8 +953,6 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
   const groupLabel = (n: number) => t("region.default_group", { n });
   const frameLabel = (n: number) => t("region.default_frame", { n });
   const [sheet, setSheet] = useState(false);
-  const panelOpen = usePanel((s) => s.open && !s.poppedOut);
-  const panelNodeId = usePanel((s) => s.nodeId);
   const history = usePipeline.temporal.getState();
   const compatibility = portTypes.data?.compatibility ?? NO_CONVERSIONS;
   const fitAll = () => void flow.current?.fitView(FIT);
@@ -912,11 +989,10 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
   const openBlock = useCallback(
     (id: string) => {
       const now = usePipeline.getState();
-      now.onNodesChange(
-        now.nodes
-          .filter((n) => (n.selected === true) !== (n.id === id))
-          .map((n) => ({ type: "select", id: n.id, selected: n.id === id })),
-      );
+      const selChanges = now.nodes
+        .filter((n) => (n.selected === true) !== (n.id === id))
+        .map((n) => ({ type: "select" as const, id: n.id, selected: n.id === id }));
+      if (selChanges.length > 0) now.onNodesChange(selChanges);
       const blockId = now.nodes.find((n) => n.id === id)?.data.blockId;
       if (blockId === "data.dataset" && onOpenChangeDataSource !== undefined) {
         onOpenChangeDataSource(id);
@@ -1100,10 +1176,10 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
     };
   }, []);
   // The panel's block was deleted: a later click must not bring the panel back.
-  const panelBlockGone = panelNodeId !== null && !nodes.some((n) => n.id === panelNodeId);
   useEffect(() => {
-    if (panelBlockGone) usePanel.getState().closePanel();
-  }, [panelBlockGone]);
+    const pid = usePanel.getState().nodeId;
+    if (pid !== null && !nodes.some((n) => n.id === pid)) usePanel.getState().closePanel();
+  }, [nodes]);
 
   // Where a block added without a drop point goes (`addSmart`); unknown while the canvas is hidden.
   useEffect(() => {
@@ -1139,17 +1215,18 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
   }, [focusNodeRequest]);
 
   // Showing another tab: its own viewport, else fit its blocks (after they are measured).
-  const active = useTabs((s) => s.active);
   useEffect(() => {
+    if (!ready) return;
     const frame = requestAnimationFrame(() => {
       const view = useTabs.getState().views[active ?? ""];
-      if (view === undefined) void flow.current?.fitView(FIT);
-      else void flow.current?.setViewport(view);
+      if (view !== undefined) void flow.current?.setViewport(view);
+      // A fit without blocks would wait for the first one, and take it away from where it is dropped.
+      else if (usePipeline.getState().nodes.length > 0) void flow.current?.fitView(FIT);
     });
     return () => {
       cancelAnimationFrame(frame);
     };
-  }, [active]);
+  }, [active, ready]);
 
   // Another tab, or a group that is gone (ungrouped, undone): back to the whole pipeline.
   useEffect(() => {
@@ -1171,7 +1248,9 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
   }, [region, groups, frames]);
   // Entering or leaving a group shows its blocks at a fitting zoom.
   useEffect(() => {
-    const frame = requestAnimationFrame(() => void flow.current?.fitView(FIT));
+    const frame = requestAnimationFrame(() => {
+      if (usePipeline.getState().nodes.length > 0) void flow.current?.fitView(FIT);
+    });
     return () => {
       cancelAnimationFrame(frame);
     };
@@ -1187,7 +1266,8 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
       document.dispatchEvent(new MouseEvent("mouseup")); // React Flow ends a wire on this only
       return;
     }
-    if (insert !== null || palette || sheet || panelOpen) return;
+    const panelShowing = usePanel.getState().open && !usePanel.getState().poppedOut;
+    if (insert !== null || palette || sheet || panelShowing) return;
     // The library's list of recent blocks closed and gave the focus back to its search field.
     if (document.activeElement?.id === LIBRARY_SEARCH_ID) return;
     if (inGroup !== null) {
@@ -1235,8 +1315,10 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
       cancelAnimationFrame(frame);
     };
   }, [unplaced]);
-  // A new empty group stands under the pipeline, perhaps out of sight.
-  const emptyGroups = execGroups.filter((g) => (g.members ?? []).length === 0).length;
+  // A new empty group stands under the pipeline, perhaps out of sight, unless it was dropped.
+  const emptyGroups = execGroups.filter(
+    (g) => (g.members ?? []).length === 0 && droppedAt(g.group_id) === undefined,
+  ).length;
   useEffect(() => {
     if (emptyGroups === 0) return;
     const frame = requestAnimationFrame(() => void flow.current?.fitView(FIT));
@@ -1254,14 +1336,19 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
     };
   }, [refused]);
 
+  // Translated once for all blocks and wires, not again for each of them at every change.
+  const titles = useMemo(
+    () => new Map(blocks?.map((b) => [b.block_id, t(b.title_key)])),
+    [blocks, t],
+  );
   const labelled = useMemo(
     () =>
       nodes.map((n) => {
-        const block = blocks?.find((b) => b.block_id === n.data.blockId);
-        const label = block === undefined ? undefined : (n.data.label ?? t(block.title_key));
+        const title = titles.get(n.data.blockId);
+        const label = title === undefined ? undefined : (n.data.label ?? title);
         return drawnNode(n, drawing.offsets[n.id], label);
       }),
-    [nodes, blocks, drawing.offsets, t],
+    [nodes, titles, drawing.offsets],
   );
   // Only what wires need of their blocks: they stay the same objects while a block moves or gets
   // another setting.
@@ -1275,20 +1362,20 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
     const blockOf = (id: string) => blocks?.find((b) => b.block_id === blockIds[id]);
     // Edges are announced by block names, not internal node ids (R107 (d)).
     const name = (id: string) => {
-      const block = blockOf(id);
-      return block === undefined ? id : (labels[id] ?? t(block.title_key));
+      const title = titles.get(blockIds[id] ?? "");
+      return title === undefined ? id : (labels[id] ?? title);
     };
-    const named = groupView([], edges, groups, [], inGroup).edges.map((e) => ({
-      ...e,
-      ariaLabel: t("canvas.edge_label", { from: name(e.source), to: name(e.target) }),
-    }));
+    const shown = groups.length === 0 ? edges : groupView([], edges, groups, [], inGroup).edges;
+    const named = shown.map((e) =>
+      drawnWire(e, t("canvas.edge_label", { from: name(e.source), to: name(e.target) })),
+    );
     if (drawnGroups.length === 0) return named;
     return throughGroups(
       named,
       drawnGroups,
       (e) => blockOf(e.target)?.inputs[0]?.port_id === e.targetHandle,
     );
-  }, [edges, groups, inGroup, blockIds, labels, blocks, t, drawnGroups]);
+  }, [edges, groups, inGroup, blockIds, labels, blocks, titles, t, drawnGroups]);
   const drawnView = useMemo((): CanvasNode[] => {
     const shown = groupView(labelled, edges, groups, frames, inGroup, sizes);
     if (graph.groups.length === 0) return shown.nodes;
@@ -1347,10 +1434,11 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
   const onDrawnChange = (changes: NodeChange<CanvasNode>[]) => {
     const mine: NodeChange<PipelineNode>[] = [];
     const moves: Record<string, XYPosition> = {};
+    const nodeIds = new Set(nodes.map((n) => n.id));
     for (const c of changes) {
       if (!("id" in c)) continue;
       const frame = drawing.frames[c.id];
-      if (nodes.some((n) => n.id === c.id)) {
+      if (nodeIds.has(c.id)) {
         const by = drawing.offsets[c.id];
         const moved =
           c.type === "position" && c.position !== undefined && by !== undefined
@@ -1437,9 +1525,12 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
       const { x, y } = flow.current.flowToScreenPosition(point);
       const box = pane.current?.getBoundingClientRect();
       setRefused({
-        text: t("canvas.exec_group.does_not_fit", {
-          defaultValue: "This block cannot stand in this group.",
-        }),
+        text: t(
+          over.kind === "one_of"
+            ? "canvas.exec_group.does_not_fit_one_of"
+            : "canvas.exec_group.does_not_fit",
+          { name: t(`canvas.exec_group.${over.kind}`) },
+        ),
         at: { x: x - (box?.left ?? 0), y: y - (box?.top ?? 0) },
       });
     }
@@ -1541,10 +1632,10 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
         useLearn.getState().openLearn(picked?.data.blockId ?? null);
       },
     },
-    { id: "auto-layout", label: t("picker.auto_layout"), run: runAutoLayout },
+    { id: "auto-layout", label: t("canvas.tidy"), run: runAutoLayout },
     {
       id: "focus-mode",
-      label: t(focusMode ? "toolbar.focus_mode_exit" : "picker.focus_mode"),
+      label: t(focusMode ? "toolbar.focus_mode_exit" : "toolbar.focus_mode"),
       run: () => {
         useCanvasView.getState().toggleFocusMode();
       },
@@ -1554,6 +1645,7 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
   const onConnectEnd = (event: MouseEvent | TouchEvent, end: FinalConnectionState) => {
     const dropped = wiring.current === "dropped";
     wiring.current = "no";
+    announceWire(null);
     if (dropped) return;
     const target = event.target instanceof Element ? event.target : null;
     const point = "changedTouches" in event ? event.changedTouches[0] : event;
@@ -1668,6 +1760,51 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
     return runsByItself(node.data.autoRun, limits?.[id], block?.cost);
   };
 
+  const stored = useStable({
+    onNodesChange: onDrawnChange,
+    // A drag, or a block deleted with its edges, is one undo entry (UI_GUIDE.md §8).
+    onNodeDragStart: (_, __, dragged) => {
+      hold(dragged);
+    },
+    onNodeDragStop: (_, __, dragged) => {
+      letGo(dragged);
+    },
+    onSelectionDragStart: (_, dragged) => {
+      hold(dragged);
+    },
+    onSelectionDragStop: (_, dragged) => {
+      letGo(dragged);
+    },
+    onBeforeDelete: ({ nodes: gone, edges: cut }) => {
+      if (gone.length + cut.length > 0) startBatch();
+      return Promise.resolve(true);
+    },
+    onConnectStart: (_, { nodeId, handleId, handleType }) => {
+      wiring.current = "yes";
+      if (nodeId !== null && handleType !== null) {
+        announceWire({ nodeId, id: handleId, type: handleType });
+      }
+      markUsed("drag_from_port");
+      setRefused(null);
+    },
+    onConnect: (connection) => {
+      if (wiring.current === "dropped") return;
+      markUsed("drag_from_port");
+      connect(connection);
+    },
+    onMoveEnd: (_, view) => {
+      keepView(view);
+    },
+    isValidConnection: (c) =>
+      why({
+        ...c,
+        sourceHandle: c.sourceHandle ?? null,
+        targetHandle: c.targetHandle ?? null,
+      }) === null,
+    onConnectEnd,
+  });
+  const ariaLabelConfig = useMemo(() => ({ "minimap.ariaLabel": t("canvas.minimap") }), [t]);
+
   return (
     <CanvasMenu
       isDrawn={(id) => nodes.some((n) => n.id === id)}
@@ -1708,31 +1845,14 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
       onAutoLayout={runAutoLayout}
     >
       <ReactFlow<CanvasNode>
+        {...stored}
         ref={pane}
         aria-label={t("canvas.label")}
         nodes={drawnView}
         edges={wires}
         nodeTypes={NODE_TYPES}
         edgeTypes={EDGE_TYPES}
-        onNodesChange={onDrawnChange}
         onEdgesChange={onEdgesChange}
-        // A drag, or a block deleted with its edges, is one undo entry (UI_GUIDE.md §8).
-        onNodeDragStart={(_, __, dragged) => {
-          hold(dragged);
-        }}
-        onNodeDragStop={(_, __, dragged) => {
-          letGo(dragged);
-        }}
-        onSelectionDragStart={(_, dragged) => {
-          hold(dragged);
-        }}
-        onSelectionDragStop={(_, dragged) => {
-          letGo(dragged);
-        }}
-        onBeforeDelete={({ nodes: gone, edges: cut }) => {
-          if (gone.length + cut.length > 0) startBatch();
-          return Promise.resolve(true);
-        }}
         onDelete={endBatch}
         deleteKeyCode={DELETE_KEYS}
         zoomOnDoubleClick={false}
@@ -1752,29 +1872,9 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
             openInsert({ x: event.clientX, y: event.clientY });
           }
         }}
-        ariaLabelConfig={{
-          "minimap.ariaLabel": t("canvas.minimap"),
-        }}
+        ariaLabelConfig={ariaLabelConfig}
         connectionRadius={SNAP_RADIUS}
         nodesConnectable={portTypes.data !== undefined}
-        isValidConnection={(c) =>
-          why({
-            ...c,
-            sourceHandle: c.sourceHandle ?? null,
-            targetHandle: c.targetHandle ?? null,
-          }) === null
-        }
-        onConnectStart={() => {
-          wiring.current = "yes";
-          markUsed("drag_from_port");
-          setRefused(null);
-        }}
-        onConnect={(connection) => {
-          if (wiring.current === "dropped") return;
-          markUsed("drag_from_port");
-          connect(connection);
-        }}
-        onConnectEnd={onConnectEnd}
         onEdgeDoubleClick={onEdgeDoubleClick}
         onNodeDoubleClick={onNodeDoubleClick}
         onNodeClick={onNodeClick}
@@ -1789,9 +1889,6 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
         // away from the drop point. Showing a tab fits its blocks (effect above).
         fitViewOptions={FIT}
         onInit={onInit}
-        onMoveEnd={(_, view) => {
-          keepView(view);
-        }}
         onDragOver={(event) => {
           if (!event.dataTransfer.types.includes(BLOCK_DRAG_TYPE)) return;
           event.preventDefault(); // allows the drop
@@ -1799,10 +1896,17 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
         }}
         onDrop={(event) => {
           const blockId = event.dataTransfer.getData(BLOCK_DRAG_TYPE);
-          if (flow.current === null || !(blocks ?? []).some((b) => b.block_id === blockId)) return;
+          const kind = groupKindOf(blockId);
+          if (flow.current === null) return;
+          if (kind === null && !(blocks ?? []).some((b) => b.block_id === blockId)) return;
           event.preventDefault();
-          useLibraryPrefs.getState().recordRecent(blockId);
           const point = flow.current.screenToFlowPosition({ x: event.clientX, y: event.clientY });
+          if (kind !== null) {
+            const id = usePipeline.getState().addExecGroup(kind, []);
+            useCanvasView.getState().dropGroup(`${active ?? ""}/${id}`, point);
+            return;
+          }
+          useLibraryPrefs.getState().recordRecent(blockId);
           startBatch();
           dropInGroup(add(blockId, point), point, point);
           endBatch();

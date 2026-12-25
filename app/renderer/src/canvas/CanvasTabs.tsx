@@ -200,7 +200,7 @@ function Mark({ state }: { state: TabMark | undefined }) {
       aria-label={label}
       title={label}
       className={`size-2 shrink-0 rounded-full ${
-        state === "running" ? "bg-primary motion-safe:animate-pulse" : "bg-state-error"
+        state === "running" ? "bg-primary" : "bg-state-error"
       }`}
     />
   );
@@ -264,13 +264,11 @@ function CloseDialog({
             }}
             className="bg-surface text-foreground shadow-float flex w-full max-w-md origin-center flex-col gap-3 rounded-lg border p-5 transition-[opacity,scale] duration-200 ease-(--ease-out) outline-none motion-reduce:transition-none starting:scale-[0.96] starting:opacity-0"
           >
-            <Dialog.Title className="text-sm font-semibold">{t("tabs.close_item")}</Dialog.Title>
+            <Dialog.Title className="text-sm font-semibold">
+              {t("tabs.confirm.title", { name: tab.name })}
+            </Dialog.Title>
             <Dialog.Description className="text-[13px] break-words">
-              {t("tabs.confirm.message", {
-                name: tab.name,
-                defaultValue:
-                  "Close {{name}}? Its pipeline goes to the bin. Unsaved results are lost.",
-              })}
+              {t("tabs.confirm.message")}
             </Dialog.Description>
             <div className="mt-2 flex justify-end gap-2">
               <Button onClick={onCancel}>
@@ -281,7 +279,7 @@ function CloseDialog({
                 onClick={onConfirm}
                 className="bg-state-error hover:bg-state-error dark:text-background border-transparent text-white hover:opacity-90"
               >
-                {t("tabs.confirm.close", { defaultValue: "Close" })}
+                {t("tabs.close_item")}
               </Button>
             </div>
           </Dialog.Content>
@@ -493,13 +491,9 @@ export function CanvasTabs() {
                           event.preventDefault();
                           reorderTabs(moved(visible, id, target(id, by * tabWidth)));
                         }}
-                        className={`flex h-8 min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md pl-2.5 text-[13px] ${
+                        className={`flex h-8 min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md pl-2.5 text-[13px] font-medium ${
                           closable ? "pr-8" : "pr-2.5"
-                        } ${FOCUS} ${
-                          selected
-                            ? "font-semibold"
-                            : "text-muted-foreground hover:bg-surface-2 font-medium"
-                        }`}
+                        } ${FOCUS} ${selected ? "" : "text-muted-foreground hover:bg-surface-2"}`}
                       >
                         <Mark state={tabMark(jobs, id)} />
                         <TabName name={tab.name} width={tabWidth} />

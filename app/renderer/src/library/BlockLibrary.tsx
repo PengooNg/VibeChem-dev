@@ -3,26 +3,47 @@
 //
 // Entries come from `GET /blocks`, grouped by class and searchable. An entry is dragged onto the
 // canvas, or added with a click or Enter. Hover or focus shows its student tooltip. Each class is a
-// collapsible section under a solid colour banner (DC-15). Favourites are listed above the
-// sections; recently used blocks drop down from the search box while it has the focus.
+// collapsible section under a solid colour banner (DC-15), and so are the groups that try blocks out
+// (`groupEntries.ts`). Favourites are listed above the sections; recently used blocks drop down from
+// the search box while it has the focus.
 import * as Tooltip from "@radix-ui/react-tooltip";
-import type { TFunction } from "i18next";
-import { ArrowRight, ChevronDown, GitFork, Shuffle, Star } from "lucide-react";
+import {
+  ArrowRightLeft,
+  Calculator,
+  ChartNoAxesCombined,
+  ChevronDown,
+  Compass,
+  Database,
+  FileOutput,
+  Group,
+  History,
+  Image,
+  ListChecks,
+  type LucideIcon,
+  Scissors,
+  ShieldCheck,
+  Sigma,
+  SlidersHorizontal,
+  Star,
+} from "lucide-react";
 import { AnimatePresence, motion, type Transition, useReducedMotion } from "motion/react";
-import { useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { errorText } from "@/api/errorText";
+import { BlockGlyph } from "@/canvas/glyphs/Glyph";
+import { EXEC_KINDS } from "@/canvas/selectionActions";
 import { LearnPopover } from "@/learn/LearnPopover";
 import { hasLearnContent } from "@/learn/registry";
 import { useLearn } from "@/learn/state";
 import { useShowTips } from "@/settings/appSettings";
 import { useLibraryPrefs } from "@/state/libraryPrefs";
-import { type ExecGroup, usePipeline, VALIDATION_BLOCK } from "@/state/pipeline";
+import { VALIDATION_BLOCK } from "@/state/pipeline";
 import { INSTANT_TRANSITION, SPRING_PANEL } from "@/ui/motion";
 
 import { BLOCK_DRAG_TYPE, LIBRARY_SEARCH_ID } from "./dragType";
-import { groupBlocks, type LibraryGroup, type LibraryItem } from "./groupBlocks";
+import { groupBlocks, GROUPS_SECTION, type LibraryGroup, type LibraryItem } from "./groupBlocks";
+import { addGroup, GROUP_ICONS, groupEntryId, groupKindOf } from "./groupEntries";
 import { useBlocks } from "./useBlocks";
 
 /** UI_GUIDE.md §7: tooltips open after 400 ms of hover (at once on keyboard focus). */
@@ -33,6 +54,25 @@ const TIP_SKIP_DELAY_MS = 150;
 /** Banner colour of a block class (`ui/tokens.css`); a class without its own token uses Data's. */
 const bannerColor = (blockClass: string) =>
   `var(--banner-${blockClass === "validate" ? "validation" : blockClass}, var(--banner-data))`;
+
+/** What tells the sections apart besides their colour; none looks like the glyph of a block. */
+const SECTION_ICONS: Readonly<Partial<Record<string, LucideIcon>>> = {
+  data: Database,
+  explore: Compass,
+  preprocess: SlidersHorizontal,
+  split: Scissors,
+  validate: ShieldCheck,
+  select: ListChecks,
+  model: Calculator,
+  [GROUPS_SECTION]: Group,
+  transfer: ArrowRightLeft,
+  stats: Sigma,
+  imaging: Image,
+  deploy: FileOutput,
+  plot: ChartNoAxesCombined,
+};
+/** The icons of the headings and the 20 px glyphs of the rows share one column. */
+const ICON_BOX = "inline-flex w-5 shrink-0 justify-center";
 
 /** The Validation block merges the other blocks of its class; these two are not tests of it. */
 const VALIDATE_LISTED = new Set([VALIDATION_BLOCK, "validate.iso12099", "validate.compare"]);
@@ -49,7 +89,9 @@ const SECTION_VARIANTS = {
   collapsed: (transition: Transition) => ({ height: 0, transition }),
 };
 
-function Entry({
+const NO_IDS: readonly string[] = [];
+
+const Entry = memo(function Entry({
   item,
   onAdd,
   onLearnMore,
@@ -62,6 +104,8 @@ function Entry({
   const [dragging, setDragging] = useState(false);
   const tips = useShowTips((s) => s.showStudentTips);
   const isFav = useLibraryPrefs((s) => s.favorites.includes(item.blockId));
+  const groupKind = groupKindOf(item.blockId);
+  const GroupIcon = groupKind === null ? null : GROUP_ICONS[groupKind];
   const starLabel = t(isFav ? "library.star_remove" : "library.star_add", { name: item.title });
   const button = (
     <button
@@ -80,8 +124,18 @@ function Entry({
         useLibraryPrefs.getState().recordRecent(item.blockId);
         onAdd(item.blockId);
       }}
-      className="hover:bg-surface-2 focus-visible:ring-ring flex min-h-8 min-w-0 flex-1 cursor-grab items-center rounded-md px-2 py-1.5 text-left text-[13px] focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+      className="focus-visible:ring-ring flex min-h-8 min-w-0 flex-1 cursor-grab items-center gap-2 rounded-md py-1.5 pl-2 text-left text-[13px] focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
     >
+      {GroupIcon === null ? (
+        <BlockGlyph blockId={item.blockId} size={20} />
+      ) : (
+        <GroupIcon
+          aria-hidden
+          size={20}
+          strokeWidth={1.5}
+          className="shrink-0 text-(--block-split)"
+        />
+      )}
       <span className="min-w-0 break-words">{item.title}</span>
     </button>
   );
@@ -97,7 +151,7 @@ function Entry({
       onClick={() => {
         useLibraryPrefs.getState().toggleFavorite(item.blockId);
       }}
-      className={`hover:bg-surface-2 focus-visible:ring-ring inline-flex min-h-8 min-w-8 shrink-0 cursor-pointer items-center justify-center rounded-md transition-opacity duration-(--dur-1) focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset motion-reduce:transition-none ${
+      className={`focus-visible:ring-ring inline-flex min-h-8 min-w-8 shrink-0 cursor-pointer items-center justify-center rounded-md transition-opacity duration-(--dur-1) focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset motion-reduce:transition-none ${
         isFav
           ? "opacity-100"
           : "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100"
@@ -107,7 +161,7 @@ function Entry({
         aria-hidden
         size={16}
         fill={isFav ? "currentColor" : "none"}
-        className={isFav ? "text-primary" : "text-muted-foreground"}
+        className={isFav ? "text-primary" : "text-muted-foreground hover:text-foreground"}
       />
     </button>
   );
@@ -141,12 +195,12 @@ function Entry({
   );
 
   return (
-    <div className="group flex items-center gap-1">
+    <div className="group hover:bg-surface-2 flex items-center rounded-md">
       {entry}
       {star}
     </div>
   );
-}
+});
 
 interface EntryListProps {
   items: readonly LibraryItem[];
@@ -154,7 +208,7 @@ interface EntryListProps {
   onLearnMore: (blockId: string) => void;
 }
 
-function EntryList({ items, onAdd, onLearnMore }: EntryListProps) {
+const EntryList = memo(function EntryList({ items, onAdd, onLearnMore }: EntryListProps) {
   return (
     <ul>
       {items.map((item) => (
@@ -164,94 +218,29 @@ function EntryList({ items, onAdd, onLearnMore }: EntryListProps) {
       ))}
     </ul>
   );
-}
+});
 
 /** The Favourites or Recent rows under a plain heading (TASKS.md T6.17a). */
-function PrefSection({ label, ...list }: EntryListProps & { label: string }) {
+const PrefSection = memo(function PrefSection({
+  label,
+  icon: Icon,
+  ...list
+}: EntryListProps & { label: string; icon: LucideIcon }) {
   return (
     <section aria-label={label}>
-      <h2 className="text-muted-foreground px-2 pb-1 text-xs font-semibold break-words">{label}</h2>
+      <h2 className="text-muted-foreground flex min-h-8 items-center gap-2 px-2 text-xs font-semibold">
+        <span aria-hidden className={ICON_BOX}>
+          <Icon size={16} />
+        </span>
+        <span className="min-w-0 break-words">{label}</span>
+      </h2>
       <EntryList {...list} />
     </section>
   );
-}
-
-const GROUP_ICONS = { best_of: Shuffle, one_of: GitFork, all_of: ArrowRight } as const;
-
-interface GroupEntry {
-  kind: ExecGroup["kind"];
-  name: string;
-  tip: string;
-}
-
-/** The executable groups whose name, or that of their section, has the query in it. */
-function groupEntries(query: string, label: string, t: TFunction): GroupEntry[] {
-  const all: GroupEntry[] = [
-    {
-      kind: "best_of",
-      name: t("canvas.exec_group.best_of", { defaultValue: "Best of" }),
-      tip: t("library.group_tip.best_of", {
-        defaultValue: "Tries the steps in any order, and without some of them.",
-      }),
-    },
-    {
-      kind: "one_of",
-      name: t("canvas.exec_group.one_of", { defaultValue: "One of" }),
-      tip: t("library.group_tip.one_of", { defaultValue: "Tries each block and uses one." }),
-    },
-    {
-      kind: "all_of",
-      name: t("canvas.exec_group.all_of", { defaultValue: "All of" }),
-      tip: t("library.group_tip.all_of", {
-        defaultValue: "Keeps the steps together, in this order.",
-      }),
-    },
-  ];
-  const wanted = query.trim().toLowerCase();
-  return all.filter(({ name }) => `${label} ${name}`.toLowerCase().includes(wanted));
-}
-
-/** A group goes round the selected blocks, or is an empty frame to fill. */
-function GroupSection({
-  label,
-  entries,
-  onAdd,
-}: {
-  label: string;
-  entries: readonly GroupEntry[];
-  onAdd: (entry: GroupEntry) => void;
-}) {
-  return (
-    <div role="group" aria-label={label} className="mb-3">
-      <p aria-hidden className="text-muted-foreground px-2 pb-1 text-xs font-semibold break-words">
-        {label}
-      </p>
-      <div className="grid grid-cols-3 gap-1">
-        {entries.map((entry) => {
-          const { kind, name, tip } = entry;
-          const Icon = GROUP_ICONS[kind];
-          return (
-            <button
-              key={kind}
-              type="button"
-              title={tip}
-              onClick={() => {
-                onAdd(entry);
-              }}
-              className="hover:bg-surface-2 focus-visible:ring-ring flex min-h-12 min-w-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-md border px-1 py-1.5 text-xs focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
-            >
-              <Icon aria-hidden size={16} className="text-(--block-split)" />
-              <span className="max-w-full text-center break-words">{name}</span>
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
+});
 
 /** One block class: a solid colour banner that folds its rows away (DC-15). */
-function ClassSection({
+const ClassSection = memo(function ClassSection({
   group,
   searching,
   transition,
@@ -266,6 +255,7 @@ function ClassSection({
 }) {
   const folded = useLibraryPrefs((s) => s.collapsedSections.includes(group.blockClass));
   const collapsed = folded && !searching;
+  const Icon = SECTION_ICONS[group.blockClass];
   return (
     <section aria-label={group.classLabel} className="mb-1.5">
       <h2>
@@ -278,9 +268,12 @@ function ClassSection({
             if (!searching) onToggle(group.blockClass, event.detail > 0);
           }}
           style={{ backgroundColor: bannerColor(group.blockClass) }}
-          className="focus-visible:outline-focus flex min-h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1 text-left text-xs font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 aria-disabled:cursor-default"
+          className="focus-visible:outline-focus flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-left text-xs font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 aria-disabled:cursor-default"
         >
-          <span className="min-w-0 break-words">{group.classLabel}</span>
+          <span aria-hidden className={ICON_BOX}>
+            {Icon !== undefined && <Icon size={16} />}
+          </span>
+          <span className="min-w-0 flex-1 break-words">{group.classLabel}</span>
           <motion.span
             aria-hidden
             className="inline-flex shrink-0"
@@ -309,47 +302,86 @@ function ClassSection({
       </AnimatePresence>
     </section>
   );
-}
+});
 
 export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
   const { t, i18n } = useTranslation();
   const blocks = useBlocks();
   const openLearn = useLearn((s) => s.openLearn);
   const favorites = useLibraryPrefs((s) => s.favorites);
-  const recent = useLibraryPrefs((s) => s.recent);
   const [query, setQuery] = useState("");
   const searching = query.trim() !== "";
   const [recentOpen, setRecentOpen] = useState(false);
+  const recent = useLibraryPrefs((s) => (recentOpen ? s.recent : NO_IDS));
   const searchInputRef = useRef<HTMLInputElement>(null);
   const suppressRecentOnFocus = useRef(false);
   // Sections glide only after a pointer click on a banner; the keyboard and searching are instant.
   const [glide, setGlide] = useState(false);
   const reducedMotion = useReducedMotion();
   const transition = glide && reducedMotion !== true ? SPRING_PANEL : INSTANT_TRANSITION;
-  const items = (blocks.data ?? []).map((block) => ({
-    blockId: block.block_id,
-    blockClass: block.block_class,
-    classLabel: t(`library.class.${block.block_class}`, { defaultValue: block.block_class }),
-    title: t(block.title_key),
-    tip: t(block.tooltip_key),
-    aliases: t(block.search_key, { defaultValue: "" }),
-  }));
-  // Not listed: the single tests of the Validation block (DC-15) and the old scaling blocks. They
-  // stay in quick insert, the palette and saved pipelines.
-  const merged = items.some((item) => item.blockId === VALIDATION_BLOCK);
-  const listed = items.filter(
-    (item) =>
-      !OLD_SCALING.has(item.blockId) &&
-      (!merged || item.blockClass !== "validate" || VALIDATE_LISTED.has(item.blockId)),
+  const { items, listed, byId } = useMemo(() => {
+    const raw = (blocks.data ?? []).map((block) => ({
+      blockId: block.block_id,
+      blockClass: block.block_class,
+      classLabel: t(`library.class.${block.block_class}`, { defaultValue: block.block_class }),
+      title: t(block.title_key),
+      tip: t(block.tooltip_key),
+      aliases: t(block.search_key, { defaultValue: "" }),
+    }));
+    // Not listed: the single tests of the Validation block (DC-15) and the old scaling blocks. They
+    // stay in quick insert, the palette and saved pipelines.
+    const merged = raw.some((item) => item.blockId === VALIDATION_BLOCK);
+    const filtered = raw.filter(
+      (item) =>
+        !OLD_SCALING.has(item.blockId) &&
+        (!merged || item.blockClass !== "validate" || VALIDATE_LISTED.has(item.blockId)),
+    );
+    if (filtered.length > 0) {
+      const classLabel = t("library.groups");
+      const names = {
+        best_of: t("canvas.exec_group.best_of"),
+        one_of: t("canvas.exec_group.one_of"),
+        all_of: t("canvas.exec_group.all_of"),
+      };
+      for (const kind of EXEC_KINDS) {
+        filtered.push({
+          blockId: groupEntryId(kind),
+          blockClass: GROUPS_SECTION,
+          classLabel,
+          title: names[kind],
+          tip: t(`library.group_tip.${kind}`),
+          aliases: "",
+        });
+      }
+    }
+    return {
+      items: raw,
+      listed: filtered,
+      byId: new Map(filtered.map((item) => [item.blockId, item])),
+    };
+  }, [blocks.data, t]);
+  const groups = useMemo(
+    () => groupBlocks(listed, query, i18n.language),
+    [listed, query, i18n.language],
   );
-  const groups = groupBlocks(listed, query, i18n.language);
   // Favourites and Recent only complement an unfiltered list (TASKS.md T6.17a).
-  const byId = new Map(listed.map((item) => [item.blockId, item]));
-  const saved = (ids: readonly string[]) =>
-    ids.map((id) => byId.get(id)).filter((item): item is LibraryItem => item !== undefined);
   const showPrefs = !searching && blocks.isSuccess;
-  const favItems = showPrefs ? saved(favorites) : [];
-  const recentItems = showPrefs && recentOpen ? saved(recent) : [];
+  const favItems = useMemo(
+    () =>
+      showPrefs
+        ? favorites
+            .map((id) => byId.get(id))
+            .filter((item): item is LibraryItem => item !== undefined)
+        : [],
+    [showPrefs, favorites, byId],
+  );
+  const recentItems = useMemo(
+    () =>
+      showPrefs && recentOpen
+        ? recent.map((id) => byId.get(id)).filter((item): item is LibraryItem => item !== undefined)
+        : [],
+    [showPrefs, recentOpen, recent, byId],
+  );
 
   // R88 (e): one polite live region says what was added, replaced by the next add and cleared.
   const [announcement, setAnnouncement] = useState("");
@@ -360,27 +392,29 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
     },
     [],
   );
-  const announce = (name: string | undefined) => {
-    setAnnouncement(name === undefined ? "" : t("library.added", { name }));
-    if (announceTimer.current !== null) window.clearTimeout(announceTimer.current);
-    announceTimer.current = window.setTimeout(() => {
-      setAnnouncement("");
-    }, 1000);
-  };
-  const addFromLibrary = (blockId: string) => {
-    announce(byId.get(blockId)?.title);
-    onAdd(blockId);
-  };
-  const groupsLabel = t("library.groups", { defaultValue: "Groups" });
-  const execGroups = items.length === 0 ? [] : groupEntries(query, groupsLabel, t);
-  const addGroup = ({ kind, name }: GroupEntry) => {
-    announce(name);
-    const { nodes, addExecGroup } = usePipeline.getState();
-    addExecGroup(
-      kind,
-      nodes.filter((n) => n.selected === true).map((n) => n.id),
-    );
-  };
+  const announce = useCallback(
+    (name: string | undefined) => {
+      setAnnouncement(name === undefined ? "" : t("library.added", { name }));
+      if (announceTimer.current !== null) window.clearTimeout(announceTimer.current);
+      announceTimer.current = window.setTimeout(() => {
+        setAnnouncement("");
+      }, 1000);
+    },
+    [t],
+  );
+  const addFromLibrary = useCallback(
+    (blockId: string) => {
+      announce(byId.get(blockId)?.title);
+      const kind = groupKindOf(blockId);
+      if (kind === null) onAdd(blockId);
+      else addGroup(kind);
+    },
+    [announce, byId, onAdd],
+  );
+  const onToggleSection = useCallback((id: string, byPointer: boolean) => {
+    setGlide(byPointer);
+    useLibraryPrefs.getState().toggleSection(id);
+  }, []);
 
   return (
     <aside
@@ -443,6 +477,7 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
             <div className="bg-surface absolute inset-x-2 top-full z-(--z-popover) -mt-1 max-h-72 overflow-y-auto rounded-lg border p-1 pt-2 shadow-float">
               <PrefSection
                 label={t("library.recent")}
+                icon={History}
                 items={recentItems}
                 onAdd={addFromLibrary}
                 onLearnMore={(blockId) => {
@@ -475,7 +510,7 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
               </button>
             </div>
           )}
-          {blocks.isSuccess && groups.length + execGroups.length === 0 && (
+          {blocks.isSuccess && groups.length === 0 && (
             <p role="status" className="text-muted-foreground p-2 break-words">
               {items.length === 0 ? t("library.empty") : t("library.no_match", { query })}
             </p>
@@ -484,14 +519,12 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
             <div className="mb-3">
               <PrefSection
                 label={t("library.favorites")}
+                icon={Star}
                 items={favItems}
                 onAdd={addFromLibrary}
                 onLearnMore={openLearn}
               />
             </div>
-          )}
-          {execGroups.length > 0 && (
-            <GroupSection label={groupsLabel} entries={execGroups} onAdd={addGroup} />
           )}
           {groups.map((group) => (
             <ClassSection
@@ -499,10 +532,7 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
               group={group}
               searching={searching}
               transition={transition}
-              onToggle={(id, byPointer) => {
-                setGlide(byPointer);
-                useLibraryPrefs.getState().toggleSection(id);
-              }}
+              onToggle={onToggleSection}
               onAdd={addFromLibrary}
               onLearnMore={openLearn}
             />

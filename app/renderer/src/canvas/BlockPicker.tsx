@@ -13,8 +13,7 @@ import { groupBlocks } from "@/library/groupBlocks";
 import type { BlockSummary } from "@/library/useBlocks";
 import { cn } from "@/ui/utils";
 
-import { Glyph } from "./glyphs/Glyph";
-import { GLYPHS } from "./glyphs/glyphs";
+import { BlockGlyph } from "./glyphs/Glyph";
 
 /** A palette command other than adding a block. */
 export interface PaletteCommand {
@@ -24,7 +23,7 @@ export interface PaletteCommand {
 }
 
 interface BlockPickerProps {
-  /** Accessible name of the picker ("Add block", "Command palette"). */
+  /** Accessible name of the picker ("Add block", "Find a block or action"). */
   label: string;
   /** The blocks offered, already filtered by the caller (compatible ports). */
   blocks: readonly BlockSummary[];
@@ -94,7 +93,7 @@ export function BlockPicker({ label, blocks, commands, onPick, onClose, style }:
           autoFocus
           value={query}
           onValueChange={setQuery}
-          placeholder={t("picker.search")}
+          placeholder={t(commands === undefined ? "library.search" : "picker.search")}
           className="placeholder:text-muted-foreground h-9 w-full shrink-0 border-b bg-transparent px-3 text-[13px] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
         />
         <Command.List className={cn("min-h-0 overflow-y-auto p-1", HEADING)}>
@@ -130,12 +129,7 @@ export function BlockPicker({ label, blocks, commands, onPick, onClose, style }:
                   }}
                   className={ITEM}
                 >
-                  <span
-                    className="shrink-0"
-                    style={{ color: `var(--block-${GLYPHS[item.blockId]?.cls ?? "data"})` }}
-                  >
-                    <Glyph name={item.blockId} size={20} />
-                  </span>
+                  <BlockGlyph blockId={item.blockId} size={20} />
                   <span className="min-w-0">{item.title}</span>
                 </Command.Item>
               ))}

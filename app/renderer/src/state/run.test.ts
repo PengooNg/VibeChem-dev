@@ -117,6 +117,9 @@ describe("applyEvent", () => {
       done,
     );
     expect(next.nodes["nd_cv"]).toMatchObject({ state: "idle", warning: false, stored: true });
+    // Unwarned nodes keep their exact object references so unaffected cards do not re-render.
+    expect(next.nodes["nd_snv"]).toBe(done.nodes["nd_snv"]);
+    expect(next.nodes["nd_pls"]).toBe(done.nodes["nd_pls"]);
   });
 
   it("ignores events of another project and warnings without a node", () => {

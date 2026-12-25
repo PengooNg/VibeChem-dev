@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Pipeline store: placing blocks and drawing edges.
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { BlockSummary } from "@/library/useBlocks";
 
@@ -540,6 +540,17 @@ describe("undo among many blocks (audit F21)", () => {
     expect(redone.nodes[0]).toBe(before.nodes[0]);
     expect(usePipeline.temporal.getState().futureStates).toHaveLength(0);
     expect(usePipeline.temporal.getState().pastStates).toHaveLength(1);
+  });
+
+  it("treats empty node/edge change lists as no-ops without notifying subscribers", () => {
+    usePipeline.setState({ nodes: [], edges: [], groups: [], execGroups: [], frames: [], next: 1 });
+    usePipeline.getState().add("preprocess.snv", { x: 0, y: 0 });
+    const listener = vi.fn();
+    const stop = usePipeline.subscribe(listener);
+    usePipeline.getState().onNodesChange([]);
+    usePipeline.getState().onEdgesChange([]);
+    stop();
+    expect(listener).not.toHaveBeenCalled();
   });
 });
 

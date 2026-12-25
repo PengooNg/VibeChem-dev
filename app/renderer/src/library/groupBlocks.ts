@@ -21,7 +21,13 @@ export interface LibraryGroup {
   items: LibraryItem[];
 }
 
-/** Block classes in workflow order (FUNCTION_CATALOG.md, UI_GUIDE.md §2.2); others go last. */
+/** Section of the "Best of", "One of" and "All of" groups. */
+export const GROUPS_SECTION = "groups";
+
+/**
+ * Block classes in workflow order (FUNCTION_CATALOG.md, UI_GUIDE.md §2.2); others go last. Groups
+ * come after the last class they can hold.
+ */
 const ORDER = [
   "data",
   "explore",
@@ -30,6 +36,7 @@ const ORDER = [
   "validate",
   "select",
   "model",
+  GROUPS_SECTION,
   "transfer",
   "stats",
   "imaging",
@@ -72,7 +79,8 @@ export function groupBlocks(
       (a, b) =>
         rank(a.blockClass) - rank(b.blockClass) ||
         a.blockClass.localeCompare(b.blockClass) ||
-        a.title.localeCompare(b.title, language),
+        // Groups keep the order they are given in.
+        (a.blockClass === GROUPS_SECTION ? 0 : a.title.localeCompare(b.title, language)),
     );
   const groups: LibraryGroup[] = [];
   for (const item of hits) {

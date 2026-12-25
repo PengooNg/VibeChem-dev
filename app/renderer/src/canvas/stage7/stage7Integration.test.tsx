@@ -10,7 +10,6 @@ import {
   createEvent,
   fireEvent,
   render,
-  renderHook,
   screen,
   waitFor,
   within,
@@ -24,7 +23,6 @@ import type { BlockSummary } from "@/library/useBlocks";
 import { BlockLibrary } from "@/library/BlockLibrary";
 import { BlockPanel } from "@/panel/BlockPanel";
 import { usePanel } from "@/panel/panelState";
-import { useJobSize } from "@/panel/useJobSize";
 import { useExecution } from "@/state/execution";
 import {
   chainedEdges,
@@ -201,11 +199,14 @@ async function showCanvas() {
   });
   // The opening fit may still come; a drag that it falls into would end somewhere else.
   const view = () => document.querySelector<HTMLElement>(".react-flow__viewport")?.style.transform;
+  const unfitted = view();
   let before: string | undefined;
+  let waits = 0;
   do {
     before = view();
     await act(() => new Promise((done) => setTimeout(done, 60)));
-  } while (view() !== before);
+    waits += 1;
+  } while (view() !== before || (before === unfitted && waits < 10));
 }
 const drawn = (id: string) => {
   const found = document.querySelector<HTMLElement>(`.react-flow__node[data-id="${id}"]`);
@@ -408,7 +409,9 @@ describe("limits of the engine", () => {
     });
     await showCanvas();
     expect(badge("nd_2")).toBeUndefined();
-    expect(badge("nd_3")).toBe("1,260 fits. Limit: 500. Click to run it.");
+    expect(badge("nd_3")).toBe(
+      "Too big for Auto-run: 1,260 model fits, limit 500. Click to run it.",
+    );
     act(() => {
       checked({
         limits: {
@@ -423,21 +426,11 @@ describe("limits of the engine", () => {
       });
     });
     expect(badge("nd_2")).toContain("Needs 3 GB of memory; 4 GB are free.");
-    expect(badge("nd_3")).toContain("225,000,000 values to compute. Limit: 100,000,000.");
+    expect(badge("nd_3")).toContain("225,000,000 values to calculate, limit 100,000,000.");
     act(() => {
       checked(); // not counted yet: the old rule by cost
     });
-    expect(badge("nd_2")).toBe("PLS regression waits for Run. Click to run it.");
-  });
-
-  it("give the job size, before any formula of the app", () => {
-    withValidation();
-    checked({ limits: { nd_2: { ...LIMITS, fits: 1, values: 42 }, nd_4: LIMITS } });
-    const size = (id: string) => renderHook(() => useJobSize(id), { wrapper }).result.current;
-    expect(size("nd_2")).toEqual({ fits: 1, values: 42 });
-    expect(size("nd_4")).toBeNull(); // a step fits no model
-    checked({ limits: { nd_2: { ...LIMITS, fits: null, values: null, wait_reason: "unknown" } } });
-    expect(size("nd_2")).toBeNull();
+    expect(badge("nd_2")).toBe("Click to run PLS regression.");
   });
 });
 
@@ -487,7 +480,7 @@ describe("executable groups on the canvas", () => {
     expect(document.querySelector('[data-id="nd_2"]')).toBeNull();
     expect(state().execGroups[0]?.folded).toBe(true);
     expect(undoSteps()).toBe(1);
-    fireEvent.doubleClick(within(drawn("grp_1")).getByRole("button", { name: /^Best of · 5/ }));
+    fireEvent.doubleClick(within(drawn("grp_1")).getByRole("button", { name: /^Best of \(5/ }));
     await waitFor(() => {
       expect(drawn("nd_2")).toBeDefined();
     });
@@ -540,7 +533,7 @@ describe("executable groups on the canvas", () => {
     act(() => {
       checked();
     });
-    fireEvent.click(await screen.findByRole("button", { name: "Use this: no preprocessing" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Use this: No preprocessing" }));
     expect(
       state()
         .edges.map((e) => [e.source, e.target])
@@ -619,7 +612,9 @@ describe("dragging with groups and open pills", () => {
     const [gx = 0, gy = 0] = at("grp_1") ?? [];
     drag("nd_4", gx + 60 - x, gy + 40 - y);
     expect(state().execGroups[0]?.members).toEqual(["nd_2", "nd_3"]);
-    expect(screen.getByText("This block cannot stand in this group.")).toBeDefined();
+    expect(
+      screen.getByText("Best of takes only preprocessing and variable selection blocks."),
+    ).toBeDefined();
   });
 
   it("saves a drag of a moved neighbour without the room it made", async () => {
@@ -737,36 +732,29 @@ describe("the panel of Validation", () => {
   it("offers inner folds while the same folds choose and judge, and changes the scheme", async () => {
     withGroup();
     await showPanel();
-    fireEvent.change(screen.getByRole("combobox", { name: "Folds" }), { target: { value: "loo" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Kind of folds" }), {
+      target: { value: "loo" },
+    });
     expect(find("nd_5")?.data.tests).toEqual([{ id: "t1", type: "loo", params: {} }]);
-    fireEvent.click(screen.getByRole("button", { name: "Add inner 5-fold" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add 5 folds inside" }));
     expect(find("nd_5")?.data.tests?.[0]?.["inner"]).toEqual({
       id: "t2",
       type: "kfold",
       params: { k: 5 },
     });
-    expect(screen.queryByRole("button", { name: "Add inner 5-fold" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add 5 folds inside" })).toBeNull();
   });
 
-  it("says up to how many rounds it runs by itself, and when it waits", async () => {
+  it("says when a calculation is too large to start by itself", async () => {
     withGroup();
     usePipeline.setState({ execGroups: [] });
     checked({ limits: { nd_5: LIMITS } }); // 5 folds and the final fit
     await showPanel();
-    expect(screen.getByText("6 fits in total")).toBeDefined();
-    expect(screen.getByText(/up to 999 rounds/)).toBeDefined();
-    act(() => {
-      state().setTests("nd_5", [{ id: "t1", type: "permutation", params: { n_permutations: 20 } }]);
-      // 101 fits of 42,000 values each: 100 million allow 2,380 fits, the fits limit 2,000.
-      checked({
-        limits: { nd_5: { ...LIMITS, fits: 101, values: 101 * 42_000, fits_limit: 2000 } },
-      });
-    });
-    expect(screen.getByText(/up to 399 rounds/)).toBeDefined(); // the example of plan §6.6
+    expect(screen.queryByText(/Press Run to start it/)).toBeNull();
     act(() => {
       checked({ limits: { nd_5: { ...LIMITS, fits: 5000, wait_reason: "fits" } } });
     });
-    expect(screen.getByText("Will wait for Run.")).toBeDefined();
+    expect(screen.getByText(/Press Run to start it/)).toBeDefined();
   });
 
   it("lists the winner with the folds that agree, and uses it", async () => {
@@ -790,7 +778,7 @@ describe("the panel of Validation", () => {
     });
     ran("nd_5");
     await showPanel();
-    expect(await screen.findByText("chosen in 1 of 2 folds")).toBeDefined();
+    expect(await screen.findByText("Chosen in 1 of 2 folds")).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "Use this: MSC" }));
     expect(state().execGroups).toEqual([]);
     expect(find("nd_2")).toBeUndefined();

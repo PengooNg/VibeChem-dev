@@ -23,6 +23,7 @@ import {
 import type { ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
 
+import { GROUP_ICONS } from "@/library/groupEntries";
 import type { ExecGroup } from "@/state/pipeline";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/utils";
@@ -92,7 +93,7 @@ const ARRANGE: [Arrange, string, LucideIcon][] = [
 ];
 
 const ITEM =
-  "flex min-h-8 cursor-pointer items-center rounded-sm px-2 text-[13px] break-words outline-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-45 data-[highlighted]:bg-surface-2";
+  "flex min-h-8 cursor-pointer items-center gap-2 rounded-sm px-2 text-[13px] break-words outline-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-45 data-[highlighted]:bg-surface-2";
 
 /** The Group button and its kinds. */
 function GroupMenu({
@@ -122,20 +123,26 @@ function GroupMenu({
           }}
           className="menu-pop bg-surface text-foreground shadow-float z-(--z-popover) min-w-44 rounded-lg border p-1"
         >
-          {EXEC_KINDS.map((kind) => (
-            <DropdownMenu.Item
-              key={kind}
-              className={ITEM}
-              disabled={!canExecGroup(kind)}
-              onSelect={() => {
-                onExecGroup(kind);
-              }}
-            >
-              {t(`canvas.exec_group.${kind}`)}
-            </DropdownMenu.Item>
-          ))}
+          {EXEC_KINDS.map((kind) => {
+            const Icon = GROUP_ICONS[kind];
+            return (
+              <DropdownMenu.Item
+                key={kind}
+                className={ITEM}
+                title={t(`library.group_tip.${kind}`)}
+                disabled={!canExecGroup(kind)}
+                onSelect={() => {
+                  onExecGroup(kind);
+                }}
+              >
+                <Icon aria-hidden size={16} className="shrink-0 text-(--block-split)" />
+                {t(`canvas.exec_group.${kind}`)}
+              </DropdownMenu.Item>
+            );
+          })}
           <DropdownMenu.Separator className="bg-border my-1 h-px" />
           <DropdownMenu.Item className={ITEM} disabled={!canGroup} onSelect={onGroup}>
+            <Group aria-hidden size={16} className="text-muted-foreground shrink-0" />
             {canGroup ? t("selection.group") : t("selection.group_disabled")}
           </DropdownMenu.Item>
         </DropdownMenu.Content>

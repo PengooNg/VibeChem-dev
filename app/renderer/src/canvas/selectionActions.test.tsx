@@ -134,7 +134,7 @@ describe("SelectionBar group menu", () => {
     const item = (name: string | RegExp) => screen.getByRole("menuitem", { name });
     expect(item("Best of").getAttribute("aria-disabled")).toBe("true");
     expect(item("All of").getAttribute("aria-disabled")).toBe("true");
-    expect(item(/^Group/)).toBeDefined();
+    expect(item(/^Plain group/)).toBeDefined();
     fireEvent.click(item("One of"));
     expect(onExecGroup).toHaveBeenCalledWith("one_of");
   });

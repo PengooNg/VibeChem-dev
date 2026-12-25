@@ -81,8 +81,8 @@ describe("TemplateMenu", () => {
     fireEvent.pointerDown(trigger(), { button: 0 });
     // A user's name is shown as text, never as markup.
     expect(await screen.findByText("<b>My PLS</b>")).toBeTruthy();
-    fireEvent.click(screen.getByRole("menuitem", { name: /Explore: PCA/ }));
-    expect(openTemplate).toHaveBeenCalledWith("tpl_explore_pca", "Explore: PCA");
+    fireEvent.click(screen.getByRole("menuitem", { name: /Find groups and outliers \(PCA\)/ }));
+    expect(openTemplate).toHaveBeenCalledWith("tpl_explore_pca", "Find groups and outliers (PCA)");
     await waitFor(() => {
       expect(screen.queryByRole("menu")).toBeNull();
     });
@@ -92,17 +92,17 @@ describe("TemplateMenu", () => {
     render(<TemplateMenu />);
     fireEvent.pointerDown(trigger(), { button: 0 });
     const pls = await screen.findByRole("menuitem", {
-      name: /NIR calibration: PLS with nested CV/,
+      name: /Predict a value \(PLS\)/,
     });
-    const pca = screen.getByRole("menuitem", { name: /Explore: PCA/ });
+    const pca = screen.getByRole("menuitem", { name: /Find groups and outliers \(PCA\)/ });
     const own = screen.getByRole("menuitem", { name: /<b>My PLS<\/b>/ });
     // Data → preprocess → model → validate; exploring ends at the third step.
     expect(pls.querySelectorAll("svg rect")).toHaveLength(4);
     expect(pca.querySelectorAll("svg rect")).toHaveLength(3);
     expect(own.querySelectorAll("svg rect")).toHaveLength(4);
-    expect(pls.textContent).toContain("How well do spectra predict a measured value?");
-    expect(pca.textContent).toContain("Do my samples form groups or outliers?");
-    expect(own.textContent).toContain("5 blocks");
+    expect(pls.textContent).toContain("Needs spectra and a reference value");
+    expect(pca.textContent).toContain("Needs only spectra");
+    expect(own.textContent).toBe("<b>My PLS</b>");
   });
 
   it("closes on Esc and gives the focus back to its button", async () => {

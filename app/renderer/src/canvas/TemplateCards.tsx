@@ -8,16 +8,15 @@ import { useTranslation } from "react-i18next";
 import { errorText } from "@/api/errorText";
 import { newFromTemplate } from "@/state/tabs";
 
-import { builtinKey, type SkippedTemplate, templateTitle, useTemplates } from "./templates";
+import {
+  type SkippedTemplate,
+  templateDescription,
+  templateTitle,
+  useTemplates,
+} from "./templates";
 
-/** EN text of the reasons the engine gives for skipping a template file (DATA_MODEL.md §6.1). */
-const SKIPPED: Readonly<Record<string, string>> = {
-  json: "The file is not valid JSON.",
-  schema: "Its content is not a valid template.",
-  version: "It was made by a version of VibeChem that this one cannot read.",
-  too_large: "The file is too large.",
-  read_error: "The file cannot be read.",
-};
+/** The reasons the engine gives for skipping a template file (DATA_MODEL.md §6.1) that have a text. */
+const SKIPPED = ["schema", "version", "too_large", "read_error"];
 
 /** Names the damaged template files, so that none disappears silently (U07, R144). */
 export function SkippedTemplates({ files }: { files: readonly SkippedTemplate[] }) {
@@ -32,8 +31,6 @@ export function SkippedTemplates({ files }: { files: readonly SkippedTemplate[] 
         <p className="font-medium">
           {t("templates.skipped", {
             count: files.length,
-            defaultValue_one: "{{count}} template could not be loaded",
-            defaultValue_other: "{{count}} templates could not be loaded",
           })}
         </p>
         <ul className="flex flex-col gap-1">
@@ -41,12 +38,7 @@ export function SkippedTemplates({ files }: { files: readonly SkippedTemplate[] 
             <li key={file} className="break-words">
               <span className="font-mono">{file}</span>
               {": "}
-              {SKIPPED[reason] !== undefined
-                ? t(`templates.skipped_reason.${reason}`, { defaultValue: SKIPPED[reason] })
-                : t("templates.skipped_reason.other", {
-                    reason,
-                    defaultValue: "The file is damaged ({{reason}}).",
-                  })}
+              {t(`templates.skipped_reason.${SKIPPED.includes(reason) ? reason : "other"}`)}
             </li>
           ))}
         </ul>
@@ -77,9 +69,7 @@ export function TemplateCards() {
         <div className="grid grid-cols-[repeat(auto-fit,minmax(14rem,1fr))] gap-3">
           {templates.map((entry) => {
             const title = templateTitle(entry, t);
-            const descriptionKey =
-              entry.description_key ??
-              (entry.kind === "builtin" ? builtinKey(entry, "description") : null);
+            const description = templateDescription(entry, t);
             return (
               <button
                 key={entry.template_id}
@@ -90,19 +80,9 @@ export function TemplateCards() {
                 className="hover:bg-surface-2 focus-visible:outline-focus flex h-full w-full cursor-pointer flex-col items-start gap-1 rounded-md border p-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2"
               >
                 <span className="text-sm font-semibold">{title}</span>
-                {descriptionKey !== null && (
-                  <span className="text-muted-foreground text-xs">{t(descriptionKey)}</span>
+                {description !== null && (
+                  <span className="text-muted-foreground text-xs">{description}</span>
                 )}
-                <span className="text-muted-foreground mt-auto flex flex-wrap items-center gap-2 pt-2 text-[11px]">
-                  {entry.task !== null && (
-                    <span className="bg-surface-2 rounded-sm border px-1.5 py-0.5">
-                      {t(`templates.task.${entry.task}`)}
-                    </span>
-                  )}
-                  <span className="tabular-nums">
-                    {t("templates.nodes", { count: entry.n_nodes })}
-                  </span>
-                </span>
               </button>
             );
           })}

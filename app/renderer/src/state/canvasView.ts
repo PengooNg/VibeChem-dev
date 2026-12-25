@@ -27,10 +27,13 @@ interface CanvasViewState {
   handMode: boolean;
   /** The user's choice; a narrow canvas shows no minimap either way. */
   minimapVisible: boolean;
+  /** Where groups were dropped, by `tab/group`; counts only while a group is empty. */
+  dropped: Readonly<Partial<Record<string, XYPosition>>>;
   /** Ids of the selected notes; blocks and notes are not selected together. */
   notes: readonly string[];
   /** The middle of the visible canvas, canvas px; the canvas sets it while it is mounted. */
   center: (() => XYPosition | undefined) | null;
+  dropGroup: (key: string, at: XYPosition) => void;
   enter: (groupId: string) => void;
   leave: () => void;
   select: (region: Region | null) => void;
@@ -49,8 +52,12 @@ export const useCanvasView = create<CanvasViewState>()((set) => ({
   tool: "select",
   handMode: false,
   minimapVisible: true,
+  dropped: {},
   notes: [],
   center: null,
+  dropGroup: (key, at) => {
+    set((s) => ({ dropped: { ...s.dropped, [key]: at } }));
+  },
   enter: (groupId) => {
     // Inside a group only its blocks show, no notes.
     set({ entered: groupId, region: null, notes: [], tool: "select" });

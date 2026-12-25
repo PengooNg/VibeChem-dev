@@ -25,6 +25,7 @@ const spies = vi.hoisted(() => ({
 
 vi.mock("motion/react", () => ({
   useReducedMotion: () => spies.reduced,
+  MotionGlobalConfig: {}, // settings/appSettings.ts sets it
   motion: {
     div: ({
       initial,
@@ -106,7 +107,7 @@ const instant = (element: HTMLElement | null) =>
   element?.dataset["transition"] === JSON.stringify(INSTANT_TRANSITION);
 const middleClick = (element: Element) =>
   fireEvent(element, new MouseEvent("auxclick", { bubbles: true, cancelable: true, button: 1 }));
-const MESSAGE = "Close Tab 2? Its pipeline goes to the bin. Unsaved results are lost.";
+const MESSAGE = "The pipeline goes to the recycle bin. Its unsaved results are lost.";
 
 beforeEach(() => {
   vi.stubGlobal("ResizeObserver", FakeResizeObserver);
@@ -301,7 +302,9 @@ describe("close", () => {
   it("closes after the confirmation", async () => {
     show(3, "ppl_2");
     fireEvent.click(screen.getByRole("button", { name: "Close Tab 2" }));
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Close" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Close pipeline" }),
+    );
     expect(spies.close).toHaveBeenCalledWith("ppl_2");
     expect(names()).toEqual(["Tab 1", "Tab 3"]);
     await waitFor(() => {
@@ -322,7 +325,7 @@ describe("close", () => {
   it("closes from the tab's own menu", async () => {
     show(3);
     fireEvent.contextMenu(tab("Tab 2"));
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Close tab" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Close pipeline" }));
     expect(await screen.findByText(MESSAGE)).toBeTruthy();
   });
 

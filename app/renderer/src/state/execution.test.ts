@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Unit tests for T4.09b execution state: HUD event stream, nextStaleNode, formatClock, auto_run.
+// Unit tests for T4.09b execution state: HUD event stream, nextStaleNode, auto_run.
 import type { Edge } from "@xyflow/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -12,7 +12,6 @@ import {
   explainRunRefusal,
   exportProjectVcz,
   exportPython,
-  formatClock,
   nextStaleNode,
   runAuto,
   uiLanguage,
@@ -174,16 +173,6 @@ describe("nextStaleNode", () => {
         nd_pls: { state: "done", warning: false, stored: true },
       }),
     ).toBeNull();
-  });
-});
-
-describe("formatClock", () => {
-  it("formats elapsed seconds as fixed-width MM:SS.d", () => {
-    expect(formatClock(0)).toBe("00:00.0");
-    expect(formatClock(4.26)).toBe("00:04.2");
-    expect(formatClock(12.8)).toBe("00:12.8");
-    expect(formatClock(75.5)).toBe("01:15.5");
-    expect(formatClock(-3)).toBe("00:00.0");
   });
 });
 

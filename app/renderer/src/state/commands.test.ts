@@ -256,7 +256,12 @@ describe("registry", () => {
         }),
       ).flatMap((item) => (item.id === undefined ? [] : [[item.id, item] as const])),
     );
-    expect([...native.keys()].sort()).toEqual(Object.keys(COMMANDS).sort());
+    // The seven menus, Export and the ways to align have an id only for the menu bar of the page.
+    const menus = ["file", "edit", "view", "block", "run", "window", "help", "file.export"];
+    const commands = [...native.keys()].filter(
+      (id) => !menus.includes(id) && !id.startsWith("block.align:"),
+    );
+    expect(commands.sort()).toEqual(Object.keys(COMMANDS).sort());
     for (const c of Object.values(COMMANDS)) {
       expect(native.get(c.id)?.label, c.id).toBe(c.defaultLabel);
       // Redo is Ctrl+Y in the Windows and Linux menus.
