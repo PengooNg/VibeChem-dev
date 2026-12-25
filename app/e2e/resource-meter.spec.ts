@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /// <reference lib="dom" />
-// app/e2e/resource-meter.spec.ts — T4.09c e2e: top-bar CPU / RAM (/ GPU) resource meter
-// is one chip that receives live `system.usage` WebSocket updates, with a hover tooltip; a click
+// app/e2e/resource-meter.spec.ts — T4.09c e2e: the top-bar CPU and RAM meter is one quiet
+// button that receives live `system.usage` WebSocket updates; a click
 // shows the usage, the cores and the runs.
 import { resolve } from "node:path";
 
@@ -37,12 +37,6 @@ test("resource meter is visible in the top bar and updates from live system.usag
     await expect(meter.getByRole("button")).toHaveCount(1);
     await expect(meter.locator("svg")).toHaveCount(0);
 
-    // Hovering CPU opens the Radix tooltip (C8 400 ms delay) showing CPU, cores and RAM GB.
-    await cpu.hover();
-    const tip = window.getByRole("tooltip");
-    await expect(tip).toBeVisible({ timeout: 5_000 });
-    await expect(tip).toContainText(/CPU \d+ % · \d+ \/ \d+ cores · RAM [\d.]+ \/ [\d.]+ GB/);
-
     // Verify no horizontal layout shift on the meter container across updates (C16).
     const boxBefore = await meter.boundingBox();
     expect(boxBefore).not.toBeNull();
@@ -56,9 +50,9 @@ test("resource meter is visible in the top bar and updates from live system.usag
     // A click shows the usage, the cores setting and the runs; Esc closes it.
     await chip.click();
     const popover = window.getByRole("dialog", { name: "System resources" });
-    await expect(popover).toContainText(/CPU \d+ %/);
+    await expect(popover).toContainText(/\d+ %, \d+ of \d+ cores/);
     await expect(popover.getByLabel("CPU cores to use")).toBeVisible();
-    await expect(popover.getByRole("region", { name: "Jobs" })).toBeVisible();
+    await expect(popover.getByRole("region", { name: "Runs" })).toBeVisible();
     await window.keyboard.press("Escape");
     await expect(popover).toHaveCount(0);
   } finally {

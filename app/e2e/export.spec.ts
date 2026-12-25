@@ -81,13 +81,13 @@ test("the report dialog exports HTML and PDF; the menu exports a runnable Python
         }, target);
       };
 
-      const dialog = window.getByRole("dialog", { name: "Export report" });
+      const dialog = window.getByRole("dialog", { name: "Save a report" });
       /** Open the report dialog from the menu, save from it and close it. */
       const exportReport = async (item: string, target: string) => {
         await stubSaveDialog(target);
         await openExportMenu();
         await menu.getByRole("menuitem", { name: item }).click();
-        await dialog.getByRole("button", { name: "Export", exact: true }).click();
+        await dialog.getByRole("button", { name: /^Save report as/ }).click();
         await expect.poll(() => existsSync(target), { timeout: 60_000 }).toBe(true);
         await window.keyboard.press("Escape");
         await expect(dialog).toBeHidden();
@@ -98,8 +98,8 @@ test("the report dialog exports HTML and PDF; the menu exports a runnable Python
       await exportReport("Export HTML report", htmlPath);
       const html = readFileSync(htmlPath, "utf8");
       expect(html).toContain("Pipeline 1");
-      expect(html).toContain("<td>rmsecv</td>");
-      expect(html).toContain("Bibliography");
+      expect(html).toContain("<td>Prediction error (RMSECV)</td>");
+      expect(html).toContain("References");
       expect(html.toLowerCase()).not.toContain("<script");
 
       // 2. PDF report printed from the same HTML; the temporary report folder must be removed.
@@ -119,7 +119,7 @@ test("the report dialog exports HTML and PDF; the menu exports a runnable Python
       const scriptPath = join(outDir, "pipeline.py");
       await stubSaveDialog(scriptPath);
       await openExportMenu();
-      await menu.getByRole("menuitem", { name: "Export Python script (.py)" }).click();
+      await menu.getByRole("menuitem", { name: "Export Python script (.py)…" }).click();
       await expect.poll(() => existsSync(scriptPath), { timeout: 30_000 }).toBe(true);
       await expect(menu).toBeHidden();
       const script = readFileSync(scriptPath, "utf8");

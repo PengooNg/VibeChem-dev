@@ -69,7 +69,9 @@ test("the Block panel edits parameters live, shows BLOCK_PARAM_INVALID on bad va
     await windowInput.press("Enter");
     const orderField = panel.locator('[data-param-id="polyorder"]');
     await orderField.getByRole("radio", { name: "3", exact: true }).click();
-    await expect(orderField.getByRole("alert").first()).toContainText("polyorder < window");
+    await expect(orderField.getByRole("alert").first()).toHaveText(
+      "“Polynomial degree” must be smaller than “Smoothing window”.",
+    );
 
     // Reset restores the defaults (11 and 2) and clears the error.
     await windowField.getByRole("button", { name: /^Reset / }).click();
@@ -92,7 +94,7 @@ test("the Block panel edits parameters live, shows BLOCK_PARAM_INVALID on bad va
 
     await panel
       .locator('[data-param-id="size_by"]')
-      .getByRole("radio", { name: "Count", exact: true })
+      .getByRole("radio", { name: "Number of samples", exact: true })
       .click();
     await expect(panel.locator('[data-param-id="test_fraction"]')).toHaveCount(0);
     await expect(panel.locator('[data-param-id="n_test"]')).toBeVisible();

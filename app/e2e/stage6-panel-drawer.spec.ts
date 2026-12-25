@@ -76,7 +76,10 @@ async function settled(panel: Locator): Promise<{ before: string; after: string 
     "false",
     { timeout: 30_000 },
   );
-  await expect(panel.getByText("Some spectra only")).toHaveCount(0);
+  await expect(panel.getByRole("region", { name: "Live preview" })).toHaveAttribute(
+    "data-sampled",
+    "false",
+  );
   const read = async (series: "before" | "after") =>
     (await line(panel, series).getAttribute("d")) ?? "";
   return { before: await read("before"), after: await read("after") };
@@ -155,7 +158,7 @@ test("Block panel: curated settings beside a live preview that follows the windo
       expect(dragged).toBeGreaterThan(41);
       expect(dragged % 2).toBe(1); // only the odd windows the block takes
       // The button is still down: some of the spectra are enough on the way.
-      await expect(panel.getByText("Some spectra only")).toBeVisible({ timeout: 30_000 });
+      await expect(panel.getByText(/^\d+ of 60 spectra drawn$/)).toBeVisible({ timeout: 30_000 });
       await expect(line(panel, "after")).not.toHaveAttribute("d", first.after);
       await window.mouse.up();
 
@@ -216,7 +219,7 @@ test("Block panel: docs, a larger size, following the clicked block, Enter and E
     const panel = await openSavgol(window);
 
     // "?" shows the docs of this block in the Right drawer; the panel stays beside it.
-    await panel.getByRole("button", { name: "Open the docs of this block" }).click();
+    await panel.getByRole("button", { name: "Help for this block" }).click();
     const drawer = rightDrawer(window);
     await expect(drawer.getByRole("tab", { name: "Docs" })).toHaveAttribute(
       "aria-selected",
@@ -229,7 +232,7 @@ test("Block panel: docs, a larger size, following the clicked block, Enter and E
     await closeDrawer(window);
 
     const small = await box(panel);
-    await panel.getByRole("button", { name: "Expand the panel" }).click();
+    await panel.getByRole("button", { name: "Make the panel larger" }).click();
     await expect(panel).toHaveAttribute("data-expanded", "true");
     expect((await box(panel)).height).toBeGreaterThan(small.height * 1.2);
     await panel.getByRole("button", { name: "Make the panel smaller" }).click();
@@ -305,33 +308,28 @@ test("Right drawer: four tabs over a graph that never moves, and a problem leads
       const dataset = data
         .getByRole("region", { name: "Datasets" })
         .getByRole("button", { name: /^Gasoline NIR/ });
-      await expect(dataset).toContainText("Size 60 × 401");
-      await expect(dataset).toContainText(/Range 900 – 1,700\s?nm/);
-      const outputs = data.getByRole("region", { name: "Pipeline outputs" });
+      await expect(dataset).toContainText("60 spectra with 401 variables");
+      await expect(dataset).toContainText(/900 to 1,700\s?nm/);
+      const outputs = data.getByRole("region", { name: "Results of blocks" });
       const output = outputs.getByRole("button", { name: /^SNV/ });
-      await expect(output).toContainText("Size 60 × 401");
-      await expect(output).toContainText("Missing –");
+      await expect(output).toContainText("60 spectra with 401 variables");
 
       await output.click();
       await expect(output).toHaveAttribute("aria-expanded", "true");
-      await expect(outputs.getByRole("img", { name: /^60 spectra, Wavelength/ })).toBeVisible({
+      await expect(outputs.getByRole("img", { name: /^Spectra plot: .* Wavelength/ })).toBeVisible({
         timeout: 30_000,
       });
-      await expect(outputs.getByText("Rows: 60")).toBeVisible();
-      await expect(output).toContainText("Missing 0"); // counted now that it was read
+      await expect(outputs.getByRole("region", { name: "Table" })).toBeVisible();
+      await expect(output).not.toContainText("Missing"); // said only when there are some
       await output.click();
       await expect(outputs.getByRole("img")).toHaveCount(0);
-
-      await data.getByRole("searchbox", { name: "Filter data" }).fill("gasoline");
-      await expect(outputs).toHaveCount(0);
-      await expect(dataset).toBeVisible();
     });
 
     await test.step("Results and Docs show the selected block", async () => {
       await nodeOnCanvas(window, "nd_snv").getByText("SNV").click();
       const results = await openDrawerTab(window, "Results");
       await expect(results.getByRole("heading", { name: "SNV" })).toBeVisible();
-      await expect(results.getByRole("img", { name: /^60 spectra, Wavelength/ })).toBeVisible({
+      await expect(results.getByRole("img", { name: /^Spectra plot: .* Wavelength/ })).toBeVisible({
         timeout: 30_000,
       });
       const docs = await openDrawerTab(window, "Docs");
@@ -388,7 +386,7 @@ test("the Block panel and the Data tab show the project's datasets together", as
     await expect(data.getByRole("button", { name: /^Gasoline NIR/ })).toBeVisible();
     await expect(panel).toBeVisible();
     await window.getByRole("button", { name: "New pipeline" }).click();
-    await expect(window.getByRole("list", { name: "Use an existing dataset" })).toBeVisible();
+    await expect(window.getByRole("list", { name: "Use data of this project" })).toBeVisible();
   });
 });
 
@@ -426,7 +424,9 @@ test("Data and Results pop out into a window each, and come back when it closes"
 
     const content = {
       data: (page: Page | Locator) => page.getByRole("button", { name: /^Gasoline NIR/ }),
-      results: (page: Page | Locator) => page.getByRole("img", { name: /^60 spectra/ }),
+      results: (page: Page | Locator) =>
+        // A low window keeps the small chart.
+        page.getByRole("img", { name: /^(Spectra plot|60 spectra)/ }),
     };
     for (const [kind, tab] of [
       ["data", "Data"],

@@ -98,6 +98,7 @@ test("the packaged page follows the Electron security checklist (TECH_STACK.md Â
         "engine",
         "exampleData",
         "nativeEdit",
+        "onAppMenu",
         "onEngineStatus",
         "onMenuCommand",
         "onPopoutClosed",
@@ -107,6 +108,7 @@ test("the packaged page follows the Electron security checklist (TECH_STACK.md Â
         "pathForFile",
         "pickDataFile",
         "pickFolder",
+        "pickMenuItem",
         "pickModelFile",
         "pickProjectArchive",
         "printReportPdf",
@@ -122,7 +124,6 @@ test("the packaged page follows the Electron security checklist (TECH_STACK.md Â
         "setTheme",
         "setUpdateCheck",
         "syncMenuState",
-        "translations",
         "trashPipelineFile",
         "updateStatus",
       ]);

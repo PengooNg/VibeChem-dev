@@ -24,13 +24,10 @@ test("the reference CSV gets the right suggested roles and runs in the app", asy
     const panel = window.getByRole("dialog", { name: "Import data" });
     await expect(panel.getByRole("combobox", { name: "sample" })).toHaveValue("sample_id");
     await expect(panel.getByRole("combobox", { name: "octane" })).toHaveValue("y");
-    const end = (name: RegExp) => panel.getByRole("slider", { name });
-    await expect(end(/^First column/)).toHaveAttribute("aria-valuetext", "900");
-    await expect(end(/^Last column/)).toHaveAttribute("aria-valuetext", "1700");
-    await expect(
-      panel.getByText("60 samples × 401 variables, 1 target, 0 missing", { exact: true }),
-    ).toBeVisible();
-    await panel.getByRole("button", { name: "Import", exact: true }).click();
+    await expect(panel.getByTestId("import-summary")).toHaveText(
+      "60 samples, 401 variables from 900 to 1700 nm. Reference value (Y): octane.",
+    );
+    await panel.getByRole("button", { name: "Import 60 samples" }).click();
 
     await expect(panel).toBeHidden({ timeout: 30_000 });
     // The window does not ask for the axis unit: the reader's guess goes in with the data.

@@ -265,13 +265,16 @@ Three Learn texts were wrong as well (`2c537031`): a smaller SIMCA alpha widens 
 
 Accessibility: 42 axe scans (WCAG 2.1 A and AA; seven screens in day, night, small window, JA, VI and ZH) found nothing serious, and 42 layout checks found no cut or covered control. A screen reader was not tried.
 
-## Open: decisions for Quan
+## Decided by Quan on 2026-12-25, all built
 
-1. **Empty Y cells on import.** The import refuses a file with an empty Y cell (N1). `data.select` can now leave such rows out (F23), which helps little while the import refuses them. Proposal: accept the file with a clear warning.
-2. **Spike removal, Coca-López.** With its default prominence of 0, 97 % of the points of a spectrum of pure noise change. Proposal: a default from the noise of the spectrum. This changes results, so it needs a decision; the Learn page warns about it.
-3. **SIMCA with few rows per class.** At alpha = 0.05 and 20 rows, 40 to 80 % of new samples of the class itself are rejected in a simulation. METHODS and the Learn page say so. Proposal: a warning in the app.
-4. **Plots only tests use.** `SpectraOutput`, `SpectraViewer`, `ValidationPlots` and `ScatterPlot` are not reachable in the app. `SpectraViewer` has a density mode and line selection that the new viewer does not offer. Remove them, or bring them back?
-5. **A damaged dataset** is left out of the dataset list and logged. Showing it as damaged needs a new API field.
+1. **Empty Y cells on import** are accepted with a warning, in the import window and the command line; so are empty group and class cells.
+2. **Spike removal, Coca-López:** the default minimum height is 7 times the noise of each spectrum (block version 1.2.0). Pure noise: 0.04 to 0.11 % of the points change, 88 to 98 % before. Without measurable noise (rounded values) it is 2.5 rounding steps.
+3. **SIMCA** warns when a class would reject too many of its own new samples.
+4. **The interactive plots** are back in the Results tab and the block panel.
+5. **Damaged datasets** are listed in the Data tab with what to do and "Delete dataset". Left: a dataset whose number files are missing looks normal until it is opened.
+6. **Old projects** get one note that names only the blocks whose results can differ.
+7. **Temporary folders** of a killed engine are deleted at the next start.
+8. **Interface round** of 2026-12-25: every text and input reworked for people, new window bars, connections behind the cards, texts proofread in Japanese, Vietnamese and Chinese (by Claude, not by a native reader).
 
 ## Not checked
 
@@ -279,5 +282,5 @@ Accessibility: 42 axe scans (WCAG 2.1 A and AA; seven screens in day, night, sma
 - A real screen reader, and 125 to 200 % zoom after the layout changes.
 - Files from real instruments beyond the ones in `testdata/`.
 - Project copies above about 1 GB.
-- Japanese, Vietnamese and Chinese by a native reader; Chinese is a machine translation.
+- Japanese, Vietnamese and Chinese by a native reader.
 - The full text of the two spike removal papers (no access); the code was compared with their abstracts.

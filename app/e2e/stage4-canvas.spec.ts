@@ -33,7 +33,7 @@ import {
   seedSnvProject,
 } from "./seed";
 
-const NIR_CARD = { name: /^NIR calibration: PLS with nested CV/ };
+const NIR_CARD = { name: /^Predict a value \(PLS\)/ };
 const NIR_NODES = ["nd_src", "nd_snv", "nd_sg", "nd_pls", "nd_cv"];
 
 const blocks = (window: Page) => window.locator(".react-flow__node");
@@ -88,14 +88,14 @@ test("start screen: New or Open project, a dataset the project has, damaged temp
     const damaged = main.getByRole("status");
     await expect(damaged).toContainText("1 template could not be loaded");
     await expect(damaged.getByRole("listitem")).toHaveText(
-      "tpl_broken.vct.json: The file is not valid JSON.",
+      "tpl_broken.vct.json: The file is damaged. Delete it, or save the template again.",
     );
     await expect(main.getByRole("button", NIR_CARD)).toBeVisible();
 
     // Picking the dataset places a Dataset block that already holds it.
     await main
-      .getByRole("list", { name: "Use an existing dataset" })
-      .getByRole("button", { name: "Gasoline NIR · 60 × 401" })
+      .getByRole("list", { name: "Use data of this project" })
+      .getByRole("button", { name: /^Gasoline NIR \(60 / })
       .click();
     await expect(blocks(window)).toHaveCount(1);
     await expect(main.getByRole("heading", { name: "Start with your data" })).toHaveCount(0);
@@ -121,7 +121,7 @@ test("importing into an open template fills its Dataset block, with no second on
     }, GASOLINE_CSV);
     await window.getByRole("banner").getByRole("button", { name: "Import data" }).click();
     const panel = window.getByRole("dialog", { name: "Import data" });
-    await panel.getByRole("button", { name: "Import", exact: true }).click({ timeout: 30_000 });
+    await panel.getByRole("button", { name: /^Import/ }).click({ timeout: 30_000 });
     await expect(panel).toBeHidden({ timeout: 30_000 });
 
     const [datasetId] = await readdir(join(folder, "data"));
@@ -450,7 +450,7 @@ test("axe: no critical or serious violation on the start screen and the canvas, 
 
       await tab("Blank").click();
       await expect(window.getByRole("main").getByRole("button", NIR_CARD)).toBeVisible();
-      await expect(window.getByRole("list", { name: "Use an existing dataset" })).toBeVisible();
+      await expect(window.getByRole("list", { name: "Use data of this project" })).toBeVisible();
       await scan(`${theme}, start screen`);
 
       await tab("Pipeline 1").click();

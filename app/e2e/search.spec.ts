@@ -47,15 +47,15 @@ async function watchProgress(page: Page): Promise<void> {
     const look = () => {
       const pill = document.querySelector('[data-testid="progress-pill"]')?.textContent ?? "";
       if (pill !== "") seen.pills.push(pill);
-      if (/ETA 0 s/.test(pill)) seen.finishedWhileActive.push(pill);
+      if (/about 0 s/.test(pill)) seen.finishedWhileActive.push(pill);
       for (const bar of document.querySelectorAll('[role="progressbar"]')) {
         const row = bar.closest("li");
         const text = row?.textContent ?? "";
-        if (!/Cancel/.test(row?.querySelector("button")?.textContent ?? "")) continue;
-        const [, done, total] = /(\d+) \/ (\d+)/.exec(text) ?? [];
+        if (!/Stop/.test(row?.querySelector("button")?.textContent ?? "")) continue;
+        const [, done, total] = /(\d+) of (\d+)/.exec(text) ?? [];
         if (
           bar.getAttribute("aria-valuenow") === "100" ||
-          /ETA 0 s/.test(text) ||
+          /about 0 s/.test(text) ||
           (done !== undefined && done === total)
         ) {
           seen.finishedWhileActive.push(text);
@@ -196,7 +196,7 @@ test("grid search: no finished progress while running, pill names it, Cancel wit
       .poll(async () => (await snapshot(first.run_id)).status, { timeout: 180_000 })
       .toBe("succeeded");
     const total = (await snapshot(first.run_id)).progress.total_tasks;
-    await expect(jobs.getByText("Done", { exact: true })).toBeVisible();
+    await expect(jobs.getByText(/^Done in /).first()).toBeVisible();
 
     // Again, and cancel once the engine is past the fold tasks: the last CANDIDATES + 1 tasks
     // are the candidates' results and the search itself, computed in the run thread.
@@ -207,8 +207,8 @@ test("grid search: no finished progress while running, pill names it, Cancel wit
         timeout: 180_000,
       })
       .toBeGreaterThan(total - (CANDIDATES + 1));
-    await jobs.getByRole("button", { name: "Cancel" }).click({ timeout: 5_000 });
-    await expect(jobs.getByText("Cancelled", { exact: true })).toBeVisible({ timeout: 5_000 });
+    await jobs.getByRole("button", { name: "Stop" }).click({ timeout: 5_000 });
+    await expect(jobs.getByText("Stopped", { exact: true })).toBeVisible({ timeout: 5_000 });
     expect((await snapshot(second.run_id)).status).toBe("cancelled");
 
     const seen = await window.evaluate(
@@ -217,7 +217,7 @@ test("grid search: no finished progress while running, pill names it, Cancel wit
           .seen,
     );
     expect(seen.finishedWhileActive).toEqual([]);
-    expect(seen.pills.some((p) => p.includes("Running · My search"))).toBe(true);
+    expect(seen.pills.some((p) => p.includes("Running My search"))).toBe(true);
   } finally {
     await app.close();
   }

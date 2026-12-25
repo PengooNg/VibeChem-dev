@@ -37,7 +37,7 @@ test("start from the NIR PLS template, run nested CV and export its HTML report"
       timeout: 15_000,
     });
     await autoRunOff(window);
-    await window.getByRole("button", { name: /^NIR calibration: PLS with nested CV/ }).click();
+    await window.getByRole("button", { name: /^Predict a value \(PLS\)/ }).click();
 
     // The template's nodes are on the canvas and the blank starting tab has been replaced.
     // Its folds are a test of the Validation node, not a block of their own.
@@ -46,7 +46,7 @@ test("start from the NIR PLS template, run nested CV and export its HTML report"
     }
     await expect(window.locator(".react-flow__node")).toHaveCount(5);
     await expect(tabs.getByRole("tab")).toHaveCount(1);
-    await expect(tabs.getByRole("tab")).toHaveText("NIR calibration: PLS with nested CV");
+    await expect(tabs.getByRole("tab")).toHaveText("Predict a value (PLS)");
 
     await runAll(window, await engineEvents(window));
 
@@ -59,12 +59,12 @@ test("start from the NIR PLS template, run nested CV and export its HTML report"
           Promise.resolve({ canceled: false, filePath: chosen })) as typeof dialog.showSaveDialog;
       }, htmlPath);
       await pickInMenu(window, "Save and export options", "Export HTML report");
-      const dialog = window.getByRole("dialog", { name: "Export report" });
-      await dialog.getByRole("button", { name: "Export", exact: true }).click();
+      const dialog = window.getByRole("dialog", { name: "Save a report" });
+      await dialog.getByRole("button", { name: /^Save report as/ }).click();
       await expect.poll(() => existsSync(htmlPath), { timeout: 30_000 }).toBe(true);
       const html = readFileSync(htmlPath, "utf8");
-      expect(html).toContain("<td>rmsecv</td>");
-      expect(html).toContain("Bibliography");
+      expect(html).toContain("<td>Prediction error (RMSECV)</td>");
+      expect(html).toContain("References");
     } finally {
       rmSync(outDir, { recursive: true, force: true });
     }
@@ -82,7 +82,7 @@ test("Example data: from the start screen and Help, into the NIR PLS template, w
     await autoRunOff(window);
     const main = window.getByRole("main");
     const panel = window.getByRole("dialog", { name: "Import data" });
-    const commit = panel.getByRole("button", { name: "Import", exact: true });
+    const commit = panel.getByRole("button", { name: /^Import/ });
 
     // The start screen opens the import window on the example; no file dialog is asked.
     await main.getByRole("button", { name: "Example data" }).click();
@@ -92,7 +92,7 @@ test("Example data: from the start screen and Help, into the NIR PLS template, w
     await expect(panel).toBeHidden();
 
     // Help → Example data fills the template's empty Dataset block.
-    await main.getByRole("button", { name: /^NIR calibration: PLS with nested CV/ }).click();
+    await main.getByRole("button", { name: /^Predict a value \(PLS\)/ }).click();
     await expect(nodeOnCanvas(window, "nd_cv")).toBeVisible({ timeout: 15_000 });
     await clickAppMenu(app, "help.example_data");
     await commit.click({ timeout: 30_000 });
@@ -155,7 +155,7 @@ test("with a block on the canvas no cards cover it; the tab bar starts a templat
     await expect(nodeOnCanvas(window, "nd_src")).toBeVisible({ timeout: 15_000 });
     await expect(window.getByRole("heading", { name: "Start from a template" })).toBeHidden();
 
-    await pickInMenu(window, "New from template", "Explore: PCA");
+    await pickInMenu(window, "New from template", "Find groups and outliers (PCA)");
     await expect(nodeOnCanvas(window, "nd_pca")).toBeVisible({ timeout: 15_000 });
     // The lone Dataset block's tab was the untouched start canvas: the template replaced it.
     await expect(window.getByRole("tablist", { name: "Pipelines" }).getByRole("tab")).toHaveCount(

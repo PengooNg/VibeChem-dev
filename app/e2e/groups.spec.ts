@@ -168,13 +168,15 @@ test("group three blocks, run the group, ungroup; frame and note survive a reloa
     await window.keyboard.press(`${modifier}+g`);
     await expect(canvas.getByRole("button", { name: "Group 1", exact: true })).toBeVisible();
 
-    // Collapsed, it is one block; its Run runs the three blocks and the group reaches Done.
+    // Collapsed, it is one block; its Run runs the three blocks.
     await canvas.getByRole("button", { name: "Collapse group Group 1" }).click();
     await expect(block("nd_sg")).toHaveCount(0);
     const group = canvas.getByRole("group", { name: "Group 1", exact: true });
     await expect(group).toBeVisible();
     await group.getByRole("button", { name: "Run group Group 1" }).click();
-    await expect(group.getByRole("img", { name: "Done" })).toBeVisible({ timeout: 60_000 });
+    await expect(window.getByTestId("progress-pill")).toHaveText(/^Done in /, {
+      timeout: 60_000,
+    });
 
     // Ungroup: the blocks are back and still hold their results (same pipeline, same cache keys).
     await group.getByRole("button", { name: "Expand group Group 1" }).click();
@@ -189,7 +191,7 @@ test("group three blocks, run the group, ungroup; frame and note survive a reloa
     await block("nd_detrend")
       .getByText("Detrend")
       .click({ modifiers: [modifier] });
-    await window.getByRole("button", { name: "Frame the selected blocks" }).click();
+    await window.getByRole("button", { name: "Draw a frame around the blocks" }).click();
     await expect(canvas.getByRole("button", { name: "Frame 1", exact: true })).toBeVisible();
     await fold("Frame settings");
     const panel = blockPanel(window);

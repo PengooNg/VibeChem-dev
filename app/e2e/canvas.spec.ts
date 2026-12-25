@@ -43,7 +43,7 @@ test("a compatible connection is drawn; an incompatible one is refused with its 
       port("Savitzky–Golay", "target", "spectra"),
     );
     await expect(window.getByRole("alert")).toHaveText(
-      "A Model output (“model”) cannot feed a Spectra input (“spectra”).",
+      "This output gives a model, but the input needs spectra. Connect a block that gives spectra.",
     );
     await expect(edges).toHaveCount(0);
 
@@ -315,7 +315,7 @@ test("quick insert from a dropped wire, align from the selection bar, Fit from t
     await window.mouse.wheel(0, -400);
     await expect.poll(transform).not.toBe(fitted);
     await window.keyboard.press(`${modifier}+k`);
-    await expect(window.getByRole("combobox", { name: "Command palette" })).toBeFocused();
+    await expect(window.getByRole("combobox", { name: "Find a block or action" })).toBeFocused();
     await window.keyboard.type("fit all");
     await expect(picker.getByRole("option", { selected: true })).toHaveText(
       "Fit all blocks in view",

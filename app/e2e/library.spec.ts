@@ -22,7 +22,9 @@ test("every engine block is listed; search, tooltip and drag onto the canvas wor
     await expect(entries.first()).toBeVisible({ timeout: 90_000 });
     // The live registry: every block has translated strings, and rows are text only (DC-15).
     expect(await entries.count()).toBeGreaterThanOrEqual(28);
-    await expect(library.locator("[data-glyph]")).toHaveCount(0);
+    // Every row shows the drawing of its block; none is missing.
+    await expect(library.locator('[data-glyph="missing"]')).toHaveCount(0);
+    await expect(library.locator("[data-glyph]")).not.toHaveCount(0);
     await expect(library).not.toContainText("blocks.");
     // T6.01a blocks, found by title.
     const search = library.getByRole("searchbox", { name: "Search blocks" });

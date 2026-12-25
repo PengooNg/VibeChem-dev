@@ -123,40 +123,43 @@ test("train, save model package, predict on a second file with one flagged sampl
       dialog.showOpenDialog = (() =>
         Promise.resolve({ canceled: false, filePaths: [chosen] })) as typeof dialog.showOpenDialog;
     }, unknownsPath);
-    await predictPanel.getByRole("button", { name: "Import CSV…" }).click();
+    await predictPanel.getByRole("button", { name: "Import…" }).click();
 
     const importPanel = window.getByRole("dialog", { name: "Import data" });
     await expect(importPanel.getByRole("combobox", { name: "sample" })).toHaveValue("sample_id");
-    await importPanel.getByRole("button", { name: "Import", exact: true }).click();
+    await importPanel.getByRole("button", { name: /^Import/ }).click();
     await expect(importPanel).toBeHidden({ timeout: 30_000 });
     await expect(predictPanel).toBeVisible();
     // Predict import must not add an extra Dataset block to the training canvas.
     await expect(window.locator(".react-flow__node")).toHaveCount(3);
 
     // Wait for the newly imported dataset to be selected in the Predict dataset picker.
-    const datasetSelect = predictPanel.getByRole("combobox", { name: "Dataset" });
-    await expect(datasetSelect).toContainText("unknowns (3 × 401)");
+    const datasetSelect = predictPanel.getByRole("combobox", { name: "Spectra to predict" });
+    await expect(datasetSelect).toContainText("unknowns (3 samples)");
 
     // Step 4: run prediction and verify the applicability flags are shown in text.
     await predictPanel.getByRole("button", { name: "Predict", exact: true }).click();
-    await expect(predictPanel.getByRole("status")).toContainText("1 of 3 samples flagged", {
-      timeout: 30_000,
-    });
+    await expect(predictPanel.getByRole("status")).toContainText(
+      "1 of 3 spectra is unlike the training data",
+      {
+        timeout: 30_000,
+      },
+    );
     const table = predictPanel.getByRole("table", { name: "Predictions" });
     const rows = table.locator("tbody tr");
     await expect(rows).toHaveCount(3);
     await expect(rows.nth(0)).toContainText("unk_1");
-    await expect(rows.nth(0)).toContainText("In domain");
+    await expect(rows.nth(0)).not.toContainText("Unlike");
     await expect(rows.nth(1)).toContainText("unk_2");
-    await expect(rows.nth(1)).toContainText("In domain");
+    await expect(rows.nth(1)).not.toContainText("Unlike");
     await expect(rows.nth(2)).toContainText("unk_outlier");
-    await expect(rows.nth(2)).toContainText(/Outside (T²|Q)/);
+    await expect(rows.nth(2)).toContainText("Unlike the training data");
 
     // Filter to flagged rows only, then show all again.
-    await predictPanel.getByRole("button", { name: "Flagged only (1)" }).click();
+    await predictPanel.getByRole("button", { name: "Only doubtful samples" }).click();
     await expect(rows).toHaveCount(1);
     await expect(rows.nth(0)).toContainText("unk_outlier");
-    await predictPanel.getByRole("button", { name: "Flagged only (1)" }).click();
+    await predictPanel.getByRole("button", { name: "Only doubtful samples" }).click();
     await expect(rows).toHaveCount(3);
 
     // Step 5: export predictions as CSV via Electron's download path and inspect the saved file.
@@ -173,7 +176,7 @@ test("train, save model package, predict on a second file with one flagged sampl
         }),
       csvPath,
     );
-    await predictPanel.getByRole("button", { name: "Export CSV" }).click();
+    await predictPanel.getByRole("button", { name: "Export predictions (CSV)" }).click();
     const download = await downloadDone;
     expect(download).toEqual({ filename: "gasoline_pls_predictions.csv", state: "completed" });
     expect(existsSync(csvPath)).toBe(true);
