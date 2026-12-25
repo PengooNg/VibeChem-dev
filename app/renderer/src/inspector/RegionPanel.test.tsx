@@ -81,8 +81,9 @@ afterEach(cleanup);
 describe("RegionPanel", () => {
   it("edits a promoted parameter on the inner block", async () => {
     wrap(<RegionPanel region={{ kind: "group", id: "grp_3" }} />);
-    const field = await screen.findByDisplayValue("11");
+    const field = await screen.findByRole("textbox", { name: "Smoothing window" });
     fireEvent.change(field, { target: { value: "15" } });
+    fireEvent.blur(field);
     await waitFor(() =>
       expect(usePipeline.getState().nodes[1]?.data.params).toEqual({ window: 15 }),
     );

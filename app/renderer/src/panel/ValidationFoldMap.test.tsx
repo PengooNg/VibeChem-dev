@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// app/renderer/src/panel/ValidationFoldMap.test.tsx — the fold map, the settings, the limit note, the
+// app/renderer/src/panel/ValidationFoldMap.test.tsx — the fold map, the note about a large calculation, the
 // results and the warning about folds that both choose and judge (plan_phase7.md §6.3, §6.7).
 import "@/i18n";
 
@@ -24,7 +24,7 @@ const MAP: FoldMapData = {
 };
 
 function show(more: Partial<ComponentProps<typeof ValidationFoldMap>> = {}) {
-  return render(<ValidationFoldMap map={MAP} fits={11} {...more} />).container;
+  return render(<ValidationFoldMap map={MAP} {...more} />).container;
 }
 const pathOf = (container: HTMLElement, role: string) =>
   container.querySelector(`path[data-role="${role}"]`)?.getAttribute("d") ?? null;
@@ -58,7 +58,7 @@ describe("fold map", () => {
       screen.getByRole("img", { name: /2 folds down, 10 samples across, 2 of them/ }),
     ).toBeDefined();
     const legend = container.querySelector("figcaption")?.textContent;
-    expect(legend).toBe("TrainValidationTest10 samples across");
+    expect(legend).toBe("Each row is one fold, each column one sample.TrainingValidationTest");
   });
 
   it("shows one row for a test set without folds", () => {
@@ -67,7 +67,7 @@ describe("fold map", () => {
     expect(pathOf(container, "validation")).toBeNull();
   });
 
-  it("counts the folds and samples it does not draw", () => {
+  it("counts the folds it does not draw, and thins out many samples", () => {
     const rows = range(0, 2500);
     const folds = rows.map((r) => ({
       fold: r,
@@ -77,91 +77,16 @@ describe("fold map", () => {
     }));
     const container = show({ map: { rows, test: [], folds } });
     expect(screen.getByText("2,480 more folds")).toBeDefined();
-    expect(screen.getByText("1 in 3 drawn")).toBeDefined();
     expect(container.querySelector("figure svg")?.getAttribute("viewBox")).toBe("0 0 834 20");
   });
-
-  it("asks for data when there is none", () => {
-    show({ map: null });
-    expect(screen.getByText("Connect data to see the folds.")).toBeDefined();
-  });
 });
 
-describe("fits and limit", () => {
-  it("says how many fits there are and whether they run by themselves", () => {
-    show({ autoRun: { limit: 399, waits: false } });
-    expect(screen.getByText("11 fits in total")).toBeDefined();
-    expect(screen.getByText("Runs by itself up to 399 rounds with this data.")).toBeDefined();
-    cleanup();
-    show({ fits: 12600, autoRun: { limit: 399, waits: true } });
-    expect(screen.getByText("12,600 fits in total")).toBeDefined();
-    expect(screen.getByText("Will wait for Run.")).toBeDefined();
-  });
-});
-
-describe("settings", () => {
-  const TEST_SET = { method: "random", share: 0.25, column: "" } as const;
-  const FOLDS = { scheme: "kfold", column: "" } as const;
-  const values = (select: HTMLElement) =>
-    within(select)
-      .getAllByRole<HTMLOptionElement>("option")
-      .map((o) => o.value);
-
-  it("offers every way to draw a test set and every fold scheme", () => {
-    const [onTestSetChange, onFoldsChange] = [vi.fn(), vi.fn()];
-    show({ testSet: TEST_SET, onTestSetChange, folds: FOLDS, onFoldsChange });
-    const method = screen.getByLabelText("Test set");
-    expect(values(method)).toEqual([
-      "random",
-      "by_group",
-      "from_column",
-      "kennard_stone",
-      "spxy",
-      "duplex",
-    ]);
-    fireEvent.change(method, { target: { value: "spxy" } });
-    expect(onTestSetChange).toHaveBeenCalledWith({ ...TEST_SET, method: "spxy" });
-    const scheme = screen.getByLabelText("Folds");
-    expect(values(scheme)).toEqual([
-      "kfold",
-      "venetian",
-      "contiguous",
-      "loo",
-      "repeated_kfold",
-      "group_kfold",
-      "monte_carlo",
-      "from_column",
-    ]);
-    // Names, not keys that were not found.
-    expect(scheme.textContent).not.toContain("blocks.");
-    expect(method.textContent).not.toContain("blocks.");
-    fireEvent.change(scheme, { target: { value: "loo" } });
-    expect(onFoldsChange).toHaveBeenCalledWith({ ...FOLDS, scheme: "loo" });
-  });
-
-  it("changes the share once, when the slider is let go", () => {
-    const onTestSetChange = vi.fn();
-    show({ testSet: TEST_SET, onTestSetChange });
-    const slider = screen.getByRole("slider", { name: "Share held out" });
-    fireEvent.change(slider, { target: { value: "30" } });
-    fireEvent.change(slider, { target: { value: "35" } });
-    expect(screen.getByRole("status").textContent).toBe("35\u2009%");
-    expect(onTestSetChange).not.toHaveBeenCalled();
-    fireEvent.pointerUp(slider);
-    fireEvent.blur(slider);
-    expect(onTestSetChange.mock.calls).toEqual([[{ ...TEST_SET, share: 0.35 }]]);
-  });
-
-  it("asks for the column instead of a share, and keeps one the data lost", () => {
-    const onTestSetChange = vi.fn();
-    const testSet = { method: "from_column", share: 0.25, column: "gone" } as const;
-    show({ testSet, onTestSetChange, columns: ["set", "batch"] });
-    expect(screen.queryByRole("slider")).toBeNull();
-    const column = screen.getByLabelText<HTMLSelectElement>("Column");
-    expect(column.value).toBe("gone");
-    fireEvent.change(column, { target: { value: "set" } });
-    expect(onTestSetChange).toHaveBeenCalledWith({ ...testSet, column: "set" });
-  });
+it("says what to do only when a large calculation waits", () => {
+  show({ waits: true });
+  expect(screen.getByText(/Press Run to start it/)).toBeDefined();
+  cleanup();
+  const container = show({ map: null });
+  expect(container.textContent).toBe("");
 });
 
 describe("results", () => {
@@ -184,19 +109,19 @@ describe("results", () => {
         .getAllByRole("cell")
         .map((c) => c.textContent),
     ).toEqual(["4", "0.205", "0.230", "Use this"]);
-    expect(within(second).getByRole("rowheader").textContent).toBe("no preprocessing");
+    expect(within(second).getByRole("rowheader").textContent).toBe("No preprocessing");
     expect(within(second).getAllByRole("cell")[2]?.textContent).toBe("–");
-    fireEvent.click(screen.getByRole("button", { name: "Use this: no preprocessing" }));
+    fireEvent.click(screen.getByRole("button", { name: "Use this: No preprocessing" }));
     expect(onUse).toHaveBeenCalledWith("c2");
   });
 
   it("warns when the folds did not all choose the same", () => {
     const container = show({ results: RESULTS, agreement: { chosen: 4, folds: 5 } });
-    expect(screen.getByText("chosen in 4 of 5 folds").dataset["agreement"]).toBe("split");
+    expect(screen.getByText("Chosen in 4 of 5 folds").dataset["agreement"]).toBe("split");
     expect(container.querySelector("[data-agreement] svg")).not.toBeNull();
     cleanup();
     show({ results: RESULTS, agreement: { chosen: 5, folds: 5 } });
-    expect(screen.getByText("chosen in 5 of 5 folds").dataset["agreement"]).toBe("full");
+    expect(screen.getByText("Chosen in 5 of 5 folds").dataset["agreement"]).toBe("full");
   });
 
   it("offers inner folds when the same folds choose and judge", () => {
@@ -204,10 +129,10 @@ describe("results", () => {
     show({ onAddInner });
     expect(
       screen.getByText(
-        "The same folds choose and judge, so the error looks slightly too good. Add folds inside.",
+        "The same folds choose the best combination and judge it, so the error looks slightly too good. Add folds inside.",
       ),
     ).toBeDefined();
-    fireEvent.click(screen.getByRole("button", { name: "Add inner 5-fold" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add 5 folds inside" }));
     expect(onAddInner).toHaveBeenCalledTimes(1);
     cleanup();
     show();

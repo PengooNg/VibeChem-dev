@@ -7,7 +7,6 @@ import { EMPTY, markStale, useRun } from "@/state/run";
 import {
   downstreamNodeIds,
   formatNumber,
-  formatRange,
   type Issue,
   issuesForField,
   isVisible,
@@ -164,10 +163,8 @@ describe("inspector schema helpers", () => {
     expect(validateParam(refSpec, { block_id: "", params: {} }, {})?.reason).toBe("type");
   });
 
-  it("formats numbers and ranges per UI_GUIDE §0 C3", () => {
+  it("formats numbers per UI_GUIDE §0 C3", () => {
     expect(formatNumber(-10, "cm-1")).toBe("\u221210\u2009cm-1");
-    expect(formatRange(INT_ODD)).toBe("3\u2013101\u2009pts");
-    expect(formatRange(INT_CONSTRAINED)).toBe("\u2265\u20090");
   });
 
   it("separates engine validation errors and warnings for a field", () => {

@@ -46,7 +46,7 @@ describe("ModelExport", () => {
       show(`model.${name}`);
       expect(button().disabled).toBe(true);
       const note = document.getElementById(button().getAttribute("aria-describedby") ?? "");
-      expect(note?.textContent).toContain("no single T² and Q limit"); // DC-03
+      expect(note?.textContent).toContain("it has no limits to check new spectra"); // DC-03
     },
   );
 

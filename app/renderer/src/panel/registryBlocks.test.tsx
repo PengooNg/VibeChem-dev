@@ -22,6 +22,7 @@ import { useProject } from "@/state/project";
 
 import { BlockPanel } from "./BlockPanel";
 import { usePanel } from "./panelState";
+import { controlOf, sliderTrack } from "./paramUi";
 
 const BLOCKS = JSON.parse(
   execFileSync(
@@ -121,11 +122,32 @@ describe("every block of the engine", () => {
   });
 });
 
+/** Numbers that can be anything: shifts, factors, a height in the units of the data, cores. */
+const FREE = new Set(
+  ["fill_value", "offset", "scale", "height", "popmean", "seed", "n_jobs"].concat(
+    // A place on the axis has a range once there are data.
+    ["start", "stop", "wavelength", "x_wavelength", "y_wavelength"],
+  ),
+);
+
+describe("every number setting", () => {
+  it("has a slider or buttons, with its default on it", () => {
+    for (const p of BLOCKS.flatMap((b) => b.params)) {
+      if ((p.type !== "int" && p.type !== "float") || FREE.has(p.param_id)) continue;
+      const ends = controlOf(p) === "segmented" ? null : sliderTrack(p)?.ends;
+      expect(ends, p.label_key).not.toBeUndefined();
+      if (ends === null || ends === undefined) continue;
+      expect(p.default, p.label_key).toBeGreaterThanOrEqual(ends[0]);
+      expect(p.default, p.label_key).toBeLessThanOrEqual(ends[1]);
+    }
+  });
+});
+
 describe("the settings of a block", () => {
   it("are named in words, their values too", async () => {
     await show("preprocess.savgol");
-    expect(screen.getByRole("option", { name: "Fit polynomial at edges" })).toBeDefined();
-    expect(screen.getByText("Window (points)")).toBeDefined();
+    expect(screen.getByRole("option", { name: "Fit the curve to the end" })).toBeDefined();
+    expect(screen.getByText("Smoothing window")).toBeDefined();
   });
 
   it("come and go with the setting they depend on (visible_if)", async () => {
@@ -149,7 +171,7 @@ describe("the settings of a block", () => {
       issue("error", { param_id: "seed", reason: "type" }),
       issue("warning", { param_id: "group_aware", reason: "type" }),
     ]);
-    expect(field("seed")?.querySelector('[role="alert"]')?.textContent).toMatch(/required type/);
+    expect(field("seed")?.querySelector('[role="alert"]')?.textContent).toMatch(/not valid/);
     expect(field("group_aware")?.querySelector('[role="status"]')).not.toBeNull();
 
     const input = field("seed")?.querySelector("input") as HTMLInputElement;
@@ -162,7 +184,5 @@ describe("the settings of a block", () => {
     });
     fireEvent.click(field("seed")?.querySelector('button[aria-label^="Reset"]') as HTMLElement);
     expect(stored()).toEqual({});
-    fireEvent.click(field("seed")?.querySelector('button[aria-label^="Help"]') as HTMLElement);
-    expect(field("seed")?.textContent).toContain("Default");
   });
 });

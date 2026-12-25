@@ -1,27 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/inspector/ParamField.tsx — one DATA_MODEL.md §5 parameter control:
-// keeps invalid raw text in the field, formats numbers per UI_GUIDE §0 C3, shows per-field
-// help, "Reset to default", and blocking errors vs non-blocking warnings from `validate`.
-import type { TFunction } from "i18next";
-import { HelpCircle, Plus, RotateCcw, Trash2 } from "lucide-react";
+// keeps invalid raw text in the field and shows blocking errors and non-blocking warnings from
+// `validate`. The row, numbers and on/off switches are those of the Block panel.
 import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { getEngineConnection, request, type Schemas } from "@/api/client";
-import { errorText } from "@/api/errorText";
+import { errorText, fieldErrorText, fieldIssueText } from "@/api/errorText";
 import { pollExport } from "@/api/exportPoll";
 import { notifyDatasetsChanged, openChangeDataSource, useDatasetsVersion } from "@/data/importData";
-import { SliderTrack } from "@/panel/CuratedControls";
+import { FieldRow } from "@/panel/FieldRow";
+import { NumberRow } from "@/panel/NumberControls";
+import { optionText } from "@/panel/paramUi";
+import { SettingPicker } from "@/panel/pickers/SettingPicker";
+import { pickerOf } from "@/panel/pickers/settingKinds";
 import { useCanvasView } from "@/state/canvasView";
 import { endBatch, setDataSource, startBatch, usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 import { Button } from "@/ui/Button";
+import { Switch } from "@/ui/Switch";
 import { cn } from "@/ui/utils";
 
-import { CombinedGroupPicker } from "./CombinedGroupPicker";
 import {
-  formatNumber,
-  formatRange,
   type Issue,
   type ParamSpec,
   type ParamValidationError,
@@ -34,56 +34,7 @@ const INPUT =
   "bg-surface text-foreground h-8 w-full cursor-text rounded-md border px-2 text-sm " +
   "focus-visible:outline-focus focus-visible:outline-2 focus-visible:outline-offset-2";
 
-const ICON_BTN =
-  "text-muted-foreground hover:text-foreground hover:bg-surface-2 inline-flex size-8 shrink-0 " +
-  "cursor-default items-center justify-center rounded-md transition-colors duration-(--dur-1) " +
-  "focus-visible:outline-focus focus-visible:outline-2 focus-visible:outline-offset-2 " +
-  "disabled:cursor-not-allowed disabled:opacity-40";
-
-function humanize(paramId: string): string {
-  const spaced = paramId.replace(/_/g, " ");
-  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
-}
-
-/** An enum value's text: `<label_key>.options.<value>` (DATA_MODEL.md §5.1), else the raw value. */
-function optionText(param: ParamSpec, choice: unknown, t: TFunction): string {
-  const raw = String(choice);
-  return t(`${param.label_key}.options.${raw}`, { defaultValue: raw });
-}
-
-function formatDefault(param: ParamSpec, t: TFunction): string {
-  if (param.type === "enum") return optionText(param, param.default, t);
-  if (typeof param.default === "number") {
-    return formatNumber(param.default, "unit" in param ? param.unit : null);
-  }
-  if (typeof param.default === "boolean") return String(param.default);
-  if (typeof param.default === "string") return param.default === "" ? "—" : param.default;
-  return JSON.stringify(param.default);
-}
-
-function parseNumeric(raw: string, integer: boolean): { ok: true; value: number } | { ok: false } {
-  const trimmed = raw.trim().replace(/\u2212/g, "-");
-  if (trimmed === "") return { ok: false };
-  const n = Number(trimmed);
-  if (!Number.isFinite(n)) return { ok: false };
-  if (integer && !Number.isInteger(n)) return { ok: false };
-  return { ok: true, value: n };
-}
-
 type Dataset = Schemas["DatasetInfo"];
-
-/** Blocks whose `group_column` takes several columns (DATA_MODEL.md §4.2); the others take one. */
-const COMBINED_GROUP_BLOCKS = [
-  "data.average",
-  "split.by_group",
-  "validate.group_kfold",
-  "validate.monte_carlo",
-  "explore.snr",
-];
-const takesCombinedGroups = (param: ParamSpec, values: ParamValues): boolean =>
-  param.param_id === "group_column" &&
-  values["group_by"] === "metadata" &&
-  COMBINED_GROUP_BLOCKS.some((id) => param.label_key === `blocks.${id}.params.group_column`);
 
 /**
  * The block a field edits: the selected one, else the block of the selected group that shows this
@@ -498,81 +449,6 @@ function DatasetIdSelect({
   );
 }
 
-/** Ids of the datasets that feed a block, one per line (a string, so the store compares it). */
-function upstreamDatasets(
-  nodeId: string | null,
-  { nodes, edges }: Pick<ReturnType<typeof usePipeline.getState>, "nodes" | "edges">,
-): string {
-  const seen = new Set(nodeId === null ? [] : [nodeId]);
-  for (const id of seen) for (const e of edges) if (e.target === id) seen.add(e.source);
-  return nodes
-    .filter((n) => seen.has(n.id) && n.data.blockId === "data.dataset")
-    .map((n) => String(n.data.params?.["dataset_id"] ?? ""))
-    .join("\n");
-}
-
-/** `group_column` with the columns of the datasets upstream, or of the whole project without one. */
-function GroupColumnField({
-  id,
-  value,
-  hasError,
-  onChange,
-}: {
-  id: string;
-  value: string;
-  hasError: boolean;
-  onChange: (value: string) => void;
-}) {
-  const { t } = useTranslation();
-  const projectId = useProject((s) => s.project?.project_id);
-  const version = useDatasetsVersion((s) => s.version);
-  const nodeId = useEditedNode("group_column", value);
-  const upstream = usePipeline((s) => upstreamDatasets(nodeId, s)).split("\n");
-  const [loaded, setLoaded] = useState<{
-    projectId: string;
-    datasets: readonly Dataset[];
-    error: Error | null;
-  } | null>(null);
-  useEffect(() => {
-    if (projectId === undefined) return;
-    let cancelled = false;
-    loadProjectDatasets(projectId).then(
-      (datasets) => {
-        if (!cancelled) setLoaded({ projectId, datasets, error: null });
-      },
-      (e: unknown) => {
-        const error = e instanceof Error ? e : new Error(String(e));
-        if (!cancelled) setLoaded({ projectId, datasets: [], error });
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [projectId, version]);
-
-  const current = loaded?.projectId === projectId ? loaded : null;
-  const all = current?.datasets ?? [];
-  const fed = all.filter((d) => upstream.includes(d.dataset_id));
-  const datasets = fed.length > 0 ? fed : all;
-  return (
-    <>
-      <CombinedGroupPicker
-        id={id}
-        value={value}
-        availableColumns={datasets.flatMap((d) => [...d.factor_columns, ...d.metadata_columns])}
-        hasReplicates={datasets.some((d) => d.has_groups)}
-        hasError={hasError}
-        onChange={onChange}
-      />
-      {current !== null && current.error !== null && (
-        <p role="alert" className="text-state-error text-xs">
-          {errorText(current.error, t)}
-        </p>
-      )}
-    </>
-  );
-}
-
 export interface ParamFieldProps {
   param: ParamSpec;
   value: unknown;
@@ -594,149 +470,57 @@ export function ParamField({
 }: ParamFieldProps) {
   const { t } = useTranslation();
   const fieldId = useId();
-  const [helpOpen, setHelpOpen] = useState(false);
+  const labelId = `${fieldId}-label`;
 
   // Local raw drafts keep invalid user input in the field without silently correcting it.
-  const [numericDraft, setNumericDraft] = useState<string | null>(null);
-  const [sliding, setSliding] = useState<number | null>(null);
   const [jsonDraft, setJsonDraft] = useState<string | null>(null);
-  const [rangeDrafts, setRangeDrafts] = useState<Record<string, string>>({});
 
-  const label = t(param.label_key, { defaultValue: humanize(param.param_id) });
-  const tip = t(param.tooltip_key, { defaultValue: "" });
-  const unit = "unit" in param ? (param.unit ?? null) : null;
-  const rangeText = formatRange(param);
-  const isDefault =
-    numericDraft === null &&
-    jsonDraft === null &&
-    Object.keys(rangeDrafts).length === 0 &&
-    sameValue(value, param.default);
+  const isDefault = jsonDraft === null && sameValue(value, param.default);
 
   // Client-side validation catches malformed drafts immediately; engine `validate` issues join it.
   let localError: ParamValidationError | null;
-  if (numericDraft !== null) {
-    localError = { code: "BLOCK_PARAM_INVALID", paramId: param.param_id, reason: "type" };
-  } else if (jsonDraft !== null) {
-    localError = { code: "BLOCK_PARAM_INVALID", paramId: param.param_id, reason: "type" };
-  } else if (Object.keys(rangeDrafts).length > 0) {
+  if (jsonDraft !== null) {
     localError = { code: "BLOCK_PARAM_INVALID", paramId: param.param_id, reason: "type" };
   } else {
     localError = validateParam(param, value, allValues);
   }
 
-  const formatReason = (reason: string, constraint?: string): string =>
-    t(`errors.block.param_invalid_reason.${reason}`, {
-      constraint: constraint ?? "",
-      defaultValue: t("errors.block.param_invalid", { reason }),
-    });
-
-  // Port messages name the port; an issue carries it beside its params (U06).
-  const issueText = (issue: Issue): string =>
-    t(issue.message_key, {
-      port: issue.port_id,
-      to_port: issue.port_id,
-      ...issue.params,
-      defaultValue: issue.code,
-    });
-
+  const text = (issue: Issue): string => fieldIssueText(issue, param, t);
   const errorMessages: string[] = [];
   const seenReasons = new Set<string>();
   for (const issue of engineErrors) {
     const reason = typeof issue.params["reason"] === "string" ? issue.params["reason"] : "";
-    const constraint =
-      typeof issue.params["constraint"] === "string" ? issue.params["constraint"] : undefined;
     if (reason !== "") seenReasons.add(reason);
-    const text =
-      issue.code === "BLOCK_PARAM_INVALID" && reason !== ""
-        ? formatReason(reason, constraint)
-        : issueText(issue);
-    errorMessages.push(text);
+    errorMessages.push(text(issue));
   }
   if (localError !== null && !seenReasons.has(localError.reason)) {
-    errorMessages.push(formatReason(localError.reason, localError.constraint));
+    errorMessages.push(fieldErrorText(localError, param, t));
   }
 
-  const warningMessages = engineWarnings.map(issueText);
+  const warningMessages = engineWarnings.map(text);
   const hasError = errorMessages.length > 0;
 
   const handleReset = () => {
-    setNumericDraft(null);
     setJsonDraft(null);
-    setRangeDrafts({});
     if (param.param_id === "dataset_id") withPorts(onReset, String(param.default), undefined, null);
     else onReset();
   };
 
   const renderControl = () => {
+    if (pickerOf(param) !== null) {
+      return (
+        <SettingPicker
+          id={fieldId}
+          labelId={labelId}
+          param={param}
+          value={value}
+          allValues={allValues}
+          hasError={hasError}
+          onCommit={onChange}
+        />
+      );
+    }
     switch (param.type) {
-      case "int":
-      case "float": {
-        const display =
-          numericDraft !== null
-            ? numericDraft
-            : typeof value === "number" && Number.isFinite(value)
-              ? String(sliding ?? value)
-              : "";
-        return (
-          <div className="flex items-center gap-1.5">
-            <input
-              id={fieldId}
-              type="text"
-              inputMode={param.type === "int" ? "numeric" : "decimal"}
-              aria-invalid={hasError}
-              value={display}
-              onChange={(event) => {
-                const raw = event.target.value;
-                const parsed = parseNumeric(raw, param.type === "int");
-                if (parsed.ok) {
-                  setNumericDraft(null);
-                  onChange(parsed.value);
-                } else {
-                  setNumericDraft(raw);
-                }
-              }}
-              className={cn(INPUT, "font-mono tabular-nums", hasError && "border-state-error")}
-            />
-            {unit !== null && (
-              <span className="text-muted-foreground shrink-0 text-xs whitespace-nowrap tabular-nums">
-                {"\u2009"}
-                {unit}
-              </span>
-            )}
-            {param.control === "slider" && (
-              <SliderTrack
-                aria-label={label}
-                param={param}
-                value={typeof value === "number" ? value : param.default}
-                dragged={sliding}
-                onDrag={(next) => {
-                  setNumericDraft(null);
-                  setSliding(next);
-                }}
-                onCommit={onChange}
-              />
-            )}
-          </div>
-        );
-      }
-      case "bool":
-        return (
-          <label className="inline-flex min-h-8 cursor-default items-center gap-2 select-none">
-            <input
-              id={fieldId}
-              type="checkbox"
-              checked={value === true}
-              aria-invalid={hasError}
-              onChange={(event) => {
-                onChange(event.target.checked);
-              }}
-              className="accent-primary focus-visible:outline-focus size-4 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2"
-            />
-            <span className="text-muted-foreground text-xs">
-              {value === true ? t("inspector.bool_on") : t("inspector.bool_off")}
-            </span>
-          </label>
-        );
       case "enum": {
         const idx = param.choices.findIndex(
           (c) => typeof c === typeof value && Object.is(c, value),
@@ -776,16 +560,6 @@ export function ParamField({
             />
           );
         }
-        if (takesCombinedGroups(param, allValues)) {
-          return (
-            <GroupColumnField
-              id={fieldId}
-              value={typeof value === "string" ? value : ""}
-              hasError={hasError}
-              onChange={onChange}
-            />
-          );
-        }
         return (
           <input
             id={fieldId}
@@ -798,80 +572,6 @@ export function ParamField({
             className={cn(INPUT, hasError && "border-state-error")}
           />
         );
-      case "wavelength_ranges": {
-        const pairs = Array.isArray(value) ? (value as [number, number][]) : [];
-        return (
-          <div className="flex flex-col gap-1.5">
-            {pairs.map((pair, index) => (
-              <div key={index} className="flex items-center gap-1.5">
-                {([0, 1] as const).map((slot) => {
-                  const key = `${String(index)}:${String(slot)}`;
-                  const raw = rangeDrafts[key];
-                  const shown = raw ?? (typeof pair[slot] === "number" ? String(pair[slot]) : "");
-                  return (
-                    <input
-                      key={slot}
-                      id={index === 0 && slot === 0 ? fieldId : undefined}
-                      type="text"
-                      inputMode="decimal"
-                      aria-label={slot === 0 ? t("inspector.range_from") : t("inspector.range_to")}
-                      aria-invalid={hasError}
-                      value={shown}
-                      onChange={(event) => {
-                        const text = event.target.value;
-                        const parsed = parseNumeric(text, false);
-                        if (parsed.ok) {
-                          setRangeDrafts((prev) =>
-                            Object.fromEntries(Object.entries(prev).filter(([k]) => k !== key)),
-                          );
-                          const next = pairs.map((p, i) =>
-                            i === index
-                              ? ([
-                                  slot === 0 ? parsed.value : p[0],
-                                  slot === 1 ? parsed.value : p[1],
-                                ] as [number, number])
-                              : p,
-                          );
-                          onChange(next);
-                        } else {
-                          setRangeDrafts((prev) => ({ ...prev, [key]: text }));
-                        }
-                      }}
-                      className={cn(
-                        INPUT,
-                        "font-mono tabular-nums",
-                        hasError && "border-state-error",
-                      )}
-                    />
-                  );
-                })}
-                <button
-                  type="button"
-                  disabled={pairs.length <= 1}
-                  aria-label={t("inspector.range_remove")}
-                  onClick={() => {
-                    setRangeDrafts({});
-                    onChange(pairs.filter((_, i) => i !== index));
-                  }}
-                  className={ICON_BTN}
-                >
-                  <Trash2 aria-hidden size={14} />
-                </button>
-              </div>
-            ))}
-            <Button
-              onClick={() => {
-                const last = pairs[pairs.length - 1] ?? [900, 1700];
-                onChange([...pairs, [last[0], last[1]]]);
-              }}
-              className="self-start text-xs"
-            >
-              <Plus aria-hidden size={14} />
-              {t("inspector.range_add")}
-            </Button>
-          </div>
-        );
-      }
       case "search_space":
       case "block_ref": {
         const display = jsonDraft ?? JSON.stringify(value, null, 2);
@@ -901,83 +601,32 @@ export function ParamField({
     }
   };
 
+  const row = { isDefault, onReset: handleReset, errors: errorMessages, warnings: warningMessages };
+  if ((param.type === "int" || param.type === "float") && pickerOf(param) === null) {
+    return (
+      <NumberRow {...row} param={param} value={value} allValues={allValues} onCommit={onChange} />
+    );
+  }
+  if (param.type === "bool") {
+    return (
+      <FieldRow
+        {...row}
+        param={param}
+        htmlFor={fieldId}
+        aside={
+          <Switch
+            id={fieldId}
+            checked={value === true}
+            aria-invalid={hasError}
+            onCheckedChange={onChange}
+          />
+        }
+      />
+    );
+  }
   return (
-    <div className="flex flex-col gap-1" data-param-id={param.param_id}>
-      <div className="flex items-center justify-between gap-1">
-        <label htmlFor={fieldId} className="text-foreground truncate text-xs font-medium">
-          {label}
-        </label>
-        <div className="flex items-center">
-          <button
-            type="button"
-            aria-label={t("inspector.param_help", { name: label })}
-            aria-expanded={helpOpen}
-            onClick={() => {
-              setHelpOpen((open) => !open);
-            }}
-            className={ICON_BTN}
-          >
-            <HelpCircle aria-hidden size={14} />
-          </button>
-          <button
-            type="button"
-            aria-label={t("inspector.reset_field", { name: label })}
-            title={t("inspector.reset_default")}
-            disabled={isDefault}
-            onClick={handleReset}
-            className={ICON_BTN}
-          >
-            <RotateCcw aria-hidden size={14} />
-          </button>
-        </div>
-      </div>
-
+    <FieldRow {...row} param={param} labelId={labelId} htmlFor={fieldId}>
       {renderControl()}
-
-      {helpOpen && (
-        <div className="bg-surface-2 text-muted-foreground rounded-sm border p-2 text-xs leading-relaxed">
-          {tip !== "" && <p className="text-foreground mb-1">{tip}</p>}
-          <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 tabular-nums">
-            <dt className="font-medium">{t("inspector.help_default")}</dt>
-            <dd className="font-mono">{formatDefault(param, t)}</dd>
-            {rangeText !== null && (
-              <>
-                <dt className="font-medium">{t("inspector.help_range")}</dt>
-                <dd className="font-mono">{rangeText}</dd>
-              </>
-            )}
-            {unit !== null && (
-              <>
-                <dt className="font-medium">{t("inspector.help_unit")}</dt>
-                <dd className="font-mono">{unit}</dd>
-              </>
-            )}
-            {"odd_only" in param && param.odd_only === true && (
-              <>
-                <dt className="font-medium">{t("inspector.help_rule")}</dt>
-                <dd>{t("errors.block.param_invalid_reason.not_odd")}</dd>
-              </>
-            )}
-            {"constraint" in param && param.constraint != null && (
-              <>
-                <dt className="font-medium">{t("inspector.help_rule")}</dt>
-                <dd className="font-mono">{param.constraint}</dd>
-              </>
-            )}
-          </dl>
-        </div>
-      )}
-
-      {errorMessages.map((msg, i) => (
-        <p key={i} role="alert" className="text-state-error text-xs">
-          {msg}
-        </p>
-      ))}
-      {warningMessages.map((msg, i) => (
-        <p key={i} role="status" className="text-state-warning text-xs">
-          {msg}
-        </p>
-      ))}
-    </div>
+    </FieldRow>
   );
 }

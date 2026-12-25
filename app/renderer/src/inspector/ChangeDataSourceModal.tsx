@@ -3,7 +3,7 @@
 // (plan_phase7.md §7.6): put another imported dataset in it, or import a new source for it.
 import * as Dialog from "@radix-ui/react-dialog";
 import { Check } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { getEngineConnection, request, type Schemas } from "@/api/client";
@@ -61,6 +61,7 @@ export function ChangeDataSourceModal({
         <Dialog.Overlay className="fixed inset-0 z-(--z-modal) grid place-items-center bg-black/40 p-4 transition-opacity duration-200 ease-(--ease-out) motion-reduce:transition-none starting:opacity-0">
           <Dialog.Content
             aria-modal="true"
+            aria-describedby={undefined}
             onKeyDown={(event) => {
               event.stopPropagation(); // not a canvas shortcut
             }}
@@ -75,13 +76,8 @@ export function ChangeDataSourceModal({
             className="bg-surface text-foreground shadow-float flex max-h-[calc(100dvh-2rem)] w-full max-w-lg min-w-0 origin-center flex-col gap-3 rounded-lg border p-5 transition-[opacity,scale] duration-200 ease-(--ease-out) outline-none motion-reduce:transition-none starting:scale-[0.96] starting:opacity-0"
           >
             <Dialog.Title className="text-sm font-semibold">
-              {t("inspector.change_source.title", { defaultValue: "Change data source" })}
+              {t("inspector.change_source.title")}
             </Dialog.Title>
-            <Dialog.Description className="text-muted-foreground text-xs">
-              {t("inspector.change_source.description", {
-                defaultValue: "Choose an imported dataset for this block, or import a new source.",
-              })}
-            </Dialog.Description>
             <DatasetList
               projectId={projectId}
               currentDatasetId={currentDatasetId}
@@ -91,15 +87,13 @@ export function ChangeDataSourceModal({
               }}
             />
             <div className="flex flex-wrap justify-end gap-2">
-              <Button onClick={onClose}>
-                {t("inspector.change_source.cancel", { defaultValue: "Cancel" })}
-              </Button>
+              <Button onClick={onClose}>{t("inspector.change_source.cancel")}</Button>
               <Button
                 onClick={() => {
                   onImportNew(nodeId);
                 }}
               >
-                {t("inspector.change_source.import_new", { defaultValue: "Import new source…" })}
+                {t("inspector.change_source.import_new")}
               </Button>
             </div>
           </Dialog.Content>
@@ -150,7 +144,7 @@ function DatasetList({
   if (loaded === null || loaded.projectId !== projectId) {
     return (
       <p role="status" className="text-muted-foreground text-xs">
-        {t("inspector.change_source.loading", { defaultValue: "Loading datasets…" })}
+        {t("inspector.change_source.loading")}
       </p>
     );
   }
@@ -162,13 +156,7 @@ function DatasetList({
     );
   }
   if (loaded.datasets.length === 0) {
-    return (
-      <p className="text-muted-foreground text-xs">
-        {t("inspector.change_source.empty", {
-          defaultValue: "This project has no imported datasets yet.",
-        })}
-      </p>
-    );
+    return <p className="text-muted-foreground text-xs">{t("inspector.change_source.empty")}</p>;
   }
   return (
     // The padding keeps the focus rings inside the scroll box.
@@ -197,10 +185,14 @@ function DatasetRow({
   current: boolean;
   onPick: () => void;
 }) {
-  const { t } = useTranslation();
-  const outputCount = dataset.outputs?.length ?? 0;
-  const targets = dataset.y_columns.join(", ");
-  const classes = dataset.class_columns.join(", ");
+  const { t, i18n } = useTranslation();
+  const { y_columns: y, class_columns: classes, n_samples: count } = dataset;
+  const list = new Intl.ListFormat(i18n.language, { type: "conjunction" });
+  const holds = [
+    t("import.summary.samples", { count }),
+    ...(y.length > 0 ? [t("import.summary.y", { count: y.length, names: list.format(y) })] : []),
+    ...(classes.length > 0 ? [t("import.summary.class", { names: list.format(classes) })] : []),
+  ].join(" ");
   return (
     <button
       type="button"
@@ -213,63 +205,16 @@ function DatasetRow({
     >
       <span className="flex w-full items-baseline gap-3">
         <span className="min-w-0 flex-1 text-sm font-medium break-words">{dataset.name}</span>
-        <span className="text-muted-foreground shrink-0 tabular-nums">
-          {t("inspector.output_shape", { rows: dataset.n_samples, cols: dataset.n_variables })}
-        </span>
-      </span>
-      <span className="flex w-full flex-wrap gap-1.5 empty:hidden">
         {current && (
-          <Badge className="text-primary border-primary">
-            <Check aria-hidden size={12} className="shrink-0" />
-            {t("inspector.change_source.current", { defaultValue: "In use" })}
-          </Badge>
+          <span className="text-primary inline-flex shrink-0 items-center gap-1">
+            <Check aria-hidden size={12} />
+            {t("inspector.change_source.current")}
+          </span>
         )}
-        {targets !== "" && (
-          <Badge>
-            {t("inspector.change_source.targets", {
-              names: targets,
-              defaultValue: "Y: {{names}}",
-            })}
-          </Badge>
-        )}
-        {classes !== "" && (
-          <Badge>
-            {t("inspector.change_source.classes", {
-              names: classes,
-              defaultValue: "Class: {{names}}",
-            })}
-          </Badge>
-        )}
-        {dataset.has_groups && (
-          <Badge>
-            {t("inspector.change_source.groups", {
-              n: dataset.n_groups,
-              defaultValue: "Groups: {{n, number}}",
-            })}
-          </Badge>
-        )}
-        {outputCount > 1 && (
-          <Badge>
-            {t("inspector.change_source.outputs", {
-              n: outputCount,
-              defaultValue: "Outputs: {{n, number}}",
-            })}
-          </Badge>
-        )}
+      </span>
+      <span className="text-muted-foreground line-clamp-2 tabular-nums" title={holds}>
+        {holds}
       </span>
     </button>
-  );
-}
-
-function Badge({ className, children }: { className?: string; children: ReactNode }) {
-  return (
-    <span
-      className={cn(
-        "bg-surface text-muted-foreground inline-flex max-w-full items-center gap-1 rounded-sm border px-1.5 py-0.5 tabular-nums",
-        className,
-      )}
-    >
-      {children}
-    </span>
   );
 }

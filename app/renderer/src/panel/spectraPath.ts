@@ -8,6 +8,13 @@ export interface Extent {
   max: number;
 }
 
+/** The spectrum positions are picked on: the axis, and one signal value per point when known. */
+export interface SpectrumGuide {
+  axis: readonly number[];
+  signal: Signal;
+  unit: string;
+}
+
 /** Lowest and highest finite value, or `null` when there is none. */
 export function extentOf(rows: readonly Signal[]): Extent | null {
   let min = Infinity;

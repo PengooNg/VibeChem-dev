@@ -249,7 +249,7 @@ describe("panelState", () => {
 describe("BlockPanel", () => {
   it("offers Try several only while a Validation block is downstream", async () => {
     await show("nd_sg");
-    const boxes = () => screen.queryAllByRole("textbox", { name: /^Try several: / });
+    const boxes = () => screen.queryAllByRole("button", { name: /^Try several: / });
     expect(boxes()).toHaveLength(0);
     act(() => {
       usePipeline.setState((s) => ({
@@ -275,7 +275,6 @@ describe("BlockPanel", () => {
     expect(screen.getByText("Calculating the preview…")).toBeTruthy();
     await last().answer();
     expect(screen.getByRole("region", { name: "Live preview" })).toBeTruthy();
-    expect(screen.getByTestId("preview-elapsed").textContent).toBe("12 ms");
     expect(document.querySelectorAll("path[data-series]")).toHaveLength(2);
     expect(sent).toHaveLength(1);
   });
@@ -307,10 +306,10 @@ describe("BlockPanel", () => {
   it("has docs, size, window and close buttons", async () => {
     const onPopOut = vi.fn();
     await show("nd_sg", { onPopOut });
-    fireEvent.click(screen.getByRole("button", { name: "Open the docs of this block" }));
+    fireEvent.click(screen.getByRole("button", { name: "Help for this block" }));
     expect(onOpenDocs).toHaveBeenCalledExactlyOnceWith("preprocess.savgol");
     expect(panel()?.dataset["expanded"]).toBe("false");
-    fireEvent.click(screen.getByRole("button", { name: "Expand the panel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Make the panel larger" }));
     expect(panel()?.dataset["expanded"]).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "Open in a separate window" }));
     expect(onPopOut).toHaveBeenCalledExactlyOnceWith("nd_sg");
@@ -329,14 +328,14 @@ describe("BlockPanel", () => {
     const button = (name: string) => screen.queryByRole("button", { name });
     await show("nd_pls");
     expect(panel()?.dataset["view"]).toBe("settings");
-    fireEvent.click(button("Results") as HTMLElement);
+    fireEvent.click(button("Last result") as HTMLElement);
     expect(panel()?.dataset["view"]).toBe("result");
     fireEvent.click(button("Settings") as HTMLElement);
     expect(panel()?.dataset["view"]).toBe("settings");
     act(() => {
       usePanel.getState().followNode("nd_sg");
     });
-    expect(button("Results")).toBeNull();
+    expect(button("Last result")).toBeNull();
     expect(button("Live preview")).not.toBeNull();
   });
 
@@ -363,9 +362,12 @@ describe("BlockPanel", () => {
       const numbers = this.querySelector(":scope > [data-testid=run-output]") !== null;
       return new DOMRect(0, numbers ? map - body().scrollTop : 0, 100, 100);
     });
-    usePipeline.setState((s) => ({ nodes: [...s.nodes, node("nd_val", "validate.validation")] }));
+    usePipeline.setState((s) => ({
+      nodes: [...s.nodes, node("nd_val", "validate.validation")],
+      edges: [...s.edges, { id: "e_val", source: "nd_pls", target: "nd_val" }],
+    }));
     await show("nd_pls");
-    fireEvent.click(screen.getByRole("button", { name: "Results" }));
+    fireEvent.click(screen.getByRole("button", { name: "Last result" }));
     act(() => {
       usePanel.getState().followNode("nd_val");
     });
@@ -421,8 +423,30 @@ describe("BlockPanel", () => {
   it("asks for data first when nothing is connected", async () => {
     usePipeline.setState({ edges: [] });
     await show("nd_sg");
-    expect(screen.getByText("Connect data to this block to see a preview.")).toBeTruthy();
+    expect(screen.getByText("Connect data first. The preview then appears here.")).toBeTruthy();
     expect(sent).toHaveLength(0);
+  });
+
+  it("does not ask for data in a block that gets them inside a group", async () => {
+    usePipeline.setState({
+      edges: [{ id: "e_snv", source: "nd_data", target: "nd_snv" }],
+      execGroups: [{ group_id: "g1", kind: "all_of", members: ["nd_snv", "nd_sg"] }] as never,
+    });
+    await show("nd_sg");
+    expect(screen.queryByText(/Connect data first/)).toBeNull();
+    expect(screen.getByTestId("run-output")).toBeTruthy();
+    expect(sent).toHaveLength(0);
+    usePipeline.setState({ execGroups: [] });
+  });
+
+  it("names the setting to choose first, without calling it an error", async () => {
+    datasets = [dataset("ds_1", ["c0"])];
+    usePipeline.getState().setParam("nd_data", "dataset_id", "ds_1");
+    usePipeline.getState().setParam("nd_tc", "target", "metadata");
+    await show("nd_tc");
+    expect(screen.getByText(/^Choose “.+” to see a preview\.$/)).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(sent.filter((s) => s.url.endsWith("/nodes/nd_tc/preview"))).toHaveLength(0);
   });
 
   it("draws the preview with the viewer it is given", async () => {
@@ -432,11 +456,9 @@ describe("BlockPanel", () => {
   });
 
   it.each(["nd_pls", "nd_cv"])("has no live preview for %s, but the last result", async (id) => {
-    await show(id, { jobSize: { fits: 1200, values: 5_000_000 } });
+    await show(id);
     expect(screen.getByTestId("run-output")).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Live preview" })).toBeNull();
-    expect(screen.getByText("1,200")).toBeTruthy();
-    expect(screen.getByText("5,000,000")).toBeTruthy();
     await tick(2000);
     expect(sent).toHaveLength(0);
   });
@@ -482,12 +504,12 @@ describe("the project's datasets", () => {
 
   it("offers only metadata columns for the metadata target", async () => {
     datasets = [dataset("ds_1", ["c0", "c1"])];
+    usePipeline.getState().setParam("nd_data", "dataset_id", "ds_1");
     usePipeline.getState().setParam("nd_tc", "target", "metadata");
     await show("nd_tc");
     await tick(10); // the datasets are read once the block is known
     expect(chips()).toEqual(["Farm", "Moisture"]);
     expect(screen.queryByText("All Y columns")).toBeNull();
-    expect(screen.getByText("No column chosen yet.")).toBeTruthy();
   });
 });
 
@@ -501,7 +523,11 @@ describe("what the Inspector dock had", () => {
     expect(usePipeline.getState().nodes.find((n) => n.id === "nd_pls")?.data.notes).toBe("ok");
   });
 
-  it("saves the model of a model block, but not from a window of its own", async () => {
+  it("saves the model of a model block once it has one, but not from a window of its own", async () => {
+    await show("nd_pls");
+    expect(screen.queryByRole("button", { name: "Save model" })).toBeNull();
+    cleanup();
+    useRun.setState({ nodes: { nd_pls: { state: "done", warning: false, stored: true } } });
     await show("nd_pls");
     expect(screen.getByRole("button", { name: "Save model" })).toBeTruthy();
     cleanup();
@@ -514,7 +540,7 @@ describe("what the Inspector dock had", () => {
       groups: [{ group_id: "grp_1", label: "G", node_ids: ["nd_snv", "nd_sg"] }] as never,
     });
     await show("nd_snv");
-    fireEvent.click(screen.getByRole("button", { name: /^Promote .* to the group$/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Show .* on the group$/ }));
     expect(usePipeline.getState().groups[0]?.promoted_params).toEqual([
       expect.objectContaining({ node_id: "nd_snv", param: "robust" }),
     ]);
@@ -527,7 +553,7 @@ describe("in a window of its own", () => {
     await show("nd_sg", { windowed: true, prepare });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByRole("region", { name: "Savitzky–Golay" }).className).toContain("h-full");
-    for (const name of ["Expand the panel", "Close the panel"]) {
+    for (const name of ["Make the panel larger", "Close the panel"]) {
       expect(screen.queryByRole("button", { name })).toBeNull();
     }
     fireEvent.keyDown(document.body, { key: "Escape" });
@@ -545,12 +571,13 @@ describe("live preview rules", () => {
     expect(last().body).toMatchObject({ params: { window: 21 }, max_rows: 20 });
     expect(stored("nd_sg")).toEqual({});
     await last().answer();
-    expect(screen.getByText("Some spectra only")).toBeTruthy();
+    const sampled = () => screen.getByRole("region", { name: "Live preview" }).dataset["sampled"];
+    expect(sampled()).toBe("true");
     await release();
     expect(last().body).toMatchObject({ params: { window: 21 }, max_rows: null });
     expect(stored("nd_sg")).toEqual({ window: 21 });
     await last().answer();
-    expect(screen.queryByText("Some spectra only")).toBeNull();
+    expect(sampled()).toBe("false");
     expect(sent).toHaveLength(3);
     expect(flush).toHaveBeenCalledOnce();
   });
@@ -570,17 +597,18 @@ describe("live preview rules", () => {
   it("has one request on its way at most, and then sends only the newest values", async () => {
     await show("nd_sg");
     await last().answer();
+    const after = () => document.querySelector('path[data-series="after"]')?.getAttribute("d");
     for (const value of [21, 23, 25, 27]) await drag(value);
     await release();
     expect(sent).toHaveLength(2);
     expect(last().body).toMatchObject({ params: { window: 21 }, max_rows: 20 });
     expect(last().signal.aborted).toBe(false);
-    await last().answer({ elapsed_ms: 999 }); // shown meanwhile: newer than what was there
-    expect(screen.getByTestId("preview-elapsed").textContent).toBe("999 ms");
+    await last().answer({ after: [[0, 1, null]] }); // shown meanwhile: newer than what was there
+    expect(after()?.match(/L/g)).toHaveLength(1);
     expect(sent).toHaveLength(3);
     expect(last().body).toMatchObject({ params: { window: 27 }, max_rows: null });
-    await last().answer({ elapsed_ms: 7 });
-    expect(screen.getByTestId("preview-elapsed").textContent).toBe("7 ms");
+    await last().answer();
+    expect(after()?.match(/L/g)).toHaveLength(2);
     expect(sent).toHaveLength(3);
     expect(flush).toHaveBeenCalledOnce();
   });
@@ -691,7 +719,7 @@ describe("live preview rules", () => {
     await last().answer();
     await drag(21);
     await last().refuse(500);
-    expect(screen.getByRole("alert").textContent).toContain("500");
+    expect(screen.getByRole("alert").textContent).toContain("Try again");
     expect(screen.getByTestId("live-preview")).toBeTruthy();
     await tick(1000);
     expect(stale()).toBe("true");

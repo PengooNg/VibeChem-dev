@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // "Try several" and the settings of an executable group, on the real pipeline store.
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render as mount, screen } from "@testing-library/react";
+import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "@/i18n";
-import type { ParamSpec } from "@/inspector/schema";
+import type { NumberParam, ParamSpec } from "@/inspector/schema";
 import { type ExecGroup, usePipeline } from "@/state/pipeline";
 
 import { GroupSettingsEditor } from "./GroupSettingsEditor";
-import { canTry, formatTry, parseTry } from "./tryValues";
+import { canTry, formatTry, parseTry, proposeTry } from "./tryValues";
 import { TryValuesEditor } from "./TryValuesEditor";
 
 const spec = (rest: object) =>
@@ -35,6 +37,8 @@ const MODE = spec({
 const VALUES = { window: 5, alpha: 1, mode: "interp" };
 
 const state = () => usePipeline.getState();
+const render = (ui: ReactElement) =>
+  mount(<QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>);
 const tried = () => state().nodes[0]?.data.tryParams;
 const undoSteps = () => usePipeline.temporal.getState().pastStates.length;
 
@@ -72,9 +76,9 @@ describe("the text of several values", () => {
     ["1, 5", "below_min"],
     ["5..203 step 2", "above_max"],
     ["5..9", "not_odd"], // 6 and 8 are even
-    ["9..5", "constraint"],
-    ["5..9 step 0", "constraint"],
-    ["5", "constraint"], // one value compares nothing
+    ["9..5", "order"],
+    ["5..9 step 0", "order"],
+    ["5", "count"], // one value compares nothing
   ])("refuses %s (%s)", (text, reason) => {
     expect(parseTry(text, WINDOW, VALUES)).toMatchObject({ error: { reason } });
   });
@@ -82,7 +86,7 @@ describe("the text of several values", () => {
   it("refuses millions of values without writing them out", () => {
     const started = performance.now();
     expect(parseTry("0..10 step 1e-12", ALPHA, VALUES)).toMatchObject({
-      error: { reason: "constraint" },
+      error: { reason: "count" },
     });
     expect(parseTry("9".repeat(2000), ALPHA, VALUES)).toHaveProperty("error");
     expect(performance.now() - started).toBeLessThan(500);
@@ -95,10 +99,30 @@ describe("the text of several values", () => {
     expect(formatTry(undefined)).toBe("");
   });
 
+  it("proposes values around the one in use that the setting takes", () => {
+    const num = (rest: object) => spec(rest) as NumberParam;
+    const propose = (param: NumberParam, value: number) =>
+      proposeTry(param, value, { [param.param_id]: value }, {});
+    expect(propose(num({ odd_only: true }), 21)).toEqual({ from: 5, to: 37, step: 8 });
+    expect(propose(num({ param_id: "n_components", min: 1, max: undefined }), 1)).toEqual({
+      from: 1,
+      to: 9,
+      step: 2,
+    });
+    const lam = num({ param_id: "lam", type: "float", min: 1e-8, max: undefined });
+    expect(propose(lam, 1e6)).toEqual([1e4, 1e5, 1e6, 1e7, 1e8]);
+    // Nothing is known of a free number: ones upwards.
+    const offset = num({ param_id: "offset", type: "float", min: undefined, max: undefined });
+    expect(propose(offset, 0)).toEqual({ from: 0, to: 4, step: 1 });
+  });
+
   it("is for numbers and choices only", () => {
     expect([WINDOW, ALPHA, MODE].every(canTry)).toBe(true);
     expect(canTry(spec({ type: "string" }))).toBe(false);
     expect(canTry(spec({ type: "wavelength_ranges" }))).toBe(false);
+    // Not alternatives to compare: how the model finds its size, and the random numbers.
+    expect(canTry({ ...MODE, param_id: "n_components_mode" })).toBe(false);
+    expect(canTry({ ...ALPHA, param_id: "seed" })).toBe(false);
   });
 });
 
@@ -115,50 +139,78 @@ describe("TryValuesEditor", () => {
     );
     return onChanged;
   };
-  const type = (text: string) => {
-    const field = screen.getByRole("textbox");
+  const start = () => fireEvent.click(screen.getByRole("button", { name: /^Try several/ }));
+  const enter = (name: string, text: string) => {
+    const field = screen.getByRole<HTMLInputElement>("textbox", { name });
     fireEvent.change(field, { target: { value: text } });
     fireEvent.blur(field);
     return field;
   };
 
-  it("stores the values in one undo step, and empty text stops trying", () => {
+  it("proposes a range on one click, in one undo step, and goes back to one value", () => {
     const onChanged = show(WINDOW);
-    type("5..15 step 2");
-    expect(tried()).toEqual({ window: { from: 5, to: 15, step: 2 } });
+    expect(screen.queryByRole("textbox")).toBeNull();
+    start();
+    expect(tried()).toEqual({ window: { from: 5, to: 37, step: 8 } });
+    expect(screen.getByText("Tries 5, 13, 21, 29, 37")).toBeDefined();
     expect(undoSteps()).toBe(1);
     expect(onChanged).toHaveBeenCalledOnce();
-    expect(screen.getByText("6 options")).toBeDefined();
-    type("5..15 step 2"); // the same again is no change
-    expect(undoSteps()).toBe(1);
-    type("");
-    expect(tried()).toBeUndefined();
+    enter("Step", "2");
+    expect(tried()).toEqual({ window: { from: 5, to: 37, step: 2 } });
+    expect(screen.getByText("Tries 17 values, from 5 to 37")).toBeDefined();
+    enter("Step", "2"); // the same again is no change
     expect(undoSteps()).toBe(2);
+    fireEvent.click(screen.getByRole("button", { name: "Use one value" }));
+    expect(tried()).toBeUndefined();
+    expect(undoSteps()).toBe(3);
   });
 
-  it("keeps wrong text on screen, says why, and stores nothing", () => {
+  it("keeps a wrong range on screen, says why, and stores nothing", () => {
     show(WINDOW);
-    const field = type("5, 6");
-    expect(screen.getByRole("alert").textContent).toBe("Value must be an odd integer.");
+    start();
+    const field = enter("Step", "3");
+    expect(screen.getByRole("alert").textContent).not.toBe("");
     expect(field.getAttribute("aria-invalid")).toBe("true");
-    expect((field as HTMLInputElement).value).toBe("5, 6");
-    expect(tried()).toBeUndefined();
-    fireEvent.keyDown(field, { key: "Escape" });
-    expect((field as HTMLInputElement).value).toBe("");
+    expect(field.value).toBe("3");
+    expect(tried()).toEqual({ window: { from: 5, to: 37, step: 8 } });
+    enter("Step", "8");
     expect(screen.queryByRole("alert")).toBeNull();
+    enter("To", "1");
+    expect(screen.getByRole("alert").textContent).toContain("larger than “From”");
   });
 
-  it("stores ticked choices once there are two", () => {
+  it("takes single values too, also several at once", () => {
+    show(WINDOW);
+    start();
+    fireEvent.click(screen.getByRole("button", { name: "Choose single values" }));
+    expect(tried()).toEqual({ window: [5, 13, 21, 29, 37] });
+    for (const n of ["13", "21", "29"]) {
+      fireEvent.click(screen.getByRole("button", { name: `Remove ${n}` }));
+    }
+    expect(tried()).toEqual({ window: [5, 37] });
+    // One value compares nothing.
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Remove 5" }).disabled).toBe(true);
+    enter("Add a value", "7, 9");
+    expect(tried()).toEqual({ window: [5, 37, 7, 9] });
+    enter("Add a value", "8");
+    expect(screen.getByRole("alert")).toBeDefined();
+    enter("Add a value", "");
+    fireEvent.click(screen.getByRole("button", { name: "Choose a range" }));
+    expect(tried()).toEqual({ window: { from: 5, to: 37, step: 2 } });
+  });
+
+  it("starts choices from the one in use and stores them once there are two", () => {
     show(MODE);
-    const tick = (name: string) => fireEvent.click(screen.getByRole("checkbox", { name }));
-    tick("mirror");
+    start();
+    const box = (name: string) => screen.getByRole<HTMLInputElement>("checkbox", { name });
+    expect(box("interp").checked).toBe(true);
+    expect(screen.getByRole("status").textContent).toBe("Choose at least two.");
     expect(tried()).toBeUndefined();
-    expect(screen.getByRole<HTMLInputElement>("checkbox", { name: "mirror" }).checked).toBe(true);
-    tick("interp");
+    fireEvent.click(box("mirror"));
     expect(tried()).toEqual({ mode: ["interp", "mirror"] });
-    tick("mirror");
+    fireEvent.click(box("interp"));
     expect(tried()).toBeUndefined();
-    expect(screen.getByRole<HTMLInputElement>("checkbox", { name: "interp" }).checked).toBe(true);
+    expect(box("mirror").checked).toBe(true);
   });
 });
 
