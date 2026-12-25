@@ -180,6 +180,7 @@ import {
   type GroupMember,
 } from "./stage7/groupCombinations";
 import { issueStatus, type NodeStatus, worstStatus } from "./stage7/nodeStatus";
+import { usePillHover } from "./stage7/pillHover";
 import { type LayoutNode, type Offset, pillNodeSize, solvePillLayout } from "./stage7/pillLayout";
 import { usePortTypes } from "./usePortTypes";
 import { announceWire } from "./wireStart";
@@ -583,6 +584,22 @@ function ExecGroupNode({ id, data }: NodeProps<ExecGroupNodeType>) {
   );
   const outermost = parentGroup(id, execGroups) === null;
   const hasSettings = group.kind !== "all_of";
+  const hoveredPill = usePillHover((s) => s.hovered);
+  const highlightedGroupIds = useMemo(() => {
+    if (hoveredPill === null) return undefined;
+    const { nodes: allNodes, edges: allEdges, execGroups: allGroups } = usePipeline.getState();
+    const target = allNodes.find((n) => n.id === hoveredPill.nodeId);
+    if (target?.data.blockId !== VALIDATION_BLOCK) return undefined;
+    return openChoices(hoveredPill.nodeId, {
+      nodes: allNodes,
+      edges: allEdges,
+      execGroups: allGroups,
+    }).groups;
+  }, [hoveredPill]);
+  const dimmed =
+    highlightedGroupIds !== undefined &&
+    highlightedGroupIds.length > 0 &&
+    !highlightedGroupIds.includes(id);
   return (
     <div
       // A selection elsewhere must not be dragged along with the frame.
@@ -616,6 +633,8 @@ function ExecGroupNode({ id, data }: NodeProps<ExecGroupNodeType>) {
             : undefined
         }
         winner={outermost && countGroupCombinations(model) > 1 ? winner : undefined}
+        highlightedGroupIds={highlightedGroupIds}
+        dimmed={dimmed}
         selected={picked}
         onUngroup={() => {
           ungroupExecGroup(id);

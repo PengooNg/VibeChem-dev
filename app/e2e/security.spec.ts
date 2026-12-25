@@ -115,6 +115,7 @@ test("the packaged page follows the Electron security checklist (TECH_STACK.md Â
         "printReportPdf",
         "profiles",
         "project",
+        "readSettings",
         "recoveryStatus",
         "reportDiagnostics",
         "reportTempPath",
@@ -138,7 +139,15 @@ test("the packaged page follows the Electron security checklist (TECH_STACK.md Â
       });
       expect(groups).toEqual({
         example: ["list", "prepare"],
-        project: ["adoptScratch", "cleanupScratch", "createScratch"],
+        project: [
+          "adoptScratch",
+          "cleanupScratch",
+          "confirmUnsaved",
+          "createScratch",
+          "onSaveBeforeClose",
+          "setUnsavedScratch",
+          "showInFolder",
+        ],
       });
     });
     await test.step("engine on 127.0.0.1 answers only with the session token", async () => {

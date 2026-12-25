@@ -76,11 +76,18 @@ export function unsavedProjectBox(language: MenuLanguage): {
   detail: string;
   buttons: [string, string, string];
 } {
-  const t = (key: string, fallback: string) => lookup(language, `project.confirm.${key}`, fallback);
   return {
-    message: t("message", "Save the untitled project?"),
-    detail: t("detail", "Its data, pipelines and results are lost if you do not save it."),
-    buttons: [t("save", "Save project…"), t("discard", "Discard"), t("cancel", "Cancel")],
+    message: lookup(language, "project.confirm.message", "Save the untitled project?"),
+    detail: lookup(
+      language,
+      "project.confirm.detail",
+      "Its data, pipelines and results are lost if you do not save it.",
+    ),
+    buttons: [
+      lookup(language, "project.confirm.save", "Save project…"),
+      lookup(language, "project.confirm.discard", "Discard"),
+      lookup(language, "project.confirm.cancel", "Cancel"),
+    ],
   };
 }
 
