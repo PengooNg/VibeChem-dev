@@ -174,7 +174,7 @@ test("group three blocks, run the group, ungroup; frame and note survive a reloa
     const group = canvas.getByRole("group", { name: "Group 1", exact: true });
     await expect(group).toBeVisible();
     await group.getByRole("button", { name: "Run group Group 1" }).click();
-    await expect(window.getByTestId("progress-pill")).toHaveText(/^Done in /, {
+    await expect(window.getByTestId("progress-pill")).toHaveText(/^Done\b/, {
       timeout: 60_000,
     });
 

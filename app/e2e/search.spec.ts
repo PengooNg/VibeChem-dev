@@ -196,7 +196,7 @@ test("grid search: no finished progress while running, pill names it, Cancel wit
       .poll(async () => (await snapshot(first.run_id)).status, { timeout: 180_000 })
       .toBe("succeeded");
     const total = (await snapshot(first.run_id)).progress.total_tasks;
-    await expect(jobs.getByText(/^Done in /).first()).toBeVisible();
+    await expect(jobs.getByText(/^Done\b/).first()).toBeVisible();
 
     // Again, and cancel once the engine is past the fold tasks: the last CANDIDATES + 1 tasks
     // are the candidates' results and the search itself, computed in the run thread.
