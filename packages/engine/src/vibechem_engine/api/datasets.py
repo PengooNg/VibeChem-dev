@@ -17,7 +17,6 @@ project was closed meanwhile is dropped. ``POST …/imports`` waits for its job;
 
 from __future__ import annotations
 
-import contextlib
 import json
 import logging
 import math
@@ -577,6 +576,12 @@ def checked_info(path: Path, dataset_id: str) -> dict[str, Any]:
     return info
 
 
+def _not_removed(_function: object, path: str, exc: BaseException) -> None:
+    """``onexc`` of ``rmtree``: log a file that stays (in use) and go on with the others."""
+    if not isinstance(exc, FileNotFoundError):
+        _log.warning("could not remove %s of a deleted dataset", path, exc_info=exc)
+
+
 def _users(path: Path, pipelines: tuple[str, ...], dataset_id: str) -> list[str]:
     """Pipelines with a ``data.dataset`` node reading ``dataset_id``."""
     users: list[str] = []
@@ -859,13 +864,18 @@ def make_datasets_router(session: Session) -> APIRouter:
     @router.get("/projects/{project_id}/datasets", **documented(DatasetList))
     def datasets(project_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
         found: list[dict[str, Any]] = []
+        broken: list[dict[str, str]] = []
         with session.files:
             path, project = session.opened(project_id)
             for dataset_id in project.datasets:
                 # one damaged dataset (logged) does not hide the others
-                with contextlib.suppress(DatasetDamaged):
+                try:
                     found.append(checked_info(path, dataset_id))
-        return {"datasets": found}
+                except DatasetDamaged as exc:
+                    broken.append(
+                        {"dataset_id": dataset_id, "name": str(exc.params.get("name", dataset_id))}
+                    )
+        return {"datasets": found, "damaged": broken}
 
     @router.get("/projects/{project_id}/datasets/{dataset_id}", **documented(DatasetInfo))
     def dataset(project_id: str, dataset_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
@@ -877,17 +887,19 @@ def make_datasets_router(session: Session) -> APIRouter:
         with session.files:
             path = known(project_id, dataset_id)
             project = session.opened(project_id)[1]
-            users = _users(path, project.pipelines, dataset_id)
-            if users and not force:
-                raise ApiError(
-                    409,
-                    DATASET_IN_USE,
-                    "Dataset is used by a pipeline",
-                    {"dataset_id": dataset_id, "pipeline_ids": list[ErrorParam](users)},
-                )
+            if not force:
+                users = _users(path, project.pipelines, dataset_id)
+                if users:
+                    raise ApiError(
+                        409,
+                        DATASET_IN_USE,
+                        "Dataset is used by a pipeline",
+                        {"dataset_id": dataset_id, "pipeline_ids": list[ErrorParam](users)},
+                    )
             session.save(datasets=tuple(d for d in project.datasets if d != dataset_id))
             # the folder goes after project.json no longer lists it; a leftover folder is harmless
-            shutil.rmtree(path / "data" / dataset_id, ignore_errors=True)
+            folder = path / "data" / dataset_id
+            shutil.rmtree(folder, onexc=_not_removed)
         return Response(status_code=204)
 
     return router

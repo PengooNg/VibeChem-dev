@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import logging
 import math
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal, cast
@@ -31,6 +31,7 @@ from vibechem_core.data import FoldSet, Results, SpectralDataset
 from vibechem_core.metrics import confusion_matrix
 from vibechem_engine.api import preview
 from vibechem_engine.api.arrow import ARROW_STREAM, columns_to_arrow
+from vibechem_engine.api.datasets import checked_info
 from vibechem_engine.api.errors import REQUEST_INVALID
 from vibechem_engine.api.models import (
     CacheCleared,
@@ -50,13 +51,17 @@ from vibechem_engine.api.security import PREVIEW_MODE_HEADER
 from vibechem_engine.cache import ResultCache
 from vibechem_engine.errors import ApiError
 from vibechem_engine.formats import load_pipeline
+from vibechem_engine.pipeline import DATASET_BLOCK
 from vibechem_engine.project import cache_dir, not_writable
 from vibechem_engine.project.datasets import (
     DATASET_NOT_FOUND,
+    DatasetDamaged,
     dataset_info,
     dataset_of,
     load_dataset,
     load_dataset_ports,
+    output_key,
+    output_ref,
 )
 from vibechem_engine.runners.cached import decode
 
@@ -386,6 +391,24 @@ def data_columns(value: object, table: str | None) -> _Columns:
     return [(name, np.asarray(column)) for name, column in mapping.items()]
 
 
+def _output_with(info: Mapping[str, Any], dataset_id: str, key: str) -> str | None:
+    """Which output of the dataset ``info`` has result ``key``: its id or an ``output_ref``."""
+    base, outputs = info.get("result_key"), info.get("outputs")
+    if base == key:
+        return dataset_id
+    if not isinstance(base, str) or not isinstance(outputs, list):
+        return None
+    for output in cast(list[object], outputs):
+        port_id = (
+            cast(Mapping[str, object], output).get("port_id")
+            if isinstance(output, Mapping)
+            else None
+        )
+        if isinstance(port_id, str) and output_key(base, port_id) == key:
+            return output_ref(dataset_id, port_id)
+    return None
+
+
 def make_results_router(session: Session, runs: Runs) -> APIRouter:
     """Router for the node output, result and cache routes of the open project."""
     router = APIRouter()
@@ -411,22 +434,51 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
     def gone(key: str) -> ApiError:
         return ApiError(404, RESULT_NOT_FOUND, "Unknown result", {"result_key": key})
 
+    def dataset_producer(path: Path, datasets: Sequence[str], key: str) -> Producer | None:
+        """The project dataset with result ``key``, as a data node gives it. Of two copies of
+        the same data the first undamaged one; ``DatasetDamaged`` if every copy is damaged."""
+        version = runs.registry.meta(DATASET_BLOCK).version
+        broken: DatasetDamaged | None = None
+        for dataset_id in datasets:
+            try:
+                ref = _output_with(dataset_info(path, dataset_id), dataset_id, key)
+            except DatasetDamaged:
+                continue  # it cannot say its key; the list of datasets names it
+            if ref is None:
+                continue
+            try:
+                checked_info(path, dataset_id)
+            except DatasetDamaged as exc:
+                broken = broken or exc
+                continue
+            params = {"dataset_id": dataset_id}
+            return Producer("", DATASET_BLOCK, version, "Spectra", params, ref)
+        if broken is not None:
+            raise broken
+        return None
+
     def known(project_id: str, key: str) -> tuple[Path, Producer, int, str]:
         """``(project path, producer, stored bytes, created_at)`` of result ``key``;
-        ``404 RESULT_NOT_FOUND`` if no run of this session produced it or it is gone.
-        The caller holds ``session.lock``."""
+        ``404 RESULT_NOT_FOUND`` if no run of this session produced it (and no project
+        dataset has that key) or it is gone. The caller holds ``session.lock``."""
         path, project = session.opened(project_id)
         with runs.lock:
             producer = runs.records.producers.get((project_id, key))
+        if (
+            producer is not None
+            and producer.dataset_id is not None
+            and dataset_of(producer.dataset_id) not in project.datasets
+        ):
+            producer = None  # deleted; another copy of the same data may be left
+        if producer is None:
+            producer = dataset_producer(path, project.datasets, key)
         if producer is None:
             raise gone(key)
         if producer.dataset_id is not None:
             dataset_id = dataset_of(producer.dataset_id)
-            if dataset_id not in project.datasets:
-                raise gone(key)
             folder = path / "data" / dataset_id
             size = sum(f.stat().st_size for f in folder.rglob("*") if f.is_file())
-            return path, producer, size, str(dataset_info(path, dataset_id)["created_at"])
+            return path, producer, size, str(checked_info(path, dataset_id)["created_at"])
         info = open_cache(project_id).info(key)
         if info is None:
             raise gone(key)
@@ -434,7 +486,12 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
         return path, producer, info[0], created
 
     def value_of(path: Path, project_id: str, key: str, producer: Producer) -> object:
-        value = read(path, project_id, key, producer.dataset_id)
+        if producer.dataset_id is not None:
+            try:
+                return load_dataset(path, producer.dataset_id)  # DatasetDamaged names it
+            except KeyError:  # no such output
+                raise gone(key) from None
+        value = read(path, project_id, key, None)
         if value is None:
             raise gone(key)
         return value

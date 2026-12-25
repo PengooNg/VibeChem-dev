@@ -1038,6 +1038,13 @@ export interface components {
             /** Rmsecv Fold Se */
             rmsecv_fold_se?: (number | null)[] | null;
         };
+        /** DamagedDataset */
+        DamagedDataset: {
+            /** Dataset Id */
+            dataset_id: string;
+            /** Name */
+            name: string;
+        };
         /** DatasetAxis */
         DatasetAxis: {
             /** Max */
@@ -1087,6 +1094,8 @@ export interface components {
         };
         /** DatasetList */
         DatasetList: {
+            /** Damaged */
+            damaged: components["schemas"]["DamagedDataset"][];
             /** Datasets */
             datasets: components["schemas"]["DatasetInfo"][];
         };

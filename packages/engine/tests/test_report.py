@@ -141,24 +141,26 @@ def test_text_languages_have_identical_keys_and_real_translations() -> None:
             assert _placeholders(value) == _placeholders(TEXT["en"][key]), (language, key)
     for language in set(LANGUAGES) - {"en"}:
         assert TEXT[language]["title"] != TEXT["en"]["title"]
-        assert TEXT[language]["section_provenance"] != TEXT["en"]["section_provenance"]
+        assert TEXT[language]["section_repeat"] != TEXT["en"]["section_repeat"]
         assert TEXT[language]["not_a_number"] != TEXT["en"]["not_a_number"]
 
 
 def test_metrics_outer_table_and_predictions_render_stored_values() -> None:
     html = render_report(_source(), KEYS, _options())
     source = _source()
+    titles = {"rmsecv": "RMSECV", "r2": "r2", "press": "PRESS"}
     for name, value in source.results.metrics.items():
-        match = re.search(rf"<tr><td>{re.escape(name)}</td><td[^>]*>([^<]+)</td></tr>", html)
+        match = re.search(
+            rf"<tr><td>{re.escape(titles[name])}</td><td[^>]*>([^<]+)</td></tr>", html
+        )
         assert match is not None, name
         if np.isfinite(value):
             assert float(match.group(1)) == pytest.approx(value, rel=1e-7)
         else:
             assert match.group(1) == TEXT["en"]["not_a_number"]
     assert "%" in html
-    assert TEXT["en"]["showing_rows"].format(shown=6, total=6) in html
-    assert "s1" in html
-    assert "s6" in html
+    assert TEXT["en"]["showing_rows"].split("{")[0] not in html  # every row is there
+    assert all(f">s{number}<" in html for number in range(1, 7))
     # outer-fold table: 3 rows with stored inner_rmsecv values
     outer = source.results.details["outer"]
     assert len(outer) == 3
@@ -210,8 +212,8 @@ def test_every_language_renders_and_differs() -> None:
     for language in LANGUAGES:
         html = render_report(_source(), KEYS, _options(language=language))
         assert f'<html lang="{language}">' in html
-        assert TEXT[language]["section_provenance"] in html
-        assert TEXT[language]["title"] in html
+        assert TEXT[language]["section_repeat"] in html
+        assert TEXT[language]["title"].partition("{date}")[0] in html
         rendered.add(html)
     assert len(rendered) == len(LANGUAGES)
 
@@ -231,7 +233,7 @@ def test_options_can_drop_methods_and_bibliography() -> None:
         KEYS,
         _options(include_methods_paragraph=False, include_bibliography=False),
     )
-    assert TEXT["en"]["section_methods"] not in html
+    assert f"<h2>{TEXT['en']['section_methods']}</h2>" not in html
     assert TEXT["en"]["section_bibliography"] not in html
     assert "<pre>" not in html
     assert TEXT["en"]["methods_data"].split("{")[0] not in html
@@ -354,7 +356,7 @@ def test_plot_skips_nonfinite_points_and_renders_when_none_finite() -> None:
     source = replace(base, results=replace(base.results, predictions=predictions))
     html_no_plot = render_report(source, [], _options(include_bibliography=False))
     assert "data:image/svg+xml;base64," not in html_no_plot
-    assert TEXT["en"]["section_plots"] not in html_no_plot
+    assert TEXT["en"]["plot_caption"] not in html_no_plot
 
 
 def test_predictions_table_caps_rows_at_200() -> None:

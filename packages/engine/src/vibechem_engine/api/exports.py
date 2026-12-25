@@ -454,7 +454,7 @@ def _steps_of(part: dict[str, Any], registry: Registry) -> list[ReportStep]:
         steps.append(
             ReportStep(
                 node_id=node_id,
-                label=str(item.get("label") or block_id),
+                label=str(item.get("label") or ""),
                 block_id=block_id,
                 version=version,
                 params=cast("Mapping[str, Any]", item.get("params", {})),
@@ -694,14 +694,14 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
                 pipeline_name=str(doc["name"]),
                 revision=int(cast(int, snapshot["revision"])),  # the run's, not the file's now
                 node_id=node_id,
-                node_label=str(node.get("label") or node_id),
+                node_label=str(node.get("label") or ""),
                 results=value,
                 steps=steps,
                 datasets=datasets,
                 run=report_run,
                 versions=_versions(),
                 generated_at=generated_at,
-                warnings=[str(w) for w in warned],
+                warnings=warned,
             )
 
         node_ids = frozenset(str(n["node_id"]) for n in part["nodes"])

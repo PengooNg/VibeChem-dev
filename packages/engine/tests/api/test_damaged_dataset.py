@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import shutil
 from collections.abc import Callable
 from pathlib import Path
@@ -170,9 +171,14 @@ def test_the_other_datasets_stay_usable(project: Project, tmp_path: Path, damage
     assert opened.status_code == 200, opened.text
     assert opened.json()["datasets"] == [broken, whole]
 
-    listed = [d["dataset_id"] for d in _get(project, "/datasets").json()["datasets"]]
+    body = _get(project, "/datasets").json()
+    listed = [d["dataset_id"] for d in body["datasets"]]
     own = damage in ("no unit", "no axis", "axis no object", "outputs no list", "no result key")
     assert listed == ([whole] if own or damage in UNREADABLE_STATE else [broken, whole])
+    # what is left out of ``datasets`` is named, so the user can delete it
+    name = broken if damage in UNREADABLE_STATE else NAME
+    missing = [] if broken in listed else [{"dataset_id": broken, "name": name}]
+    assert body["damaged"] == missing
     assert _get(project, f"/datasets/{whole}").status_code == 200
     if listed == [whole]:
         body = check_error(_get(project, f"/datasets/{broken}"), 422, "DATASET_DAMAGED")
@@ -183,6 +189,7 @@ def test_the_other_datasets_stay_usable(project: Project, tmp_path: Path, damage
     gone = client.delete(f"{project.url}/datasets/{broken}", headers=auth)
     assert gone.status_code == 204
     assert _get(project, "").json()["datasets"] == [whole]
+    assert _get(project, "/datasets").json()["damaged"] == []
 
 
 @pytest.mark.parametrize("damage", ["state cut off", "no axis", "outputs no list", "X too short"])
@@ -204,3 +211,39 @@ def test_every_other_route_names_the_damaged_dataset(
     # drawing goes on: the pipeline and its checks do not need the numbers
     assert _get(project, at).status_code == 200
     assert client.post(f"{url}{at}/validate", headers=auth).status_code == 200
+
+
+def test_delete_goes_on_after_a_file_that_is_in_use(
+    project: Project, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    dataset_id = _imported(project)
+    folder = project.folder / "data" / dataset_id
+    remove = os.unlink
+
+    def locked(path: Any, **options: Any) -> None:
+        if Path(path).name == "0.npy":
+            raise PermissionError(13, "in use", str(path))
+        remove(path, **options)
+
+    monkeypatch.setattr(os, "unlink", locked)
+    with caplog.at_level("WARNING"):
+        gone = project.client.delete(f"{project.url}/datasets/{dataset_id}", headers=project.auth)
+    assert gone.status_code == 204
+    assert [file.name for file in folder.rglob("*") if file.is_file()] == ["0.npy"]
+    assert any("could not remove" in record.message for record in caplog.records)
+
+
+def test_a_result_of_a_dataset_without_its_date_is_damaged(project: Project) -> None:
+    dataset = project.import_csv(y=["octane"]).json()
+    _state(lambda v: v.pop("created_at"))(project.folder / "data" / dataset["dataset_id"])
+    error = check_error(_get(project, f"/results/{dataset['result_key']}"), 422, "DATASET_DAMAGED")
+    assert error["params"]["dataset_id"] == dataset["dataset_id"]
+
+
+def test_the_same_data_imported_again_is_read_when_the_first_copy_is_damaged(
+    project: Project,
+) -> None:
+    first, second = (project.import_csv(y=["octane"]).json() for _ in range(2))
+    assert first["result_key"] == second["result_key"]
+    _state(lambda v: v.pop("axis"))(project.folder / "data" / first["dataset_id"])
+    assert _get(project, f"/results/{second['result_key']}").status_code == 200

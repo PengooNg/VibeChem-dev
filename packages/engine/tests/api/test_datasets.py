@@ -118,7 +118,7 @@ def test_commit_writes_the_dataset_and_lists_it(project: Project) -> None:
 
     url = f"{project.url}/datasets"
     assert project.client.get(f"{url}/{dataset_id}", headers=project.auth).json() == ds
-    assert project.client.get(url, headers=project.auth).json() == {"datasets": [ds]}
+    assert project.client.get(url, headers=project.auth).json() == {"datasets": [ds], "damaged": []}
     manifest = project.client.get(project.url, headers=project.auth).json()
     assert manifest["datasets"] == [dataset_id]
     saved = json.loads((project.folder / "project.json").read_text(encoding="utf-8"))
@@ -335,10 +335,31 @@ def test_delete_removes_the_dataset(project: Project) -> None:
     assert project.client.delete(url, headers=project.auth).status_code == 204
     assert not (project.folder / "data" / dataset_id).exists()
     assert project.client.get(f"{project.url}/datasets", headers=project.auth).json() == {
-        "datasets": []
+        "datasets": [],
+        "damaged": [],
     }
     check_error(project.client.get(url, headers=project.auth), 404, "DATASET_NOT_FOUND")
     check_error(project.client.delete(url, headers=project.auth), 404, "DATASET_NOT_FOUND")
+
+
+def test_force_delete_skips_corrupt_pipeline_scan(project: Project) -> None:
+    """R80: DELETE /datasets/{id}?force=true works even when a pipeline file is unreadable."""
+    dataset_id = project.import_csv().json()["dataset_id"]
+    created = project.client.post(
+        f"{project.url}/pipelines", json={"name": "Broken"}, headers=project.auth
+    )
+    assert created.status_code == 201
+    pipeline_id = created.json()["pipeline_id"]
+    (project.folder / "pipelines" / f"{pipeline_id}.vcp.json").write_text(
+        "{not json", encoding="utf-8"
+    )
+    deleted = project.client.delete(
+        f"{project.url}/datasets/{dataset_id}", params={"force": "true"}, headers=project.auth
+    )
+    assert deleted.status_code == 204
+    assert (
+        project.client.get(f"{project.url}/datasets", headers=project.auth).json()["datasets"] == []
+    )
 
 
 def test_dataset_routes_need_the_open_project(project: Project) -> None:

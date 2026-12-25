@@ -28,6 +28,7 @@ __all__ = [
     "CacheCleared",
     "CacheInfo",
     "CancelledRun",
+    "DamagedDataset",
     "DatasetInfo",
     "DatasetList",
     "EngineEvent",
@@ -278,8 +279,14 @@ class MergedDataset(DatasetInfo):
     merge: MergeReport
 
 
+class DamagedDataset(_Out):
+    dataset_id: str
+    name: str
+
+
 class DatasetList(_Out):
     datasets: list[DatasetInfo]
+    damaged: list[DamagedDataset]
 
 
 # §2.6 pipelines (the pipeline document itself is formats.PipelineFile)

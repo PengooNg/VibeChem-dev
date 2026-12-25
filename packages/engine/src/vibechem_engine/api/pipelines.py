@@ -21,7 +21,7 @@ from __future__ import annotations
 import logging
 import math
 from collections.abc import Callable, Mapping
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -52,16 +52,11 @@ from vibechem_engine.formats._files import timestamp
 from vibechem_engine.formats._files import validate as validate_document
 from vibechem_engine.formats.migrations import migrate
 from vibechem_engine.graph import (
-    PIPELINE_BLOCK_UNKNOWN,
-    PIPELINE_CYCLE,
-    PIPELINE_INPUT_MULTIPLE_EDGES,
-    PIPELINE_PORT_TYPE_MISMATCH,
     PIPELINE_PORT_UNKNOWN,
-    PIPELINE_REQUIRED_INPUT_MISSING,
     GraphIssue,
 )
 from vibechem_engine.ids import new_id
-from vibechem_engine.pipeline import DATASET_BLOCK, Pipeline
+from vibechem_engine.pipeline import DATASET_BLOCK, PIPELINE_BLOCK_VERSION_CHANGED, Pipeline
 from vibechem_engine.project import not_writable
 from vibechem_engine.project.datasets import DATASET_NOT_FOUND, dataset_info
 from vibechem_engine.templates import instantiate
@@ -81,15 +76,6 @@ PIPELINE_NOT_FOUND = "PIPELINE_NOT_FOUND"
 PIPELINE_REVISION_CONFLICT = "PIPELINE_REVISION_CONFLICT"
 
 _LEAKAGE_CODES = {PIPELINE_LEAKAGE, PIPELINE_FOLDS_SOURCE_MISMATCH}
-# Graph rules: when one fails, compile_pipeline returns before the leakage rules run.
-_GRAPH_CODES = {
-    PIPELINE_BLOCK_UNKNOWN,
-    PIPELINE_CYCLE,
-    PIPELINE_INPUT_MULTIPLE_EDGES,
-    PIPELINE_PORT_TYPE_MISMATCH,
-    PIPELINE_PORT_UNKNOWN,
-    PIPELINE_REQUIRED_INPUT_MISSING,
-}
 
 
 class CreatePipeline(BaseModel):
@@ -184,8 +170,7 @@ def _validation(
     pipeline: PipelineFile, contents: Mapping[str, set[str]], port_issues: list[GraphIssue]
 ) -> dict[str, Any]:
     try:
-        checked = Pipeline(pipeline)
-        issues = checked.validate(contents) if contents else checked.validate()
+        issues, leakage_checked = Pipeline(pipeline).validate_with_status(contents)
     except ValueError as exc:  # a graph the file schema accepts but the compiler cannot read
         raise ApiError(
             422,
@@ -193,14 +178,26 @@ def _validation(
             "Malformed pipeline",
             {"pipeline_id": pipeline.pipeline_id, "reason": str(exc)},
         ) from exc
-    issues = [*issues, *port_issues]
+    issues = _one_version_note([*issues, *port_issues])
     errors = {i.code for i in issues if i.severity == "error"}
     return {
         "valid": not errors,
         "issues": [i.to_dict() for i in issues],
-        # true only when the leakage rules ran and found nothing (§2.6)
-        "leakage_safe": not errors & (_GRAPH_CODES | _LEAKAGE_CODES),
+        # true only when the leakage rules ran and found nothing (§2.6, R80)
+        "leakage_safe": leakage_checked and not errors & {PIPELINE_PORT_UNKNOWN, *_LEAKAGE_CODES},
     }
+
+
+def _one_version_note(issues: list[GraphIssue]) -> list[GraphIssue]:
+    """The blocks whose results may differ from those of the version that made them, as one issue
+    of the pipeline instead of one per block (Quan 2026-12-25)."""
+    changed = [i for i in issues if i.code == PIPELINE_BLOCK_VERSION_CHANGED]
+    if not changed:
+        return issues
+    note = replace(
+        changed[0], node_id=None, params={"node_ids": [i.node_id for i in changed if i.node_id]}
+    )
+    return [*(i for i in issues if i.code != PIPELINE_BLOCK_VERSION_CHANGED), note]
 
 
 def _limits_out(limits: Mapping[str, NodeLimits]) -> dict[str, dict[str, Any]]:

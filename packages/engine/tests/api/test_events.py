@@ -350,3 +350,34 @@ def test_a_client_connecting_while_the_sampler_stops_still_gets_usage(
         return b.sent
 
     assert any(e["type"] == "system.usage" for e in asyncio.run(scenario()))
+
+
+def test_full_queue_keeps_the_last_event_and_leaves_a_seq_gap(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """R83 (a): an overflowing client queue drops the oldest event, never the last one."""
+    monkeypatch.setattr(events_module, "QUEUE_SIZE", 3)
+    hub = EventHub()
+
+    async def scenario() -> list[dict[str, Any]]:
+        queue = hub.subscribe()
+        try:
+            for i in range(4):
+                hub.publish("log", {"level": "info", "message": f"m{i}"})
+            hub.publish(
+                "run.finished",
+                {"status": "succeeded", "duration_s": 0.1, "failed_nodes": [], "cached_tasks": 0},
+            )
+            await asyncio.sleep(0)  # let call_soon_threadsafe callbacks run
+            kept: list[dict[str, Any]] = []
+            while not queue.empty():
+                kept.append(queue.get_nowait())
+            return kept
+        finally:
+            hub.unsubscribe(queue)
+
+    with caplog.at_level("WARNING", logger=events_module.__name__):
+        kept = asyncio.run(scenario())
+    assert [e["seq"] for e in kept] == [3, 4, 5]
+    assert kept[-1]["type"] == "run.finished"
+    assert any("queue full" in rec.message for rec in caplog.records)

@@ -22,6 +22,7 @@ from pydantic import ValidationError
 
 from vibechem_core.blocks import default_registry
 from vibechem_core.data import Results
+from vibechem_core.errors import VibeChemWarning
 from vibechem_engine.report import (
     ReportDataset,
     ReportOptions,
@@ -42,6 +43,15 @@ EN = TEXT["en"]
 SNV_KEY = default_registry().meta("preprocess.snv").references[0]
 PLS_KEY = default_registry().meta("model.pls").references[0]
 KEYS = [SNV_KEY, PLS_KEY]
+LABELS = {
+    "blocks.preprocess.snv.title": "SNV",
+    "blocks.model.pls.title": "PLS regression",
+    "blocks.model.pls.params.n_components": "Latent variables (LVs)",
+    "blocks.model.pls.params.algorithm": "Algorithm",
+    "blocks.model.pls.params.algorithm.options.nipals": "NIPALS",
+    "metrics.names.rmsecv": "Prediction error (RMSECV)",
+    "warnings.block.pls_components_capped": "{{from}} were asked for, {{to, number}} were used.",
+}
 EVIL = '<img src=x onerror=alert(1)>![p](http://evil.test/x.png)|"\n# h'
 
 
@@ -136,8 +146,8 @@ def test_html_is_one_offline_file_with_every_picture_inside(tmp_path: Path) -> N
 
     assert [path.name for path in tmp_path.iterdir()] == ["report.html"]
     loads = _loads(out.read_text(encoding="utf-8"))
-    assert len(loads.urls) == 2  # the canvas and the plot
-    canvas, plot = loads.urls
+    assert len(loads.urls) == 2  # the plot and the canvas
+    plot, canvas = loads.urls
     assert canvas == f"data:image/png;base64,{base64.b64encode(_png()).decode()}"
     assert plot.startswith("data:image/svg+xml;base64,")
     assert b"<svg" in base64.b64decode(plot.split(",", 1)[1])
@@ -155,8 +165,8 @@ def test_markdown_saves_pictures_beside_it_and_every_link_resolves(tmp_path: Pat
     files = [tmp_path / unquote(link) for link in links]
     assert all(link.startswith("./") for link in links)
     assert {path.resolve() for path in files} == {path.resolve() for path in folder.iterdir()}
-    assert files[0].read_bytes() == _png()
-    assert b"<svg" in files[1].read_bytes()
+    assert b"<svg" in files[0].read_bytes()
+    assert files[1].read_bytes() == _png()
 
 
 def test_markdown_without_pictures_makes_no_folder(tmp_path: Path) -> None:
@@ -204,12 +214,12 @@ def test_text_holds_tables_and_numbers_only(tmp_path: Path) -> None:
     write_report(source, KEYS, _opts(include_canvas_image=True), "txt", out)
     assert [path.name for path in tmp_path.iterdir()] == ["r.txt"]
     text = out.read_text(encoding="utf-8")
-    assert re.search(r"^rmsecv +0\.12345679$", text, re.MULTILINE)
+    assert re.search(r"^RMSECV +0\.12345679$", text, re.MULTILINE)
     assert "Gasoline NIR" in text
-    assert EN["showing_rows"].format(shown=4, total=4) in text
+    assert re.search(r"^s4 +3 +4 +4\.125$", text, re.MULTILINE)
     assert not re.search(r"<[a-zA-Z/!]", text)
     assert "![" not in text
-    for absent in ("section_plots", "section_canvas", "section_methods", "section_bibliography"):
+    for absent in ("plot_caption", "canvas_alt", "section_methods", "section_bibliography"):
         assert EN[absent] not in text
 
 
@@ -218,6 +228,7 @@ def test_text_columns_line_up_with_wide_japanese_characters() -> None:
     lines = text.splitlines()
     index = next(i for i, line in enumerate(lines) if line.startswith("データセット  "))
     # The header is 12 cells wide, as is the ASCII name below it: both columns end together
+    assert lines[index].startswith("データセット  サンプル数")
     assert lines[index + 2].startswith("Gasoline NIR  ")
 
 
@@ -236,7 +247,7 @@ def test_preview_is_the_html_of_what_the_chosen_file_type_holds() -> None:
     as_text = render_preview(_source(), KEYS, _opts(), "txt")
     assert "<table>" in as_text
     assert "<img" not in as_text
-    assert EN["section_methods"] not in as_text
+    assert f"<h2>{EN['section_methods']}</h2>" not in as_text
 
 
 # --- numbers ------------------------------------------------------------------------------
@@ -262,7 +273,7 @@ def test_preview_is_the_html_of_what_the_chosen_file_type_holds() -> None:
             "0.123",
             "0.500",
             "-1.00e-05",
-            "1.23e+03",
+            "1234",
             "1.12",
         ),
         (
@@ -282,7 +293,8 @@ def test_numbers_are_formatted_the_same_way_in_every_format(
     html = render_report(_source(), KEYS, options)
     markdown, _ = render_markdown(_source(), KEYS, options, "r_assets")
     text = render_text(_source(), KEYS, options)
-    for name, value in {"rmsecv": rmsecv, "r2": r2, "bias": bias, "press": "n/a"}.items():
+    shown = {"RMSECV": rmsecv, "r2": r2, "bias": bias, "PRESS": EN["not_a_number"]}
+    for name, value in shown.items():
         assert f'<tr><td>{name}</td><td class="num">{value}</td></tr>' in html
         assert f"| {name} | {value} |" in markdown
         assert re.search(rf"^{name} +{re.escape(value)}$", text, re.MULTILINE)
@@ -316,7 +328,7 @@ def test_project_range_holds_every_source_and_pipeline_range_the_first_pipeline(
     assert whole.count('<section id="results') == 3
     ids = _section_ids(whole)
     assert len(ids) == len(set(ids))
-    assert "Olive oil / Other CV" in whole
+    assert f"{EN['section_results']}: Olive oil, Other CV" in whole
 
     pipeline = render_report(sources, KEYS, _opts(scope="pipeline", include_plots=False))
     assert pipeline.count('<section id="results') == 2
@@ -331,12 +343,12 @@ def test_the_range_defaults_to_the_pipeline() -> None:
 def test_single_block_shows_that_block_and_cites_only_it() -> None:
     options = _opts(scope="single_block", node_id="nd_snv")
     html = render_report(_source(), KEYS, options)
-    assert "preprocess.snv" in html
+    assert "preprocess.snv 1.2.3" in html
     assert "model.pls" not in html
     assert f"{{{SNV_KEY}," in html
     assert f"{{{PLS_KEY}," not in html
     assert '<section id="results"' not in html
-    assert "rmsecv" not in html
+    assert "RMSECV" not in html
     # One block is not the whole pipeline, and no result is shown: the text must not claim either
     assert EN["methods_steps"].split("{")[0] not in html
     assert EN["methods_validation_cv"].split("{")[0] not in html
@@ -345,7 +357,7 @@ def test_single_block_shows_that_block_and_cites_only_it() -> None:
 def test_selected_blocks_keep_the_results_of_a_selected_result_block() -> None:
     options = _opts(scope="selected_blocks", node_ids=["nd_pls", "nd_cv"])
     html = render_report(_source(), KEYS, options)
-    assert "rmsecv" in html
+    assert "RMSECV" in html
     assert "model.pls" in html
     assert "preprocess.snv" not in html
 
@@ -385,16 +397,19 @@ def _section_ids(html: str) -> list[str]:
 def test_forms_pick_their_sections() -> None:
     full = render_report(_source(), KEYS, _opts(form="full"))
     assert _section_ids(full) == [
-        "provenance",
         "results",
-        "plots",
-        "predictions",
+        "data",
+        "steps",
+        "metrics",
+        "diagnostics",
         "methods",
         "bibliography",
+        "repeat",
     ]
     summary = render_report(_source(), KEYS, _opts(form="summary"))
-    assert _section_ids(summary) == ["provenance", "results", "plots"]
-    assert "rmsecv" in summary
+    assert _section_ids(summary) == ["results", "data", "repeat"]
+    assert "RMSECV" in summary
+    assert "<img" in summary
     assert EN["section_steps"] not in summary
     assert EN["section_outer_folds"] not in summary
 
@@ -414,8 +429,8 @@ def test_methods_text_is_prose_and_references_in_every_format() -> None:
 @pytest.mark.parametrize(
     ("toggle", "needle"),
     [
-        ("include_settings", "n_components=3"),
-        ("include_tables", "y_pred_a"),
+        ("include_settings", "n components: 3"),
+        ("include_tables", "a, predicted"),
         ("include_plots", "<img"),
         ("include_warnings", "Kept 59 of 60 rows"),
         ("include_versions", "9.8.7"),
@@ -470,6 +485,98 @@ def test_a_canvas_picture_must_be_a_png() -> None:
     source = _source(canvas_png=b"<svg onload='alert(1)'/>")
     with pytest.raises(ValueError, match="PNG"):
         render_report(source, KEYS, _opts(include_canvas_image=True))
+
+
+# --- the reader first -----------------------------------------------------------------------
+
+
+def _visible(html: str) -> str:
+    return re.sub(r"<[^>]+>", " ", re.sub(r"<(style|pre)>.*?</\1>", " ", html, flags=re.DOTALL))
+
+
+def test_ids_versions_and_times_only_come_at_the_end() -> None:
+    html = render_report(_source(), KEYS, _opts(labels=LABELS))
+    before, _, record = html.partition('<section id="repeat">')
+    exact = ("run_1", "pl_1", "nd_cv", "res_abc123", "2026-01-01T00:00:00Z", "model.pls 4.5.6")
+    for text in exact:
+        assert text not in _visible(before)
+        assert text in record
+    assert not re.search(r"\b(n_components|sample_id|y_true|rmsecv|preprocess\.)", _visible(before))
+
+
+def test_the_summary_says_what_was_predicted_on_what_and_how_well() -> None:
+    html = render_report(_source(), KEYS, _opts(labels=LABELS))
+    results = html.partition('<section id="results">')[2].partition("</section>")[0]
+    rows = dict(re.findall(r"<tr><th>(.*?)</th><td>(.*?)</td></tr>", results))
+    assert rows == {
+        EN["label_predicted"]: "a (%)",
+        EN["label_model"]: "PLS",
+        EN["label_samples"]: "60 from Gasoline NIR",
+        EN["label_checked"]: "Cross-validation, 1 folds",
+        "Prediction error (RMSECV)": "0.123 %",
+    }
+
+
+def test_steps_show_the_changed_settings_and_the_record_shows_all() -> None:
+    step = ReportStep("nd_pls", "", "model.pls", "1", {"n_components": 3, "algorithm": "simpls"})
+    html = render_report(_source(steps=(step,)), KEYS, _opts(labels=LABELS))
+    steps, _, rest = html.partition('<section id="steps">')[2].partition("</section>")
+    assert "1. PLS regression" in steps
+    assert "Latent variables (LVs)" in steps
+    assert "Algorithm" not in steps
+    assert "Algorithm: simpls" in rest
+    changed = replace(step, params={"algorithm": "nipals"})
+    html = render_report(_source(steps=(changed,)), KEYS, _opts(labels=LABELS))
+    assert "<td>Algorithm</td><td>NIPALS</td>" in html
+
+
+def test_warnings_use_the_text_of_the_app() -> None:
+    warning = VibeChemWarning("BLOCK_PLS_COMPONENTS_CAPPED", {"from": 20, "to": 8})
+    source = _source(warnings=(warning,))
+    labelled = render_report(source, KEYS, _opts(labels=LABELS))
+    assert "20 were asked for, 8 were used." in labelled
+    plain = render_report(source, KEYS, _opts())
+    assert "Pls components capped (from: 20, to: 8)" in plain
+    assert "BLOCK_PLS" not in labelled + plain
+
+
+def test_a_wide_table_is_split_and_every_part_names_its_samples() -> None:
+    results = _source().results
+    more = {f"score_{name}": np.zeros(4) for name in "abcdefgh"}
+    source = _source(results=replace(results, predictions={**(results.predictions or {}), **more}))
+    text = render_text(source, KEYS, _opts())
+    heads = [line for line in text.splitlines() if line.startswith("Sample  ")]
+    assert len(heads) == 2
+    assert "Score, h" in heads[1]
+
+
+def test_every_tested_model_has_its_metrics() -> None:
+    def entry(node_id: str, error: float) -> dict[str, Any]:
+        test = {"metrics": {"rmsecv": error, "r2cv": 0.9}, "details": {}}
+        return {"node_id": node_id, "block_id": "model.pls", "status": "succeeded", "n_lv": 2,
+                "tests": [test]}  # fmt: skip
+
+    failed: dict[str, Any] = {
+        "node_id": "nd_c",
+        "block_id": "model.pcr",
+        "status": "failed",
+        "tests": [],
+    }
+    tests = [{"id": "t1", "type": "kfold", "params": {"k": 5}}]
+    models = [entry("nd_pls", 0.25), entry("nd_b", 0.5), failed]
+    results = replace(_source().results, details={"tests": tests, "models": models})
+    html = render_report(_source(results=results), KEYS, _opts())
+    first = html.partition('<section id="data">')[0]
+    for row in (("PLS", "2", "0.250 %"), ("pls", "2", "0.500 %"), ("pcr", "", EN["failed"])):
+        assert f'<tr><td>{row[0]}</td><td class="num">{row[1]}</td>' in first
+        assert f">{row[2]}<" in first
+
+
+def test_the_references_hold_no_remarks_of_ours() -> None:
+    registry = default_registry()
+    every = {key for item in registry.block_ids() for key in registry.meta(item).references}
+    html = render_report(_source(), sorted(every), _opts(form="methods_text"))
+    assert not re.search(r"Quan\b|added T\d|note +=", html)
 
 
 # --- presets ------------------------------------------------------------------------------

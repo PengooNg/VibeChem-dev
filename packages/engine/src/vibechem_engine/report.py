@@ -5,8 +5,8 @@
 :func:`reference_keys` collects the bibliography keys of exactly the blocks a pipeline
 node's results depend on (including blocks implied by ``SearchOption`` parameters and the
 grid search inside nested CV). :class:`ReportOptions` picks the range, form and contents;
-:func:`_sections` turns it and the :class:`ReportSource` items into sections of blocks, which
-:func:`render_report` (one HTML file with inline CSS and base64 pictures),
+:func:`_sections` turns it and the :class:`ReportSource` items into sections of blocks (the
+result first, the record of the run last), which :func:`render_report` (one HTML file with inline CSS and base64 pictures),
 :func:`render_markdown` and :func:`render_text` each draw, so every file type holds the same
 values. The desktop app prints the HTML to PDF. matplotlib and jinja2 load lazily.
 """
@@ -20,8 +20,9 @@ import json
 import math
 import re
 import unicodedata
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from datetime import datetime
 from pathlib import Path, PurePath
 from typing import Annotated, Any, Literal, cast
 from urllib.parse import quote
@@ -40,7 +41,9 @@ from pydantic import (
 
 from vibechem_core.block import SearchOption, SearchSpace, parse_params
 from vibechem_core.blocks import default_registry
+from vibechem_core.blocks.validate.validation import FOLD_BLOCKS, ValidationTest, parse_tests
 from vibechem_core.data import Results
+from vibechem_core.errors import ParamError, VibeChemWarning
 from vibechem_core.registry import Registry
 from vibechem_engine import references
 from vibechem_engine.figures import FigureSpec, render_figure, write_atomic
@@ -67,6 +70,8 @@ __all__ = [
 
 SVG_MAX_POINTS = 5000
 MAX_PREDICTION_ROWS = 200
+MAX_PREDICTION_COLUMNS = 24
+TABLE_COLUMNS = 6  # beside the first ones: a wider table is split to fit an A4 page
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 type ReportFormat = Literal["html", "md", "txt"]
@@ -99,6 +104,7 @@ class ReportOptions(BaseModel):
     number_format: Literal["decimals", "sigfigs"] | None = None
     precision: int = Field(default=4, ge=0, le=15)
     decimal_sign: Literal[".", ","] = "."
+    labels: dict[str, str] = Field(default_factory=dict[str, str])  # i18n key -> text of the app
 
     @field_validator("node_ids")
     @classmethod
@@ -135,7 +141,7 @@ _PRESETS = TypeAdapter(dict[_PresetName, ReportOptions])
 
 @dataclass(frozen=True)
 class ReportStep:
-    """One pipeline step shown in the provenance table and methods paragraph."""
+    """One pipeline step; ``label`` is the user's own name for the block, or ``""``."""
 
     node_id: str
     label: str
@@ -182,7 +188,7 @@ class ReportSource:
     run: ReportRun
     versions: Mapping[str, str]
     generated_at: str
-    warnings: Sequence[str] = ()  # messages of the run that concern these results
+    warnings: Sequence[str | Warning] = ()  # of the run, about these results
     canvas_png: bytes | None = None  # picture of this pipeline's canvas
 
 
@@ -240,7 +246,8 @@ def _number(value: object, options: ReportOptions) -> str:
     """``value`` in the report's number format; the localized "n/a" when it is not finite.
 
     Without a ``number_format`` it is 8 significant digits with no trailing zeros. A chosen
-    format keeps trailing zeros: they say how precise the number is.
+    format keeps trailing zeros: they say how precise the number is. Significant figures never
+    round the whole part of a number (``1234.5`` with 3 figures is ``1234``).
     """
     na = TEXT[options.language]["not_a_number"]
     try:
@@ -254,31 +261,216 @@ def _number(value: object, options: ReportOptions) -> str:
     elif options.number_format == "decimals":
         text = f"{number:z.{options.precision}f}"  # z: never "-0.00"
     else:
-        text = f"{number:#.{options.precision}g}".removesuffix(".")  # "#" gives "1234."
+        text = _figures(number, options.precision)
     return text.replace(".", options.decimal_sign)
 
 
+def _figures(number: float, precision: int) -> str:
+    power = int(f"{number:.{precision - 1}e}".partition("e")[2])  # after rounding
+    if number != 0 and not -4 <= power < 15:
+        return f"{number:.{precision - 1}e}"
+    return f"{number:.{max(0, precision - 1 - power)}f}"
+
+
+def _brief(value: object, options: ReportOptions) -> str:
+    """A number of the summary table: 3 figures unless a format is chosen."""
+    if options.number_format is None:
+        options = options.model_copy(update={"number_format": "sigfigs", "precision": 3})
+    return _number(value, options)
+
+
 def _cell(value: object, options: ReportOptions) -> str:
+    if isinstance(value, (bool, np.bool_)):
+        return TEXT[options.language]["yes" if value else "no"]
     if isinstance(value, (float, np.floating)):
         return _number(cast("Any", value), options)
     return str(value)
 
 
-def _param_value(value: object) -> str:
-    if isinstance(value, str):
-        return value
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    if value is None:
-        return "null"
-    if isinstance(value, (int, float)):
-        return str(value)
-    return json.dumps(value, sort_keys=True, ensure_ascii=False, default=str)
+_MONTHS = (
+    "January", "February", "March", "April", "May", "June", "July",
+    "August", "September", "October", "November", "December",
+)  # fmt: skip
 
 
-def _params_text(params: Mapping[str, Any]) -> str:
-    """``key=value`` pairs, exact: a rounded setting would not reproduce the run."""
-    return ", ".join(f"{key}={_param_value(params[key])}" for key in sorted(params))
+def _date(moment: str, language: str) -> str:
+    """The day of an ISO time, in this computer's time zone and in words."""
+    day = datetime.fromisoformat(moment).astimezone()
+    if language in ("ja", "zh"):
+        return f"{day.year}年{day.month}月{day.day}日"
+    if language == "vi":
+        return f"ngày {day.day} tháng {day.month} năm {day.year}"
+    return f"{day.day} {_MONTHS[day.month - 1]} {day.year}"  # strftime would follow the locale
+
+
+# Names that are the same in every language.
+_METRICS = {
+    "rmsec": "RMSEC", "rmsecv": "RMSECV", "rmsep": "RMSEP", "r2c": "R²", "r2cv": "R²", "r2p": "R²",
+    "sec": "SEC", "secv": "SECV", "sep": "SEP", "press": "PRESS", "rss_c": "RSS", "rss_p": "RSS",
+}  # fmt: skip
+_COLUMNS = {"t2": "T²", "q": "Q", "dmodx": "DModX"}
+_COLUMN_KINDS = {
+    "y_true_": "col_measured",
+    "y_pred_": "col_predicted",
+    "score_": "col_score",
+    "member_": "col_member",
+}
+# What the reader wants to know first.
+_HEADLINE = (
+    "rmsecv", "r2cv", "rpd_cv", "rmsep", "r2p", "rpd_p",
+    "accuracy_cv", "sensitivity_cv", "specificity_cv",
+    "accuracy_p", "sensitivity_p", "specificity_p", "p_value",
+)  # fmt: skip
+_IN_Y_UNITS = re.compile(r"rmse(c|cv|p)|se(c|cv|p)|bias_(c|cv|p)")
+
+
+def _plain(name: str) -> str:
+    return name.rpartition(".")[2].replace("_", " ")
+
+
+class _Names:
+    """Blocks, settings, metrics and warnings in the words of the app (``options.labels``).
+
+    Without a label the id is written as words, so a report asked for without the app still reads.
+    """
+
+    def __init__(self, options: ReportOptions) -> None:
+        self.options = options
+        self.t = TEXT[options.language]
+        self.registry = default_registry()
+
+    def label(self, key: str, default: str) -> str:
+        return self.options.labels.get(key) or default
+
+    def block(self, block_id: str) -> str:
+        return self.label(f"blocks.{block_id}.title", _plain(block_id))
+
+    def step(self, step: ReportStep) -> str:
+        return step.label or self.block(step.block_id)
+
+    def metric(self, name: str) -> str:
+        known = _METRICS.get(name, _plain(name))
+        base, _, group = name.rpartition("_")
+        if group in ("c", "p"):  # the app names the cross-validated metric only
+            known = self.label(f"metrics.names.{base}_cv", known)
+        return self.label(f"metrics.names.{name}", known)
+
+    def column(self, name: str) -> str:
+        """The heading of a column of the predictions."""
+        if name in _COLUMNS:
+            return _COLUMNS[name]
+        if f"col_{name}" in self.t:
+            return self.t[f"col_{name}"]
+        for prefix, key in _COLUMN_KINDS.items():
+            if name.startswith(prefix):
+                rest = name.removeprefix(prefix)
+                return self.t[key].format(column=rest, name=rest)
+        return _plain(name)
+
+    def settings(
+        self, block_id: str, params: Mapping[str, Any], *, changed: bool
+    ) -> list[tuple[str, str]]:
+        """Settings and values of a block: all, or only those that are changed and in use."""
+        key = f"blocks.{block_id}.params."
+        as_stored = [
+            (self.label(key + k, _plain(k)), self._value("", v)) for k, v in params.items()
+        ]
+        if block_id not in self.registry:
+            return as_stored
+        try:
+            block = self.registry.get(block_id)
+            parsed = cast("Any", parse_params(block.params_type, dict(params)))
+        except ParamError:  # settings of another version of the block: a report still names them
+            return as_stored
+        found: list[tuple[str, str]] = []
+        for name, spec in self.registry.meta(block_id).params:
+            value = getattr(parsed, name)
+            if changed:
+                rule = spec.visible_if
+                unused = rule is not None and getattr(parsed, rule[0]) not in rule[1]
+                if unused or value == spec.default:
+                    continue
+            if block_id == "validate.validation" and name == "tests":
+                text = "; ".join(self.test(test) for test in parse_tests(value))
+            else:
+                text = self._value(f"{key}{name}.options.", value)
+            found.append((self.label(key + name, _plain(name)), text))
+        return found
+
+    def used(self, block_id: str, params: Mapping[str, Any]) -> str:
+        """A block with its changed settings, in one line."""
+        settings = "; ".join(f"{k}: {v}" for k, v in self.settings(block_id, params, changed=True))
+        return f"{self.block(block_id)} ({settings})" if settings else self.block(block_id)
+
+    def test(self, test: ValidationTest) -> str:
+        """One test of a Validation block."""
+        if test.type in FOLD_BLOCKS:
+            text = self.used(FOLD_BLOCKS[test.type].block_id, test.params)
+        elif test.type == "from_column":
+            text = self.t["from_column"].format(column=test.params.get("column", ""))
+        elif test.type == "test_set":
+            split = self.used(test.split.block_id, test.split.params)
+            text = f"{self.t['check_test_set']} ({split})"
+        else:
+            text = f"{self.t['check_permutation']} ({self.test(test.folds)})"
+        if test.inner is None:
+            return text
+        return f"{text}, {self.t['inside'].format(name=self.test(test.inner))}"
+
+    def chain(self, chain: str) -> str:
+        """The preprocessing that an inner search chose (``chain_label`` JSON)."""
+        try:
+            steps = cast("list[dict[str, Any]]", json.loads(chain))
+            names = [self.used(step["block_id"], step["params"]) for step in steps]
+        except (ValueError, TypeError, KeyError):  # not a chain of this version
+            return chain
+        return ", ".join(names) or self.t["no_preprocessing"]
+
+    def warning(self, warning: str | Warning) -> str:
+        if not isinstance(warning, VibeChemWarning):
+            return str(warning)
+        text = self.options.labels.get(warning.message_key)
+        if text is None:
+            values = ", ".join(f"{_plain(k)}: {v}" for k, v in warning.params.items())
+            text = _plain(warning.message_key).capitalize()
+            return f"{text} ({values})" if values else text
+
+        def fill(match: re.Match[str]) -> str:
+            value = warning.params.get(match[1], "")
+            if isinstance(value, float):
+                return _brief(value, self.options)
+            return self.label(f"metrics.names.{value}", str(value))
+
+        return re.sub(r"\{\{\s*(\w+)[^}]*\}\}", fill, text)
+
+    def _value(self, key: str, value: object) -> str:
+        """The exact value of a setting: a rounded one would not reproduce the run."""
+        if isinstance(value, SearchOption):
+            return self.used(value.block_id, value.params)
+        if isinstance(value, SearchSpace):
+            slots = [
+                self.t["or"].join(
+                    self.t["no_step"] if option is None else self._value("", option)
+                    for option in slot
+                )
+                for slot in value.slots
+            ]
+            if len(slots) == 1:
+                return slots[0]
+            return " ".join(f"{number}. {slot}" for number, slot in enumerate(slots, start=1))
+        if isinstance(value, bool):
+            return self.t["yes" if value else "no"]
+        if value is None or value == "":
+            return self.t["not_set"]
+        if isinstance(value, (tuple, list)):  # ranges of the axis
+            return ", ".join(
+                "–".join(str(end) for end in cast("Sequence[Any]", item))
+                if isinstance(item, (tuple, list))
+                else str(item)
+                for item in cast("Sequence[Any]", value)
+            )
+        text = str(value).removesuffix(".0") if isinstance(value, float) else str(value)
+        return self.label(f"{key}{value}", text)
 
 
 @dataclass(frozen=True)
@@ -302,22 +494,41 @@ class _Section:
     blocks: Sequence[_Block]
 
 
-def _plot(results: Results, t: Mapping[str, str]) -> _Block | None:
-    predictions = results.predictions
-    if not predictions:
-        return None
+@dataclass(frozen=True)
+class _Part:
+    """One result of the report; ``source.steps`` holds only the blocks of the chosen range."""
+
+    source: ReportSource
+    with_results: bool
+    name: str
+    models: Mapping[str, ReportStep]  # every model block before the result, by node id
+
+
+@dataclass(frozen=True)
+class _Report:
+    title: str
+    byline: str
+    sections: Sequence[_Section]
+
+
+def _y_columns(results: Results) -> list[str]:
+    """The Y columns with measured and predicted values."""
+    found = results.predictions or {}
+    names = [name.removeprefix("y_true_") for name in found if name.startswith("y_true_")]
+    return [name for name in names if f"y_pred_{name}" in found]
+
+
+def _plot(results: Results, options: ReportOptions, model: str) -> _Block | None:
+    """Predicted against measured values of the first four Y columns."""
+    t = TEXT[options.language]
+    predictions = results.predictions or {}
+    unit = f" ({results.y_unit})" if results.y_unit else ""
     panels: list[dict[str, object]] = []
     n_points = 0
-    for name in predictions:
-        if not name.startswith("y_true_"):
-            continue
-        suffix = name.removeprefix("y_true_")
-        pred_name = f"y_pred_{suffix}"
-        if pred_name not in predictions:
-            continue
+    for name in _y_columns(results):
         try:
-            truth = np.asarray(predictions[name], dtype=np.float64)
-            pred = np.asarray(predictions[pred_name], dtype=np.float64)
+            truth = np.asarray(predictions[f"y_true_{name}"], dtype=np.float64)
+            pred = np.asarray(predictions[f"y_pred_{name}"], dtype=np.float64)
         except (TypeError, ValueError):
             continue
         if truth.shape != pred.shape or truth.ndim != 1:
@@ -329,14 +540,9 @@ def _plot(results: Results, t: Mapping[str, str]) -> _Block | None:
         panels.append(
             {
                 "kind": "scatter",
-                "series": [
-                    {
-                        "x": truth[finite].tolist(),
-                        "y": pred[finite].tolist(),
-                    }
-                ],
-                "x_label": name,
-                "y_label": pred_name,
+                "series": [{"x": truth[finite].tolist(), "y": pred[finite].tolist()}],
+                "x_label": t["col_measured"].format(column=name) + unit,
+                "y_label": t["col_predicted"].format(column=name) + unit,
             }
         )
         if len(panels) >= 4:
@@ -344,24 +550,34 @@ def _plot(results: Results, t: Mapping[str, str]) -> _Block | None:
     if not panels:
         return None
 
+    several = len(panels) > 1
     spec = FigureSpec.model_validate(
         {
-            "template": "double",
-            "columns": 2,
-            "panel_labels": True,
+            "template": "double" if several else "single",
+            "panel_labels": several,
             "font_pt": 8.0,
             "panels": panels,
         }
     )
     # An SVG holds one element per point: past SVG_MAX_POINTS the file would be megabytes
     fmt = "svg" if n_points <= SVG_MAX_POINTS else "png"
-    data, _ = render_figure(spec, fmt)
-    return _Block("picture", t["plot_alt"], data=data, extension=fmt)
+    data, _ = render_figure(spec, fmt, equal_line=True)
+    caption = t["plot_caption_model"].format(model=model) if model else t["plot_caption"]
+    return _Block("picture", caption, data=data, extension=fmt)
+
+
+def _n_folds(results: Results) -> int:
+    outer = results.details.get("outer")
+    if isinstance(outer, (list, tuple)):
+        return len(cast("Sequence[Any]", outer))
+    if results.predictions and "fold" in results.predictions:
+        return int(np.unique(results.predictions["fold"]).size)
+    return 0
 
 
 def _methods_paragraph(source: ReportSource, options: ReportOptions, *, with_results: bool) -> str:
     t = TEXT[options.language]
-    registry = default_registry()
+    names = _Names(options)
     datasets_text = ", ".join(dataset.name for dataset in source.datasets)
     total_samples = sum(dataset.n_samples for dataset in source.datasets)
     sentences = [t["methods_data"].format(datasets=datasets_text, n_samples=total_samples)]
@@ -369,31 +585,19 @@ def _methods_paragraph(source: ReportSource, options: ReportOptions, *, with_res
     steps_parts: list[str] = []
     for step in source.steps:
         cite_text = ""
-        if step.block_id in registry:
-            cited = registry.meta(step.block_id).references
+        if step.block_id in names.registry:
+            cited = names.registry.meta(step.block_id).references
             cites = [references.cite(ref) for ref in references.get(cited)]
             cite_text = "; ".join(cites)
-        label = f"{step.block_id} v{step.version}" if options.include_versions else step.block_id
+        label = names.step(step)
         steps_parts.append(f"{label} ({cite_text})" if cite_text else label)
     if steps_parts:
         key = "methods_selected_steps" if options.selects_blocks else "methods_steps"
         sentences.append(t[key].format(steps="; ".join(steps_parts)))
 
     if with_results:
-        results = source.results
-        details = results.details
-        if "outer" in details:
-            outer = details["outer"]
-            n_folds = (
-                len(cast("list[Any] | tuple[Any, ...]", outer))
-                if isinstance(outer, (list, tuple))
-                else 0
-            )
-        elif results.predictions and "fold" in results.predictions:
-            n_folds = int(np.unique(results.predictions["fold"]).size)
-        else:
-            n_folds = 0
-        sentences.append(t[f"methods_validation_{results.kind}"].format(n_folds=n_folds))
+        text = t[f"methods_validation_{source.results.kind}"]
+        sentences.append(text.format(n_folds=_n_folds(source.results)))
 
     version = source.versions.get("vibechem-engine") or source.versions.get("vibechem-core", "")
     if options.include_seed and options.include_versions:
@@ -404,25 +608,43 @@ def _methods_paragraph(source: ReportSource, options: ReportOptions, *, with_res
         sentences.append(t["methods_seed"].format(seed=source.run.seed))
     elif options.include_versions:
         sentences.append(t["methods_version"].format(version=version))
-    return " ".join(sentences)
+    return ("" if options.language in ("ja", "zh") else " ").join(sentences)
 
 
-def _in_scope(
-    sources: Sequence[ReportSource], options: ReportOptions
-) -> list[tuple[ReportSource, bool]]:
-    """The sources of the chosen range, and whether each one's results are part of it."""
+def _numbered_names(names: Sequence[str]) -> list[str]:
+    """``names`` with a number after each one that is there more than once."""
+    seen: dict[str, int] = {}
+    out: list[str] = []
+    for name in names:
+        seen[name] = seen.get(name, 0) + 1
+        out.append(f"{name} {seen[name]}" if names.count(name) > 1 else name)
+    return out
+
+
+def _part(source: ReportSource, *, with_results: bool, options: ReportOptions) -> _Part:
+    names = _Names(options)
+    own = next((step for step in source.steps if step.node_id == source.node_id), None)
+    name = source.node_label or (source.node_id if own is None else names.step(own))
+    models = {step.node_id: step for step in source.steps if step.block_id.startswith("model.")}
+    if models:
+        name = f"{name} ({', '.join(names.step(step) for step in models.values())})"
+    return _Part(source, with_results, name, models)
+
+
+def _in_scope(sources: Sequence[ReportSource], options: ReportOptions) -> list[_Part]:
+    """The results of the chosen range; of chosen blocks, some only lend their steps."""
     if not sources:
         raise ValueError("A report needs at least one result")
     if options.scope == "project":
-        return [(source, True) for source in sources]
+        return [_part(source, with_results=True, options=options) for source in sources]
     pipeline = [source for source in sources if source.pipeline_id == sources[0].pipeline_id]
     if not options.selects_blocks:
-        return [(source, True) for source in pipeline]
+        return [_part(source, with_results=True, options=options) for source in pipeline]
 
     single = options.scope == "single_block"
     wanted = {options.node_id or ""} if single else set(options.node_ids)
     missing = set(wanted)
-    parts: list[tuple[ReportSource, bool]] = []
+    parts: list[_Part] = []
     # Selected results first, so a block upstream of several results is listed only once.
     for source in sorted(pipeline, key=lambda item: item.node_id not in wanted):
         with_results = source.node_id in wanted
@@ -430,16 +652,382 @@ def _in_scope(
         found = nodes & (wanted if with_results else missing)
         if found:
             steps = tuple(step for step in source.steps if step.node_id in found)
-            parts.append((replace(source, steps=steps), with_results))
+            part = _part(source, with_results=with_results, options=options)
+            parts.append(replace(part, source=replace(source, steps=steps)))
             missing -= found
     if missing:
         raise ValueError(f"Blocks not part of these results: {', '.join(sorted(missing))}")
     return parts
 
 
-def _provenance(source: ReportSource, options: ReportOptions) -> _Section:
+def _chunks[T](items: Sequence[T], size: int) -> list[Sequence[T]]:
+    return [items[start : start + size] for start in range(0, len(items), size)]
+
+
+@dataclass(frozen=True)
+class _Tested:
+    """One tested model: its metrics, by Y column when there are several."""
+
+    model: str
+    has_lv: bool
+    metrics: Mapping[str, float] | None  # None: the model failed
+    per_column: Mapping[str, Mapping[str, float]]
+    n_lv: float | None
+
+    def shown(self) -> dict[str, float]:
+        """The metrics without the latent variables of a model that has none."""
+        return {k: v for k, v in (self.metrics or {}).items() if k != "n_lv" or self.has_lv}
+
+
+def _tested(part: _Part, names: _Names) -> list[list[_Tested]]:
+    """The tested models, per test. Only a Validation block has several tests or models."""
+    results = part.source.results
+    entries = cast("list[dict[str, Any]]", results.details.get("models") or [])
+    if not entries or "tests" not in results.details:  # one test of one model
+        step = list(part.models.values())[-1] if part.models else None
+        return [
+            [
+                _Tested(
+                    names.step(step) if step else "",
+                    step is not None and _has_lv(step.block_id, names),
+                    results.metrics,
+                    results.details.get("per_column") or {},
+                    results.metrics.get("n_lv"),
+                )
+            ]
+        ]
+    labels = _numbered_names(
+        [
+            names.step(part.models[entry["node_id"]])
+            if entry["node_id"] in part.models
+            else names.block(str(entry["block_id"]))
+            for entry in entries
+        ]
+    )
+    out: list[list[_Tested]] = []
+    for index in range(len(cast("list[Any]", results.details["tests"]))):
+        tested: list[_Tested] = []
+        for label, entry in zip(labels, entries, strict=True):
+            test = entry["tests"][index] if entry["status"] == "succeeded" else None
+            tested.append(
+                _Tested(
+                    label,
+                    _has_lv(str(entry["block_id"]), names),
+                    None if test is None else test["metrics"],
+                    {} if test is None else test["details"].get("per_column") or {},
+                    entry.get("n_lv"),
+                )
+            )
+        out.append(tested)
+    return out
+
+
+def _has_lv(block_id: str, names: _Names) -> bool:
+    known = block_id in names.registry
+    return known and any(k == "n_components" for k, _ in names.registry.meta(block_id).params)
+
+
+def _headline(metrics: Mapping[str, float]) -> list[str]:
+    return [name for name in _HEADLINE if name in metrics] or list(metrics)[:6]
+
+
+def _predicted(results: Results, options: ReportOptions) -> str:
+    """The Y columns with their unit, or the classes."""
+    predictions = results.predictions or {}
+    if "class_true" in predictions:
+        classes = [str(name) for name in np.unique(np.asarray(predictions["class_true"]))]
+        shown = ", ".join(classes[:8]) + (" …" if len(classes) > 8 else "")
+        return TEXT[options.language]["classes"].format(names=shown)
+    text = ", ".join(_y_columns(results))
+    return f"{text} ({results.y_unit})" if text and results.y_unit else text
+
+
+def _summary(part: _Part, options: ReportOptions) -> list[_Block]:
+    """What was predicted, on which samples, how it was checked and how well it went."""
     t = TEXT[options.language]
-    run = source.run
+    names = _Names(options)
+    source, results = part.source, part.source.results
+    tested = _tested(part, names)[0]
+    first = tested[0]
+    alone = len(tested) == 1
+    rows: list[tuple[str, str]] = []
+    if predicted := _predicted(results, options):
+        rows.append((t["label_predicted"], predicted))
+    if alone and first.model:
+        rows.append((t["label_model"], first.model))
+        if first.has_lv and first.n_lv is not None:
+            rows.append((names.metric("n_lv"), str(int(first.n_lv))))
+    if "best_chain" in results.details:
+        rows.append((t["header_chain"], names.chain(str(results.details["best_chain"]))))
+    datasets = ", ".join(dataset.name for dataset in source.datasets)
+    total = sum(dataset.n_samples for dataset in source.datasets)
+    rows_seen = (results.predictions or {}).get("row_index")
+    n = total if rows_seen is None else int(np.unique(rows_seen).size)
+    text = t["samples_all" if n == total else "samples_part"]
+    rows.append((t["label_samples"], text.format(n=n, total=total, datasets=datasets)))
+    if f"check_{results.kind}" in t:
+        text = t[f"check_{results.kind}"].format(n_folds=_n_folds(results))
+        rows.append((t["label_checked"], text))
+
+    def shown(name: str, value: object) -> str:
+        unit = results.y_unit if results.y_unit and _IN_Y_UNITS.fullmatch(name) else ""
+        return f"{_brief(value, options)} {unit}".rstrip()
+
+    if alone and not first.per_column:
+        metrics = first.shown()
+        rows += [
+            (names.metric(name), shown(name, metrics[name]))
+            for name in _headline(metrics)
+            if name != "n_lv"
+        ]
+        return [_Block("table", rows=rows)]
+
+    # Several models or Y columns: one line each
+    by_column = any(item.per_column for item in tested)
+    lines: list[tuple[_Tested, str, Mapping[str, float] | None]] = []
+    for item in tested:
+        if item.metrics is None or not item.per_column:
+            lines.append((item, "", item.metrics))
+        else:
+            lines += [(item, column, values) for column, values in item.per_column.items()]
+    metrics = next((v for _, _, v in lines if v is not None), dict[str, float]())
+    wanted = [name for name in _headline(metrics) if name != "n_lv"][:3]
+    with_lv = any(item.has_lv for item in tested) and not alone
+    headers = [
+        *([] if alone else [t["header_model"]]),
+        *([t["header_column"]] if by_column else []),
+        *([names.metric("n_lv")] if with_lv else []),
+        *(names.metric(name) for name in wanted),
+    ]
+    table: list[list[str]] = []
+    for item, column, values in lines:
+        row = [*([] if alone else [item.model]), *([column] if by_column else [])]
+        if with_lv:
+            row.append(str(int(item.n_lv)) if item.has_lv and item.n_lv is not None else "")
+        if values is None:
+            row += [t["failed"], *[""] * (len(wanted) - 1)]
+        else:
+            row += [shown(name, values.get(name)) for name in wanted]
+        table.append(row)
+    text_columns = (not alone) + by_column
+    numeric = frozenset(range(text_columns, len(headers)))
+    return [
+        _Block("table", rows=rows),
+        _Block("table", headers=headers, rows=table, numeric=numeric),
+    ]
+
+
+def _leak(source: ReportSource, options: ReportOptions) -> list[_Block]:
+    """A data leak is always told (Quan): it makes the numbers wrong."""
+    if source.results.leakage_safe:
+        return []
+    return [_Block("warning", TEXT[options.language]["leakage_warning"])]
+
+
+def _warnings(source: ReportSource, options: ReportOptions) -> list[_Block]:
+    if not source.warnings or not options.include_warnings:
+        return []
+    names = _Names(options)
+    texts = list(dict.fromkeys(names.warning(item) for item in source.warnings))
+    title = TEXT[options.language]["section_warnings"]
+    return [_Block("heading", title), *(_Block("text", text) for text in texts)]
+
+
+def _results(part: _Part, options: ReportOptions) -> _Section:
+    source = part.source
+    blocks = [*_leak(source, options), *_summary(part, options)]
+    if options.include_plots:
+        tested = _tested(part, _Names(options))[0]
+        plot = _plot(source.results, options, tested[0].model if len(tested) > 1 else "")
+        blocks += [] if plot is None else [plot]
+    blocks += _warnings(source, options)
+    return _Section("results", TEXT[options.language]["section_results"], blocks)
+
+
+def _data(parts: Sequence[_Part], options: ReportOptions) -> _Section:
+    t = TEXT[options.language]
+    datasets = {item.result_key: item for part in parts for item in part.source.datasets}
+    table = _Block(
+        "table",
+        headers=(t["header_dataset"], t["header_samples"]),
+        rows=[(item.name, str(item.n_samples)) for item in datasets.values()],
+        numeric=frozenset({1}),
+    )
+    return _Section("data", t["section_data"], [table])
+
+
+def _unique_steps(parts: Sequence[_Part]) -> list[ReportStep]:
+    return list({step.node_id: step for part in parts for step in part.source.steps}.values())
+
+
+def _steps(parts: Sequence[_Part], options: ReportOptions) -> _Section:
+    """The blocks of one pipeline, each with the settings that are not the default ones."""
+    t = TEXT[options.language]
+    names = _Names(options)
+    blocks: list[_Block] = []
+    if options.include_canvas_image:
+        picture = parts[0].source.canvas_png
+        if picture is None:
+            blocks.append(_Block("text", t["canvas_missing"]))
+        elif picture.startswith(PNG_SIGNATURE):
+            blocks.append(_Block("picture", t["canvas_alt"], data=picture))
+        else:
+            raise ValueError("The picture of the canvas is not a PNG image")
+    if options.form == "full":
+        rows: list[tuple[str, ...]] = []
+        for number, step in enumerate(_unique_steps(parts), start=1):
+            name = f"{number}. {names.step(step)}"
+            if not options.include_settings:
+                rows.append((name,))
+                continue
+            settings = names.settings(step.block_id, step.params, changed=True)
+            for index, pair in enumerate(settings or [(t["default_settings"], "")]):
+                rows.append((name if index == 0 else "", *pair))
+        headers = [t["header_step"], t["header_setting"], t["header_value"]]
+        blocks.append(_Block("table", headers=headers[: len(rows[0]) if rows else 3], rows=rows))
+    return _Section("steps", t["section_steps"], blocks)
+
+
+def _metric_tables(
+    columns: Sequence[tuple[str, Mapping[str, float]]], options: ReportOptions
+) -> list[_Block]:
+    """Metrics down, models or Y columns across."""
+    t = TEXT[options.language]
+    names = _Names(options)
+    out: list[_Block] = []
+    for group in _chunks(columns, 4):
+        metrics = list(dict.fromkeys(name for _, values in group for name in values))
+        out.append(
+            _Block(
+                "table",
+                headers=[t["header_metric"], *(title or t["header_value"] for title, _ in group)],
+                rows=[
+                    [names.metric(m), *(_metric(m, values, options) for _, values in group)]
+                    for m in metrics
+                ],
+                numeric=frozenset(range(1, len(group) + 1)),
+            )
+        )
+    return out
+
+
+def _metric(name: str, values: Mapping[str, float], options: ReportOptions) -> str:
+    if name not in values:
+        return ""
+    value = values[name]
+    if name.startswith("n_") and math.isfinite(value):  # a count
+        return str(round(value))
+    return _number(value, options)
+
+
+def _metrics(part: _Part, options: ReportOptions) -> _Section | None:
+    names = _Names(options)
+    results = part.source.results
+    tests = _tested(part, names)
+    blocks: list[_Block] = []
+    for index, tested in enumerate(tests):
+        if len(tests) > 1:
+            test = parse_tests(results.details["tests"])[index]
+            blocks.append(_Block("heading", names.test(test)))
+        alone = len(tested) == 1
+        shown = [("" if alone else item.model, item.shown()) for item in tested if item.shown()]
+        blocks += _metric_tables(shown, options)
+        for item in tested:
+            if item.per_column:
+                if not alone:
+                    blocks.append(_Block("heading", item.model))
+                blocks += _metric_tables(list(item.per_column.items()), options)
+    if not any(block.kind == "table" for block in blocks):
+        return None
+    return _Section("metrics", names.t["section_metrics"], blocks)
+
+
+def _outer_folds(source: ReportSource, options: ReportOptions) -> list[_Block]:
+    """What the inner search of a nested cross-validation chose in each outer fold."""
+    outer = source.results.details.get("outer")
+    if not outer or not isinstance(outer, list):
+        return []
+    names = _Names(options)
+    t = names.t
+    entries = cast("list[Mapping[str, Any]]", outer)
+    repeated = any(entry.get("repeat", 0) for entry in entries)
+    rows = [
+        [
+            str(entry["fold"] + 1),
+            *([str(entry["repeat"] + 1)] if repeated else []),
+            names.chain(str(entry.get("chain", ""))),
+            str(entry.get("n_lv", "")),
+            _number(entry.get("inner_rmsecv"), options),
+        ]
+        for entry in entries
+    ]
+    headers = [
+        t["col_fold"],
+        *([t["col_repeat"]] if repeated else []),
+        t["header_chain"],
+        t["col_n_lv"],
+        t["header_inner_error"],
+    ]
+    width = len(headers)
+    numeric = frozenset({width - 2, width - 1})
+    return [
+        _Block("heading", t["section_outer_folds"]),
+        _Block("table", headers=headers, rows=rows, numeric=numeric),
+    ]
+
+
+def _predictions(part: _Part, options: ReportOptions) -> list[_Block]:
+    predictions = part.source.results.predictions
+    if not predictions:
+        return []
+    names = _Names(options)
+    t = names.t
+    first = ["sample_id" if "sample_id" in predictions else "row_index", "fold"]
+    if "repeat" in predictions and np.unique(predictions["repeat"]).size > 1:
+        first.append("repeat")
+    first = [name for name in first if name in predictions]
+    skipped = {*first, "row_index", "sample_id", "repeat"}
+    if "outer" in part.source.results.details:
+        skipped.add("n_lv")  # the table of the outer folds has it
+    others = [name for name in predictions if name not in skipped]
+    total = min(len(column) for column in predictions.values())
+    shown = min(MAX_PREDICTION_ROWS, total)
+
+    def cell(name: str, index: int) -> str:
+        value = predictions[name][index]
+        if name in ("fold", "repeat"):
+            return str(int(value) + 1)  # as the app counts them
+        return _cell(value, options)
+
+    title = t["section_predictions"]
+    tested = _tested(part, names)[0]
+    if len(tested) > 1:
+        title = f"{title}: {tested[0].model}"
+    blocks = [_Block("heading", title)]
+    if shown < total:
+        blocks.append(_Block("text", t["showing_rows"].format(shown=shown, total=total)))
+    if len(others) > MAX_PREDICTION_COLUMNS:
+        text = t["showing_columns"]
+        blocks.append(_Block("text", text.format(shown=MAX_PREDICTION_COLUMNS, total=len(others))))
+    for group in _chunks(others[:MAX_PREDICTION_COLUMNS], TABLE_COLUMNS) or [[]]:
+        columns = [*first, *group]
+        numeric = frozenset(
+            index
+            for index, column in enumerate(columns)
+            if column not in ("fold", "repeat")
+            and np.issubdtype(np.asarray(predictions[column]).dtype, np.number)
+        )
+        rows = [[cell(column, index) for column in columns] for index in range(shown)]
+        headers = [t["col_sample"] if c == "sample_id" else names.column(c) for c in columns]
+        blocks.append(_Block("table", headers=headers, rows=rows, numeric=numeric))
+    return blocks
+
+
+def _repeat(parts: Sequence[_Part], options: ReportOptions) -> _Section:
+    """The exact record of one run: nothing here is rounded or left out."""
+    t = TEXT[options.language]
+    names = _Names(options)
+    source, run = parts[0].source, parts[0].source.run
     rows: list[tuple[str, str]] = []
     if options.include_versions:
         for key, label in (
@@ -450,144 +1038,57 @@ def _provenance(source: ReportSource, options: ReportOptions) -> _Section:
         ):
             if key in source.versions:
                 rows.append((label, source.versions[key]))
-    rows += [(t["label_project"], source.project_name), (t["label_run_id"], run.run_id)]
+    rows += [
+        (t["label_project"], source.project_name),
+        (t["label_pipeline"], source.pipeline_name),
+        (t["label_pipeline_id"], source.pipeline_id),
+        (t["label_revision"], str(source.revision)),
+        *(
+            (t["label_result"], f"{part.name} ({part.source.node_id})")
+            for part in parts
+            if part.with_results
+        ),
+        (t["label_run_id"], run.run_id),
+    ]
     if options.include_seed:
         rows.append((t["label_seed"], str(run.seed)))
     rows += [
         (t["label_started"], run.started_at or ""),
         (t["label_finished"], run.finished_at or ""),
         (t["label_cores"], str(run.cores_used)),
-        (t["label_pipeline"], source.pipeline_name),
-        (t["label_pipeline_id"], source.pipeline_id),
-        (t["label_revision"], str(source.revision)),
-        (t["label_node"], f"{source.node_label} ({source.node_id})"),
         (t["label_generated"], source.generated_at),
     ]
+    datasets = {item.result_key: item for part in parts for item in part.source.datasets}
     blocks = [
         _Block("table", rows=rows),
-        _Block("heading", t["label_dataset"]),
         _Block(
             "table",
-            headers=(t["header_dataset"], t["header_samples"], t["header_data_hash"]),
-            rows=[(item.name, str(item.n_samples), item.result_key) for item in source.datasets],
-            numeric=frozenset({1}),
+            headers=(t["header_dataset"], t["header_data_hash"]),
+            rows=[(item.name, item.result_key) for item in datasets.values()],
         ),
     ]
-    if options.include_settings and options.form == "full":
-        headers = [t["header_block"], t["header_version"], t["header_parameters"]]
-        steps = [[step.block_id, step.version, _params_text(step.params)] for step in source.steps]
-        if not options.include_versions:
-            for row in (headers, *steps):
-                del row[1]
-        blocks += [
-            _Block("heading", t["section_steps"]),
-            _Block("table", headers=headers, rows=steps),
-        ]
-    return _Section("provenance", t["section_provenance"], blocks)
-
-
-def _warnings(source: ReportSource, options: ReportOptions) -> list[_Block]:
-    """The warnings asked for. A data leak is always told (Quan): it makes the numbers wrong."""
-    texts = list(source.warnings) if options.include_warnings else []
-    if not source.results.leakage_safe:
-        texts.insert(0, TEXT[options.language]["leakage_warning"])
-    return [_Block("warning", text) for text in texts]
-
-
-def _results(source: ReportSource, options: ReportOptions) -> _Section:
-    t = TEXT[options.language]
-    results = source.results
-    blocks: list[_Block] = []
-    if results.y_unit:
-        blocks.append(_Block("text", f"{t['label_y_unit']}: {results.y_unit}"))
-    blocks += _warnings(source, options)
-    if results.metrics:
-        metrics = [(str(name), _number(value, options)) for name, value in results.metrics.items()]
-        blocks += [
-            _Block("heading", t["section_metrics"]),
-            _Block(
-                "table",
-                headers=(t["header_metric"], t["header_value"]),
-                rows=metrics,
-                numeric=frozenset({1}),
-            ),
-        ]
-    outer = results.details.get("outer")
-    if outer and isinstance(outer, list) and options.include_tables and options.form == "full":
-        columns = ("fold", "repeat", "chain", "n_lv")
-        folds = [
+    steps = _unique_steps(parts)
+    if options.include_settings and options.form == "full" and steps:
+        headers = [t["header_step"], t["header_version"], t["all_settings"]]
+        lines = [
             [
-                *(_cell(entry.get(name, ""), options) for name in columns),
-                _number(entry.get("inner_rmsecv"), options),
+                names.step(step),
+                f"{step.block_id} {step.version}",
+                "; ".join(
+                    f"{name}: {value}"
+                    for name, value in names.settings(step.block_id, step.params, changed=False)
+                ),
             ]
-            for entry in cast("list[Mapping[str, Any]]", outer)
+            for step in steps
         ]
-        blocks += [
-            _Block("heading", t["section_outer_folds"]),
-            _Block(
-                "table",
-                headers=[t[f"header_{name}"] for name in (*columns, "inner_rmsecv")],
-                rows=folds,
-                numeric=frozenset({0, 1, 3, 4}),
-            ),
-        ]
-    return _Section("results", t["section_results"], blocks)
+        if not options.include_versions:
+            for line in (headers, *lines):
+                del line[1]
+        blocks.append(_Block("table", headers=headers, rows=lines))
+    return _Section("repeat", t["section_repeat"], blocks)
 
 
-def _predictions(source: ReportSource, options: ReportOptions) -> _Section | None:
-    predictions = source.results.predictions
-    if not predictions:
-        return None
-    t = TEXT[options.language]
-    columns = list(predictions)[:12]
-    total = min(len(predictions[column]) for column in columns)
-    shown = min(MAX_PREDICTION_ROWS, total)
-    rows = [
-        [_cell(predictions[column][index], options) for column in columns] for index in range(shown)
-    ]
-    numeric = frozenset(
-        index
-        for index, column in enumerate(columns)
-        if np.issubdtype(np.asarray(predictions[column]).dtype, np.number)
-    )
-    blocks = [
-        _Block("text", t["showing_rows"].format(shown=shown, total=total)),
-        _Block("table", headers=[str(name) for name in columns], rows=rows, numeric=numeric),
-    ]
-    return _Section("predictions", t["section_predictions"], blocks)
-
-
-def _source_sections(
-    source: ReportSource, options: ReportOptions, *, with_results: bool, with_canvas: bool
-) -> list[_Section]:
-    t = TEXT[options.language]
-    full = options.form == "full"
-    if options.form == "methods_text":
-        blocks = _warnings(source, options) if with_results else []
-        text = _methods_paragraph(source, options, with_results=with_results)
-        return [_Section("methods", t["section_methods"], [*blocks, _Block("text", text)])]
-
-    sections = [_provenance(source, options)]
-    if with_canvas:
-        if source.canvas_png is None:
-            canvas = _Block("text", t["canvas_missing"])
-        elif source.canvas_png.startswith(PNG_SIGNATURE):
-            canvas = _Block("picture", t["canvas_alt"], data=source.canvas_png)
-        else:
-            raise ValueError("The picture of the canvas is not a PNG image")
-        sections.append(_Section("canvas", t["section_canvas"], [canvas]))
-    if with_results:
-        sections.append(_results(source, options))
-        plot = _plot(source.results, t) if options.include_plots else None
-        if plot is not None:
-            sections.append(_Section("plots", t["section_plots"], [plot]))
-        predictions = _predictions(source, options) if full and options.include_tables else None
-        if predictions is not None:
-            sections.append(predictions)
-    if full and options.include_methods_paragraph:
-        text = _methods_paragraph(source, options, with_results=with_results)
-        sections.append(_Section("methods", t["section_methods"], [_Block("text", text)]))
-    return sections
+_NOTE = re.compile(r",\n\s*note\s*=\s*\{.*\}(?=,?\n)")  # our own remarks in references.bib
 
 
 def _bibliography(keys: Sequence[str], options: ReportOptions) -> _Section:
@@ -597,43 +1098,93 @@ def _bibliography(keys: Sequence[str], options: ReportOptions) -> _Section:
     blocks = [
         _Block("list", items=[references.format_reference(ref) for ref in refs]),
         _Block("heading", t["section_bibtex"] if bibtex else t["section_ris"]),
-        _Block("code", references.to_bibtex(refs) if bibtex else references.to_ris(refs)),
+        _Block(
+            "code", _NOTE.sub("", references.to_bibtex(refs)) if bibtex else references.to_ris(refs)
+        ),
     ]
     return _Section("bibliography", t["section_bibliography"], blocks)
 
 
+def _titled(sections: Sequence[_Section], names: Sequence[str]) -> list[_Section]:
+    """Sections of the same kind told apart by a name, when there are several."""
+    if len(sections) < 2:
+        return list(sections)
+    return [
+        replace(section, id=f"{section.id}-{number}", title=f"{section.title}: {name}")
+        for number, (section, name) in enumerate(zip(sections, names, strict=True), start=1)
+    ]
+
+
+def _by[K](parts: Sequence[_Part], key: Callable[[ReportSource], K]) -> list[list[_Part]]:
+    groups: dict[K, list[_Part]] = {}
+    for part in parts:
+        groups.setdefault(key(part.source), []).append(part)
+    return list(groups.values())
+
+
 def _sections(
     source: ReportSource | Sequence[ReportSource], keys: Sequence[str], options: ReportOptions
-) -> list[_Section]:
-    """Everything the chosen range, form and contents put in the report, in order."""
+) -> _Report:
+    """Everything the chosen range, form and contents put in the report, the result first."""
     sources = [source] if isinstance(source, ReportSource) else list(source)
     parts = _in_scope(sources, options)
+    t = TEXT[options.language]
+    pipelines = _by(parts, lambda item: item.pipeline_id)
+    names = [
+        part.name if len(pipelines) == 1 else f"{part.source.pipeline_name}, {part.name}"
+        for part in parts
+    ]
+    parts = [replace(p, name=n) for p, n in zip(parts, _numbered_names(names), strict=True)]
+    results = [part for part in parts if part.with_results]
+    full = options.form == "full"
     sections: list[_Section] = []
-    drawn: set[str] = set()  # one canvas picture per pipeline
-    for number, (part, with_results) in enumerate(parts, start=1):
-        with_canvas = options.include_canvas_image and part.pipeline_id not in drawn
-        drawn.add(part.pipeline_id)
-        for section in _source_sections(
-            part, options, with_results=with_results, with_canvas=with_canvas
-        ):
-            if len(parts) == 1:
-                sections.append(section)
-                continue
-            title = f"{section.title}: {part.pipeline_name} / {part.node_label}"
-            sections.append(replace(section, id=f"{section.id}-{number}", title=title))
 
+    def add(kind: Callable[[_Part], _Section | None], chosen: Sequence[_Part]) -> None:
+        found = [(section, part.name) for part in chosen if (section := kind(part)) is not None]
+        sections.extend(_titled([s for s, _ in found], [name for _, name in found]))
+
+    def diagnostics(part: _Part) -> _Section | None:
+        blocks = [*_outer_folds(part.source, options), *_predictions(part, options)]
+        return _Section("diagnostics", t["section_diagnostics"], blocks) if blocks else None
+
+    def methods(part: _Part) -> _Section:
+        text = _methods_paragraph(part.source, options, with_results=part.with_results)
+        blocks = [_Block("text", text)]
+        if options.form == "methods_text" and part.with_results:
+            blocks = [*_leak(part.source, options), *blocks, *_warnings(part.source, options)]
+        return _Section("methods", t["section_methods"], blocks)
+
+    if options.form != "methods_text":
+        add(lambda part: _results(part, options), results)
+        sections.append(_data(parts, options))
+        if full or options.include_canvas_image:
+            groups = _by(parts, lambda item: item.pipeline_id)
+            titles = [group[0].source.pipeline_name for group in groups]
+            sections += _titled([_steps(group, options) for group in groups], titles)
+    if full:
+        add(lambda part: _metrics(part, options), results)
+        if options.include_tables:
+            add(diagnostics, results)
+    if options.form == "methods_text" or (full and options.include_methods_paragraph):
+        add(methods, parts)
     if options.include_bibliography and options.form != "summary":
         if options.selects_blocks or len(parts) < len(sources):
             registry = default_registry()
             cited = {
                 key
-                for part, _ in parts
-                for step in part.steps
+                for part in parts
+                for step in part.source.steps
                 for key in _step_references(step.block_id, step.params, registry)
             }
             keys = [key for key in keys if key in cited]
         sections.append(_bibliography(keys, options))
-    return sections
+    if options.form != "methods_text":
+        groups = _by(parts, lambda item: (item.pipeline_id, item.run.run_id))
+        titles = [group[0].source.pipeline_name for group in groups]
+        sections += _titled([_repeat(group, options) for group in groups], titles)
+    first = parts[0].source
+    byline = t["title"].format(date=_date(first.generated_at, options.language))
+    return _Report(first.project_name, byline, sections)
 
 
 def _text_options(options: ReportOptions) -> ReportOptions:
@@ -646,6 +1197,11 @@ def _text_options(options: ReportOptions) -> ReportOptions:
             "include_bibliography": options.include_bibliography and options.form == "methods_text",
         }
     )
+
+
+def _is_long(cell: str) -> bool:
+    """A word, such as a hash, that must be cut for the table to fit the page."""
+    return max(map(len, cell.split()), default=0) > 20
 
 
 def _data_uri(block: _Block) -> str:
@@ -666,11 +1222,14 @@ def render_report(
     environment = Environment(
         autoescape=True, undefined=StrictUndefined, trim_blocks=True, lstrip_blocks=True
     )
+    report = _sections(source, keys, options)
     return environment.from_string(TEMPLATE).render(
         lang=options.language,
-        t=TEXT[options.language],
-        sections=_sections(source, keys, options),
+        title=report.title,
+        byline=report.byline,
+        sections=report.sections,
         data_uri=_data_uri,
+        is_long=_is_long,
     )
 
 
@@ -716,8 +1275,9 @@ def render_markdown(
     if folder in ("", ".", "..") or PurePath(folder).name != folder:
         raise ValueError(f"The picture folder must be a plain folder name, not {folder!r}")
     pictures: dict[str, bytes] = {}
-    out = [f"# {_md(TEXT[options.language]['title'])}"]
-    for section in _sections(source, keys, options):
+    report = _sections(source, keys, options)
+    out = [f"# {_md(report.title)}", _md(report.byline)]
+    for section in report.sections:
         out.append(f"## {_md(section.title)}")
         for block in section.blocks:
             match block.kind:
@@ -770,8 +1330,9 @@ def render_text(
     source: ReportSource | Sequence[ReportSource], keys: Sequence[str], options: ReportOptions
 ) -> str:
     """A plain-text report: tables, key numbers and warnings (prose only as ``methods_text``)."""
-    out = [_underlined(TEXT[options.language]["title"], "=")]
-    for section in _sections(source, keys, _text_options(options)):
+    report = _sections(source, keys, _text_options(options))
+    out = [_underlined(report.title, "="), report.byline]
+    for section in report.sections:
         out.append(_underlined(section.title, "-"))
         for block in section.blocks:
             if block.kind == "table":
