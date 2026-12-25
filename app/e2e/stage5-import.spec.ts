@@ -213,14 +213,14 @@ test("the table edits the roles, and its spectral columns fold into sparklines",
 
     const summary = panel.getByTestId("import-summary");
     const withOctane =
-      "60 samples, 401 variables from 900 to 1700 nm. Reference value (Y): octane.";
+      "60 samples, 401 variables from 900 to 1700 nm. Reference value (Y): octane. 0 missing";
     await expect(summary).toHaveText(withOctane);
     await expect(submit(panel)).toHaveText("Import 60 samples");
     const octane = panel.getByRole("combobox", { name: "octane" });
     await expect(octane).toHaveValue("y");
     await octane.selectOption({ label: "Metadata" });
     await expect(octane).toHaveValue("info");
-    await expect(summary).toHaveText("60 samples, 401 variables from 900 to 1700 nm.");
+    await expect(summary).toHaveText("60 samples, 401 variables from 900 to 1700 nm. 0 missing");
     await octane.selectOption({ label: "Reference value (Y)" });
     await expect(summary).toHaveText(withOctane);
     await octane.selectOption({ label: "Metadata" });
@@ -265,7 +265,8 @@ test("the reading rules show what was found and read the file again", async () =
     const path = await writeHarvest(folder, { delimiter: ";", decimal: "," });
     const panel = await openImport(app, window, path);
     const summary = panel.getByTestId("import-summary");
-    const whole = "24 samples, 31 variables from 900 to 1200 nm. Reference value (Y): protein.";
+    const whole =
+      "24 samples, 31 variables from 900 to 1200 nm. Reference value (Y): protein. 0 missing";
     await expect(summary).toHaveText(whole);
 
     const rules = panel.getByRole("region", { name: "Reading options" });
