@@ -80,7 +80,7 @@ VALIDATION_SEARCH_PARALLEL_ONLY = "VALIDATION_SEARCH_PARALLEL_ONLY"
 @dataclass(frozen=True)
 class GridSearchParams(CVParams):
     search_space: SearchSpace = Param(DEFAULT_SEARCH_SPACE)  # noqa: RUF009 (frozen value)
-    n_jobs: int = Param(-10, constraint="n_jobs != 0")
+    n_jobs: int = Param(-10, constraint="n_jobs != 0", advanced=True)
 
 
 def effective_jobs(n_jobs: int, cpu_count: int) -> int:

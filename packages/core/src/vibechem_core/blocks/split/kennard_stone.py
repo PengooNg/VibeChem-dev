@@ -216,7 +216,9 @@ def farthest(
             return vibechem_native.ks_farthest(*_kernel_inputs(gram, Y, n), *scale)
         # C++ exceptions arrive as these; the reference gives the same value up to rounding
         except (RuntimeError, ValueError, TypeError) as exc:
-            logger.warning("native ks_farthest failed, using the NumPy reference: %r", exc)
+            logger.warning(
+                "native ks_farthest failed, using the NumPy reference: %r", exc, exc_info=True
+            )
     return _farthest_numpy(rows, n)
 
 
@@ -296,7 +298,9 @@ def ks_select(
             return vibechem_native.ks_order(*inputs, first, n_select, tie=tol), "native"
         # C++ exceptions arrive as these; the reference gives the same order up to rounding
         except (RuntimeError, ValueError, TypeError) as exc:
-            logger.warning("native Kennard-Stone failed, using the NumPy reference: %r", exc)
+            logger.warning(
+                "native Kennard-Stone failed, using the NumPy reference: %r", exc, exc_info=True
+            )
     return ks_order(rows, to_mean, start, p)[:n_select], "numpy"
 
 

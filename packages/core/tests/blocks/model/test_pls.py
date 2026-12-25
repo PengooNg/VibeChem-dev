@@ -13,6 +13,7 @@ import numpy as np
 import pytest
 from sklearn.cross_decomposition import PLSRegression  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 
+import vibechem_core.blocks.model.pls as pls_module
 from vibechem_core.block import (
     BLOCK_INPUT_AXIS_MISMATCH,
     BLOCK_INPUT_REQUIREMENT_MISSING,
@@ -284,6 +285,11 @@ def test_errors(algorithm: str) -> None:
         PLS().fit(make_dataset(X, np.ones(6)), params(n_components=2, algorithm=algorithm))
     assert constant.value.code == BLOCK_CONSTANT_RESPONSE
 
+    # R33: constant X must raise coded BLOCK_PARAM_INVALID for both SIMPLS and NIPALS
+    with pytest.raises(ParamError) as constant_x:
+        PLS().fit(make_dataset(np.ones((6, 4)), y), params(n_components=2, algorithm=algorithm))
+    assert constant_x.value.code == BLOCK_PARAM_INVALID
+
     no_y = SpectralDataset(X, data.axis, signal_unit="absorbance", sample_ids=data.sample_ids,
                            row_index=data.row_index, source_id="ds_test")  # fmt: skip
     with pytest.raises(BlockInputError) as missing:
@@ -460,6 +466,19 @@ def test_simpls_stops_when_no_covariance_is_left() -> None:
     sweep = predict_sweep(state, data)
     iterative(sweep[4], sweep[2], "components 3, 4 add nothing")
     assert np.isfinite(vip(state)).all()
+
+
+def test_nipals_non_convergence_warns_block_solver_not_converged(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # R31/R49: scikit-learn ConvergenceWarning in NIPALS PLS2 becomes coded
+    # BLOCK_SOLVER_NOT_CONVERGED so the engine surfaces it on the node.
+    X, y = random_data(20, 6, 3, seed=21)
+    monkeypatch.setattr(pls_module, "_NIPALS_MAX_ITER", 1)
+    with pytest.warns(VibeChemWarning) as caught:
+        PLS().fit(make_dataset(X, y), params(n_components=3, algorithm="nipals"))
+    codes = [w.message.code for w in caught if isinstance(w.message, VibeChemWarning)]
+    assert "BLOCK_SOLVER_NOT_CONVERGED" in codes
 
 
 def test_simpls_warns_when_scores_lose_orthogonality(

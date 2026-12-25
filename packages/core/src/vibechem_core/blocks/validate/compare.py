@@ -51,10 +51,10 @@ VALIDATION_REPLICATES_MISMATCH = "VALIDATION_REPLICATES_MISMATCH"
 
 @dataclass(frozen=True)
 class ModelComparisonParams:
-    y_column: str = Param("")
+    y_column: str = Param("", control="column_picker")
     alpha: float = Param(0.05, min=1e-6, max=0.5)
     n_perm: int = Param(9999, min=99, max=100000)
-    seed: int = Param(0, min=0)
+    seed: int = Param(0, min=0, advanced=True)
 
 
 def _resolve_y_column(results: Sequence[Results], requested: str) -> str:

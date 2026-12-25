@@ -28,6 +28,10 @@ Only the points a method flags change; every other point is returned exactly as 
 signal jumps at both ends and is quiet just outside, while the flanks of a real band keep
 rising. A band only about 3 channels wide at half height can still look like a 5-channel
 spike; ``max_width = 3`` keeps it.
+
+``coca_lopez`` with ``prominence = 0`` (automatic) takes only peaks that stand out by at least 7
+times the noise of their own spectrum; a typed prominence is used as it is. In values rounded so
+coarsely that no noise can be measured, a peak of one or two rounding steps is not a spike.
 """
 
 from __future__ import annotations
@@ -45,6 +49,7 @@ METHODS = ("whitaker_hayes", "coca_lopez")
 _MAD_SCALE = 0.6745  # modified z-score: 0.6745 (d - median) / MAD (Iglewicz & Hoaglin)
 _EDGE_RATIO = 1 / 3  # a spike edge is at least 3 times steeper than the step just outside it
 _EXTENT_REL_HEIGHT = 0.8  # Coca-Lopez: the spike covers its peak down to 80 % of its height
+_AUTO_PROMINENCE = 7.0  # Coca-Lopez, prominence = 0: this many noise SDs of the spectrum
 
 
 @dataclass(frozen=True)
@@ -56,7 +61,6 @@ class DespikeParams:
         7.0,
         min=0.1,
         visible_if=("method", ("whitaker_hayes",)),
-        unit="modified z",
         essential=True,
         control="slider",
         preview=True,
@@ -97,7 +101,7 @@ class DespikeParams:
 
 class Despike(Block):
     block_id = "preprocess.despike"
-    version = "1.1.0"  # max_width: wider spikes go, sharp real bands are not clipped (T10)
+    version = "1.2.0"  # Coca-Lopez default prominence=0 uses 7 * per-spectrum noise SD (audit 2)
     icon = "glyph-despike"
     references = ("whitaker2018despike", "cocalopez2024spike")
     fitted = False
@@ -176,13 +180,41 @@ def _whitaker_hayes_flags(
     return flagged
 
 
+def _noise_sd(row: NDArray[np.float64]) -> float:
+    """1.4826 MAD(second differences) / sqrt(6): bands and slopes nearly cancel in second
+    differences, and white noise of SD s gives them the SD sqrt(1 + 4 + 1) s."""
+    if row.size < 3:
+        return 0.0
+    d = np.diff(row, 2)
+    return 1.4826 * float(np.median(np.abs(d - np.median(d)))) / 6.0**0.5
+
+
+def _auto_prominence(row: NDArray[np.float64]) -> float:
+    """7 times the noise; without measurable noise 2.5 rounding steps (Quan 2026-12-25): rounded
+    noise goes one step up and one down, so its peaks are up to two steps high, and 7 times the
+    largest noise that rounding hides (0.36 steps) is 2.5 steps.
+
+    The step is the smallest change between neighbours, when it occurs more often than a few
+    spikes on an otherwise flat line would make it."""
+    if noise := _noise_sd(row):
+        return _AUTO_PROMINENCE * noise
+    change = np.abs(np.diff(row))
+    change = change[change > 1e-9 * np.ptp(row)]  # not the last digit of a float
+    if change.size == 0:
+        return 0.0
+    step = float(change.min())
+    return 2.5 * step if np.count_nonzero(change < 1.5 * step) > 4 else 0.0
+
+
 def _coca_lopez_flags(
     row: NDArray[np.float64], axis: NDArray[np.float64], params: DespikeParams
 ) -> NDArray[np.bool_]:
     flagged = np.zeros(row.size, dtype=bool)
-    # Step 1: Peaks (local maxima), optionally with a minimum prominence
+    # Step 1: Peaks (local maxima) with a minimum prominence: the typed one, or at 0 automatically
+    # from the noise of this spectrum
+    min_prominence = params.prominence or _auto_prominence(row)
     peaks: NDArray[np.intp]
-    peaks, _ = find_peaks(row, prominence=params.prominence if params.prominence > 0 else None)  # type: ignore[assignment, call-overload]
+    peaks, _ = find_peaks(row, prominence=min_prominence)  # type: ignore[assignment, call-overload]
     if peaks.size == 0:  # type: ignore[attr-defined]
         return flagged
 

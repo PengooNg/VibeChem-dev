@@ -64,6 +64,10 @@ BLOCK_PLS_COMPONENTS_CAPPED = "BLOCK_PLS_COMPONENTS_CAPPED"
 BLOCK_PLS_EQUIVALENT_MLR = "BLOCK_PLS_EQUIVALENT_MLR"
 # Warning: SIMPLS scores lost orthogonality from LV ``n_components`` on (``max_deviation``).
 BLOCK_PLS_PRECISION_LOST = "BLOCK_PLS_PRECISION_LOST"
+# Warning code defined in ``core/blocks/model/lasso.py`` (DATA_MODEL.md §7); also raised by
+# NIPALS PLS2 when the power method hits ``_NIPALS_MAX_ITER`` (R31, R49).
+_BLOCK_SOLVER_NOT_CONVERGED = "BLOCK_SOLVER_NOT_CONVERGED"
+_NIPALS_MAX_ITER = 10_000
 
 # State array name -> PLSRegression attribute (the means and SDs are private in 1.9.1).
 _FITTED_ATTRIBUTES = {
@@ -171,11 +175,25 @@ class PLS(Block):
         else:
             # tol bounds the squared change of w: 1e-20 is |dw| < 1e-10 (1e-06 stopped PLS2 early, #60)
             from sklearn.cross_decomposition import PLSRegression  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+            from sklearn.exceptions import ConvergenceWarning  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs]
 
             pls: Any = PLSRegression(
-                n_components=n_lv, scale=params.scale, max_iter=10_000, tol=1e-20
+                n_components=n_lv, scale=params.scale, max_iter=_NIPALS_MAX_ITER, tol=1e-20
             )
-            pls.fit(X, Y)
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                pls.fit(X, Y)
+            not_converged = False
+            for record in caught:
+                if issubclass(record.category, ConvergenceWarning):
+                    not_converged = True
+                else:
+                    warnings.warn(record.message, record.category, stacklevel=2)
+            if not_converged:
+                warnings.warn(
+                    VibeChemWarning(_BLOCK_SOLVER_NOT_CONVERGED, {"max_iter": _NIPALS_MAX_ITER}),
+                    stacklevel=2,
+                )
             fit = {
                 name: np.asarray(getattr(pls, attribute), dtype=np.float64)
                 for name, attribute in _FITTED_ATTRIBUTES.items()
@@ -218,12 +236,22 @@ class PLS(Block):
         y_transform: State | None = None,  # noqa: ARG002  (its arrays are in the state)
         y: SpectralDataset | Table | None = None,  # noqa: ARG002  (only fit needs targets)
     ) -> dict[str, NDArray[Any]]:
-        X = _checked_X(spectra, state)
-        a = state.arrays
+        if "classes" in state.values or "coefficients" not in state.arrays:
+            raise BlockInputError(
+                BLOCK_INPUT_REQUIREMENT_MISSING,
+                {"port_id": "state", "requirement": self.block_id},
+            )
+        return predict_linear(spectra, state)
 
-        # Step 4: y = y_mean + (x - x_mean) B, then back to original Y units
-        y_pred = _to_original_units(state, a["y_mean"] + (X - a["x_mean"]) @ a["coefficients"])
-        return _table(spectra, state, y_pred)
+
+def predict_linear(spectra: SpectralDataset, state: State) -> dict[str, NDArray[Any]]:
+    """Apply any linear regression/PLS state: y = y_mean + (x - x_mean) B in original units."""
+    X = _checked_X(spectra, state)
+    a = state.arrays
+
+    # Step 4: y = y_mean + (x - x_mean) B, then back to original Y units
+    y_pred = _to_original_units(state, a["y_mean"] + (X - a["x_mean"]) @ a["coefficients"])
+    return _table(spectra, state, y_pred)
 
 
 def predict_sweep(state: State, spectra: SpectralDataset) -> NDArray[np.float64]:
@@ -329,7 +357,13 @@ def truncate(state: State, n_lv: int) -> State:
         a[name] = a[name][..., :n_lv]
     a["coefficients"] = (a["rotations"] @ a["y_loadings"].T) * a["y_std"] / a["x_std"][:, None]
     values = {**state.values, "n_components": n_lv, "n_components_mode": "fixed"}
-    return State(values, a, fitted_rows=state.fitted_rows)
+    return State(
+        values,
+        a,
+        fitted_rows=state.fitted_rows,
+        block_id=state.block_id,
+        block_version=state.block_version,
+    )
 
 
 def vip(state: State, n_lv: int | None = None) -> NDArray[np.float64]:

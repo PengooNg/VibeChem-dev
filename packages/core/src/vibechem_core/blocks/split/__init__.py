@@ -11,6 +11,7 @@ Every split block selects whole sampling units: with ``group_aware`` and
 from __future__ import annotations
 
 import math
+import warnings
 from dataclasses import dataclass, replace
 from typing import Protocol, TypedDict, cast
 
@@ -23,18 +24,18 @@ from vibechem_core.block import (
     Param,
     port,
 )
+from vibechem_core.block import BLOCK_MISSING_VALUES as BLOCK_MISSING_VALUES  # re-exported
 from vibechem_core.blocks import group_codes
 from vibechem_core.data import Fold, FoldSet, SpectralDataset
-from vibechem_core.errors import BlockInputError, ParamError
+from vibechem_core.errors import BlockInputError, ParamError, VibeChemWarning
 
-# A split input still holds NaN (only possible through direct API calls: the engine
-# removes such rows where the data enters the pipeline, METHODS.md N1).
-BLOCK_MISSING_VALUES = "BLOCK_MISSING_VALUES"
 # SPXY: all responses are equal, so the y term of the distance is undefined (METHODS.md N13).
 BLOCK_CONSTANT_RESPONSE = "BLOCK_CONSTANT_RESPONSE"
 # Warning: stratified random split found strata with fewer than 2 units; they go to
 # training (METHODS.md#random-split).
 BLOCK_SPLIT_STRATUM_TOO_SMALL = "BLOCK_SPLIT_STRATUM_TOO_SMALL"
+# Warning: a hold-out split put spectra of one sample group on both sides (DATA_MODEL.md §7, R25).
+VALIDATION_GROUPS_IGNORED = "VALIDATION_GROUPS_IGNORED"
 
 # ``group_column`` items that name ``spectra.group_ids`` (a metadata column of that name wins).
 REPLICATE_COLUMNS = ("__replicate__", "group_ids")
@@ -178,7 +179,7 @@ def row_group_labels(spectra: SpectralDataset, group_by: str, group_column: str)
     labels, requirement = (
         (spectra.classes, "classes") if group_by == "classes" else (spectra.group_ids, "groups")
     )
-    if labels is None or "" in labels:
+    if labels is None or any(not label.strip() for label in labels):
         raise BlockInputError(
             BLOCK_INPUT_REQUIREMENT_MISSING, {"port_id": "spectra", "requirement": requirement}
         )
@@ -211,6 +212,14 @@ def holdout_mask(
         groups_respected=groups_respected,
         seed=seed,
     )
+    # Only when a group really is on both sides: one spectrum per sample cannot leak
+    if not groups_respected and not groups_intact(spectra, is_test):
+        warnings.warn(
+            VibeChemWarning(
+                VALIDATION_GROUPS_IGNORED, {"n_groups": len(set(spectra.group_ids or ()))}
+            ),
+            stacklevel=3,
+        )
 
     def part(positions: NDArray[np.intp], name: str) -> SpectralDataset:
         sub = spectra.subset(positions)

@@ -63,7 +63,7 @@ class FoldParams:
 @dataclass(frozen=True)
 class ShuffledFoldParams(FoldParams):
     shuffle: bool = Param(True)
-    seed: int = Param(0, min=0, visible_if=("shuffle", (True,)))
+    seed: int = Param(0, min=0, advanced=True, visible_if=("shuffle", (True,)))
 
 
 @dataclass(frozen=True)
@@ -75,7 +75,7 @@ class GroupKFoldParams(ShuffledFoldParams):
 @dataclass(frozen=True)
 class RepeatedKFoldParams(FoldParams):
     repeats: int = Param(5, min=1)
-    seed: int = Param(0, min=0)
+    seed: int = Param(0, min=0, advanced=True)
 
 
 @dataclass(frozen=True)
@@ -87,7 +87,7 @@ class MonteCarloParams:
     group_aware: bool = Param(True)
     group_by: str = Param("group_ids", choices=GROUP_BY)
     group_column: str = Param("", visible_if=("group_by", ("metadata",)))
-    seed: int = Param(0, min=0)
+    seed: int = Param(0, min=0, advanced=True)
 
 
 def _check_k(k: int, n_units: int) -> None:
@@ -168,6 +168,7 @@ class KFold(Block):
 
     block_id = "validate.kfold"
     version = "1.0.1"
+    results_version = "1.0.0"  # 1.0.1 changed a warning only
     icon = "glyph-kfold"
     references = ("stone1974cv", "pedregosa2011sklearn")
     fitted = False
@@ -202,6 +203,7 @@ class VenetianBlinds(Block):
 
     block_id = "validate.venetian_blinds"
     version = "1.0.1"
+    results_version = "1.0.0"  # 1.0.1 changed a warning only
     icon = "glyph-venetian-blinds"
     references = ("eigenvector_cv",)
     fitted = False
@@ -224,6 +226,7 @@ class ContiguousBlocks(Block):
 
     block_id = "validate.contiguous_blocks"
     version = "1.0.1"
+    results_version = "1.0.0"  # 1.0.1 changed a warning only
     icon = "glyph-contiguous-blocks"
     references = ("eigenvector_cv",)
     fitted = False
@@ -259,6 +262,13 @@ class LeaveOneOut(Block):
     def apply(self, spectra: SpectralDataset, params: NoParams) -> FoldSet:  # noqa: ARG002
         n = spectra.n_samples
         groups = None if spectra.group_ids is None else group_codes(spectra)
+        n_units = n if groups is None else int(groups.max()) + 1
+        if n_units < 2:
+            constraint = "at least 2 groups" if groups is not None else "n_samples >= 2"
+            raise ParamError(
+                BLOCK_PARAM_INVALID,
+                {"param_id": "spectra", "reason": "constraint", "constraint": constraint},
+            )
 
         # Step 1: One fold per row, or with groups one fold per group (groups in
         # sorted label order)
@@ -277,6 +287,7 @@ class RepeatedKFold(Block):
 
     block_id = "validate.repeated_kfold"
     version = "1.0.1"
+    results_version = "1.0.0"  # 1.0.1 changed a warning only
     icon = "glyph-repeated-kfold"
     references = ("pedregosa2011sklearn",)
     fitted = False
@@ -309,6 +320,7 @@ class GroupKFold(Block):
 
     block_id = "validate.group_kfold"
     version = "1.1.0"
+    results_version = "1.0.0"  # later versions added groupings and changed a warning
     icon = "glyph-group-kfold"
     references = ("esbensen2010validation", "pedregosa2011sklearn")
     fitted = False
@@ -349,6 +361,7 @@ class MonteCarloCV(Block):
 
     block_id = "validate.monte_carlo"
     version = "1.1.1"
+    results_version = "1.0.0"  # later versions added groupings and changed a warning
     icon = "glyph-monte-carlo"
     references = ("xu2001mccv", "esbensen2010validation", "pedregosa2011sklearn")
     fitted = False

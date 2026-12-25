@@ -107,7 +107,13 @@ class GroupTestsParams:
         visible_if=("test", ("ttest_1samp", "ttest_ind", "ttest_paired")),
         preview=True,
     )
-    ss_type: int = Param(2, choices=(1, 2, 3), visible_if=("test", ("anova_twoway",)), preview=True)
+    ss_type: int = Param(
+        2,
+        choices=(1, 2, 3),
+        visible_if=("test", ("anova_twoway",)),
+        control="segmented",
+        preview=True,
+    )
     tukey_hsd: bool = Param(
         True, visible_if=("test", ("anova_oneway", "anova_twoway")), preview=True
     )

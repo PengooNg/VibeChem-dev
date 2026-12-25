@@ -130,6 +130,7 @@ def _factor_labels(spectra: SpectralDataset, filter_column: str) -> list[str]:
 class Select(Block):
     block_id = "data.select"
     version = "1.1.0"  # Factor filter
+    results_version = "1.0.0"  # 1.1.0 added the Factor filter
     icon = "glyph-select"
     fitted = False
     inputs = (port("spectra", "Spectra"),)

@@ -37,7 +37,7 @@ def class_data(
     spectra: SpectralDataset, *, min_per_class: int | None = None
 ) -> tuple[NDArray[np.float64], NDArray[np.int64], list[str], NDArray[np.str_]]:
     """Checked X, class codes, sorted class names and raw labels for a classifier fit."""
-    if spectra.classes is None:
+    if spectra.classes is None or any(not c.strip() for c in spectra.classes):
         raise BlockInputError(
             BLOCK_INPUT_REQUIREMENT_MISSING, {"port_id": "spectra", "requirement": "classes"}
         )
@@ -337,4 +337,10 @@ def truncate_classifier(state: State, n_lv: int) -> State:
     a["loadings"] = a["loadings"][:, :n_lv]
     a["sweep_coef"] = a["sweep_coef"][:n_lv, :, :n_lv]
     a["sweep_intercept"] = a["sweep_intercept"][:n_lv, :]
-    return State({**state.values, "n_components": n_lv}, a, fitted_rows=state.fitted_rows)
+    return State(
+        {**state.values, "n_components": n_lv},
+        a,
+        fitted_rows=state.fitted_rows,
+        block_id=state.block_id,
+        block_version=state.block_version,
+    )

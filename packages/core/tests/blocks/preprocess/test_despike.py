@@ -130,9 +130,87 @@ def test_whitaker_hayes_never_flags_the_first_or_last_point() -> None:
     assert np.array_equal(run(X, method="whitaker_hayes").X, X)
 
 
+def test_coca_lopez_auto_prominence_leaves_pure_noise_quiet_and_catches_spikes() -> None:
+    # Default prominence = 0 uses 7 * each spectrum's own noise (MAD of second differences):
+    # pure noise changes << 1% of points, while >=10x-noise spikes are still removed.
+    rng = np.random.default_rng(42)
+    n, p = 100, 400
+    axis = np.arange(p, dtype=np.float64)
+    noise = rng.normal(0.0, 1.0, size=(n, p))
+
+    clean_out = run(noise, axis, method="coca_lopez", width=5.0).X
+    changed_rate = float(np.count_nonzero(clean_out != noise)) / noise.size
+    assert changed_rate < 0.005, f"expected <0.5% changed on pure noise, got {changed_rate:.4%}"
+
+    spiked = noise.copy()
+    spiked[:, 200] += 10.0  # 10x noise spike
+    repaired = run(spiked, axis, method="coca_lopez", width=5.0).X
+    detected_rate = float(np.count_nonzero(np.abs(repaired[:, 200] - noise[:, 200]) < 4.0)) / n
+    assert detected_rate >= 0.95, f"expected >=95% spike detection, got {detected_rate:.2%}"
+
+
+def test_coca_lopez_auto_prominence_is_seven_times_the_second_difference_noise() -> None:
+    # Hand formula (Quan 2026-12-25): 7 * 1.4826 * MAD(second differences) / sqrt(6), on steep
+    # bands, whose slope a first-difference estimate would count as noise
+    rng = np.random.default_rng(3)
+    axis = np.arange(600, dtype=np.float64)
+    bands = 100.0 * np.sin(axis / 12.0)
+    X = bands + rng.normal(size=(20, 600))
+    spikes = rng.integers(5, 595, size=(20, 12))
+    np.put_along_axis(X, spikes, np.take_along_axis(X, spikes, 1) + rng.uniform(5, 25, (20, 12)), 1)
+    for row in X:
+        d = np.diff(row, 2)
+        noise = float(1.4826 * np.median(np.abs(d - np.median(d))) / np.sqrt(6.0))
+        assert 0.8 < noise < 1.5  # the true noise SD is 1; the bands do not inflate it
+        auto = run(row, axis, method="coca_lopez", width=5.0).X
+        typed = run(row, axis, method="coca_lopez", width=5.0, prominence=7.0 * noise).X
+        assert np.array_equal(auto, typed)
+
+
+def test_coca_lopez_auto_prominence_on_spectra_without_measurable_noise() -> None:
+    kw: dict[str, Any] = {"method": "coca_lopez", "width": 5.0}
+    axis = np.arange(50, dtype=np.float64)
+    flat = np.full(50, 3.0)
+    assert np.array_equal(run(flat, axis, **kw).X[0], flat)
+    # more than half of the second differences are equal (MAD = 0): no lower limit
+    spiked = flat.copy()
+    spiked[20] += 1.0
+    assert np.array_equal(run(spiked, axis, **kw).X[0], flat)
+    # noise is estimated per spectrum: a noisy neighbour does not hide the small spike
+    noisy = np.random.default_rng(0).normal(scale=100.0, size=50)
+    assert np.array_equal(run([spiked, noisy], axis, **kw).X[0], flat)
+    for n in (1, 2, 3):
+        short = np.arange(n, dtype=np.float64)
+        assert np.array_equal(run(short, axis[:n], **kw).X[0], short)
+
+
+def test_coca_lopez_takes_no_rounding_step_for_a_spike() -> None:
+    # Noise of 0.3 rounding steps: most neighbours are equal, so no noise can be measured
+    rng = np.random.default_rng(11)
+    axis = np.arange(400, dtype=np.float64)
+    X = 0.5 + 0.01 * np.round(rng.normal(scale=0.3, size=(50, 400)))
+    kw: dict[str, Any] = {"method": "coca_lopez", "width": 5.0}
+    assert np.mean(run(X, axis, **kw).X != X) < 0.002  # 13 % without the rule
+    spiked = X.copy()
+    spiked[:, 200] = 0.5 + 0.01 * 5
+    assert (run(spiked, axis, **kw).X[:, 200] < 0.5 + 0.01 * 2.5).all()  # five steps are a spike
+
+
+def test_coca_lopez_explicit_prominence_is_unchanged() -> None:
+    # A small explicit positive prominence still overrides the automatic 7x-noise floor
+    rng = np.random.default_rng(7)
+    axis = np.arange(100, dtype=np.float64)
+    row = rng.normal(0.0, 1.0, size=(1, 100))
+    auto_out = run(row, axis, method="coca_lopez", width=5.0, prominence=0.0).X
+    low_out = run(row, axis, method="coca_lopez", width=5.0, prominence=0.5).X
+    assert int(np.count_nonzero(auto_out != row)) < 5
+    assert int(np.count_nonzero(low_out != row)) > 20
+
+
 def test_metadata_and_defaults() -> None:
     meta = Despike.metadata()
     assert meta.fitted is False
+    assert meta.version == "1.2.0"
     entries = {p["param_id"]: p for p in meta.to_detail_dict()["params"]}  # type: ignore[union-attr]
     assert entries["method"]["default"] == "whitaker_hayes"
     assert entries["threshold"]["default"] == 7.0

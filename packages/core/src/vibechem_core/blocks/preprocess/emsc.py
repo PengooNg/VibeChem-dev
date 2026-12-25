@@ -48,7 +48,7 @@ from vibechem_core.errors import BlockInputError, ErrorParam, ParamError
 
 @dataclass(frozen=True)
 class EMSCParams:
-    order: int = Param(2, min=0, essential=True, control="slider", preview=True)
+    order: int = Param(2, min=0, essential=True, control="segmented", preview=True)
     scaling: bool = Param(True, essential=True, preview=True)
 
 

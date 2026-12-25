@@ -51,7 +51,7 @@ _MINIMUM = {"sep": 20, "bias": 10}  # samples ISO 12099 asks for (METHODS.md#reg
 
 @dataclass(frozen=True)
 class ISO12099Params:
-    y_column: str = Param("")
+    y_column: str = Param("", control="column_picker")
     alpha: float = Param(0.05, min=1e-6, max=0.5)
 
 

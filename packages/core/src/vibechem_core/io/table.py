@@ -386,25 +386,60 @@ def _decode(content: bytes, encoding: str | None) -> tuple[str, str]:
     return text.removeprefix("\ufeff").replace("\r\n", "\n").replace("\r", "\n"), encoding
 
 
+def _is_comment(line: str, prefixes: tuple[str, ...]) -> bool:
+    stripped = line.lstrip()
+    return any(stripped.startswith(p) for p in prefixes)
+
+
 def _text_rows(
     text: str, delimiter: str | None, header_row: int
 ) -> tuple[list[list[str]], str | None]:
     """Data lines of a text file split into cells; returns the delimiter used, which is
-    looked for from line ``header_row`` on."""
+    looked for from line ``header_row`` on.
+
+    Leading ``#`` lines (and ``;`` lines unless ``;`` is the delimiter) are skipped as
+    comments; after the first non-comment line, a line starting with ``#`` or ``;`` is kept
+    as a data row when it splits into the table's column count and text follows the mark at once
+    (the sample ID ``#001``, R44); ``# text`` and single-field comments (e.g. Bruker ``.dpt``)
+    are still dropped.
+    """
     # Split on line ends only: str.splitlines() would also break at form feeds etc.
-    lines = [s for s in text.split("\n") if s.strip() and not s.lstrip().startswith("#")]
-    if delimiter is None and lines:
-        data = [line for line in lines if not line.lstrip().startswith(";")]
-        data = (data or lines)[header_row - 1 :] or lines
-        delimiter = _file_delimiter(data[: _MAX_TITLE_LINES + 2])
-    if delimiter != ";":
-        lines = [line for line in lines if not line.lstrip().startswith(";")]
+    non_blank = [s for s in text.split("\n") if s.strip()]
+    if not non_blank:
+        return [], delimiter
     if delimiter is None:
-        return [line.split() for line in lines], None
+        sniff_lines = [s for s in non_blank if not _is_comment(s, ("#", ";"))]
+        if not sniff_lines:
+            sniff_lines = [s for s in non_blank if not _is_comment(s, ("#",))]
+        data = sniff_lines[header_row - 1 :] or sniff_lines
+        if data:
+            delimiter = _file_delimiter(data[: _MAX_TITLE_LINES + 2])
+    prefixes: tuple[str, ...] = ("#",) if delimiter == ";" else ("#", ";")
+    # Drop leading comments before the first non-comment line
+    first_data = next((i for i, s in enumerate(non_blank) if not _is_comment(s, prefixes)), None)
+    if first_data is None:
+        return [], delimiter
+    tail = non_blank[first_data:]
+
+    def cells(line: str) -> list[str]:
+        return line.split() if delimiter is None else next(csv.reader([line], delimiter=delimiter))
+
+    head = [cells(s) for s in tail[: _MAX_TITLE_LINES + 2] if not _is_comment(s, prefixes)]
+    # The usual row length, of the later rows in a tie: titles stand above the table
+    width = Counter(len(row) for row in reversed(head)).most_common(1)[0][0]
+
+    def is_row(line: str) -> bool:
+        after = line.lstrip()[1:2]  # "#001" is a sample ID, "# text" and a lone "#" are not
+        named = after.strip() != "" and after != delimiter
+        return not _is_comment(line, prefixes) or (named and 1 < width == len(cells(line)))
+
+    kept = [line for line in tail if is_row(line)]
+    if delimiter is None:
+        return [line.split() for line in kept], None
     # Chunk csv.reader so C-level parsing releases the GIL between slices on large tables.
     out: list[list[str]] = []
-    for start in range(0, len(lines), 100):
-        out.extend(csv.reader(lines[start : start + 100], delimiter=delimiter))
+    for start in range(0, len(kept), 100):
+        out.extend(csv.reader(kept[start : start + 100], delimiter=delimiter))
     return out, delimiter
 
 

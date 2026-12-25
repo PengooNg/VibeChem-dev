@@ -219,6 +219,20 @@ def test_grouped_schemes_need_every_group_label(groups: list[str] | None) -> Non
             run("loo", data)
 
 
+@pytest.mark.parametrize(
+    ("n", "groups"),
+    [(1, None), (3, ["a", "a", "a"])],
+    ids=["one-row", "one-group"],
+)
+def test_loo_rejects_fewer_than_two_sampling_units_with_coded_error(
+    n: int, groups: list[str] | None
+) -> None:
+    # R29: must raise coded BLOCK_PARAM_INVALID, not scikit-learn's uncoded ValueError
+    with pytest.raises(ParamError) as err:
+        run("loo", make_dataset(n, groups))
+    assert err.value.code == BLOCK_PARAM_INVALID
+
+
 def test_monte_carlo_cv_properties_reproducibility_and_group_awareness() -> None:
     ds = make_dataset(12)
     params = parse_params(MonteCarloParams, {"n_splits": 8, "test_fraction": 0.25, "seed": 5})

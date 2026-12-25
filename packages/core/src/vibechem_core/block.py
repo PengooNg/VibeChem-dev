@@ -24,7 +24,9 @@ classes with the codes defined below (DATA_MODEL.md §7, "Defined in core/block"
 from __future__ import annotations
 
 import dataclasses
+import functools
 import hashlib
+import inspect
 import json
 import math
 import operator
@@ -40,7 +42,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Literal, cast, get_args
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from vibechem_core.errors import ErrorParam, ParamError
+from vibechem_core.errors import BlockInputError, ErrorParam, ParamError
 
 if TYPE_CHECKING:
     from vibechem_core.data import SpectralDataset
@@ -52,6 +54,18 @@ BLOCK_INPUT_ROWS_MISMATCH = "BLOCK_INPUT_ROWS_MISMATCH"
 BLOCK_INPUT_AXIS_MISMATCH = "BLOCK_INPUT_AXIS_MISMATCH"
 # Raised by ``parse_params`` when a parameter value breaks its schema (§5.3).
 BLOCK_PARAM_INVALID = "BLOCK_PARAM_INVALID"
+# Raised when a SpectralDataset input still holds NaN: only possible through direct API calls, as
+# the engine removes such rows where the data enters the pipeline (METHODS.md N1).
+BLOCK_MISSING_VALUES = "BLOCK_MISSING_VALUES"
+
+_NAN_GUARDED_CLASSES = frozenset({"preprocess", "explore", "model", "select", "split"})
+
+
+def check_no_nan(spectra: SpectralDataset, port_id: str) -> None:
+    """Raise ``BLOCK_MISSING_VALUES`` when ``spectra.X`` holds NaN."""
+    if np.isnan(spectra.X).any():
+        raise BlockInputError(BLOCK_MISSING_VALUES, {"port_id": port_id})
+
 
 PORT_TYPES = frozenset(
     {"Spectra", "Table", "Model", "Transform", "Folds", "Results", "ImageCube", "Figure"}
@@ -657,12 +671,16 @@ class State:
     values: Mapping[str, JSONValue]
     arrays: Mapping[str, NDArray[Any]]
     fitted_rows: FittedRows | None = None
+    block_id: str | None = None
+    block_version: str | None = None
 
     def __init__(
         self,
         values: Mapping[str, object] | None = None,
         arrays: Mapping[str, ArrayLike] | None = None,
         fitted_rows: FittedRows | None = None,
+        block_id: str | None = None,
+        block_version: str | None = None,
     ) -> None:
         frozen: dict[str, NDArray[Any]] = {}
         for name, value in (arrays or {}).items():
@@ -677,15 +695,45 @@ class State:
         object.__setattr__(self, "values", MappingProxyType(copied))
         object.__setattr__(self, "arrays", MappingProxyType(frozen))
         object.__setattr__(self, "fitted_rows", fitted_rows)
+        object.__setattr__(self, "block_id", block_id)
+        object.__setattr__(self, "block_version", block_version)
 
     def with_fitted_rows(self, fitted_rows: FittedRows | None) -> State:
         """Return a copy of this state with ``fitted_rows`` attached."""
-        return State(dict(self.values), dict(self.arrays), fitted_rows=fitted_rows)
+        return State(
+            dict(self.values),
+            dict(self.arrays),
+            fitted_rows=fitted_rows,
+            block_id=self.block_id,
+            block_version=self.block_version,
+        )
+
+    def with_block(self, block_id: str | None, block_version: str | None = None) -> State:
+        """Return a copy of this state stamped with ``block_id`` and ``block_version`` (R35)."""
+        return State(
+            dict(self.values),
+            dict(self.arrays),
+            fitted_rows=self.fitted_rows,
+            block_id=block_id,
+            block_version=block_version,
+        )
 
     def __reduce__(
         self,
-    ) -> tuple[type[State], tuple[dict[str, JSONValue], dict[str, Any], FittedRows | None]]:
-        return (State, (dict(self.values), dict(self.arrays), self.fitted_rows))
+    ) -> tuple[
+        type[State],
+        tuple[dict[str, JSONValue], dict[str, Any], FittedRows | None, str | None, str | None],
+    ]:
+        return (
+            State,
+            (
+                dict(self.values),
+                dict(self.arrays),
+                self.fitted_rows,
+                self.block_id,
+                self.block_version,
+            ),
+        )
 
 
 def _json_copy(value: object, path: str) -> JSONValue:
@@ -828,6 +876,8 @@ class BlockMeta:
     cost: Literal["light", "heavy"] = "light"
     implementation: tuple[str, str] = ("vibechem", "")
     custom_panel: str | None = None
+    #: Last version that changed what the block calculates; later ones only added to it.
+    results_version: str = ""
 
     @property
     def title_key(self) -> str:
@@ -877,7 +927,9 @@ class Block:
     ``block_class`` defaults to the first segment of ``block_id`` and ``tier`` to
     ``"P0"``. ``implementation`` is ``(library, function)`` for ``GET /blocks/{id}``
     and reports; it defaults to :meth:`default_implementation`. ``custom_panel`` names
-    a custom inspector panel (ADR-005), ``None`` for the generated form.
+    a custom inspector panel (ADR-005), ``None`` for the generated form. ``results_version``
+    is the last version that changed results for the same settings; by default ``version``, so
+    set it only when a later version merely added a setting or a warning.
     """
 
     block_id: ClassVar[str]
@@ -893,6 +945,14 @@ class Block:
     tier: ClassVar[str] = "P0"
     implementation: ClassVar[tuple[str, str] | None] = None
     custom_panel: ClassVar[str | None] = None
+    results_version: ClassVar[str | None] = None
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        for method_name in ("fit", "apply"):
+            orig = cls.__dict__.get(method_name)
+            if callable(orig) and not getattr(orig, "_vibechem_guarded", False):
+                setattr(cls, method_name, _guard_block_method(orig, method_name))
 
     # The engine calls these with the inputs as keyword arguments (one per port_id),
     # so the base signatures are open; each block declares its own typed signature.
@@ -929,6 +989,11 @@ class Block:
             raise ValueError(f"{name}.block_id {block_id!r} must look like 'class.name'")
         if not isinstance(version, str) or not _SEMVER.fullmatch(version):
             raise ValueError(f"{name}.version {version!r} must be a semantic version x.y.z")
+        results_version = version if cls.results_version is None else cls.results_version
+        if not _SEMVER.fullmatch(results_version) or _semver(results_version) > _semver(version):
+            raise ValueError(
+                f"{name}.results_version {results_version!r} must be a version up to {version}"
+            )
         if not isinstance(icon, str) or not icon:
             raise ValueError(f"{name}.icon must be a non-empty string")
         if not isinstance(raw["fitted"], bool):
@@ -979,7 +1044,12 @@ class Block:
             params=param_specs(cls.params_type),
             implementation=cast(tuple[str, str], implementation),
             custom_panel=custom_panel,
+            results_version=results_version,
         )
+
+
+def _semver(version: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in version.split("."))
 
 
 def _check_ports(name: str, inputs: object, outputs: object) -> None:
@@ -1002,3 +1072,55 @@ def _check_ports(name: str, inputs: object, outputs: object) -> None:
     for p in cast(tuple[Port, ...], outputs):
         if not p.is_plain:
             raise ValueError(f"{name}: output {p.port_id!r} may only set port_id and port_type")
+
+
+def _block_class_of(block: Block) -> str:
+    cls_name = getattr(block, "block_class", None)
+    if isinstance(cls_name, str):
+        return cls_name
+    block_id = getattr(block, "block_id", "")
+    return block_id.partition(".")[0] if isinstance(block_id, str) else ""
+
+
+def _guard_block_method(func: Any, method_name: str) -> Any:
+    """Wrap ``Block.fit`` / ``Block.apply`` with the NaN guard (R24/R26) and state
+    ``block_id`` stamp/check (R35)."""
+    param_names = tuple(inspect.signature(func).parameters)[1:]  # skip self
+
+    @functools.wraps(func)
+    def wrapped(self: Block, *args: Any, **kwargs: Any) -> Any:
+        if _block_class_of(self) in _NAN_GUARDED_CLASSES:
+            from vibechem_core.data import SpectralDataset  # noqa: PLC0415
+
+            for idx, value in enumerate(args):
+                if isinstance(value, SpectralDataset):
+                    port_id = param_names[idx] if idx < len(param_names) else "spectra"
+                    check_no_nan(value, port_id)
+            for name, value in kwargs.items():
+                if isinstance(value, SpectralDataset):
+                    check_no_nan(value, name)
+        own_id = getattr(self, "block_id", None)
+        if method_name == "apply" and getattr(self, "fitted", False) and isinstance(own_id, str):
+            state_val = kwargs.get("state")
+            if state_val is None and "state" in param_names:
+                state_idx = param_names.index("state")
+                if state_idx < len(args):
+                    state_val = args[state_idx]
+            if (
+                isinstance(state_val, State)
+                and state_val.block_id is not None
+                and state_val.block_id != own_id
+            ):
+                raise BlockInputError(
+                    BLOCK_INPUT_REQUIREMENT_MISSING,
+                    {"port_id": "state", "requirement": own_id},
+                )
+        result = func(self, *args, **kwargs)
+        if method_name == "fit" and isinstance(result, State) and isinstance(own_id, str):
+            own_ver = getattr(self, "version", None)
+            ver = own_ver if isinstance(own_ver, str) else None
+            return result.with_block(own_id, ver)
+        return result
+
+    wrapped._vibechem_guarded = True  # type: ignore[attr-defined]
+    return wrapped

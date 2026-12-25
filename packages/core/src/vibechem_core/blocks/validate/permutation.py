@@ -53,7 +53,7 @@ from vibechem_core.metrics import classification_metrics, regression_metrics
 @dataclass(frozen=True)
 class PermutationParams:
     n_permutations: int = Param(100, min=1, max=10000)
-    seed: int = Param(0, min=0)
+    seed: int = Param(0, min=0, advanced=True)
     lv_rule: str = Param("global_min", choices=LV_RULES, advanced=True)
     aggregation: str = Param("pooled", choices=("pooled", "fold_mean"), advanced=True)
 

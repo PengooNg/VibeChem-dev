@@ -229,7 +229,7 @@ def _fold_params(test: ValidationTest) -> Any:
 @dataclass(frozen=True)
 class ValidationFoldsParams:
     test: str = Param('{"type":"kfold"}')
-    seed: int = Param(0, min=0)
+    seed: int = Param(0, min=0, advanced=True)
 
 
 def folds_params(test: ValidationTest) -> dict[str, Any]:

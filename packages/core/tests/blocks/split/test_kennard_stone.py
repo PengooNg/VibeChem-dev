@@ -4,9 +4,12 @@
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 import pytest
 
+import vibechem_core.blocks.split.kennard_stone as ks_module
 from vibechem_core.block import (
     BLOCK_INPUT_REQUIREMENT_MISSING,
     BLOCK_PARAM_INVALID,
@@ -23,7 +26,7 @@ from vibechem_core.blocks.split.kennard_stone import (
 from vibechem_core.blocks.split.random_split import RandomSplit, RandomSplitParams
 from vibechem_core.blocks.split.spxy import SPXY
 from vibechem_core.data import Axis, SpectralDataset
-from vibechem_core.errors import BlockInputError, ParamError
+from vibechem_core.errors import BlockInputError, ParamError, VibeChemWarning
 from vibechem_core.testing import assert_reference
 
 # Hand-worked example (squared distances written out in the test below).
@@ -124,21 +127,47 @@ def test_groups_stay_whole_and_one_row_per_group_equals_plain() -> None:
 def test_empty_group_label_is_an_error_in_every_split(
     block: Block, params_type: type[SplitParams]
 ) -> None:
-    # issue #58 (R38): "" was a real group, so unlabelled rows became one unit
+    # issue #58 (R38) and R47: "" or whitespace-only label was a real group
     X = np.random.default_rng(3).normal(size=(6, 3))
+    for bad_label in ("", "   "):
+        data = make_dataset(
+            X, ["a", "a", bad_label, bad_label, "b", "b"], y=np.arange(6.0)[:, None]
+        )
+        with pytest.raises(BlockInputError) as err:
+            block.apply(data, parse_params(params_type, {}))
+        assert err.value.code == BLOCK_INPUT_REQUIREMENT_MISSING
     data = make_dataset(X, ["a", "a", "", "", "b", "b"], y=np.arange(6.0)[:, None])
-    with pytest.raises(BlockInputError) as err:
-        block.apply(data, parse_params(params_type, {}))
-    assert err.value.code == BLOCK_INPUT_REQUIREMENT_MISSING
     params = parse_params(params_type, {"group_aware": False})
-    assert block.apply(data, params)["folds"].groups_respected is False
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        out = block.apply(data, params)
+    assert out["folds"].groups_respected is False
+    # warned only when the split really put one label on both sides (the random draw may not)
+    split = set(out["train"].group_ids or ()) & set(out["test"].group_ids or ())
+    assert [str(w.message).split()[0] for w in caught] == ["VALIDATION_GROUPS_IGNORED"] * bool(
+        split
+    )
 
 
 def test_groups_ignored_is_recorded() -> None:
     X = np.random.default_rng(2).normal(size=(8, 3))
     params = parse_params(KennardStoneParams, {"group_aware": False})
-    out = KennardStone().apply(make_dataset(X, ["a", "a", "b", "b"] * 2), params)
+    with pytest.warns(VibeChemWarning) as caught:
+        out = KennardStone().apply(make_dataset(X, ["a", "a", "b", "b"] * 2), params)
     assert out["folds"].groups_respected is False
+    codes = [w.message.code for w in caught if isinstance(w.message, VibeChemWarning)]
+    assert codes == ["VALIDATION_GROUPS_IGNORED"]
+    assert caught[0].message.params == {"n_groups": 2}  # type: ignore[union-attr]
+
+
+def test_ignored_groups_do_not_warn_when_no_group_is_split() -> None:
+    # One spectrum per sample: nothing can leak, so the warning would be a false alarm
+    X = np.random.default_rng(2).normal(size=(8, 3))
+    params = parse_params(KennardStoneParams, {"group_aware": False})
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        out = KennardStone().apply(make_dataset(X, list("abcdefgh")), params)
+    assert out["folds"].groups_respected is False  # the stored flag keeps its meaning
 
 
 def test_pca_space_with_all_components_equals_raw_x() -> None:
@@ -181,3 +210,25 @@ def test_pca_variance_keeps_fewest_components_above_the_fraction() -> None:
 def test_identical_spectra_give_a_full_order() -> None:
     order = ks_order(np.zeros((4, 4)), np.zeros(4), "most_distant", 1)
     assert order.tolist() == [0, 1, 2, 3]
+
+
+def test_native_ks_fallback_logs_warning_with_traceback(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    # R77: native KS fallback warnings must include exc_info=True
+    class _BrokenNative:
+        BACKEND = "native"
+
+        @staticmethod
+        def ks_farthest(*_args: object, **_kwargs: object) -> tuple[float, int, int]:
+            raise RuntimeError("boom")
+
+        @staticmethod
+        def ks_order(*_args: object, **_kwargs: object) -> np.ndarray:
+            raise RuntimeError("boom")
+
+    monkeypatch.setattr(ks_module, "vibechem_native", _BrokenNative)
+    with caplog.at_level("WARNING", logger=ks_module.logger.name):
+        out = KennardStone().apply(make_dataset(POINTS), KennardStoneParams())
+    assert out["train"].n_samples == 4
+    assert any(r.exc_info is not None for r in caplog.records)
