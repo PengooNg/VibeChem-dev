@@ -259,8 +259,8 @@ describe("Data", () => {
     const honey = button(/Honey/).textContent;
     expect(honey).toContain("240 spectra with 1,557 variables");
     expect(honey).toContain("1,100 to 2,498\u2009nm");
-    // A short list is read at a glance.
-    expect(screen.queryByRole("searchbox")).toBeNull();
+    // Three or more items get the search and sort bar.
+    expect(screen.getByRole("searchbox", { name: "Search data" })).toBeTruthy();
     expect(names("Results of blocks")).toHaveLength(1);
   });
 

@@ -113,6 +113,8 @@ export interface ExplorationChart extends ViewHandle {
   plot: uPlot;
   /** Mark the points of these rows. */
   setSelected: (rows: readonly number[]) => void;
+  /** The row of the nearest scatter point to a position in chart CSS pixels, or `null`. */
+  rowAt: (pos: { x: number; y: number }, radius?: number) => number | null;
   destroy: () => void;
 }
 
@@ -685,6 +687,23 @@ export function createExplorationChart(
     setSelected: (rows) => {
       selected = new Set(rows);
       plot.redraw(false, false);
+    },
+    rowAt: ({ x, y }, radius = 14) => {
+      // The caller gives a position in the chart root; valToPos is relative to the plot area.
+      const ratio = window.devicePixelRatio || 1;
+      const [left, top] = [plot.bbox.left / ratio, plot.bbox.top / ratio];
+      let best: { distance: number; row: number } | null = null;
+      for (const point of spec.points ?? []) {
+        if (!Number.isInteger(point.row)) continue;
+        const distance = Math.hypot(
+          plot.valToPos(point.x, "x") - (x - left),
+          plot.valToPos(point.y, "y") - (y - top),
+        );
+        if (distance <= radius && (best === null || distance < best.distance)) {
+          best = { distance, row: point.row };
+        }
+      }
+      return best?.row ?? null;
     },
     setLocked: controls.setLocked,
     reset: () => {

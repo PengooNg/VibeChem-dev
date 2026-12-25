@@ -97,6 +97,8 @@ describe("import table", () => {
     const header = (name: string) => within(screen.getByTitle(name));
     expect(header("Octane").getByText("83.4 – 89.6")).toBeTruthy();
     expect(header("Octane").getByText("number")).toBeTruthy();
+    expect(header("Octane").getByText("10% missing")).toBeTruthy();
+    expect(header("Farm").queryByText(/% missing/)).toBeNull();
     expect(header("Farm").getByText("category")).toBeTruthy();
     expect(header("Note").getByText("text")).toBeTruthy();
     expect(header("Farm").getByText("3 different values")).toBeTruthy();

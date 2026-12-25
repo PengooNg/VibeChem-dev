@@ -80,12 +80,23 @@ export function ExplorationChart({ spec }: { spec: ExplorationChartSpec }) {
   const [failed, setFailed] = useState(false);
   const { locked, toggle, isLocked } = useLockView(chart);
   const summaryId = useId();
+  const down = useRef<{ x: number; y: number } | null>(null);
 
   const selection = usePlotSelection();
   const selectable =
     selection !== null && spec.points?.some((point) => Number.isInteger(point.row)) === true;
   // The chart gets the selection without being built again.
   const latest = useRef(selection);
+  const toggleRow = (row: number) => {
+    const active = latest.current;
+    if (active === null) return;
+    const rows = active.rows;
+    active.select(
+      rows.includes(row)
+        ? rows.filter((other) => other !== row)
+        : [...rows, row].sort((a, b) => a - b),
+    );
+  };
   useEffect(() => {
     latest.current = selection;
     chart.current?.setSelected(selection?.rows ?? []);
@@ -115,7 +126,10 @@ export function ExplorationChart({ spec }: { spec: ExplorationChartSpec }) {
               selected: latest.current?.rows ?? [],
               onBrush: selectable
                 ? (rows) => {
-                    latest.current?.select(rows);
+                    const current = latest.current?.rows ?? [];
+                    latest.current?.select(
+                      [...new Set([...current, ...rows])].sort((a, b) => a - b),
+                    );
                   }
                 : undefined,
             },
@@ -189,13 +203,41 @@ export function ExplorationChart({ spec }: { spec: ExplorationChartSpec }) {
             <div
               ref={container}
               role="img"
+              tabIndex={0}
               aria-label={spec.title}
               aria-describedby={summaryId}
               data-plot-kind={spec.kind}
               data-x-label={spec.xLabel}
               data-y-label={spec.yLabel}
               data-point-count={points}
-              className="bg-surface h-[clamp(16rem,32vh,26rem)] w-full min-w-0 overflow-hidden rounded-md border"
+              className="bg-surface focus-visible:outline-focus h-[clamp(16rem,32vh,26rem)] w-full min-w-0 overflow-hidden rounded-md border focus-visible:outline-2 focus-visible:outline-offset-2"
+              onPointerDown={(event) => {
+                if (event.button !== 0) return;
+                down.current = { x: event.clientX, y: event.clientY };
+              }}
+              onClick={(event) => {
+                if (!selectable || event.button !== 0) return;
+                const start = down.current;
+                down.current = null;
+                if (
+                  start !== null &&
+                  Math.hypot(event.clientX - start.x, event.clientY - start.y) > 4
+                ) {
+                  return;
+                }
+                const rect = event.currentTarget.getBoundingClientRect();
+                const row = chart.current?.rowAt({
+                  x: event.clientX - rect.left,
+                  y: event.clientY - rect.top,
+                });
+                if (row !== null && row !== undefined) toggleRow(row);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Escape" && selection !== null) {
+                  event.stopPropagation();
+                  selection.select([]);
+                }
+              }}
             />
             {overview !== undefined && (
               <PlotRangeSlider

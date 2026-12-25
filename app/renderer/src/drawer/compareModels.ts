@@ -92,6 +92,8 @@ export interface ModelRow {
 
 export interface ValidationGroup {
   id: string;
+  /** The label of the Validation block whose models these are (or of the first one sharing its folds). */
+  name?: string;
   rows: ModelRow[];
 }
 
@@ -566,9 +568,13 @@ export interface ParamChange {
   nodeId: string;
   paramId: string;
   value: unknown;
+  /** When the block itself changes type (k-fold -> repeated k-fold). */
+  blockId?: string;
+  /** Parameters of the replacement block. */
+  params?: Readonly<Record<string, unknown>>;
 }
 
-/** The parameter that repeats a group's folds; `null` when its blocks cannot. */
+/** The parameter or block change that repeats a group's folds; `null` when its blocks cannot. */
 export function repeatChange(
   nodes: readonly PipelineNode[],
   edges: readonly Edge[],
@@ -582,9 +588,24 @@ export function repeatChange(
   }
   const folds = edges.find((e) => e.target === validationNodeId && e.targetHandle === "folds");
   const source = nodes.find((n) => n.id === folds?.source);
-  return source?.data.blockId === "validate.repeated_kfold"
-    ? { nodeId: source.id, paramId: "repeats", value: REPEATS }
-    : null;
+  if (source?.data.blockId === "validate.repeated_kfold") {
+    return { nodeId: source.id, paramId: "repeats", value: REPEATS };
+  }
+  if (source?.data.blockId === "validate.kfold") {
+    const old = source.data.params ?? {};
+    return {
+      nodeId: source.id,
+      paramId: "repeats",
+      value: REPEATS,
+      blockId: "validate.repeated_kfold",
+      params: {
+        ...(old["k"] === undefined ? {} : { k: old["k"] }),
+        ...(old["seed"] === undefined ? {} : { seed: old["seed"] }),
+        repeats: REPEATS,
+      },
+    };
+  }
+  return null;
 }
 
 // ---- Live data ------------------------------------------------------------------------
@@ -798,8 +819,12 @@ export function useValidationComparisons(t: TFunction): Comparisons {
         : { ...row, taskType: known.taskType, yColumn: known.yColumn, yUnit: known.yUnit },
     );
     const tables = [...new Set(filled.map((row) => `${row.taskType}|${row.yColumn}`))];
+    const names = [
+      ...new Set(own.map((row) => row.validationNodeId).filter((id) => id !== "")),
+    ].map(nameOf);
     return {
       id,
+      ...(names.length > 0 ? { name: names.join(" / ") } : {}),
       rows: tables.flatMap((table) =>
         applyPValues(
           filled.filter((row) => `${row.taskType}|${row.yColumn}` === table),

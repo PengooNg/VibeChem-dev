@@ -10,9 +10,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EngineRequestError, type PopoutKind } from "@/api/client";
 import { useDrawer } from "@/drawer/drawerState";
 import { useLearn } from "@/learn/state";
+import { useFigureComposer } from "@/plots/figureComposer";
+import { registerCommandHandler } from "@/state/commands";
 import { type PipelineNode, usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 import { EMPTY_HUD, useRun } from "@/state/run";
+import { useAppPrefs } from "@/settings/appSettings";
 
 import { usePanel } from "./panelState";
 import {
@@ -78,6 +81,7 @@ afterEach(() => {
   useProject.setState({ project: null, checked: null });
   useRun.setState({ nodes: {}, hud: EMPTY_HUD });
   useLearn.getState().reset();
+  useAppPrefs.setState({ decimal_sign: "point", sig_figs: 4 });
   flush.mockClear();
 });
 
@@ -232,6 +236,31 @@ describe("the main window", () => {
     expect(log).toHaveBeenCalledOnce();
     log.mockRestore();
   });
+
+  it("focuses a node and adds a figure panel on the main canvas", async () => {
+    peer.postMessage({ type: "focus-node", nodeId: "nd_2" });
+    await waitFor(() => {
+      expect(usePipeline.getState().nodes.find((n) => n.id === "nd_2")?.selected).toBe(true);
+    });
+    const panel = {
+      id: "p1",
+      kind: "line" as const,
+      series: [{ x: [0, 1], y: [0, 1] }],
+      invert_x: false,
+    };
+    peer.postMessage({ type: "add-figure-panel", panel });
+    await waitFor(() => {
+      expect(useFigureComposer.getState().panels).toEqual([panel]);
+    });
+    const opened = vi.fn();
+    const stop = registerCommandHandler("file.export_figure", opened);
+    peer.postMessage({ type: "open-figure-composer" });
+    await waitFor(() => {
+      expect(opened).toHaveBeenCalled();
+    });
+    stop();
+    useFigureComposer.getState().reset();
+  });
 });
 
 describe("a pop-out window", () => {
@@ -256,8 +285,10 @@ describe("a pop-out window", () => {
         nodes: [node("nd_1", "preprocess.snv", true), node("nd_2", "model.pls")],
         edges: [],
         groups: [],
+        execGroups: [],
         runs: {},
         hud: EMPTY_HUD,
+        prefs: useAppPrefs.getState(),
         panelNodeId: null,
         datasetsVersion: 0,
         engine: 0,
@@ -294,6 +325,42 @@ describe("a pop-out window", () => {
     });
     expect(selected()).toEqual(["nd_1"]);
     expect(received).toHaveLength(1); // a copied state is not an edit
+  });
+
+  it("keeps executable groups and preferences in step with the main window", async () => {
+    connect("?popout=results&projectId=prj_1&nodeId=nd_2");
+    const group = {
+      group_id: "eg_1",
+      kind: "best_of" as const,
+      members: ["nd_1", "nd_2"],
+    };
+    state(0, {
+      execGroups: [group],
+      prefs: { ...useAppPrefs.getState(), decimal_sign: "comma", sig_figs: 6 },
+    });
+    await waitFor(() => {
+      expect(usePipeline.getState().execGroups).toEqual([group]);
+      expect(useAppPrefs.getState().decimal_sign).toBe("comma");
+      expect(useAppPrefs.getState().sig_figs).toBe(6);
+    });
+  });
+
+  it("focuses a node and adds a figure panel in the main window from a pop-out", async () => {
+    connect("?popout=results&projectId=prj_1&nodeId=nd_2");
+    link.focusNode("nd_1");
+    const panel = {
+      id: "p1",
+      kind: "line" as const,
+      series: [{ x: [0, 1], y: [0, 1] }],
+      invert_x: false,
+    };
+    link.addFigurePanel(panel);
+    link.openFigureComposer();
+    await waitFor(() => {
+      expect(received).toContainEqual({ type: "focus-node", nodeId: "nd_1" });
+      expect(received).toContainEqual({ type: "add-figure-panel", panel });
+      expect(received).toContainEqual({ type: "open-figure-composer" });
+    });
   });
 
   it("follows the panel's block, sends edits, and ignores a state older than them", async () => {

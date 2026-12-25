@@ -144,6 +144,41 @@ describe("zoom and lock", () => {
     expect(plot.scales["x"]?.max).toBe(10.5);
   });
 
+  it("pans with middle-button drag and Space+drag, and not while locked", () => {
+    const { plot, setLocked } = draw(folds(10));
+    const range = (): [number, number, number, number] => [
+      plot.scales["x"]?.min ?? 0,
+      plot.scales["x"]?.max ?? 0,
+      plot.scales["y"]?.min ?? 0,
+      plot.scales["y"]?.max ?? 0,
+    ];
+    const full = range();
+    const pan = (button: number, space: boolean, dx: number, dy: number) => {
+      if (space) window.dispatchEvent(new KeyboardEvent("keydown", { code: "Space" }));
+      plot.over.dispatchEvent(
+        new MouseEvent("mousedown", { button, clientX: 100, clientY: 100, bubbles: true }),
+      );
+      window.dispatchEvent(new MouseEvent("mousemove", { clientX: 100 + dx, clientY: 100 + dy }));
+      window.dispatchEvent(new MouseEvent("mouseup", { button }));
+      if (space) window.dispatchEvent(new KeyboardEvent("keyup", { code: "Space" }));
+    };
+    pan(1, false, 120, 0);
+    const middle = range();
+    expect(middle[0]).not.toBe(full[0]);
+    expect(middle[2]).toBeCloseTo(full[2], 8);
+    expect(middle[0]).toBeLessThan(full[0]);
+    expect(middle[1] - middle[0]).toBeCloseTo(full[1] - full[0], 5);
+    pan(0, true, -60, 20);
+    const space = range();
+    expect(space[0]).toBeGreaterThan(middle[0]);
+    expect(space[1] - space[0]).toBeCloseTo(full[1] - full[0], 5);
+    setLocked(true);
+    const locked = range();
+    pan(1, false, 100, 0);
+    pan(0, true, 100, 0);
+    expect(range()).toEqual(locked);
+  });
+
   it("zooms the scatter plot along x with the wheel, and selects with a click", () => {
     const values = Float64Array.from([1, 2, 3]);
     const column = { name: "y", measured: values, predicted: values, residual: values };

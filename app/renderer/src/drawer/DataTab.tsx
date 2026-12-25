@@ -36,8 +36,8 @@ interface DataItem {
   source: ResultSource;
 }
 
-/** Search and sorting come with a list that is longer than one look. */
-const LONG_LIST = 8;
+/** Search and sorting come with a list that is longer than a glance. */
+const SEARCH_FROM = 3;
 const SORT_LABEL = { name: "Name", type: "Type", size: "Size", missing: "Missing values" } as const;
 type SortKey = keyof typeof SORT_LABEL;
 const SORTS = Object.keys(SORT_LABEL) as SortKey[];
@@ -358,7 +358,7 @@ export function DataTab() {
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      {(items.length > LONG_LIST || filter.trim() !== "") && (
+      {(items.length >= SEARCH_FROM || filter.trim() !== "") && (
         <div className="flex flex-wrap items-center gap-2">
           <input
             type="search"

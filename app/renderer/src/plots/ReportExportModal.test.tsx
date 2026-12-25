@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "@/i18n";
 import * as client from "@/api/client";
+import { useAppPrefs } from "@/settings/appSettings";
 import { type PipelineMeta, usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 import { EMPTY, useRun } from "@/state/run";
@@ -82,6 +83,7 @@ afterEach(() => {
   useProject.setState({ project: null });
   usePipeline.setState({ meta: null, nodes: [] });
   useRun.setState({ ...EMPTY });
+  useAppPrefs.setState({ decimal_sign: "point" });
 });
 
 const open = async () => {
@@ -112,11 +114,16 @@ describe("the preview", () => {
           labels: expect.any(Object) as unknown,
           number_format: "sigfigs",
           precision: 4,
+          decimal_sign: ".",
           scope: "pipeline",
           form: "full",
+          include_canvas_image: false,
+          include_settings: true,
           include_warnings: true,
           include_tables: true,
           include_plots: true,
+          include_versions: true,
+          include_seed: true,
         },
       },
     ]);
@@ -127,37 +134,132 @@ describe("the preview", () => {
     choose("Range", "selected_blocks");
     fireEvent.click(screen.getByLabelText("Figures"));
     choose("Contents", "summary");
-    // The preview of the old choices is gone at once.
-    expect(screen.queryByTitle("Preview of the report")).toBeNull();
-    await screen.findByTitle("Preview of the report");
-    expect(lastPreview().options).toMatchObject({
-      scope: "selected_blocks",
-      node_ids: ["nd_1"],
-      form: "summary",
-      include_plots: false,
+    // The previous preview stays on screen, pale, until the new one arrives.
+    const waiting = screen.getByTitle("Preview of the report");
+    expect(waiting.getAttribute("srcdoc")).toBe("<p>hello</p>");
+    expect(waiting.className).toContain("opacity-60");
+    await waitFor(() => {
+      expect(lastPreview().options).toMatchObject({
+        scope: "selected_blocks",
+        node_ids: ["nd_1"],
+        form: "summary",
+        include_plots: false,
+      });
     });
     expect(bodies(PREVIEW)).toHaveLength(2); // three quick changes, one request
+  });
+
+  it("keeps the old preview pale until the next one is ready", async () => {
+    const answers: ((value: { html: string }) => void)[] = [];
+    request.mockImplementation(((_c: unknown, _m: string, route: string) =>
+      route === PREVIEW
+        ? new Promise((done) => answers.push(done as never))
+        : Promise.resolve({})) as never);
+    render(<ReportExportModal open onClose={vi.fn()} text={TEXT} />);
+    await waitFor(() => {
+      expect(answers).toHaveLength(1);
+    });
+    await act(async () => {
+      answers[0]?.({ html: "<p>old</p>" });
+    });
+    const first = await screen.findByTitle("Preview of the report");
+    expect(first.getAttribute("srcdoc")).toBe("<p>old</p>");
+    expect(first.className).not.toContain("opacity-60");
+    choose("Contents", "summary");
+    await waitFor(() => {
+      expect(answers).toHaveLength(2);
+    });
+    const waiting = screen.getByTitle("Preview of the report");
+    expect(waiting.getAttribute("srcdoc")).toBe("<p>old</p>");
+    expect(waiting.className).toContain("opacity-60");
+    await act(async () => {
+      answers[1]?.({ html: "<p>new</p>" });
+    });
+    await waitFor(() => {
+      const next = screen.getByTitle("Preview of the report");
+      expect(next.getAttribute("srcdoc")).toBe("<p>new</p>");
+      expect(next.className).not.toContain("opacity-60");
+    });
+  });
+
+  it("sends number format, precision, decimal sign from prefs and content toggles", async () => {
+    useAppPrefs.setState({ decimal_sign: "comma" });
+    await open();
+    expect(lastPreview().options).toMatchObject({
+      number_format: "sigfigs",
+      precision: 4,
+      decimal_sign: ",",
+    });
+    choose("Number format", "decimals");
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Precision" }), {
+      target: { value: "2" },
+    });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Canvas snapshot" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Versions" }));
+    await waitFor(() => {
+      expect(lastPreview().options).toMatchObject({
+        number_format: "decimals",
+        precision: 2,
+        decimal_sign: ",",
+        include_canvas_image: true,
+        include_versions: false,
+      });
+    });
+  });
+
+  it("runs a project report when finished results live in another tab", async () => {
+    useRun.setState({ ...EMPTY });
+    request.mockImplementation(((_c: unknown, _m: string, route: string) => {
+      if (route === PREVIEW) return Promise.resolve({ html: "<p>other tab</p>" });
+      if (route.endsWith("/runs")) {
+        return Promise.resolve({
+          runs: [{ pipeline_id: "ppl_2", nodes: [{ node_id: "nd_9", state: "done" }] }],
+        });
+      }
+      return Promise.resolve({});
+    }) as never);
+    render(<ReportExportModal open onClose={vi.fn()} text={TEXT} />);
+    expect(await screen.findByText(/needs at least one finished block/)).toBeTruthy();
+    choose("Range", "project");
+    expect((await screen.findByTitle("Preview of the report")).getAttribute("srcdoc")).toBe(
+      "<p>other tab</p>",
+    );
+    await waitFor(() => {
+      expect(lastPreview().options).toMatchObject({ scope: "project" });
+    });
+    expect(screen.getByRole("button", { name: /^Save report as/ }).hasAttribute("disabled")).toBe(
+      false,
+    );
   });
 
   it("offers only the contents that the kind of report and the file can hold", async () => {
     await open();
     const shown = () =>
       screen.getAllByRole("checkbox").map((box) => box.parentElement?.textContent);
-    expect(shown()).toEqual(["Figures", "Tables", "Warnings"]);
+    expect(shown()).toEqual([
+      "Figures",
+      "Tables",
+      "Warnings",
+      "Canvas snapshot",
+      "Settings",
+      "Versions",
+      "Random seed",
+    ]);
     choose("File type", "txt");
-    expect(shown()).toEqual(["Tables", "Warnings"]);
+    expect(shown()).toEqual(["Tables", "Warnings", "Settings", "Versions", "Random seed"]);
     choose("File type", "pdf");
     choose("Contents", "methods_text");
-    expect(shown()).toEqual(["Warnings"]);
+    expect(shown()).toEqual(["Warnings", "Versions", "Random seed"]);
   });
 
   it("writes in the chosen language, with the names of that language", async () => {
     await open();
     choose("Language", "vi");
-    await screen.findByTitle("Preview of the report");
-    expect(lastPreview().options).toMatchObject({
-      language: "vi",
-      labels: { "blocks.model.pls.title": "Hồi quy PLS" },
+    await waitFor(() => {
+      expect(lastPreview().options).toMatchObject({
+        language: "vi",
+        labels: { "blocks.model.pls.title": "Hồi quy PLS" },
+      });
     });
   });
 
@@ -173,9 +275,10 @@ describe("the preview", () => {
   it("reports one selected block as single_block", async () => {
     await open();
     choose("Range", "single_block");
-    await screen.findByTitle("Preview of the report");
-    expect(lastPreview().options).toMatchObject({ scope: "single_block", node_id: "nd_1" });
-    expect(lastPreview().options).not.toHaveProperty("node_ids");
+    await waitFor(() => {
+      expect(lastPreview().options).toMatchObject({ scope: "single_block", node_id: "nd_1" });
+      expect(lastPreview().options).not.toHaveProperty("node_ids");
+    });
   });
 
   it("shows an empty state and asks the engine for no preview before any block has finished", async () => {

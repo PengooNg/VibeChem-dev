@@ -2,12 +2,17 @@
 // app/renderer/src/plots/FigureComposerTab.tsx — figure composer: the page first, beside it the choices a
 // paper or a talk asks for, and the button that saves the files (DATA_MODEL.md §2.9; the wire requests
 // are built by figureComposer.ts).
+import { QueryClient, QueryClientContext } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useContext, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { errorText } from "@/api/errorText";
+import { blockName } from "@/drawer/nodes";
+import { addSelectedFigure } from "@/plots/blockFigure";
+import { usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
+import { useRun } from "@/state/run";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/utils";
 
@@ -430,6 +435,113 @@ function Preflight({
   );
 }
 
+/** Add the primary plot of one finished block to the composer, temporarily selecting it. */
+async function addNodeToFigure(
+  queries: QueryClient,
+  nodeId: string,
+  t: ReturnType<typeof useTranslation>["t"],
+): Promise<void> {
+  const state = usePipeline.getState();
+  if (!state.nodes.some((node) => node.id === nodeId)) return;
+  const before = state.nodes.filter((node) => node.selected === true).map((node) => node.id);
+  state.onNodesChange(
+    state.nodes.map((node) => ({ type: "select", id: node.id, selected: node.id === nodeId })),
+  );
+  try {
+    await addSelectedFigure(queries, t);
+  } finally {
+    const now = usePipeline.getState();
+    if (now.nodes.some((node) => node.id === nodeId)) {
+      now.onNodesChange(
+        now.nodes.map((node) => ({
+          type: "select",
+          id: node.id,
+          selected: before.includes(node.id),
+        })),
+      );
+    }
+  }
+}
+
+function EmptyFigure() {
+  const { t } = useTranslation();
+  const provided = useContext(QueryClientContext);
+  const fallback = useRef<QueryClient | null>(null);
+  if (fallback.current === null) fallback.current = new QueryClient();
+  const queries = provided ?? fallback.current;
+  const nodes = usePipeline((state) => state.nodes);
+  const runs = useRun((state) => state.nodes);
+  const stale = useProject((state) => state.checked?.staleNodes);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  const available = nodes.filter(
+    (node) => runs[node.id]?.state === "done" && stale?.includes(node.id) !== true,
+  );
+  return (
+    <div
+      data-figure-empty
+      className="text-muted-foreground mx-auto flex max-w-lg flex-col items-center gap-3 px-4 py-16 text-sm"
+    >
+      <p>
+        {t("plots.figure.empty", {
+          button: t("plots.exploration.add_to_figure"),
+          tab: t("right_drawer.tab.results"),
+        })}
+      </p>
+      <label className="flex w-full max-w-sm flex-col gap-1 text-xs">
+        <span>
+          {t("plots.figure.add_from_pipeline", { defaultValue: "Add panel from pipeline…" })}
+        </span>
+        <select
+          aria-label={t("plots.figure.add_from_pipeline", {
+            defaultValue: "Add panel from pipeline…",
+          })}
+          value=""
+          disabled={busy || available.length === 0}
+          onChange={(event) => {
+            const nodeId = event.target.value;
+            if (nodeId === "") return;
+            setBusy(true);
+            setFailed(null);
+            void addNodeToFigure(queries, nodeId, t)
+              .catch((error: unknown) => {
+                setFailed(error instanceof Error ? error.message : String(error));
+              })
+              .finally(() => {
+                setBusy(false);
+              });
+          }}
+          className="bg-surface text-foreground focus-visible:outline-focus h-8 w-full min-w-0 cursor-pointer rounded-md border px-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45"
+        >
+          <option value="" disabled>
+            {t("plots.figure.add_from_pipeline", { defaultValue: "Add panel from pipeline…" })}
+          </option>
+          {available.map((node) => (
+            <option key={node.id} value={node.id}>
+              {blockName(node, t)}
+            </option>
+          ))}
+        </select>
+      </label>
+      {available.length === 0 && (
+        <p className="text-xs">
+          {t("plots.figure.no_finished_blocks", {
+            defaultValue: "Run a plot or result block to add a panel.",
+          })}
+        </p>
+      )}
+      {failed !== null && (
+        <p role="alert" className="text-state-error text-xs">
+          {t("plots.figure.add_failed", {
+            defaultValue: "The panel could not be added: {{reason}}",
+            reason: failed,
+          })}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function FigureComposerTab() {
   const { t } = useTranslation();
   const projectId = useProject((state) => state.project?.project_id);
@@ -439,14 +551,7 @@ export function FigureComposerTab() {
   const [result, setResult] = useState<{ path: string } | { error: Error } | null>(null);
 
   if (panels.length === 0) {
-    return (
-      <p data-figure-empty className="text-muted-foreground mx-auto max-w-md px-4 py-16 text-sm">
-        {t("plots.figure.empty", {
-          button: t("plots.exploration.add_to_figure"),
-          tab: t("right_drawer.tab.results"),
-        })}
-      </p>
-    );
+    return <EmptyFigure />;
   }
 
   const page = computeLivePreflight(state);

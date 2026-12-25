@@ -18,9 +18,10 @@ import {
 } from "@/api/client";
 import { errorText } from "@/api/errorText";
 import { useNodeOutputs } from "@/inspector/useNodeOutputs";
+import { popoutTarget, requestAddFigurePanel, requestOpenFigureComposer } from "@/panel/popoutLink";
+import { dispatchCommand } from "@/state/commands";
 import type { PipelineNode } from "@/state/pipeline";
 import { useProject } from "@/state/project";
-import { dispatchCommand } from "@/state/commands";
 import { Button } from "@/ui/Button";
 
 import { DendrogramCanvas } from "./DendrogramCanvas";
@@ -86,7 +87,7 @@ function AddToFigure({ spec }: { spec: ExplorationChartSpec }) {
         disabled={count >= MAX_FIGURE_PANELS}
         onClick={() => {
           const panel = specToFigurePanel(spec, `panel-${String(panelSerial++)}`);
-          if (panel !== null) useFigureComposer.getState().addPanel(panel);
+          if (panel !== null) requestAddFigurePanel(panel);
         }}
       >
         {t("plots.exploration.add_to_figure")}
@@ -103,7 +104,8 @@ function AddToFigure({ spec }: { spec: ExplorationChartSpec }) {
         <Button
           className="self-start text-xs"
           onClick={() => {
-            dispatchCommand("file.export_figure");
+            if (popoutTarget(window.location.search) !== null) requestOpenFigureComposer();
+            else dispatchCommand("file.export_figure");
           }}
         >
           {t("plots.figure.open", { defaultValue: "Open figure composer" })}

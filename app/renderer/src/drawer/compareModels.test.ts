@@ -371,6 +371,18 @@ describe("repeats", () => {
       paramId: "repeats",
       value: 10,
     });
-    expect(repeatChange([cv, node("folds", "validate.kfold")], wired, "cv")).toBeNull();
+    expect(repeatChange([cv, node("folds", "validate.kfold")], wired, "cv")).toEqual({
+      nodeId: "folds",
+      paramId: "repeats",
+      value: 10,
+      blockId: "validate.repeated_kfold",
+      params: { repeats: 10 },
+    });
+    const kept = repeatChange(
+      [cv, node("folds", "validate.kfold", { k: 7, seed: 3, shuffle: true })],
+      wired,
+      "cv",
+    );
+    expect(kept?.params).toEqual({ k: 7, seed: 3, repeats: 10 });
   });
 });

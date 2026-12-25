@@ -149,7 +149,7 @@ describe("reading", () => {
     expect(submit().disabled).toBe(true);
     expect(
       await screen.findByText(
-        "60 samples, 401 variables from 900 to 1700 nm. Reference value (Y): Octane.",
+        "60 samples, 401 variables from 900 to 1700 nm. Reference value (Y): Octane. 0 missing",
       ),
     ).toBeTruthy();
     expect(screen.getByText("csv")).toBeTruthy();
@@ -232,6 +232,26 @@ describe("reading", () => {
 });
 
 describe("reading rules", () => {
+  it("shows the detected format of every file, not only the first extension", async () => {
+    await open(["a.csv", "b.tsv"]);
+    expect(await screen.findByText("csv")).toBeTruthy();
+    expect(await screen.findByText("tsv")).toBeTruthy();
+  });
+
+  it("accepts dropped files anywhere on the window with a visible drop zone", async () => {
+    await open([]);
+    const dialog = screen.getByRole("dialog");
+    fireEvent.dragOver(dialog, { dataTransfer: { types: ["Files"], dropEffect: "none" } });
+    expect(screen.getByText("Drop files to import")).toBeTruthy();
+    const file = new File(["x"], "b.csv");
+    window.vibechem = { pathForFile: () => "C:\\b.csv" } as never;
+    fireEvent.drop(dialog, { dataTransfer: { files: [file] } });
+    await waitFor(() => {
+      expect(lastRead()).toMatchObject({ paths: ["C:\\b.csv"] });
+    });
+    expect(screen.queryByText("Drop files to import")).toBeNull();
+  });
+
   it("reads again with another orientation, without picking the file again", async () => {
     engine = () =>
       preview({ orientation_reason: "strictly_monotonic_first_column", title_rows: ["a", "b"] });
@@ -248,6 +268,39 @@ describe("reading rules", () => {
     });
     expect(button("Samples in columns").getAttribute("aria-pressed")).toBe("true");
     expect(screen.queryByText(reason)).toBeNull();
+  });
+
+  it("counts the missing values in the summary", async () => {
+    const table = preview();
+    const octane = table.column_stats?.[1];
+    const axis = table.column_stats?.[2];
+    if (octane === undefined || axis === undefined) throw new Error("no statistics");
+    octane.n_missing = 5;
+    axis.n_missing = 2;
+    engine = () => table;
+    await open();
+    expect(screen.getByTestId("import-summary").textContent).toContain("7 missing");
+  });
+
+  it("chooses the header row, a custom row, or no header", async () => {
+    await open();
+    fireEvent.click(button("Reading options"));
+    const header = box("Header row");
+    fireEvent.change(header, { target: { value: "1" } });
+    await waitFor(() => {
+      expect(lastRead()).toMatchObject({ header_row: 1 });
+    });
+    fireEvent.change(box("Header row"), { target: { value: "custom" } });
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Header row number" }), {
+      target: { value: "3" },
+    });
+    await waitFor(() => {
+      expect(lastRead()).toMatchObject({ header_row: 3 });
+    });
+    fireEvent.change(box("Header row"), { target: { value: "none" } });
+    await waitFor(() => {
+      expect(lastRead()).not.toHaveProperty("header_row");
+    });
   });
 
   it("shows what was detected, and keeps the user's roles when the columns are the same", async () => {
@@ -315,13 +368,18 @@ describe("several files and sheets", () => {
     let made = 0;
     engine = (c) => (isCommit(c) ? { dataset_id: `ds_${String((made += 1))}` } : workbook(c));
     await open(["C:\\oil.xlsx"]);
+    expect(button("Apply to matching sheets")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Cal (60 × 403)" })).toBeTruthy();
     fireEvent.click(screen.getByRole("checkbox", { name: "Import sheet Val" }));
     await waitFor(() => {
       expect(button("Import 2 sheets").disabled).toBe(false);
     });
+    // Ticking a sheet keeps the sheet being configured in front.
+    expect(
+      screen.getByRole("button", { name: "Cal (60 × 403)" }).getAttribute("aria-pressed"),
+    ).toBe("true");
     fireEvent.change(box("Octane"), { target: { value: "skip" } });
-    fireEvent.click(button("Set the other sheets up the same way"));
+    fireEvent.click(button("Apply to matching sheets"));
     expect(screen.getByText("1 other sheet now has these columns.")).toBeTruthy();
 
     fireEvent.click(button("Import 2 sheets"));

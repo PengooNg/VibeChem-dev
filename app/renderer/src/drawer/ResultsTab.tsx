@@ -3,12 +3,16 @@
 // also the content of the Results window.
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
 
 import { errorText } from "@/api/errorText";
 import { useNodeOutputs } from "@/inspector/useNodeOutputs";
 import { PlotSelectionProvider } from "@/plots/PlotSelectionProvider";
 import { PlotsTab } from "@/plots/PlotsTab";
+import { requestFocusNode } from "@/panel/popoutLink";
+import { runAuto, useExecution } from "@/state/execution";
 import { endBatch, type PipelineNode, startBatch, usePipeline } from "@/state/pipeline";
+import { useProject } from "@/state/project";
 import { ResultViewer } from "@/viewers/ResultViewer";
 
 import { CompareModelsView } from "./CompareModelsView";
@@ -61,15 +65,65 @@ function wireIntoOne(): void {
 
 /** Repeat the folds of these validation blocks; `null` when one of them cannot. */
 function useRepeat() {
+  const { t } = useTranslation();
   const nodes = usePipeline((s) => s.nodes);
   const edges = usePipeline((s) => s.edges);
   return (validationNodeIds: readonly string[]) => {
     const changes = validationNodeIds.map((id) => repeatChange(nodes, edges, id));
     if (changes.some((change) => change === null)) return null;
     return () => {
+      const changed = new Set<string>();
       for (const change of changes) {
         if (change === null) continue;
-        usePipeline.getState().setParam(change.nodeId, change.paramId, change.value);
+        changed.add(change.nodeId);
+        if (change.blockId !== undefined) {
+          // Replacing a k-fold block with a repeated k-fold one keeps its node id and wires.
+          usePipeline.setState((s) => ({
+            nodes: s.nodes.map((node) =>
+              node.id !== change.nodeId
+                ? node
+                : {
+                    ...node,
+                    data: {
+                      ...node.data,
+                      blockId: change.blockId ?? node.data.blockId,
+                      blockVersion: undefined,
+                      params: { ...(node.data.params ?? {}), ...(change.params ?? {}) },
+                    },
+                  },
+            ),
+          }));
+        } else {
+          usePipeline.getState().setParam(change.nodeId, change.paramId, change.value);
+        }
+      }
+      const exec = useExecution.getState();
+      const checked = useProject.getState().checked;
+      const blocked = [...validationNodeIds, ...changed].some((id) => {
+        const node = usePipeline.getState().nodes.find((n) => n.id === id);
+        return node?.data.autoRun === false || checked?.limits?.[id]?.wait_reason != null;
+      });
+      if (!exec.autoRun) {
+        toast.info(
+          t("right_drawer.compare.repeat_manual_auto_off", {
+            defaultValue: "Auto-run is off. Press Run to repeat the folds.",
+          }),
+        );
+      } else if (blocked) {
+        toast.info(
+          t("right_drawer.compare.repeat_manual_limit", {
+            defaultValue:
+              "This comparison is over the Auto-run limit. Press Run to repeat the folds.",
+          }),
+        );
+      } else if (exec.manualRunId !== null) {
+        toast.info(
+          t("right_drawer.compare.repeat_busy", {
+            defaultValue: "A run is already in progress. Run again when it finishes.",
+          }),
+        );
+      } else {
+        void runAuto();
       }
     };
   };
@@ -86,7 +140,7 @@ function Comparison() {
       error={error === null ? null : errorText(error, t)}
       outdated={outdated}
       partial={partial}
-      onSelectNode={showNode}
+      onSelectNode={requestFocusNode}
       onDuplicateModel={duplicateModel}
       onWireIntoOne={wireIntoOne}
       repeatFor={repeatFor}
@@ -104,11 +158,11 @@ function BlockResults({ node }: { node: PipelineNode }) {
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <h3 className="text-foreground text-sm font-semibold break-words">{blockName(node, t)}</h3>
-      {!numbers && charts}
       <PlotSelectionProvider nodeId={node.id}>
+        {!numbers && charts}
         <ResultViewer nodeId={node.id} full={full} />
+        {numbers && charts}
       </PlotSelectionProvider>
-      {numbers && charts}
     </div>
   );
 }

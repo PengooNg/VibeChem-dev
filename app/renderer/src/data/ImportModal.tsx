@@ -46,7 +46,6 @@ import {
   summarize,
   targetGaps,
   tickSheet,
-  twinSheets,
   useImport,
   windowShown,
 } from "./importData";
@@ -241,6 +240,25 @@ function droppedPaths(files: FileList): string[] {
 /** The file extension with its dot (`".csv"`), or `""` when it has none. */
 const extension = (path: string): string => /\.[^.\\/]*$/.exec(path)?.[0].toLowerCase() ?? "";
 
+/** The format a file extension usually holds, for badges of files other than the first read. */
+const FORMAT_BY_EXTENSION: Readonly<Record<string, string>> = {
+  ".csv": "csv",
+  ".tsv": "tsv",
+  ".tab": "tsv",
+  ".txt": "csv",
+  ".dpt": "csv",
+  ".xlsx": "xlsx",
+  ".xlsm": "xlsx",
+  ".jcamp": "jcamp",
+  ".jcm": "jcamp",
+  ".dx": "jcamp",
+  ".spc": "spc",
+  ".spa": "spa",
+  ".wdf": "wdf",
+  ".opus": "opus",
+  ".sp": "perkinelmer",
+};
+
 /** Space the block library takes on the left when it is visible (0 when hidden). */
 function useLibraryGutter(): number {
   const [gutter, setGutter] = useState(0);
@@ -264,30 +282,40 @@ function useLibraryGutter(): number {
   return gutter;
 }
 
-function Files({ pending, large }: { pending: Pending; large: boolean }) {
+function Files({
+  pending,
+  large,
+  over,
+  dropFailed,
+  onClearDropError,
+}: {
+  pending: Pending;
+  large: boolean;
+  over: boolean;
+  dropFailed: boolean;
+  onClearDropError: () => void;
+}) {
   const { t } = useTranslation();
   const { paths, status, error } = pending;
-  const [over, setOver] = useState(false);
-  const [dropFailed, setDropFailed] = useState(false);
   const pick = useMutation({
     mutationFn: () =>
       pickPaths(t("import.pick_title"), t("import.pick_filter"), t("import.pick_all_files")),
     onSuccess: (picked) => {
+      onClearDropError();
       if (picked.length > 0) addPaths(picked);
     },
   });
-  const onDrop = (event: DragEvent) => {
-    event.preventDefault();
-    setOver(false);
-    const dropped = droppedPaths(event.dataTransfer.files);
-    setDropFailed(dropped.length === 0);
-    if (dropped.length > 0) addPaths(dropped);
-  };
   const reading = t("import.reading");
   const failure = error ?? pick.error;
-  // The engine names the format of the first file only: it also holds for files of the same kind.
+  // The engine names the format of the first file only: others are told by their extension.
   const draft = pending.drafts[pending.active];
   const format = status === "done" && draft?.stale === false ? draft.preview.detected_format : null;
+  const formatOf = (path: string, index: number): string | null =>
+    paths.length === 1
+      ? format
+      : index === 0 && format !== null
+        ? format
+        : (FORMAT_BY_EXTENSION[extension(path)] ?? format);
   return (
     <section
       aria-label={t("import.files")}
@@ -299,14 +327,6 @@ function Files({ pending, large }: { pending: Pending; large: boolean }) {
           : "shrink-0 outline-offset-4",
         over && (large ? "border-focus bg-surface-2" : "outline-focus outline-2 outline-dashed"),
       )}
-      onDragOver={(event) => {
-        event.preventDefault();
-        setOver(true);
-      }}
-      onDragLeave={() => {
-        setOver(false);
-      }}
-      onDrop={onDrop}
     >
       <div
         className={cn(
@@ -316,8 +336,9 @@ function Files({ pending, large }: { pending: Pending; large: boolean }) {
       >
         {paths.length > 0 && (
           <ul className="contents">
-            {paths.map((path) => {
+            {paths.map((path, index) => {
               const name = fileName(path);
+              const detected = formatOf(path, index);
               return (
                 <li
                   key={path}
@@ -327,9 +348,9 @@ function Files({ pending, large }: { pending: Pending; large: boolean }) {
                   <span className="min-w-0 truncate font-medium" title={path}>
                     {name}
                   </span>
-                  {format !== null && extension(path) === extension(paths[0] ?? "") && (
+                  {detected !== null && (
                     <span className="bg-surface text-muted-foreground shrink-0 rounded-sm border px-1.5 py-0.5 uppercase">
-                      {format}
+                      {detected}
                     </span>
                   )}
                   <button
@@ -355,7 +376,7 @@ function Files({ pending, large }: { pending: Pending; large: boolean }) {
           className="text-xs cursor-pointer"
           disabled={pick.isPending}
           onClick={() => {
-            setDropFailed(false);
+            onClearDropError();
             pick.mutate();
           }}
         >
@@ -432,6 +453,9 @@ function ReadingRules({ pending, draft }: { pending: Pending; draft: Draft | und
     all || guessed || (draft !== undefined && preview?.suggested_roles.spectral_columns === null);
   const [chosen, setChosen] = useState<boolean | null>(null);
   const open = chosen ?? doubtful;
+  const [customHeader, setCustomHeader] = useState(
+    rules.header_row !== null && rules.header_row > 1 ? rules.header_row : 2,
+  );
   const change = (options: Parameters<typeof setReadOptions>[0]) => {
     setChosen(true); // stays open when the new reading leaves no doubt
     setReadOptions(options);
@@ -474,6 +498,55 @@ function ReadingRules({ pending, draft }: { pending: Pending; draft: Draft | und
             <span className="text-muted-foreground text-xs">
               {t(`import.orientation_reason.${reason}`)}
             </span>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <label className="inline-flex items-center gap-1.5">
+            {t("import.rule.header_row", { defaultValue: "Header row" })}
+            <select
+              className={cn(FIELD, "cursor-pointer")}
+              value={rules.header_row === null ? "none" : rules.header_row === 1 ? "1" : "custom"}
+              onChange={(event) => {
+                const value = event.target.value;
+                if (value === "none") change({ header_row: null });
+                else if (value === "1") change({ header_row: 1 });
+                else {
+                  setCustomHeader(customHeader);
+                  change({ header_row: customHeader });
+                }
+              }}
+            >
+              <option value="none">
+                {t("import.rule.header_none", { defaultValue: "No header" })}
+              </option>
+              <option value="1">
+                {t("import.rule.header_row_one", { defaultValue: "Row 1" })}
+              </option>
+              <option value="custom">
+                {t("import.rule.header_custom", { defaultValue: "Custom row" })}
+              </option>
+            </select>
+          </label>
+          {rules.header_row !== null && rules.header_row > 1 && (
+            <label className="inline-flex items-center gap-1.5">
+              <input
+                type="number"
+                min={2}
+                max={999}
+                aria-label={t("import.rule.header_index", {
+                  defaultValue: "Header row number",
+                })}
+                value={rules.header_row}
+                onChange={(event) => {
+                  const next = Number(event.target.value);
+                  if (Number.isInteger(next) && next >= 2) {
+                    setCustomHeader(next);
+                    change({ header_row: next });
+                  }
+                }}
+                className={cn(FIELD, "w-16 cursor-text tabular-nums")}
+              />
+            </label>
           )}
         </div>
         {(all || preview?.decimal != null) && (
@@ -602,6 +675,7 @@ function Sheets({ pending }: { pending: Pending }) {
   const { t } = useTranslation();
   const { sheets, ticked, active, drafts } = pending;
   const [applied, setApplied] = useState<number | null>(null);
+  const several = sheets.length > 1;
   return (
     <Strip title={t("import.sheets.title")}>
       <ul className="flex flex-wrap gap-2">
@@ -649,7 +723,7 @@ function Sheets({ pending }: { pending: Pending }) {
           );
         })}
       </ul>
-      {twinSheets(pending).length > 0 && (
+      {several && (
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <Button
             className="text-xs"
@@ -657,10 +731,15 @@ function Sheets({ pending }: { pending: Pending }) {
               setApplied(applyToSheets());
             }}
           >
-            {t("import.sheets.apply")}
+            {t("import.sheets.apply_matching", { defaultValue: "Apply to matching sheets" })}
           </Button>
           <span role="status" className="text-muted-foreground tabular-nums">
-            {applied !== null && t("import.sheets.applied", { count: applied })}
+            {applied !== null &&
+              (applied > 0
+                ? t("import.sheets.applied", { count: applied })
+                : t("import.sheets.applied_none", {
+                    defaultValue: "No other sheet has the same columns.",
+                  }))}
           </span>
         </div>
       )}
@@ -789,7 +868,10 @@ const NAMES_SHOWN = 4;
 /** In one line, what the import brings in. */
 function SummaryLine({ draft }: { draft: Draft }) {
   const { t, i18n } = useTranslation();
-  const { samples, variables, span, ranges, y, classes } = useMemo(() => summarize(draft), [draft]);
+  const { samples, variables, span, ranges, y, classes, missing } = useMemo(
+    () => summarize(draft),
+    [draft],
+  );
   const listed = (names: readonly string[]) => {
     const list = names.slice(0, NAMES_SHOWN);
     if (names.length > NAMES_SHOWN) {
@@ -812,6 +894,7 @@ function SummaryLine({ draft }: { draft: Draft }) {
               }),
         y.length > 0 && t("import.summary.y", { count: y.length, names: listed(y) }),
         classes.length > 0 && t("import.summary.class", { names: listed(classes) }),
+        t("import.summary.missing", { count: missing, defaultValue: "{{count}} missing" }),
       ]
         .filter((part) => part !== false)
         .join(" ")}
@@ -915,7 +998,16 @@ export function ImportModal({ pending }: { pending: Pending }) {
   const queryClient = useQueryClient();
   const { drafts, ticked, sheets, status } = pending;
   const draft = drafts[pending.active];
+  const [over, setOver] = useState(false);
+  const [dropFailed, setDropFailed] = useState(false);
   useEffect(windowShown, []);
+  const onDrop = (event: DragEvent) => {
+    event.preventDefault();
+    setOver(false);
+    const dropped = droppedPaths(event.dataTransfer.files);
+    setDropFailed(dropped.length === 0);
+    if (dropped.length > 0) addPaths(dropped);
+  };
   const commit = useMutation({
     mutationFn: (p: Pending) => commitImport(p, settingsOf(p)),
     onSuccess: (_, p) => {
@@ -967,8 +1059,28 @@ export function ImportModal({ pending }: { pending: Pending }) {
               event.preventDefault();
               returnFocus(t("import.button"));
             }}
-            className="bg-surface text-foreground shadow-float flex h-full max-h-[60rem] w-full max-w-[90rem] origin-center flex-col rounded-lg border transition-[opacity,scale] duration-200 ease-(--ease-out) outline-none motion-reduce:transition-none starting:scale-[0.96] starting:opacity-0"
+            onDragOver={(event) => {
+              event.preventDefault();
+              if (event.dataTransfer !== undefined) event.dataTransfer.dropEffect = "copy";
+              setOver(true);
+            }}
+            onDragLeave={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false);
+            }}
+            onDrop={onDrop}
+            className="bg-surface text-foreground shadow-float relative flex h-full max-h-[60rem] w-full max-w-[90rem] origin-center flex-col rounded-lg border transition-[opacity,scale] duration-200 ease-(--ease-out) outline-none motion-reduce:transition-none starting:scale-[0.96] starting:opacity-0"
           >
+            {over && (
+              <div
+                data-drop-zone
+                role="status"
+                className="border-focus bg-focus/10 pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-lg border-2 border-dashed"
+              >
+                <span className="bg-surface text-foreground shadow-float rounded-md border px-3 py-2 text-sm font-medium">
+                  {t("import.drop_here", { defaultValue: "Drop files to import" })}
+                </span>
+              </div>
+            )}
             <div className="flex items-center justify-between gap-3 border-b py-1.5 pr-1.5 pl-3">
               <Dialog.Title className="text-sm font-semibold">{t("import.title")}</Dialog.Title>
               <Dialog.Close
@@ -987,7 +1099,15 @@ export function ImportModal({ pending }: { pending: Pending }) {
               inert={commit.isPending}
               className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3"
             >
-              <Files pending={pending} large={draft === undefined} />
+              <Files
+                pending={pending}
+                large={draft === undefined}
+                over={over}
+                dropFailed={dropFailed}
+                onClearDropError={() => {
+                  setDropFailed(false);
+                }}
+              />
               {pending.paths.length > 1 && <Combine pending={pending} draft={draft} />}
               {sheets.length > 1 && <Sheets pending={pending} />}
               {draft !== undefined && (

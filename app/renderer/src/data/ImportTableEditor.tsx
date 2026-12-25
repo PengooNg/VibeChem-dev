@@ -319,6 +319,15 @@ export function ImportTableEditor({
     const own = preview.column_stats?.slice(from, to + 1) ?? [];
     const [stat] = own;
     const empty = own.reduce((sum, s) => sum + s.n_missing, 0);
+    const cells = preview.n_rows * own.length;
+    const pct = cells > 0 ? (empty / cells) * 100 : 0;
+    const missingPct =
+      pct > 0
+        ? t("import.table.missing_pct", {
+            pct: short(pct),
+            defaultValue: "{{pct}}% missing",
+          })
+        : null;
     const range =
       type === "number" && stat !== undefined && stat.min !== null && stat.max !== null
         ? `${short(stat.min)} – ${short(stat.max)}`
@@ -345,6 +354,11 @@ export function ImportTableEditor({
               ? null
               : (range ?? t("import.table.levels", { count: stat.n_unique }))}
         </span>
+        {missingPct !== null && (
+          <span data-missing-pct className="text-muted-foreground">
+            {missingPct}
+          </span>
+        )}
         {role !== "skip" &&
           problems.map((problem) => (
             <span key={problem} className="text-state-warning">

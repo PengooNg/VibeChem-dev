@@ -19,6 +19,7 @@ import { useProject } from "@/state/project";
 import { columnLabel } from "@/viewers/columns";
 
 import { compactRows, rowMeta } from "./spectraStats";
+import { usePlotSelection } from "./selectedRows";
 import { MAX_LINES, SpectraViewer, type ViewerMode } from "./SpectraViewer";
 
 const PREVIEW = "/api/v1/projects/{project_id}/results/{result_key}/preview" as const;
@@ -62,7 +63,13 @@ export function SpectraOutput({
   const [mode, setMode] = useState<ViewerMode | undefined>(undefined);
   const [resolution, setResolution] = useState<number | "auto">("auto");
   const [colourBy, setColourBy] = useState<string | undefined>(undefined);
-  const [selectedRows, setSelectedRows] = useState<number[]>([]);
+  const [ownRows, setOwnRows] = useState<number[]>([]);
+  const shared = usePlotSelection();
+  const selectedRows = shared?.rows ?? ownRows;
+  const setSelectedRows = (next: number[]) => {
+    if (shared !== null) shared.select(next);
+    else setOwnRows(next);
+  };
   // `max_lines` forces the mode: the cap for lines, 1 for density (n > 1 always rasters).
   const maxLines = mode === undefined ? undefined : mode === "lines" ? MAX_LINES : 1;
 

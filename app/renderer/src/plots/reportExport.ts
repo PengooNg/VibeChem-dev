@@ -14,6 +14,7 @@ export const REPORT_TYPES = ["html", "pdf", "md", "txt"] as const;
 export type ReportType = (typeof REPORT_TYPES)[number];
 export type ReportScope = "project" | "pipeline" | "selected_blocks" | "single_block";
 export type ReportForm = "summary" | "full" | "methods_text";
+export type ReportNumberFormat = "sigfigs" | "decimals";
 
 export interface ReportChoices {
   scope: ReportScope;
@@ -22,9 +23,16 @@ export interface ReportChoices {
   language: Language;
   /** The blocks of `selected_blocks`, or the one of `single_block`. */
   nodeIds: readonly string[];
+  number_format: ReportNumberFormat;
+  precision: number;
+  decimal_sign: "." | ",";
+  include_canvas_image: boolean;
+  include_settings: boolean;
   include_warnings: boolean;
   include_tables: boolean;
   include_plots: boolean;
+  include_versions: boolean;
+  include_seed: boolean;
 }
 
 /** The sections of the texts that a report names things from. */
@@ -50,17 +58,39 @@ export function reportLabels(language: Language): Record<string, string> {
 
 /** `ReportOptions` of the engine, which refuses any other field. */
 export function reportOptions(choices: ReportChoices): Record<string, unknown> {
-  const { scope, form, nodeIds, include_warnings, include_tables, include_plots } = choices;
-  return {
-    language: choices.language,
-    labels: reportLabels(choices.language),
-    number_format: "sigfigs",
-    precision: 4,
+  const {
     scope,
     form,
+    nodeIds,
+    number_format,
+    decimal_sign,
+    include_canvas_image,
+    include_settings,
     include_warnings,
     include_tables,
     include_plots,
+    include_versions,
+    include_seed,
+  } = choices;
+  const precision = Math.min(
+    15,
+    Math.max(number_format === "sigfigs" ? 1 : 0, Math.round(Number(choices.precision) || 0)),
+  );
+  return {
+    language: choices.language,
+    labels: reportLabels(choices.language),
+    number_format,
+    precision,
+    decimal_sign,
+    scope,
+    form,
+    include_canvas_image,
+    include_settings,
+    include_warnings,
+    include_tables,
+    include_plots,
+    include_versions,
+    include_seed,
     ...(scope === "selected_blocks" ? { node_ids: [...nodeIds] } : {}),
     ...(scope === "single_block" ? { node_id: nodeIds[0] } : {}),
   };

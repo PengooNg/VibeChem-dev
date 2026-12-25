@@ -385,6 +385,8 @@ export interface Summary {
   /** Names of the reference value columns, and of the class column. */
   y: readonly string[];
   classes: readonly string[];
+  /** Missing cells across all columns of the table. */
+  missing: number;
 }
 
 /** What the import would bring in with the roles as they are now. */
@@ -410,6 +412,7 @@ export function summarize(draft: Draft): Summary {
     ranges: ranges.length,
     y: named("y"),
     classes: named("class_label"),
+    missing: (preview.column_stats ?? []).reduce((sum, stat) => sum + stat.n_missing, 0),
   };
 }
 
@@ -687,12 +690,11 @@ export function showSheet(sheet: string): void {
   patch({ active: sheet });
   readInWindow();
 }
-/** Import a sheet or leave it out; one that is added is shown too. */
+/** Import a sheet or leave it out; the sheet on show stays the one being configured. */
 export function tickSheet(sheet: string, on: boolean): void {
   patch((p) => ({
     ticked: p.sheets.filter((s) => (s === sheet ? on : p.ticked.includes(s))),
   }));
-  if (on) patch({ active: sheet });
   readInWindow();
 }
 /** Go back from the remembered setup to what the reader suggests for the table on show. */

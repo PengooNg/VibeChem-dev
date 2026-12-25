@@ -8,6 +8,7 @@ import { tableToIPC, tableFromArrays } from "apache-arrow";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { usePipeline } from "@/state/pipeline";
+import { useExecution } from "@/state/execution";
 import { useProject } from "@/state/project";
 import { EMPTY_HUD, useRun } from "@/state/run";
 
@@ -106,6 +107,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  delete window.vibechem;
   usePipeline.setState({ meta: null, nodes: [], edges: [], groups: [], next: 1 });
   useProject.setState({ project: null, checked: null });
   useRun.setState({ nodes: {}, hud: EMPTY_HUD });
@@ -167,12 +169,27 @@ describe("Compare models, live", () => {
     expect(screen.getAllByRole("row")).toHaveLength(2);
     fireEvent.click(screen.getByRole("button", { name: "Show hidden (1)" }));
     expect(screen.getAllByRole("row")).toHaveLength(3);
-    // Plain k-fold blocks cannot be repeated from here: the button says why.
+    // k-fold blocks are converted to Repeated k-fold so the folds can be repeated from here.
     const repeatBtn = screen.getByRole<HTMLButtonElement>("button", {
       name: "Repeat the folds 10 times",
     });
-    expect(repeatBtn.disabled).toBe(true);
-    expect(repeatBtn.title).toContain("Repeated k-fold");
+    expect(repeatBtn.disabled).toBe(false);
+    expect(repeatBtn.title).toContain("more reliable");
+  });
+
+  it("converts a k-fold block behind CV to Repeated k-fold when repeating", async () => {
+    twoCv();
+    useExecution.setState({ autoRun: false });
+    show();
+    await screen.findByText(
+      "PLS regression has the lowest error, but the others may be just as good.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Repeat the folds 10 times" }));
+    const folds = usePipeline.getState().nodes.find((n) => n.id === "folds");
+    expect(folds?.data.blockId).toBe("validate.repeated_kfold");
+    expect(folds?.data.params).toMatchObject({ repeats: 10 });
+    expect(folds?.data.blockVersion).toBeUndefined();
+    useExecution.setState({ autoRun: true });
   });
 
   it("copies and exports the rows on screen with the same trailing zeros", async () => {
@@ -205,6 +222,24 @@ describe("Compare models, live", () => {
     expect(url).toHaveBeenCalled();
   });
 
+  it("uses the Electron save dialog for CSV when it is available", async () => {
+    twoCv();
+    show();
+    await screen.findByText(
+      "PLS regression has the lowest error, but the others may be just as good.",
+    );
+    const saveFile = vi.fn().mockResolvedValue("C:/out/model_comparison.csv");
+    window.vibechem = { saveFile } as never;
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => undefined);
+    fireEvent.click(screen.getByRole("button", { name: "Save as CSV" }));
+    await waitFor(() => {
+      expect(saveFile).toHaveBeenCalledWith("Save as CSV", "model_comparison.csv", "csv");
+    });
+    expect(click).not.toHaveBeenCalled();
+  });
+
   it("does not rank across Validation blocks, and wires the models into one", async () => {
     usePipeline.setState({
       meta: { pipeline_id: "ppl" } as never,
@@ -220,8 +255,16 @@ describe("Compare models, live", () => {
     useRun.setState({ nodes: done("val1", "val2") as never });
     show();
     expect(screen.getByText(/different folds/)).toBeTruthy();
+    const first = await screen.findByRole("button", { name: "Validation 1" });
+    expect(screen.getByRole("button", { name: "Validation 2" })).toBeTruthy();
     await waitFor(() => {
-      expect(screen.getAllByRole("table")).toHaveLength(2);
+      expect(screen.getAllByRole("table")).toHaveLength(1);
+    });
+    expect(screen.getByRole("button", { name: "PLS regression" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Validation 2" }));
+    await waitFor(() => {
+      expect(first.getAttribute("aria-pressed")).toBe("false");
+      expect(screen.getByRole("button", { name: "Principal component regression" })).toBeTruthy();
     });
     fireEvent.click(screen.getByRole("button", { name: "Connect all to one Validation block" }));
     const into = usePipeline.getState().edges.filter((e) => e.target === "val1");

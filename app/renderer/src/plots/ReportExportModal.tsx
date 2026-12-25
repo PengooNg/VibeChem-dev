@@ -5,10 +5,13 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { getEngineConnection, request } from "@/api/client";
 import { errorText } from "@/api/errorText";
 import { type Language, LANGUAGES } from "@/i18n";
+import { useAppPrefs } from "@/settings/appSettings";
 import { uiLanguage } from "@/state/execution";
 import { usePipeline } from "@/state/pipeline";
+import { useProject } from "@/state/project";
 import { useRun } from "@/state/run";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/utils";
@@ -19,6 +22,7 @@ import {
   REPORT_TYPES,
   type ReportChoices,
   type ReportForm,
+  type ReportNumberFormat,
   type ReportScope,
   type ReportType,
   saveReport,
@@ -117,35 +121,102 @@ function Choices({
   const nodeIds = useMemo(() => JSON.parse(selection) as string[], [selection]);
   const nodes = usePipeline((s) => s.nodes);
   const runNodes = useRun((s) => s.nodes);
-  const finishedCount = nodes.filter(
+  const activeFinished = nodes.filter(
     (node) => runNodes[node.id]?.state === "done" || runNodes[node.id]?.stored === true,
   ).length;
+  const projectId = useProject((s) => s.project?.project_id);
   const [scope, setScope] = useState<ReportScope>("pipeline");
   const [form, setForm] = useState<ReportForm>("full");
   const [type, setType] = useState<ReportType>(initialType);
   const [language, setLanguage] = useState<Language>(uiLanguage);
+  const preferredDecimal = useAppPrefs((s) => s.decimal_sign);
+  const [numberFormat, setNumberFormat] = useState<ReportNumberFormat>("sigfigs");
+  const [precision, setPrecision] = useState(4);
+  const [decimalSign, setDecimalSign] = useState<"." | ",">(
+    preferredDecimal === "comma" ? "," : ".",
+  );
   const [include, setInclude] = useState({
+    include_canvas_image: false,
+    include_settings: true,
     include_warnings: true,
     include_tables: true,
     include_plots: true,
+    include_versions: true,
+    include_seed: true,
   });
+  // Another tab may hold the only finished results: the project scope reads every run.
+  const [projectCheck, setProjectCheck] = useState<{
+    projectId: string;
+    finished: boolean;
+  } | null>(null);
+  useEffect(() => {
+    if (scope !== "project" || projectId === undefined) return;
+    let cancelled = false;
+    const connection = getEngineConnection();
+    void connection
+      .then((engine) =>
+        request(engine, "get", "/api/v1/projects/{project_id}/runs", {
+          path: { project_id: projectId },
+        }),
+      )
+      .then(
+        (answer) => {
+          if (cancelled) return;
+          setProjectCheck({
+            projectId,
+            finished:
+              answer.runs?.some((run) => run.nodes?.some((node) => node.state === "done")) === true,
+          });
+        },
+        () => {
+          if (!cancelled) setProjectCheck({ projectId, finished: false });
+        },
+      );
+    return () => {
+      cancelled = true;
+    };
+  }, [scope, projectId]);
+  const projectFinished =
+    scope === "project" && projectId !== undefined && projectCheck?.projectId === projectId
+      ? projectCheck.finished
+      : null;
+  const checkingProject =
+    scope === "project" &&
+    projectId !== undefined &&
+    projectFinished === null &&
+    activeFinished === 0;
+  const hasFinished = activeFinished > 0 || projectFinished === true;
   const [answer, setAnswer] = useState<{
     of: ReportChoices;
     is: { html: string } | { error: Error };
   } | null>(null);
+  const [shownHtml, setShownHtml] = useState<string | null>(null);
   const [result, setResult] = useState<{ path: string } | { error: Error } | null>(null);
   const choices = useMemo<ReportChoices>(
-    () => ({ scope, form, type, language, nodeIds, ...include }),
-    [scope, form, type, language, nodeIds, include],
+    () => ({
+      scope,
+      form,
+      type,
+      language,
+      nodeIds,
+      number_format: numberFormat,
+      precision,
+      decimal_sign: decimalSign,
+      ...include,
+    }),
+    [scope, form, type, language, nodeIds, numberFormat, precision, decimalSign, include],
   );
 
   useEffect(() => {
-    if (finishedCount === 0) return;
+    if (!hasFinished) return;
     let cancelled = false;
     const timer = window.setTimeout(() => {
       previewReport(choices).then(
         (html) => {
-          if (!cancelled) setAnswer({ of: choices, is: { html } });
+          if (!cancelled) {
+            setAnswer({ of: choices, is: { html } });
+            setShownHtml(html);
+          }
         },
         (error: unknown) => {
           if (!cancelled) setAnswer({ of: choices, is: { error: error as Error } });
@@ -156,10 +227,13 @@ function Choices({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [choices, finishedCount]);
+  }, [choices, hasFinished]);
 
-  // The answer to earlier choices is not shown for these.
-  const preview = answer?.of === choices ? answer.is : null;
+  // The answer to earlier choices is not shown for these; the old preview stays, pale, meanwhile.
+  const settled = answer?.of === choices ? answer.is : null;
+  const previewError = settled !== null && "error" in settled ? settled.error : null;
+  const previewHtml = settled !== null && !("error" in settled) ? settled.html : shownHtml;
+  const refreshing = settled === null && shownHtml !== null;
 
   const save = async () => {
     onSavingChange(true);
@@ -193,9 +267,26 @@ function Choices({
     ["include_plots", text.figures, form !== "methods_text" && type !== "txt"],
     ["include_tables", text.tables, form === "full"],
     ["include_warnings", text.warnings, true],
+    [
+      "include_canvas_image",
+      t("report_export.canvas_snapshot", { defaultValue: "Canvas snapshot" }),
+      form !== "methods_text" && type !== "txt",
+    ],
+    [
+      "include_settings",
+      t("report_export.settings", { defaultValue: "Settings" }),
+      form === "full",
+    ],
+    [
+      "include_versions",
+      t("report_export.versions", { defaultValue: "Versions" }),
+      form !== "summary",
+    ],
+    ["include_seed", t("report_export.seed", { defaultValue: "Random seed" }), form !== "summary"],
   ] as const;
   const previewTitle = t("report_export.preview");
   const failed = result !== null && "error" in result;
+  const precisionMin = numberFormat === "sigfigs" ? 1 : 0;
 
   return (
     <>
@@ -237,6 +328,48 @@ function Choices({
                 ),
             )}
           </fieldset>
+          <div className="grid grid-cols-2 gap-2">
+            <Choice
+              label={t("report_export.number_format", { defaultValue: "Number format" })}
+              value={numberFormat}
+              options={{
+                sigfigs: t("report_export.significant_figures", {
+                  defaultValue: "Significant figures",
+                }),
+                decimals: t("report_export.fixed_decimals", { defaultValue: "Fixed decimals" }),
+              }}
+              onChange={(next) => {
+                setNumberFormat(next as ReportNumberFormat);
+              }}
+            />
+            <Choice
+              label={t("report_export.decimal_sign", { defaultValue: "Decimal sign" })}
+              value={decimalSign}
+              options={{
+                ".": t("report_export.decimal_point", { defaultValue: "Point (.)" }),
+                ",": t("report_export.decimal_comma", { defaultValue: "Comma (,)" }),
+              }}
+              onChange={(next) => {
+                setDecimalSign(next as "." | ",");
+              }}
+            />
+          </div>
+          <label className="text-muted-foreground flex min-w-0 flex-col gap-1 text-xs">
+            {t("report_export.precision", { defaultValue: "Precision" })}
+            <input
+              type="number"
+              min={precisionMin}
+              max={15}
+              value={precision}
+              onChange={(event) => {
+                const next = Number(event.target.value);
+                if (Number.isFinite(next)) {
+                  setPrecision(Math.min(15, Math.max(precisionMin, Math.round(next))));
+                }
+              }}
+              className="bg-surface-2 text-foreground focus-visible:outline-focus h-8 w-full min-w-0 rounded-md border px-2 text-sm tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2"
+            />
+          </label>
           <Choice
             label={t("report_export.language")}
             value={language}
@@ -257,19 +390,26 @@ function Choices({
           />
         </div>
         <div className="flex h-[clamp(16rem,66vh,50rem)] min-w-0 flex-col rounded-md border">
-          {finishedCount === 0 ? (
-            <p role="status" className="text-muted-foreground m-auto max-w-md p-4 text-sm">
-              {t("report_export.no_finished", {
-                defaultValue: "Run the pipeline first. A report needs at least one finished block.",
-              })}
+          {!hasFinished ? (
+            checkingProject ? (
+              <p role="status" className="text-muted-foreground m-auto p-4 text-xs">
+                {t("report_export.loading")}
+              </p>
+            ) : (
+              <p role="status" className="text-muted-foreground m-auto max-w-md p-4 text-sm">
+                {t("report_export.no_finished", {
+                  defaultValue:
+                    "Run the pipeline first. A report needs at least one finished block.",
+                })}
+              </p>
+            )
+          ) : previewError !== null ? (
+            <p role="alert" className="text-state-error m-auto p-4 text-sm">
+              {errorText(previewError, t)}
             </p>
-          ) : preview === null ? (
+          ) : previewHtml === null ? (
             <p role="status" className="text-muted-foreground m-auto p-4 text-xs">
               {t("report_export.loading")}
-            </p>
-          ) : "error" in preview ? (
-            <p role="alert" className="text-state-error m-auto p-4 text-sm">
-              {errorText(preview.error, t)}
             </p>
           ) : (
             // The report holds names from the user's files. `sandbox=""` gives it an origin of its own
@@ -277,9 +417,13 @@ function Choices({
             <iframe
               sandbox=""
               referrerPolicy="no-referrer"
-              srcDoc={preview.html}
+              srcDoc={previewHtml}
               title={previewTitle}
-              className="h-full w-full rounded-md bg-white"
+              aria-busy={refreshing ? true : undefined}
+              className={cn(
+                "h-full w-full rounded-md bg-white transition-opacity",
+                refreshing && "opacity-60",
+              )}
             />
           )}
         </div>
@@ -304,7 +448,7 @@ function Choices({
         <Button
           variant="primary"
           className="text-xs"
-          disabled={saving || finishedCount === 0 || (preview !== null && "error" in preview)}
+          disabled={saving || !hasFinished || previewError !== null}
           onClick={() => {
             void save();
           }}
