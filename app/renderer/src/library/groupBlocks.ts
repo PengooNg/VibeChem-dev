@@ -79,7 +79,8 @@ export function groupBlocks(
       (a, b) =>
         rank(a.blockClass) - rank(b.blockClass) ||
         a.blockClass.localeCompare(b.blockClass) ||
-        // Groups keep the order they are given in.
+        // Validation leads its section; Groups keep the order they are given in.
+        (a.blockId === "validate.validation" ? -1 : b.blockId === "validate.validation" ? 1 : 0) ||
         (a.blockClass === GROUPS_SECTION ? 0 : a.title.localeCompare(b.title, language)),
     );
   const groups: LibraryGroup[] = [];
