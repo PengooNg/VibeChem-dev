@@ -12,6 +12,8 @@ import { errorText } from "@/api/errorText";
 import { addDatasetBlock, importErrorText, useDatasetsVersion } from "@/data/importData";
 import { ProfileMenu } from "@/hints/ProfileMenu";
 import { dispatchCommand } from "@/state/commands";
+import { useExecution } from "@/state/execution";
+import { openRecent, splitPath, useRecents } from "@/state/recents";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/utils";
 
@@ -84,40 +86,84 @@ function ExistingDatasets({ projectId }: { projectId: string }) {
   );
 }
 
+/** The projects opened last, by folder; nothing before the first one. */
+function RecentProjects() {
+  const { t } = useTranslation();
+  const headingId = useId();
+  const paths = useRecents((s) => s.projects);
+  if (paths.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-1 border-t pt-4">
+      <h3 id={headingId} className="text-sm font-medium">
+        {t("start.recent")}
+      </h3>
+      <ul aria-labelledby={headingId} className="-mx-2 flex flex-col">
+        {paths.map((path) => {
+          const { name, folder } = splitPath(path);
+          return (
+            <li key={path}>
+              <button
+                type="button"
+                title={path}
+                onClick={() => {
+                  openRecent(path).catch((error: unknown) => {
+                    useExecution.setState({
+                      error: error instanceof Error ? error : new Error(String(error)),
+                    });
+                  });
+                }}
+                className="hover:bg-surface-2 focus-visible:outline-focus flex min-h-8 w-full cursor-pointer items-baseline gap-3 rounded-md px-2 py-1.5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2"
+              >
+                <span className="max-w-[60%] shrink-0 truncate text-sm font-medium">{name}</span>
+                <span className="text-muted-foreground min-w-0 truncate text-xs">{folder}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 /** The datasets of main/exampleData.ts, with the English texts until the string files have them. */
 const EXAMPLES: readonly {
   id: ExampleDatasetId;
   title: string;
   hint: string;
-  shape: string;
+  spectra: number;
+  variables: number;
   synthetic: boolean;
 }[] = [
   {
     id: "olive_oil_ftir",
     title: "Olive oil FTIR",
     hint: "60 oils from 4 countries, two scans each. Find where an oil comes from.",
-    shape: "120 × 570",
+    spectra: 120,
+    variables: 570,
     synthetic: false,
   },
   {
     id: "wheat_nir",
     title: "Wheat flour NIR",
     hint: "36 field plots, two scans each. Predict protein and moisture.",
-    shape: "72 × 160",
+    spectra: 72,
+    variables: 160,
     synthetic: true,
   },
   {
     id: "polymer_raman",
     title: "Polymer Raman",
     hint: "3 polymers with fluorescence and cosmic-ray spikes. Clean up, then classify.",
-    shape: "60 × 300",
+    spectra: 60,
+    variables: 300,
     synthetic: true,
   },
   {
     id: "nir_transfer",
     title: "Two-instrument NIR",
     hint: "30 tablets on 2 instruments, with outliers and missing values.",
-    shape: "60 × 150",
+    spectra: 60,
+    variables: 150,
     synthetic: true,
   },
 ];
@@ -132,9 +178,9 @@ function ExampleDatasets({ onPick }: { onPick: (id: ExampleDatasetId) => void })
       </h3>
       <ul
         aria-labelledby={headingId}
-        className="grid grid-cols-[repeat(auto-fit,minmax(min(14rem,100%),1fr))] gap-2"
+        className="grid grid-cols-[repeat(auto-fit,minmax(min(16rem,100%),1fr))] gap-2"
       >
-        {EXAMPLES.map(({ id, title, hint, shape, synthetic }) => (
+        {EXAMPLES.map(({ id, title, hint, spectra, variables, synthetic }) => (
           <li key={id}>
             <button
               type="button"
@@ -149,10 +195,12 @@ function ExampleDatasets({ onPick }: { onPick: (id: ExampleDatasetId) => void })
               <span className="text-muted-foreground text-xs">
                 {t(`examples.${id}.hint`, { defaultValue: hint })}
               </span>
-              <span className="text-muted-foreground mt-auto text-xs tabular-nums">
-                {shape}
+              <span className="text-muted-foreground mt-auto flex w-full flex-wrap justify-between gap-x-3 pt-1 text-xs tabular-nums">
+                <span>{t("right_drawer.data.spectra_line", { n: spectra, p: variables })}</span>
                 {/* C15: data that nobody measured says so. */}
-                {synthetic && ` · ${t("examples.illustrative", { defaultValue: "Illustrative" })}`}
+                {synthetic && (
+                  <span>{t("examples.illustrative", { defaultValue: "Illustrative" })}</span>
+                )}
               </span>
             </button>
           </li>
@@ -194,7 +242,7 @@ function StartData({ projectId, onImport, onExampleData, importError }: StartScr
           {t("project.new")}
         </Button>
       </div>
-      {projectId !== undefined && <ExistingDatasets projectId={projectId} />}
+      {projectId === undefined ? <RecentProjects /> : <ExistingDatasets projectId={projectId} />}
       <ExampleDatasets onPick={onExampleData} />
     </section>
   );

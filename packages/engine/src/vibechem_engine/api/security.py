@@ -148,7 +148,7 @@ def install_security(app: FastAPI, token: str, *, dev: bool) -> None:
         CORSMiddleware,
         allow_origins=sorted(allowed),
         allow_origin_regex=allowed_regex,
-        allow_methods=["GET", "POST", "PUT", "DELETE"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
         allow_headers=["Authorization", "Content-Type", "If-Match"],
         expose_headers=[PREVIEW_MODE_HEADER],
     )

@@ -316,6 +316,9 @@ export function dropScratch(path: string | null): void {
   });
 }
 
+/** The name a project gets from its folder. */
+const folderName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+
 /**
  * Create a project in a chosen folder; what is on the canvas is saved into it, unless the user
  * has just discarded it with its untitled project.
@@ -327,7 +330,7 @@ export async function newProject(title: string): Promise<void> {
   if (path === null) return;
   const oldScratch = scratchPath();
   const c = await getEngineConnection();
-  const name = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+  const name = folderName(path);
   const create = () =>
     // A folder with files in it gets the project in a new subfolder (plan_phase7.md §3.1).
     request(c, "post", "/api/v1/projects", { body: { path, name, create_subfolder: true } });
@@ -431,6 +434,10 @@ export async function saveProject(title: string): Promise<void> {
   const opened = await openPath(c, adoptedPath);
   useProject.setState({ project: opened, isScratch: false, save: "saved", error: null });
   await validate();
+  // It is untitled no more. The project is safe already: a refused name is no failed save.
+  await renameProject(folderName(adoptedPath)).catch((error: unknown) => {
+    console.error("[project] not renamed after its folder", error);
+  });
   toast.success(
     i18n.t("project.saved_to", {
       path: adoptedPath,
@@ -464,6 +471,22 @@ export async function openProject(title: string): Promise<void> {
   lastCompute = loadedDoc === null ? "" : computeFingerprint(loadedDoc);
   useProject.setState({ project, isScratch: false, save: "saved", error: null });
   dropScratch(oldScratch);
+  await validate();
+}
+
+/** Give the open project another name; its folder keeps the old one. */
+export async function renameProject(name: string): Promise<void> {
+  const { project } = useProject.getState();
+  if (project === null) return;
+  const c = await getEngineConnection();
+  const renamed = await request(c, "patch", "/api/v1/projects/{project_id}", {
+    path: { project_id: project.project_id },
+    body: { name },
+  });
+  // A save or check in flight knows its project by the object: it ends before that changes.
+  while (saving !== null) await saving;
+  if (useProject.getState().project !== project) return;
+  useProject.setState({ project: renamed });
   await validate();
 }
 

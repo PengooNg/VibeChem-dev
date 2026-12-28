@@ -3239,7 +3239,13 @@
       "number": "số",
       "text": "văn bản"
     },
-    "drop_here": "Thả tệp vào đây để nhập"
+    "drop_here": "Thả tệp vào đây để nhập",
+    "from_folder": "Nhập cả thư mục…",
+    "from_paste": "Dán một bảng",
+    "pick_folder": "Chọn thư mục chứa phổ",
+    "recent_files": "Tệp gần đây",
+    "folder_empty": "Thư mục này không có tệp dữ liệu nào mà VibeChem đọc được. Hãy chọn đúng thư mục chứa các tệp.",
+    "paste_empty": "Không có bảng nào để dán. Trước hết hãy sao chép các ô trong Excel, gồm cả hàng tên cột."
   },
   "metrics": {
     "undefined": "Không tính được",
@@ -3422,7 +3428,10 @@
     "save_failed": "Lưu thất bại",
     "show_in_folder": "Hiện trong thư mục",
     "folder_not_shown": "Không thể mở thư mục. Thư mục có thể đã bị di chuyển hoặc xóa.",
-    "save_untitled": "Dự án này chưa được lưu. Nhấp để chọn thư mục cho nó."
+    "save_untitled": "Dự án này chưa được lưu. Nhấp để chọn thư mục cho nó.",
+    "project": "Dự án",
+    "project_name": "Tên dự án",
+    "rename": "Đổi tên"
   },
   "topbar": {
     "import_menu": "Cách khác để đưa dữ liệu vào",
@@ -3439,7 +3448,8 @@
     "welcome": "Chào mừng đến với VibeChem",
     "welcome_hint": "Dự án là một thư mục chứa dữ liệu, pipeline và kết quả của bạn.",
     "data": "Bắt đầu với dữ liệu của bạn",
-    "datasets": "Dùng dữ liệu của dự án này"
+    "datasets": "Dùng dữ liệu của dự án này",
+    "recent": "Dự án gần đây"
   },
   "right_drawer": {
     "title": "Dữ liệu và kết quả",

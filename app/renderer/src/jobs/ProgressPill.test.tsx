@@ -215,7 +215,7 @@ describe("ProgressPill component", () => {
     });
     const pill = screen.getByTestId("progress-pill");
     expect(pill.textContent).toContain("about 41 s left");
-    expect(screen.getByTestId("pill-elapsed").textContent).toBe("00:03.0");
+    expect(screen.getByTestId("pill-elapsed").textContent).toBe("3.0 s");
     usePipeline.setState({ nodes: [] });
   });
 

@@ -80,7 +80,12 @@ describe("leaving an untitled project", () => {
       project: { confirmUnsaved, cleanupScratch, adoptScratch },
     } as never;
     request.mockImplementation(
-      (_c: unknown, method: string, route: string, given?: { body?: { path?: string } }) => {
+      (
+        _c: unknown,
+        method: string,
+        route: string,
+        given?: { body?: { path?: string; name?: string } },
+      ) => {
         if (route.endsWith("/datasets")) return Promise.resolve({ datasets });
         if (route.endsWith("/validate")) {
           return Promise.resolve({ valid: true, leakage_safe: true, stale_nodes: [], issues: [] });
@@ -90,6 +95,8 @@ describe("leaving an untitled project", () => {
         }
         if (route.endsWith("{pipeline_id}")) return Promise.resolve(DOC);
         if (route.endsWith("/close")) return Promise.resolve(undefined);
+        const { project } = useProject.getState();
+        if (method === "patch") return Promise.resolve({ ...project, ...given?.body });
         const path = given?.body?.path;
         return Promise.resolve(path === SCRATCH.path ? SCRATCH : { ...NEXT, path });
       },
@@ -142,6 +149,16 @@ describe("leaving an untitled project", () => {
     expect(useProject.getState()).toMatchObject({ project: NEXT, isScratch: false });
     expect(cleanupScratch).not.toHaveBeenCalled();
     expect(toasted).toHaveBeenCalledWith("Project saved to /data/mine");
+  });
+
+  it("takes the name of the folder it is saved in", async () => {
+    pickFolder.mockResolvedValueOnce("/data/Honey NIR");
+    adoptScratch.mockResolvedValue("/data/Honey NIR");
+    await saveProject("Save");
+    expect(useProject.getState()).toMatchObject({
+      project: { name: "Honey NIR", path: "/data/Honey NIR" },
+      isScratch: false,
+    });
   });
 
   it("stays when the folder dialog of that save is cancelled", async () => {

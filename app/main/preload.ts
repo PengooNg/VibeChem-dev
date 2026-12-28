@@ -33,6 +33,11 @@ contextBridge.exposeInMainWorld("vibechem", {
     allFilesFilterName?: string,
   ): Promise<unknown> =>
     ipcRenderer.invoke("data:pick-file", title, filterName, allFilesFilterName),
+  /** Folder dialog: the data files in the folder, or null when cancelled. */
+  pickDataFolder: (title: string): Promise<unknown> =>
+    ipcRenderer.invoke("data:pick-folder", title),
+  /** The table on the clipboard as a file to import: its path, or null when there is none. */
+  pasteTable: (): Promise<unknown> => ipcRenderer.invoke("data:paste-table"),
   /** Writes an example dataset (Help → Example datasets; default: wheat) and returns its path. */
   exampleData: (id?: string): Promise<unknown> => ipcRenderer.invoke("example:prepare", id),
   example: {

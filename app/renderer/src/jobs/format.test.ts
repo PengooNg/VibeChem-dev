@@ -60,12 +60,12 @@ describe("jobs/format", () => {
   });
 
   it("formats the elapsed run clock with tenths", () => {
-    expect(formatClock(null)).toBe("00:00.0");
-    expect(formatClock(-1)).toBe("00:00.0");
-    expect(formatClock(0)).toBe("00:00.0");
-    expect(formatClock(4.2)).toBe("00:04.2");
-    expect(formatClock(62.3)).toBe("01:02.3");
-    expect(formatClock(3665)).toBe("61:05.0");
+    expect(formatClock(null)).toBe("0.0 s");
+    expect(formatClock(-1)).toBe("0.0 s");
+    expect(formatClock(0)).toBe("0.0 s");
+    expect(formatClock(4.2)).toBe("4.2 s");
+    expect(formatClock(62.3)).toBe("1 min 2 s");
+    expect(formatClock(3665)).toBe("1 h 1 min");
   });
 
   it("shows the ETA in the running pill text too", () => {

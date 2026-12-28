@@ -8,6 +8,7 @@ import { bindPresets } from "@/data/importPresets";
 import i18next, { LANGUAGES, setLanguage } from "@/i18n";
 import { setTheme, useTheme } from "@/settings/theme";
 import { bindFavorites } from "@/state/libraryPrefs";
+import { bindRecentProjects } from "@/state/recents";
 
 import { bindHints } from "./hintsState";
 
@@ -130,6 +131,7 @@ function apply(active: ProfileView | undefined): void {
   if (active === undefined) {
     bindHints(null);
     bindFavorites(null);
+    bindRecentProjects(null);
     bindPresets(null);
     return;
   }
@@ -138,6 +140,9 @@ function apply(active: ProfileView | undefined): void {
   const { theme, language, seenHints, dismissedHints, importSetups } = settings;
   bindHints({ seenHints, dismissedHints }, (record) => {
     patchProfile(id, record);
+  });
+  bindRecentProjects(settings.recentProjects, (recentProjects) => {
+    patchProfile(id, { recentProjects });
   });
   bindFavorites(settings.favoriteBlocks, (favoriteBlocks) => {
     patchProfile(id, { favoriteBlocks });

@@ -11,7 +11,7 @@ import { cn } from "@/ui/utils";
 import { paramLabel, type SchemaFact, schemaFacts, type UiParam, valueText } from "./paramUi";
 
 export const FOCUS =
-  "focus-visible:outline-focus focus-visible:outline-2 focus-visible:outline-offset-2 outline-none";
+  "focus-visible:outline-focus focus-visible:outline-2 focus-visible:outline-offset-2";
 export const FIELD = `bg-surface text-foreground h-8 rounded-md border px-2 text-sm ${FOCUS}`;
 export const ICON_BUTTON =
   "text-muted-foreground hover:text-foreground hover:bg-surface-2 inline-flex size-8 shrink-0 " +

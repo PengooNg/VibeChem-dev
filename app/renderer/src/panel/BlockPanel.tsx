@@ -122,8 +122,7 @@ export interface BlockPanelProps {
 }
 
 const NO_ISSUES: readonly Issue[] = [];
-const FOCUS =
-  "focus-visible:outline-focus focus-visible:outline-2 focus-visible:outline-offset-2 outline-none";
+const FOCUS = "focus-visible:outline-focus focus-visible:outline-2 focus-visible:outline-offset-2";
 
 /**
  * In a narrow and low window the two halves do not fit beside or below each other: there the panel

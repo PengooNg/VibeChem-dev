@@ -119,7 +119,7 @@ function Select<T extends string | number>(props: SelectProps<T>) {
           if (picked !== undefined) onChange(picked);
         }}
         // Grows with its longest choice, so none is cut off at 200 % zoom.
-        className={`${CONTROL} min-h-8 w-auto min-w-[9rem] cursor-pointer`}
+        className={`${CONTROL} min-h-8 w-auto min-w-[13rem] cursor-pointer`}
       >
         {options.map((o) => (
           <option key={o} value={String(o)}>
@@ -142,7 +142,11 @@ function Section({
 }) {
   const id = useId();
   return (
-    <section ref={ref} aria-labelledby={id} className="flex flex-col gap-2 border-t pt-3">
+    <section
+      ref={ref}
+      aria-labelledby={id}
+      className="flex flex-col gap-2 border-t pt-3 first:border-t-0 first:pt-0"
+    >
       <h3 id={id} className="text-[13px] font-semibold">
         {title}
       </h3>
@@ -260,7 +264,7 @@ function Computing() {
                 input.value = String(data?.default_seed ?? "");
               } else if (next !== data?.default_seed) update.mutate({ default_seed: next });
             }}
-            className={`${CONTROL} h-8 w-36`}
+            className={`${CONTROL} h-8 w-[13rem]`}
           />
         </label>
       </Row>

@@ -530,7 +530,7 @@ export function App() {
 
   return (
     <div className="flex h-screen flex-col">
-      <header className="shrink-0">
+      <header className="relative shrink-0">
         <TitleBar />
         <TopBar onOpenJobs={openJobs} onExampleData={onExampleData} />
       </header>

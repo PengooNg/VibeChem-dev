@@ -3239,7 +3239,13 @@
       "number": "数值",
       "text": "文本"
     },
-    "drop_here": "将文件拖放到此处以导入"
+    "drop_here": "将文件拖放到此处以导入",
+    "from_folder": "导入文件夹…",
+    "from_paste": "粘贴表格",
+    "pick_folder": "选择存放光谱的文件夹",
+    "recent_files": "最近的文件",
+    "folder_empty": "此文件夹中没有 VibeChem 可以读取的数据文件。请选择直接存放这些文件的文件夹。",
+    "paste_empty": "没有可粘贴的表格。请先在 Excel 中复制单元格，并包含列名所在的行。"
   },
   "metrics": {
     "undefined": "无法计算",
@@ -3422,7 +3428,10 @@
     "save_failed": "保存失败",
     "show_in_folder": "在文件夹中显示",
     "folder_not_shown": "无法打开文件夹。它可能已被移动或删除。",
-    "save_untitled": "此项目尚未保存。点击为其选择文件夹。"
+    "save_untitled": "此项目尚未保存。点击为其选择文件夹。",
+    "project": "项目",
+    "project_name": "项目名称",
+    "rename": "重命名"
   },
   "topbar": {
     "import_menu": "更多导入数据的方式",
@@ -3439,7 +3448,8 @@
     "welcome": "欢迎使用 VibeChem",
     "welcome_hint": "项目是存放数据、流程和结果的文件夹。",
     "data": "从您的数据开始",
-    "datasets": "使用此项目中的数据"
+    "datasets": "使用此项目中的数据",
+    "recent": "最近的项目"
   },
   "right_drawer": {
     "title": "数据与结果",

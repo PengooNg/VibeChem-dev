@@ -64,7 +64,7 @@ const DRAG_THRESHOLD = 5;
 
 const FOCUS =
   "focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus";
-const ITEM = `flex min-h-8 cursor-pointer items-center gap-2 rounded-sm px-2 text-[13px] break-words outline-none data-[highlighted]:bg-surface-2 ${FOCUS}`;
+const ITEM = `flex min-h-8 cursor-pointer items-center gap-2 rounded-sm px-2 text-[13px] break-words data-[highlighted]:bg-surface-2 ${FOCUS}`;
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 const tabElementId = (id: string) => `canvas-tab-${id}`;
@@ -242,7 +242,7 @@ function Rename({ tab, onDone }: { tab: Tab; onDone: (byKey: boolean) => void })
           event.currentTarget.blur();
         }
       }}
-      className="bg-background focus-visible:outline-focus mx-1 h-8 min-w-0 flex-1 rounded-md border px-2 text-[13px] outline-none focus-visible:outline-2"
+      className="bg-background focus-visible:outline-focus mx-1 h-8 min-w-0 flex-1 rounded-md border px-2 text-[13px] focus-visible:outline-2"
     />
   );
 }
@@ -321,7 +321,7 @@ function focusTab(id: string): void {
   )?.focus();
 }
 
-const ITEM_BUTTON = `text-muted-foreground flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-sm outline-none data-[highlighted]:bg-surface-2 data-[highlighted]:text-foreground ${FOCUS}`;
+const ITEM_BUTTON = `text-muted-foreground flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-sm data-[highlighted]:bg-surface-2 data-[highlighted]:text-foreground ${FOCUS}`;
 
 /**
  * The tabs that do not fit; picking one shows it, which also brings it into the bar. Beside each

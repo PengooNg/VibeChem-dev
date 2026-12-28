@@ -11,7 +11,13 @@ import { MENU, MENU_ITEM, MENU_ITEM_OFF, MENU_SEPARATOR, MENU_SHORTCUT } from ".
 import { cn } from "./utils";
 
 export interface SplitButtonItem {
+  /** Tells apart items with the same label; default: the label. */
+  id?: string;
   label: string;
+  /** A second, quieter line: the folder of a file. */
+  hint?: string;
+  /** Names the items from here on. */
+  heading?: string;
   icon?: ReactNode;
   /** Shown at the right; the caller binds the keys. */
   shortcut?: string;
@@ -77,8 +83,13 @@ export function SplitButton({
             className={`menu-pop ${MENU}`}
           >
             {items.map((item) => (
-              <Fragment key={item.label}>
+              <Fragment key={item.id ?? item.label}>
                 {item.separator === true && <DropdownMenu.Separator className={MENU_SEPARATOR} />}
+                {item.heading !== undefined && (
+                  <DropdownMenu.Label className="text-muted-foreground px-2 pt-1 pb-0.5 text-xs">
+                    {item.heading}
+                  </DropdownMenu.Label>
+                )}
                 <DropdownMenu.Item
                   disabled={item.disabled ?? false}
                   textValue={item.label}
@@ -103,6 +114,11 @@ export function SplitButton({
                     <span className={cn("break-words", item.disabled === true && "opacity-45")}>
                       {item.label}
                     </span>
+                    {item.hint !== undefined && (
+                      <span title={item.hint} className="text-muted-foreground truncate text-xs">
+                        {item.hint}
+                      </span>
+                    )}
                     {item.disabled === true && item.disabledReason !== undefined && (
                       <span className="text-xs break-words">{item.disabledReason}</span>
                     )}

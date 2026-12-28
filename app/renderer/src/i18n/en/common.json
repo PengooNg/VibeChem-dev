@@ -3239,7 +3239,13 @@
       "number": "number",
       "text": "text"
     },
-    "drop_here": "Drop files to import"
+    "drop_here": "Drop files to import",
+    "from_folder": "Import a folder…",
+    "from_paste": "Paste a table",
+    "pick_folder": "Choose a folder with spectra",
+    "recent_files": "Recent files",
+    "folder_empty": "This folder has no data files that VibeChem can read. Choose the folder that holds the files themselves.",
+    "paste_empty": "There is no table to paste. Copy the cells in Excel first, with the row of column names."
   },
   "metrics": {
     "undefined": "Cannot be calculated",
@@ -3422,7 +3428,10 @@
     "save_failed": "Save failed",
     "show_in_folder": "Show in folder",
     "folder_not_shown": "The folder could not be opened. It may have been moved or deleted.",
-    "save_untitled": "This project is not saved yet. Click to choose a folder for it."
+    "save_untitled": "This project is not saved yet. Click to choose a folder for it.",
+    "project": "Project",
+    "project_name": "Project name",
+    "rename": "Rename"
   },
   "topbar": {
     "import_menu": "More ways to bring in data",
@@ -3439,7 +3448,8 @@
     "welcome": "Welcome to VibeChem",
     "welcome_hint": "A project is a folder for your data, pipelines and results.",
     "data": "Start with your data",
-    "datasets": "Use data of this project"
+    "datasets": "Use data of this project",
+    "recent": "Recent projects"
   },
   "right_drawer": {
     "title": "Data and results",

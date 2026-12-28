@@ -425,7 +425,12 @@ describe("ranges", () => {
     const last = screen.getByRole<HTMLInputElement>("slider", { name: "To" });
     expect(last.value).toBe("402");
     expect(last.getAttribute("aria-valuetext")).toBe("1700");
-    expect(screen.getAllByText("900 … 1700").length).toBeGreaterThanOrEqual(1);
+    // Each end has its value beside its own slider.
+    const ends = () =>
+      ["From", "To"].map(
+        (end) => screen.getByRole("slider", { name: end }).parentElement?.textContent,
+      );
+    expect(ends()).toEqual(["From900", "To1700"]);
     expect(last.getAttribute("aria-valuetext")).toBe("1700");
     // No thousands of options: the range is two range inputs, not selects.
     expect(screen.queryByRole("combobox", { name: "To" })).toBeNull();
@@ -433,7 +438,7 @@ describe("ranges", () => {
     fireEvent.change(last, { target: { value: "302" } });
     expect(last.getAttribute("aria-valuetext")).toBe("1500");
     expect(screen.getByText(/^60 samples, 301 variables from 900 to 1500 nm\./)).toBeTruthy();
-    expect(screen.getAllByText("900 … 1500").length).toBeGreaterThanOrEqual(1);
+    expect(ends()).toEqual(["From900", "To1500"]);
     fireEvent.click(button("Add range"));
     // As wide as its value: a fixed width cut "2000–1000".
     expect(name()[0]?.className).toContain("field-sizing-content");

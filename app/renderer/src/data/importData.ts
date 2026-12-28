@@ -13,6 +13,7 @@ import { unitSymbol } from "@/plots/units";
 import { setPredictDatasetId } from "@/predict/predictData";
 import { endBatch, setDataSource, startBatch, usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
+import { recordFiles } from "@/state/recents";
 import { markStale } from "@/state/run";
 
 import { withPreset } from "./importPresets";
@@ -841,6 +842,30 @@ export async function importFile(
   await openImportModal({ projectId, purpose, paths, opener: useImport.getState().opener });
 }
 
+/** A way to bring in data that found none; `key` is the text for the user. */
+export class NothingToImport extends Error {
+  constructor(readonly key: "import.folder_empty" | "import.paste_empty") {
+    super(key);
+  }
+}
+
+/** Ask for a folder and open the import window on the spectra in it. */
+export async function importFolder(projectId: string, title: string): Promise<void> {
+  rememberOpener();
+  const paths = await window.vibechem?.pickDataFolder?.(title);
+  if (paths == null) return;
+  if (paths.length === 0) throw new NothingToImport("import.folder_empty");
+  await openImportModal({ projectId, paths, opener: useImport.getState().opener });
+}
+
+/** Open the import window on the table that was copied in Excel or another program. */
+export async function importPasted(projectId: string): Promise<void> {
+  rememberOpener();
+  const path = await window.vibechem?.pasteTable?.();
+  if (path == null) throw new NothingToImport("import.paste_empty");
+  await openImportModal({ projectId, paths: [path], opener: useImport.getState().opener });
+}
+
 // ---------------------------------------------------------------- Commit
 
 /** One dataset to create: the commit body of DATA_MODEL.md §2.5 before its wire names. */
@@ -983,6 +1008,7 @@ export async function commitImport(pending: Pending, tables: readonly Settings[]
       const body = commitBody(table);
       created.push(await request(c, "post", COMMIT, { path, body }));
     }
+    recordFiles(pending.paths);
     if (isOpen()) closeImport(); // not a window opened meanwhile
   } catch (error) {
     // The refused table and those after it were not taken: a window that is gone gives them up.
@@ -1034,6 +1060,7 @@ function deliver(pending: Pending, datasets: readonly Dataset[]): void {
 
 /** Why reading or importing a file failed, in the user's language (codes: DATA_MODEL.md §7). */
 export function importErrorText(error: Error, t: TFunction): string {
+  if (error instanceof NothingToImport) return t(error.key);
   const problem = error instanceof EngineRequestError ? error.problem : undefined;
   if (problem?.code === "IMPORT_FILE_INVALID") {
     return t(`errors.import.file_invalid_reason.${String(problem.params["reason"])}`, {

@@ -328,20 +328,36 @@ function Choices({
                 ),
             )}
           </fieldset>
+          <Choice
+            label={t("report_export.number_format", { defaultValue: "Number format" })}
+            value={numberFormat}
+            options={{
+              sigfigs: t("report_export.significant_figures", {
+                defaultValue: "Significant figures",
+              }),
+              decimals: t("report_export.fixed_decimals", { defaultValue: "Fixed decimals" }),
+            }}
+            onChange={(next) => {
+              setNumberFormat(next as ReportNumberFormat);
+            }}
+          />
           <div className="grid grid-cols-2 gap-2">
-            <Choice
-              label={t("report_export.number_format", { defaultValue: "Number format" })}
-              value={numberFormat}
-              options={{
-                sigfigs: t("report_export.significant_figures", {
-                  defaultValue: "Significant figures",
-                }),
-                decimals: t("report_export.fixed_decimals", { defaultValue: "Fixed decimals" }),
-              }}
-              onChange={(next) => {
-                setNumberFormat(next as ReportNumberFormat);
-              }}
-            />
+            <label className="text-muted-foreground flex min-w-0 flex-col gap-1 text-xs">
+              {t("report_export.precision", { defaultValue: "Precision" })}
+              <input
+                type="number"
+                min={precisionMin}
+                max={15}
+                value={precision}
+                onChange={(event) => {
+                  const next = Number(event.target.value);
+                  if (Number.isFinite(next)) {
+                    setPrecision(Math.min(15, Math.max(precisionMin, Math.round(next))));
+                  }
+                }}
+                className="bg-surface-2 text-foreground focus-visible:outline-focus h-8 w-full min-w-0 rounded-md border px-2 text-sm tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2"
+              />
+            </label>
             <Choice
               label={t("report_export.decimal_sign", { defaultValue: "Decimal sign" })}
               value={decimalSign}
@@ -354,22 +370,6 @@ function Choices({
               }}
             />
           </div>
-          <label className="text-muted-foreground flex min-w-0 flex-col gap-1 text-xs">
-            {t("report_export.precision", { defaultValue: "Precision" })}
-            <input
-              type="number"
-              min={precisionMin}
-              max={15}
-              value={precision}
-              onChange={(event) => {
-                const next = Number(event.target.value);
-                if (Number.isFinite(next)) {
-                  setPrecision(Math.min(15, Math.max(precisionMin, Math.round(next))));
-                }
-              }}
-              className="bg-surface-2 text-foreground focus-visible:outline-focus h-8 w-full min-w-0 rounded-md border px-2 text-sm tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2"
-            />
-          </label>
           <Choice
             label={t("report_export.language")}
             value={language}

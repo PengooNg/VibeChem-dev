@@ -284,6 +284,8 @@ Errors: path exists and is not empty → `409 PROJECT_PATH_NOT_EMPTY`; not writa
 
 **`POST /projects/unpack`** *(audit F11)* `{ "archive_path": "…/HoneyNIR.vcz", "path": "…" }` → `201` `{ "path": "…" }`. Unpacks a project archive (§6.6) into a new folder in the folder `path` and returns that new folder, named like the archive without its suffix, with ` 2`, ` 3`, … if the name is taken. It opens nothing and may run while a project is open; open the folder with `POST /projects/open`. The unpacked project keeps its `project_id`. Errors: `archive_path` relative, not a file or not readable, or `path` relative → `422 REQUEST_INVALID`; no folder `path` → `422 PROJECT_PATH_NOT_FOUND`; a folder or file that cannot be written (also a full disk) → `422 PROJECT_PATH_NOT_WRITABLE`; an archive that §6.6 refuses → `422 PROJECT_FILE_INVALID`. After an error the new folder is gone again. The answer comes when all is unpacked: 1.0 GB of spectra takes about 6 s on a laptop SSD (measured 2026-12-25), far below the 10 minutes after which the app gives a request up, so this is no background job.
 
+**`PATCH /projects/{project_id}`** *(Phase 7 §2.2: rename from the title bar)* `{ "name": "Honey NIR 2026" }` → `200` manifest. Changes `name` in `project.json` only: the folder, `project_id` and every pipeline stay as they are. `name` is trimmed and has 1 to 200 characters, else `422 REQUEST_INVALID`. Errors: `404 PROJECT_NOT_FOUND`, `422 PROJECT_PATH_NOT_WRITABLE`.
+
 **`POST /projects/{project_id}/close`** → `204`. Cancels running jobs, flushes writes.
 
 ### 2.5 Imports and datasets (two-step)

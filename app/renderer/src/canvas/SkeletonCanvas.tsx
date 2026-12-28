@@ -836,16 +836,38 @@ const useDrawerShown = () => {
   const focusMode = useCanvasView((s) => s.focusMode);
   return isOpen && !focusMode;
 };
+/** Whether the drawer reaches down to the minimap; a shorter one leaves it in its corner. */
+const useDrawerOverMinimap = () => {
+  const shown = useDrawerShown();
+  const height = useStore((s) => s.height);
+  const [over, setOver] = useState(true);
+  // Before the first paint, or the minimap would jump aside and back when the drawer opens.
+  useLayoutEffect(() => {
+    const drawer = shown ? document.getElementById("right-drawer-panel")?.closest("aside") : null;
+    if (drawer == null) return;
+    const measure = () => {
+      const bottom = drawer.offsetTop + drawer.offsetHeight;
+      setOver(bottom > height - MINIMAP_SIZE.height - 24); // its margin, and as much between them
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(drawer);
+    return () => {
+      observer.disconnect();
+    };
+  }, [shown, height]);
+  return shown && over;
+};
 /** Whether the canvas is wide enough for the minimap (React Flow observes the size of its box). */
-const useMinimapFits = () => {
-  const least = useDrawerShown() ? MINIMAP_MIN_BESIDE_DRAWER : MINIMAP_MIN_CANVAS;
+const useMinimapFits = (besideDrawer: boolean) => {
+  const least = besideDrawer ? MINIMAP_MIN_BESIDE_DRAWER : MINIMAP_MIN_CANVAS;
   return useStore((s) => s.width >= least);
 };
 
 function Overview({ hasNodes }: { hasNodes: boolean }) {
   const shown = useCanvasView((s) => s.minimapVisible);
-  const fits = useMinimapFits();
-  const besideDrawer = useDrawerShown();
+  const besideDrawer = useDrawerOverMinimap();
+  const fits = useMinimapFits(besideDrawer);
   if (!hasNodes || !fits || !shown) return null;
   return (
     <MiniMap
@@ -885,7 +907,7 @@ function CanvasControls({
   const { zoomIn, zoomOut } = useReactFlow();
   const { tool, handMode, focusMode, minimapVisible } = useCanvasView();
   const { setTool, toggleHandMode, toggleFocusMode, toggleMinimap } = useCanvasView.getState();
-  const hasMap = useMinimapFits() && !isEmpty;
+  const hasMap = useMinimapFits(useDrawerOverMinimap()) && !isEmpty;
   const [notesOpen, setNotesOpen] = useState(false);
   const showNotes = notesOpen && canNote;
   const bar = useRef<HTMLDivElement>(null);

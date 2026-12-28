@@ -55,7 +55,7 @@ function Item({ entry }: { entry: TemplateEntry }) {
     <DropdownMenu.Item
       textValue={title}
       onSelect={() => void newFromTemplate(entry.template_id, title)}
-      className="data-[highlighted]:bg-surface-2 focus-visible:outline-focus flex min-h-8 cursor-pointer items-start gap-3 rounded-sm px-2 py-1.5 text-[13px] outline-none focus-visible:outline-2 focus-visible:-outline-offset-2"
+      className="data-[highlighted]:bg-surface-2 focus-visible:outline-focus flex min-h-8 cursor-pointer items-start gap-3 rounded-sm px-2 py-1.5 text-[13px] focus-visible:outline-2 focus-visible:-outline-offset-2"
     >
       <MiniPipeline entry={entry} />
       <span className="flex min-w-0 flex-1 flex-col">

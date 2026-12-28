@@ -9,7 +9,13 @@ import { useCallback, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { errorText } from "@/api/errorText";
-import { importErrorText, importFile } from "@/data/importData";
+import {
+  importErrorText,
+  importFile,
+  importFolder,
+  importPasted,
+  openImportModal,
+} from "@/data/importData";
 import { useStopAutoRunHint } from "@/hints/useHintTriggers";
 import { ExecutionToolbar } from "@/jobs/ExecutionToolbar";
 import { ProgressPill } from "@/jobs/ProgressPill";
@@ -29,6 +35,7 @@ import {
   useAutosave,
   useProject,
 } from "@/state/project";
+import { openRecent, splitPath, useRecents } from "@/state/recents";
 import { Button } from "@/ui/Button";
 import { SplitButton } from "@/ui/SplitButton";
 
@@ -73,9 +80,10 @@ export function AutoRunStoppedBanner() {
   return (
     <div
       role="status"
-      className="bg-surface flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b px-3 py-1 text-xs"
+      // Over the canvas, under the tabs: it comes with every Stop, so it must not push the page down.
+      className="bg-surface shadow-float absolute top-full left-1/2 z-(--z-panel) mt-13 flex w-max max-w-[calc(100%-2rem)] -translate-x-1/2 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border py-1.5 pr-1.5 pl-3 text-xs transition-opacity duration-(--dur-2) ease-(--ease-out) motion-reduce:transition-none starting:opacity-0"
     >
-      <span className="mr-auto">
+      <span className="mr-2">
         {t("execution.stopped_notice", { defaultValue: "Stopped. Auto-run is now off." })}
       </span>
       <Button
@@ -128,19 +136,27 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
   const canExportFigure = useCommandHandled("file.export_figure");
 
   const pick = useMutation({
-    mutationFn: (kind: "new" | "open") =>
-      kind === "new" ? newProject(t("project.pick_new")) : openProject(t("project.pick_open")),
+    mutationFn: (kind: "new" | "open" | { path: string }) =>
+      kind === "new"
+        ? newProject(t("project.pick_new"))
+        : kind === "open"
+          ? openProject(t("project.pick_open"))
+          : openRecent(kind.path),
   });
   const read = useMutation({
-    mutationFn: async () => {
-      const target = await ensureProject();
-      await importFile(
-        target.project_id,
-        t("import.pick_title"),
-        t("import.pick_filter"),
-        "canvas",
-        t("import.pick_all_files"),
-      );
+    mutationFn: async (from: "files" | "folder" | "paste" | { path: string }) => {
+      const { project_id: projectId } = await ensureProject();
+      if (from === "folder") await importFolder(projectId, t("import.pick_folder"));
+      else if (from === "paste") await importPasted(projectId);
+      else if (from === "files") {
+        await importFile(
+          projectId,
+          t("import.pick_title"),
+          t("import.pick_filter"),
+          "canvas",
+          t("import.pick_all_files"),
+        );
+      } else await openImportModal({ projectId, paths: [from.path] });
     },
   });
   const write = useMutation({ mutationFn: () => saveProject(t("project.pick_new")) });
@@ -168,19 +184,24 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
         ? errorText(actionError, t)
         : null;
 
-  const pickProject = (kind: "new" | "open") => {
+  const pickProject = (kind: "new" | "open" | { path: string }) => {
     clearErrors();
     pick.mutate(kind);
   };
   const canAutoScratch = window.vibechem?.project?.createScratch !== undefined;
   const importBlocked = project === null && !canAutoScratch;
-  const importData = () => {
+  const importFrom = (from: Parameters<typeof read.mutate>[0]) => {
     if (importBlocked) return;
     clearErrors();
     // Cancelling the import gives the focus back to what has it now: never a closing menu's item.
     importButton.current?.focus();
-    read.mutate();
+    read.mutate(from);
   };
+  const importData = () => {
+    importFrom("files");
+  };
+  const recents = useRecents();
+  const recentProjects = recents.projects.filter((path) => path !== project?.path);
   const savePipeline = () => {
     clearErrors();
     write.mutate();
@@ -221,6 +242,24 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
                   ...blocked(noImport),
                   onSelect: importData,
                 },
+                ...(window.vibechem?.pickDataFolder === undefined
+                  ? []
+                  : [
+                      {
+                        label: t("import.from_folder"),
+                        ...blocked(noImport),
+                        onSelect: () => {
+                          importFrom("folder");
+                        },
+                      },
+                      {
+                        label: t("import.from_paste"),
+                        ...blocked(noImport),
+                        onSelect: () => {
+                          importFrom("paste");
+                        },
+                      },
+                    ]),
                 {
                   label: predictOpen
                     ? t("predict.close")
@@ -243,6 +282,16 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
                     onExampleData?.();
                   },
                 },
+                ...recents.files.map((path, i) => ({
+                  id: path,
+                  label: splitPath(path).name,
+                  hint: splitPath(path).folder,
+                  ...(i === 0 ? { separator: true, heading: t("import.recent_files") } : {}),
+                  ...blocked(noImport),
+                  onSelect: () => {
+                    importFrom({ path });
+                  },
+                })),
               ]}
             >
               <FileUp aria-hidden size={16} />
@@ -277,6 +326,15 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
                     pickProject("new");
                   },
                 },
+                ...recentProjects.map((path, i) => ({
+                  id: path,
+                  label: splitPath(path).name,
+                  hint: splitPath(path).folder,
+                  ...(i === 0 ? { separator: true, heading: t("start.recent") } : {}),
+                  onSelect: () => {
+                    pickProject({ path });
+                  },
+                })),
               ]}
             >
               <FolderOpen aria-hidden size={16} />

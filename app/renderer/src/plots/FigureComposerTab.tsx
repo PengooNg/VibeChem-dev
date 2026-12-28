@@ -482,22 +482,25 @@ function EmptyFigure() {
       data-figure-empty
       className="text-muted-foreground mx-auto flex max-w-lg flex-col items-center gap-3 px-4 py-16 text-sm"
     >
-      <p>
+      <p className="text-center text-balance">
         {t("plots.figure.empty", {
           button: t("plots.exploration.add_to_figure"),
           tab: t("right_drawer.tab.results"),
         })}
       </p>
-      <label className="flex w-full max-w-sm flex-col gap-1 text-xs">
-        <span>
-          {t("plots.figure.add_from_pipeline", { defaultValue: "Add panel from pipeline…" })}
-        </span>
+      {available.length === 0 ? (
+        <p className="text-xs">
+          {t("plots.figure.no_finished_blocks", {
+            defaultValue: "Run a plot or result block to add a panel.",
+          })}
+        </p>
+      ) : (
         <select
           aria-label={t("plots.figure.add_from_pipeline", {
             defaultValue: "Add panel from pipeline…",
           })}
           value=""
-          disabled={busy || available.length === 0}
+          disabled={busy}
           onChange={(event) => {
             const nodeId = event.target.value;
             if (nodeId === "") return;
@@ -511,7 +514,7 @@ function EmptyFigure() {
                 setBusy(false);
               });
           }}
-          className="bg-surface text-foreground focus-visible:outline-focus h-8 w-full min-w-0 cursor-pointer rounded-md border px-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45"
+          className="bg-surface text-foreground focus-visible:outline-focus h-8 w-full max-w-sm min-w-0 cursor-pointer rounded-md border px-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45"
         >
           <option value="" disabled>
             {t("plots.figure.add_from_pipeline", { defaultValue: "Add panel from pipeline…" })}
@@ -522,13 +525,6 @@ function EmptyFigure() {
             </option>
           ))}
         </select>
-      </label>
-      {available.length === 0 && (
-        <p className="text-xs">
-          {t("plots.figure.no_finished_blocks", {
-            defaultValue: "Run a plot or result block to add a panel.",
-          })}
-        </p>
       )}
       {failed !== null && (
         <p role="alert" className="text-state-error text-xs">

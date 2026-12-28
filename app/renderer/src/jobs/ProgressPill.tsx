@@ -131,7 +131,7 @@ export function ProgressPill({ onFocusNode, onOpenJobs }: ProgressPillProps) {
           {hud.kind === "running" && (
             <span
               data-testid="pill-elapsed"
-              className="text-muted-foreground shrink-0 font-mono tabular-nums"
+              className="text-muted-foreground min-w-[6ch] shrink-0 text-right font-mono whitespace-nowrap tabular-nums"
             >
               {formatClock(elapsedS)}
             </span>

@@ -779,6 +779,9 @@ function Ranges({ draft }: { draft: Draft }) {
                     editDraft((d) => moveRange(d, range.id, end, index));
                   }}
                 />
+                <span className="min-w-[5ch] shrink-0 text-right font-mono whitespace-nowrap tabular-nums">
+                  {nameAt(range[end])}
+                </span>
               </label>
             );
             return (
@@ -799,9 +802,6 @@ function Ranges({ draft }: { draft: Draft }) {
                   />
                 )}
                 {slider("from", t("import.ranges.first"))}
-                <span className="min-w-[12ch] font-mono whitespace-nowrap tabular-nums">
-                  {`${nameAt(range.from)} … ${nameAt(range.to)}`}
-                </span>
                 {slider("to", t("import.ranges.last"))}
                 {unit !== "" && <span>{unit}</span>}
                 {several && (

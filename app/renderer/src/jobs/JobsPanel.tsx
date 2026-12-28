@@ -2,7 +2,7 @@
 // app/renderer/src/jobs/JobsPanel.tsx — the runs of this session, under the CPU and RAM button: what
 // ran, how it ended or how far it is, and Stop (TASKS.md T4.09; PRD F-83; UI_GUIDE.md §5). Also the
 // "CPU cores to use" setting, shown above them and in All settings.
-import { Cpu, Square } from "lucide-react";
+import { Square } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { errorText } from "@/api/errorText";
@@ -31,10 +31,7 @@ export function CoresControl() {
   return (
     <div className="flex flex-wrap items-center gap-2">
       <label className="text-muted-foreground flex grow items-center justify-between gap-1.5 text-xs">
-        <span className="flex items-center gap-1.5">
-          <Cpu aria-hidden size={14} />
-          {t("jobs.cores_label")}
-        </span>
+        {t("jobs.cores_label")}
         <select
           aria-label={t("jobs.cores_label")}
           value={value}
@@ -43,7 +40,7 @@ export function CoresControl() {
             const next = Number(event.target.value);
             if (Number.isInteger(next) && next >= 1) setCores(next);
           }}
-          className="bg-surface text-foreground focus-visible:outline-focus h-8 w-36 cursor-pointer rounded-md border px-2 text-xs tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+          className="bg-surface text-foreground focus-visible:outline-focus h-8 w-[13rem] max-w-full cursor-pointer rounded-md border px-2 text-xs tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {options.map((n) => (
             <option key={n} value={n}>

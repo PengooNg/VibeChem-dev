@@ -84,7 +84,7 @@ interface CanvasMenuProps {
 }
 
 const ITEM =
-  "flex min-h-8 cursor-pointer items-center rounded-sm px-2 text-[13px] break-words outline-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-45 data-[highlighted]:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
+  "flex min-h-8 cursor-pointer items-center rounded-sm px-2 text-[13px] break-words data-[disabled]:cursor-not-allowed data-[disabled]:opacity-45 data-[highlighted]:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 
 export function CanvasMenu({
   children,
@@ -180,6 +180,9 @@ export function CanvasMenu({
                 aria-label={t("app_menu.auto_run")}
                 value={AUTO_RUN.find(({ value }) => value === autoRun)?.key ?? ""}
               >
+                <ContextMenu.Label className="text-muted-foreground px-2 pt-1 pb-0.5 text-xs">
+                  {t("app_menu.auto_run")}
+                </ContextMenu.Label>
                 {AUTO_RUN.map(({ key, value, label, defaultLabel }) => (
                   <ContextMenu.RadioItem
                     key={key}

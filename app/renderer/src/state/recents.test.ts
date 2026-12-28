@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// app/renderer/src/state/recents.test.ts — the projects and files used lately.
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { EngineRequestError } from "@/api/client";
+
+import { type Project, useProject } from "./project";
+import {
+  bindRecentProjects,
+  MAX_RECENT_PATHS,
+  openRecent,
+  RECENT_PROJECTS_KEY,
+  recordFiles,
+  splitPath,
+  useRecents,
+} from "./recents";
+
+const openProjectAt = vi.hoisted(() => vi.fn());
+vi.mock("./openAt", () => ({ openProjectAt }));
+
+const project = (path: string) => ({ project_id: path, name: "P", path }) as unknown as Project;
+const kept = () => JSON.parse(localStorage.getItem(RECENT_PROJECTS_KEY) ?? "[]") as string[];
+
+beforeEach(() => {
+  localStorage.clear();
+  useProject.setState({ project: null, isScratch: false });
+  bindRecentProjects(null);
+  useRecents.setState({ files: [] });
+});
+
+describe("recent projects", () => {
+  it("lists the last opened first, each once, and no more than the limit", () => {
+    for (const path of ["/1", "/2", "/3", "/4", "/5", "/6", "/3"]) {
+      useProject.setState({ project: project(path) });
+    }
+    expect(useRecents.getState().projects).toEqual(["/3", "/6", "/5", "/4", "/2"]);
+    expect(kept()).toHaveLength(MAX_RECENT_PATHS);
+  });
+
+  it("takes an untitled project only once it is saved", () => {
+    useProject.setState({ project: project("/tmp/untitled"), isScratch: true });
+    expect(useRecents.getState().projects).toEqual([]);
+    useProject.setState({ project: project("/data/Honey"), isScratch: false });
+    expect(useRecents.getState().projects).toEqual(["/data/Honey"]);
+  });
+
+  it("forgets a project whose folder is gone, and keeps it after any other error", async () => {
+    useProject.setState({ project: project("/a") });
+    const refused = (code: string) =>
+      new EngineRequestError(422, { code, params: {} } as EngineRequestError["problem"]);
+    openProjectAt.mockRejectedValueOnce(refused("PROJECT_ALREADY_OPEN"));
+    await expect(openRecent("/a")).rejects.toThrow();
+    expect(kept()).toEqual(["/a"]);
+    openProjectAt.mockRejectedValueOnce(refused("PROJECT_PATH_NOT_FOUND"));
+    await expect(openRecent("/a")).rejects.toThrow();
+    expect(kept()).toEqual([]);
+  });
+
+  it("keeps those of a profile in the profile", () => {
+    const keep = vi.fn();
+    useProject.setState({ project: project("/mine") });
+    bindRecentProjects(["/lab"], keep);
+    expect(useRecents.getState().projects).toEqual(["/lab"]);
+    useProject.setState({ project: project("/lab2") });
+    expect(keep).toHaveBeenCalledWith(["/lab2", "/lab"]);
+    bindRecentProjects(null);
+    expect(useRecents.getState().projects).toEqual(["/mine"]);
+  });
+});
+
+describe("recent files", () => {
+  it("leaves out sets of files and the files the app wrote itself", () => {
+    recordFiles(["C:\\data\\honey.csv"]);
+    recordFiles(["/a.spc", "/b.spc"]);
+    recordFiles(["/home/u/VibeChem/examples/example-wheat-nir.csv"]);
+    recordFiles(["C:\\u\\pasted\\1f-2\\pasted-table.tsv"]);
+    expect(useRecents.getState().files).toEqual(["C:\\data\\honey.csv"]);
+  });
+
+  it("names a file and its folder on every system", () => {
+    expect(splitPath("C:\\data\\honey.csv")).toEqual({ name: "honey.csv", folder: "C:\\data" });
+    expect(splitPath("/data/honey.csv")).toEqual({ name: "honey.csv", folder: "/data" });
+  });
+});

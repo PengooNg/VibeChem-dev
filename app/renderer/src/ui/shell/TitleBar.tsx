@@ -7,18 +7,69 @@ import { FolderSearch } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { errorText } from "@/api/errorText";
 import logoUrl from "@/assets/logo.svg";
 import { dispatchCommand } from "@/state/commands";
-import { type Project, useProject } from "@/state/project";
+import { type Project, renameProject, useProject } from "@/state/project";
 import { Button } from "@/ui/Button";
 import { useOutsidePointerDown } from "@/ui/useOutsidePointerDown";
+
+/** The name of the open project; Enter or Rename keeps a new one. The folder is not renamed. */
+function ProjectName({ project }: { project: Project }) {
+  const { t } = useTranslation();
+  const fieldId = useId();
+  const [name, setName] = useState(project.name);
+  const [error, setError] = useState<Error | null>(null);
+  const [busy, setBusy] = useState(false);
+  const wanted = name.trim();
+  return (
+    <form
+      className="flex flex-col gap-1 border-b pb-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (busy || wanted === "" || wanted === project.name) return;
+        setBusy(true);
+        setError(null);
+        renameProject(wanted)
+          .catch((reason: unknown) => {
+            setError(reason instanceof Error ? reason : new Error(String(reason)));
+          })
+          .finally(() => {
+            setBusy(false);
+          });
+      }}
+    >
+      <label htmlFor={fieldId} className="text-muted-foreground font-medium">
+        {t("titlebar.project_name")}
+      </label>
+      <div className="flex gap-2">
+        <input
+          id={fieldId}
+          value={name}
+          maxLength={200}
+          onChange={(event) => {
+            setName(event.target.value);
+          }}
+          className="bg-surface text-foreground focus-visible:outline-focus h-8 min-w-0 flex-1 rounded-md border px-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2"
+        />
+        <Button type="submit" disabled={busy || wanted === "" || wanted === project.name}>
+          {t("titlebar.rename")}
+        </Button>
+      </div>
+      {error !== null && (
+        <p role="alert" className="text-state-error">
+          {errorText(error, t)}
+        </p>
+      )}
+    </form>
+  );
+}
 
 function ProjectFolder({ project }: { project: Project }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const content = useRef<HTMLDivElement>(null);
-  const titleId = useId();
   const [failed, setFailed] = useState(false);
   const showInFolder = window.vibechem?.project?.showInFolder;
   useOutsidePointerDown(open, [trigger, content], () => {
@@ -45,10 +96,11 @@ function ProjectFolder({ project }: { project: Project }) {
             align="start"
             sideOffset={6}
             collisionPadding={8}
-            aria-labelledby={titleId}
-            className="bg-surface text-foreground shadow-float z-(--z-popover) flex w-max max-w-[min(32rem,calc(100vw-2rem))] flex-col gap-1 rounded-lg border p-3 text-xs outline-none"
+            aria-label={t("titlebar.project")}
+            className="bg-surface text-foreground shadow-float z-(--z-popover) flex w-max max-w-[min(32rem,calc(100vw-2rem))] min-w-72 flex-col gap-1 rounded-lg border p-3 text-xs outline-none"
           >
-            <span id={titleId} className="text-muted-foreground font-medium">
+            <ProjectName project={project} />
+            <span className="text-muted-foreground pt-2 font-medium">
               {t("titlebar.project_folder", { defaultValue: "Project folder" })}
             </span>
             <p className="select-text font-mono break-all">{project.path}</p>

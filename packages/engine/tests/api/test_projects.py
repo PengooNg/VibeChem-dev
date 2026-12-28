@@ -107,6 +107,31 @@ def test_only_one_project_open(client: TestClient, auth: dict[str, str], tmp_pat
     assert opened.json() == first
 
 
+def test_rename_changes_the_name_and_nothing_else(
+    client: TestClient, auth: dict[str, str], tmp_path: Path
+) -> None:
+    before = create(client, auth, tmp_path / "a").json()
+    url = f"{V1}/projects/{before['project_id']}"
+    renamed = client.patch(url, json={"name": "  Honey 2026 "}, headers=auth)
+    assert renamed.status_code == 200
+    after = renamed.json()
+    assert after["name"] == "Honey 2026"
+    assert {**after, "name": 0, "updated_at": 0} == {**before, "name": 0, "updated_at": 0}
+    client.post(f"{url}/close", headers=auth)
+    opened = client.post(f"{V1}/projects/open", json={"path": str(tmp_path / "a")}, headers=auth)
+    assert opened.json() == after
+
+
+@pytest.mark.parametrize("name", ["", "   ", "x" * 201])
+def test_rename_refuses_an_empty_or_endless_name(
+    client: TestClient, auth: dict[str, str], tmp_path: Path, name: str
+) -> None:
+    project = create(client, auth, tmp_path / "a").json()
+    url = f"{V1}/projects/{project['project_id']}"
+    check_error(client.patch(url, json={"name": name}, headers=auth), 422, "REQUEST_INVALID")
+    assert client.get(url, headers=auth).json() == project
+
+
 def test_unknown_project_id_is_404(client: TestClient, auth: dict[str, str]) -> None:
     check_error(client.get(f"{V1}/projects/prj_X", headers=auth), 404, "PROJECT_NOT_FOUND")
     check_error(client.post(f"{V1}/projects/prj_X/close", headers=auth), 404, "PROJECT_NOT_FOUND")
