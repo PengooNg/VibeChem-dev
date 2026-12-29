@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 import time
 import zipfile
 from pathlib import Path
@@ -14,7 +15,9 @@ from typing import Any
 import pytest
 
 import vibechem_engine.api.exports as exports_module
+import vibechem_engine.formats.archive as archive_module
 from vibechem_core.errors import message_key
+from vibechem_engine.project import SUBFOLDERS
 
 from .test_datasets import Project, check_error
 
@@ -307,3 +310,95 @@ def test_a_mistyped_export_folder_is_not_created(
     done = _wait_export(proj, _export(proj, out).json()["export_id"])
     assert (done["status"], done["error"]["code"]) == ("failed", "PROJECT_PATH_NOT_WRITABLE")
     assert not out.parent.exists()
+
+
+def test_a_project_no_archive_can_hold_is_refused(
+    client: Any, auth: dict[str, str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # the limits of opening a copy (§6.6): an export over them could never be opened again
+    proj = Project(client, auth, tmp_path / "big.vibechem")
+    (proj.folder / "reports" / "old" / "2026").mkdir(parents=True)
+    (proj.folder / "reports" / "old" / "2026" / "a.html").write_bytes(b"x" * 1000)
+    files = [f for f in proj.folder.rglob("*") if f.is_file()]
+    folders = [f for f in proj.folder.rglob("*") if f.is_dir()]
+    entries, size = len(files) + len(folders), sum(f.stat().st_size for f in files)
+    out = tmp_path / "big.vcz"
+
+    def export(max_entries: int, max_bytes: int) -> dict[str, Any]:
+        monkeypatch.setattr(archive_module, "MAX_ARCHIVE_ENTRIES", max_entries)
+        monkeypatch.setattr(archive_module, "MAX_ARCHIVE_BYTES", max_bytes)
+        return _wait_export(proj, _export(proj, out).json()["export_id"])
+
+    for limits in ((entries - 1, size), (entries, size - 1)):
+        done = export(*limits)
+        assert done["status"] == "failed", limits
+        error = done["error"]
+        assert (error["status"], error["code"]) == (422, "EXPORT_TOO_LARGE")
+        assert error["message_key"] == "errors.export.too_large"
+        assert error["params"] == {
+            "entries": entries, "max_entries": limits[0],
+            "gigabytes": round(size / 1024**3, 1), "max_gigabytes": round(limits[1] / 1024**3, 1),
+        }  # fmt: skip
+        assert not [f for f in tmp_path.iterdir() if f.suffix in (".vcz", ".tmp")]
+
+    assert export(entries, size)["status"] == "succeeded"  # exactly at both limits: it opens again
+    copy = tmp_path / "copy"
+    copy.mkdir()
+    archive_module.unpack_project(out, copy, SUBFOLDERS)
+    assert (copy / "reports" / "old" / "2026" / "a.html").is_file()
+
+
+def test_files_of_the_system_stay_out_of_the_archive(
+    client: Any, auth: dict[str, str], tmp_path: Path
+) -> None:
+    # the reader refuses "Icon\r", which macOS makes for a custom folder icon (audit 2, R11)
+    proj = Project(client, auth, tmp_path / "mac.vibechem")
+    junk: list[str] = [
+        ".DS_Store",
+        "Thumbs.db",
+        "Desktop.ini",
+        *(["Icon\r"] if os.name != "nt" else []),
+    ]
+    for folder in (proj.folder, proj.folder / "reports"):
+        for name in junk:
+            (folder / name).write_bytes(b"x")
+    out = tmp_path / "mac.vcz"
+    done = _wait_export(proj, _export(proj, out).json()["export_id"])
+    assert (done["status"], done["preflight"]) == ("succeeded", None)
+    with zipfile.ZipFile(out) as zf:
+        assert zf.namelist() == ["project.json"]
+    assert exports_module.is_system_file("Icon\r")
+
+
+@pytest.mark.skipif(sys.platform == "darwin", reason="its file system joins the two names")
+def test_an_export_names_a_file_that_no_copy_can_hold(
+    client: Any, auth: dict[str, str], tmp_path: Path
+) -> None:
+    proj = Project(client, auth, tmp_path / "odd.vibechem")
+    reports = proj.folder / "reports"
+    # one name in two Unicode forms (one file on macOS), or a character Windows does not allow
+    names = ["\u00e9.html", "e\u0301.html"] if os.name == "nt" else ["a?.html"]
+    for name in names:
+        (reports / name).write_bytes(b"x")
+    out = tmp_path / "odd.vcz"
+    done = _wait_export(proj, _export(proj, out).json()["export_id"])
+    assert done["status"] == "failed"
+    assert (done["error"]["status"], done["error"]["code"]) == (422, "EXPORT_FILE_NAME_INVALID")
+    assert done["error"]["params"]["file"] in [f"reports/{name}" for name in names]
+    assert not [f for f in tmp_path.iterdir() if f.suffix in (".vcz", ".tmp")]
+
+    (reports / names[0]).unlink()
+    if os.name == "nt":
+        assert _wait_export(proj, _export(proj, out).json()["export_id"])["status"] == "succeeded"
+
+
+def test_an_export_without_project_json_does_not_blame_a_file_name(
+    client: Any, auth: dict[str, str], tmp_path: Path
+) -> None:
+    proj = Project(client, auth, tmp_path / "gone.vibechem")
+    (proj.folder / "project.json").unlink()
+    done = _wait_export(proj, _export(proj, tmp_path / "gone.vcz").json()["export_id"])
+    assert done["status"] == "failed"
+    assert (done["error"]["status"], done["error"]["code"]) == (422, "PROJECT_FILE_INVALID")
+    assert done["error"]["params"] == {"reason": "entry", "entry": "project.json"}
+    assert not [f for f in tmp_path.iterdir() if f.suffix in (".vcz", ".tmp")]

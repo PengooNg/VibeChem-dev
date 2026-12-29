@@ -46,6 +46,12 @@ describe("update notice", () => {
     expect(container.textContent).toBe("");
   });
 
+  it("shows the open error even when no newer version is known", () => {
+    useUpdate.setState({ status: { enabled: true, newVersion: null }, failed: "open" });
+    render(<UpdateNotice />);
+    expect(screen.getByRole("alert").textContent).toContain("download page could not be opened");
+  });
+
   it("shows the choice at once, while the main process is still asking GitHub", () => {
     bridge({ setUpdateCheck: () => new Promise<never>(() => undefined) });
     useUpdate.setState({ status: { enabled: false, newVersion: null } });

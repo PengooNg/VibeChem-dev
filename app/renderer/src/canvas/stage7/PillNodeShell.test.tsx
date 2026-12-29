@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { INSTANT_TRANSITION, SPRING_MORPH } from "@/ui/motion";
 
+import { AddKnob } from "./AddMenu";
 import type { NodeStatus } from "./nodeStatus";
 import { PillNodeShell, type PillView, type ShellPill } from "./PillNodeShell";
 import { shellOutline, shellWidth } from "./pillShape";
@@ -290,14 +291,80 @@ describe("pills", () => {
     expect(onAddInner.mock.calls).toEqual([["second"]]);
   });
 
-  it("has a + below only while there is more to try", () => {
-    const onAddPill = vi.fn();
-    show({ onAddPill });
-    fireEvent.click(screen.getByRole("button", { name: "Add to Validation" }));
-    expect(onAddPill).toHaveBeenCalledTimes(1);
+  it("draws the + it is given, and stays open while its menu is", () => {
+    show({ knob: <AddKnob label="Add to Validation" items={[]} onAdd={vi.fn()} />, held: true });
+    expect(screen.getByRole("button", { name: "Add to Validation" })).toBeDefined();
+    expect(isOpen()).toBe(true);
     cleanup();
     show();
     expect(screen.queryByRole("button", { name: "Add to Validation" })).toBeNull();
+    expect(isOpen()).toBe(false);
+  });
+
+  it("picks a pill with a click, without the panel, and opens the panel with a double click", () => {
+    const onPickPill = vi.fn();
+    const { onOpenPanel, views } = show({ view: "auto", onPickPill, picked: "second" });
+    fireEvent.click(pill("second"), { detail: 1 });
+    expect(onPickPill).toHaveBeenCalledWith("second");
+    expect(onOpenPanel).not.toHaveBeenCalled();
+    expect(views).toHaveBeenLastCalledWith("open"); // the pill stays in reach
+    expect(pill("second").getAttribute("aria-current")).toBe("true");
+    expect(pill("outer").hasAttribute("aria-current")).toBe(false);
+    fireEvent.doubleClick(pill("second"));
+    expect(onOpenPanel.mock.calls).toEqual([["second"]]);
+  });
+
+  it("tells which pill the pointer or the focus is on", () => {
+    const onHoverPill = vi.fn();
+    show({ view: "open", onHoverPill });
+    const row = pill("inner").closest("li") as HTMLElement;
+    fireEvent.pointerEnter(row);
+    fireEvent.pointerLeave(row);
+    fireEvent.focus(pill("outer"));
+    fireEvent.blur(pill("outer"));
+    expect(
+      onHoverPill.mock.calls.map(([flat, over]) => [
+        (flat as { pill: ShellPill }).pill.id,
+        (flat as { level: number }).level,
+        over as boolean,
+      ]),
+    ).toEqual([
+      ["inner", 1, true],
+      ["inner", 1, false],
+      ["outer", 0, true],
+      ["outer", 0, false],
+    ]);
+  });
+
+  it("copies a pill with Ctrl or Cmd + D and moves the focus to the copy", () => {
+    const onDuplicatePill = vi.fn();
+    const onKeyDown = vi.fn();
+    document.addEventListener("keydown", onKeyDown);
+    show({ view: "open", onDuplicatePill });
+    fireEvent.keyDown(pill("second"), { key: "d", ctrlKey: true });
+    fireEvent.keyDown(pill("perm"), { key: "D", metaKey: true });
+    fireEvent.keyDown(pill("inner"), { key: "d", ctrlKey: true }); // only a test of its own
+    expect(onDuplicatePill.mock.calls).toEqual([["second"], ["perm"]]);
+    expect(onKeyDown).not.toHaveBeenCalled(); // else the canvas copies the node
+    document.removeEventListener("keydown", onKeyDown);
+  });
+
+  it("has a × on each pill that can go: not on the last test", () => {
+    const removable = () =>
+      [...shell().querySelectorAll<HTMLElement>("[data-remove]")].map((el) => el.dataset["remove"]);
+    show({ view: "open" });
+    expect(removable()).toEqual(["outer", "inner", "second", "perm"]);
+    fireEvent.click(screen.getByRole("button", { name: "Remove Inner 5-fold" }));
+    expect(drawnPills()).toEqual(["outer", "second", "perm"]);
+    cleanup();
+    show({ view: "open", pills: TESTS.slice(0, 1) });
+    expect(removable()).toEqual(["inner"]);
+    cleanup();
+    show({ view: "open", pills: [{ id: "window", type: "value", label: "Window" }] });
+    expect(removable()).toEqual(["window"]);
+    cleanup();
+    show({ view: "open", onPillsChange: undefined }); // a folded group
+    expect(removable()).toEqual([]);
   });
 
   it("moves, takes out and removes pills with the keyboard and keeps the focus", () => {
@@ -330,6 +397,68 @@ describe("pills", () => {
     fireEvent.keyDown(pill("second"), { key: "x" });
     expect(onKeyDown).toHaveBeenCalledTimes(1);
     document.removeEventListener("keydown", onKeyDown);
+  });
+});
+
+describe("dragging a pill", () => {
+  const drag = (id: string, dx: number, dy: number, more = {}) => {
+    fireEvent.pointerDown(pill(id), { button: 0, clientX: 100, clientY: 100, ...more });
+    fireEvent.pointerMove(window, { clientX: 100 + dx, clientY: 100 + dy });
+  };
+  const drop = () => {
+    fireEvent.pointerUp(window);
+  };
+
+  it("shows the outcome on the way and counts once, when it is let go", () => {
+    const { edits } = show({ view: "open" });
+    drag("perm", 0, -30);
+    expect(drawnPills()).toEqual(["outer", "inner", "perm", "second"]);
+    expect(pill("perm").closest("li")?.hasAttribute("data-dragged")).toBe(true);
+    expect(edits).not.toHaveBeenCalled();
+    drop();
+    expect(edits).toHaveBeenCalledTimes(1);
+    expect(drawnPills()).toEqual(["outer", "inner", "perm", "second"]);
+    expect(shell().querySelector("[data-dragged]")).toBeNull();
+  });
+
+  it("puts a test into the one above to the right, and takes it out to the left", () => {
+    const [a, b] = [
+      { id: "a", type: "kfold", label: "A" },
+      { id: "b", type: "loo", label: "B" },
+    ];
+    show({ view: "open", pills: [a, b] });
+    drag("b", 24, 0);
+    drop();
+    expect(pill("b").dataset["level"]).toBe("1");
+    drag("b", -24, 0);
+    drop();
+    expect(pill("b").dataset["level"]).toBe("0");
+  });
+
+  it("is a click up to 4 px, and no click after more", () => {
+    const onPickPill = vi.fn();
+    const { edits } = show({ view: "open", onPickPill });
+    drag("second", 4, 0);
+    expect(shell().querySelector("[data-dragged]")).toBeNull();
+    drop();
+    fireEvent.click(pill("second"), { detail: 1 });
+    expect(onPickPill).toHaveBeenCalledTimes(1);
+    drag("second", 0, 30);
+    drop();
+    fireEvent.click(pill("second"), { detail: 1 });
+    expect(onPickPill).toHaveBeenCalledTimes(1);
+    expect(edits).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes back on Esc, and does not start with another button", () => {
+    const { edits } = show({ view: "open" });
+    drag("perm", 0, -30);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(drawnPills()).toEqual(["outer", "inner", "second", "perm"]);
+    drop();
+    drag("perm", 0, -30, { button: 2 });
+    drop();
+    expect(edits).not.toHaveBeenCalled();
   });
 });
 

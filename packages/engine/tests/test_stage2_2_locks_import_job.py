@@ -253,7 +253,7 @@ def _csv(folder: Path) -> Path:
 
 
 def test_the_job_reports_progress_and_its_result(tmp_path: Path, gate: InstallGate) -> None:
-    hashing = gate(datasets_module, "_sha256")
+    hashing = gate(datasets_module, "file_sha256")
     job = ImportJob([_csv(tmp_path)], "auto")
     assert (job.done, job.total) == (0, 2)  # the table, then one file to hash
     job.start()
@@ -270,7 +270,7 @@ def test_a_cancelled_job_ends_at_once_and_drops_its_result(
     tmp_path: Path, gate: InstallGate
 ) -> None:
     reader = gate(datasets_module, "read_files")
-    hashing = gate(datasets_module, "_sha256")
+    hashing = gate(datasets_module, "file_sha256")
     job = ImportJob([_csv(tmp_path)], "auto")
     job.start()
     assert reader.entered.wait(5)

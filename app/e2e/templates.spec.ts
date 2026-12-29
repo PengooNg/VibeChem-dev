@@ -58,20 +58,20 @@ test("start from the NIR PLS template, run nested CV and export its HTML report"
         dialog.showSaveDialog = (() =>
           Promise.resolve({ canceled: false, filePath: chosen })) as typeof dialog.showSaveDialog;
       }, htmlPath);
-      await pickInMenu(window, "Save and export options", "Export HTML report");
+      await pickInMenu(window, "Save and export options", "Export report…");
       const dialog = window.getByRole("dialog", { name: "Export report" });
-      await dialog.getByRole("button", { name: "Export", exact: true }).click();
+      await dialog.getByRole("button", { name: /^Save report as/ }).click();
       await expect.poll(() => existsSync(htmlPath), { timeout: 30_000 }).toBe(true);
       const html = readFileSync(htmlPath, "utf8");
-      expect(html).toContain("<td>rmsecv</td>");
-      expect(html).toContain("Bibliography");
+      expect(html).toContain("<td>Prediction error (RMSECV)</td>");
+      expect(html).toContain("References");
     } finally {
       rmSync(outDir, { recursive: true, force: true });
     }
   });
 });
 
-test("Example data: from the start screen and Help, into the NIR PLS template, which runs", async () => {
+test("Example datasets: from the start screen and Help, into the NIR PLS template, which runs", async () => {
   test.setTimeout(240_000);
   await withApp(async (folder, launch) => {
     const { app, window } = await launch();
@@ -82,24 +82,24 @@ test("Example data: from the start screen and Help, into the NIR PLS template, w
     await autoRunOff(window);
     const main = window.getByRole("main");
     const panel = window.getByRole("dialog", { name: "Import data" });
-    const commit = panel.getByRole("button", { name: "Import", exact: true });
+    const commit = panel.getByRole("button", { name: /^Import/ });
 
     // The start screen opens the import window on the example; no file dialog is asked.
-    await main.getByRole("button", { name: "Example data" }).click();
+    await main.getByRole("button", { name: /^Wheat flour NIR/ }).click();
     await expect(commit).toBeEnabled({ timeout: 30_000 });
     await expect(panel).toContainText("example-wheat-nir");
     await window.keyboard.press("Escape");
     await expect(panel).toBeHidden();
 
-    // Help → Example data fills the template's empty Dataset block.
+    // Help → Example datasets → Wheat flour NIR fills the template's empty Dataset block.
     await main.getByRole("button", { name: /^NIR calibration: PLS with nested CV/ }).click();
     await expect(nodeOnCanvas(window, "nd_cv")).toBeVisible({ timeout: 15_000 });
-    await clickAppMenu(app, "help.example_data");
+    await clickAppMenu(app, "help.example_data:wheat_nir");
     await commit.click({ timeout: 30_000 });
     await expect(panel).toBeHidden({ timeout: 30_000 });
     await expect(window.locator(".react-flow__node")).toHaveCount(5);
     expect(await projectDatasets(window, folder)).toMatchObject([
-      { n_samples: 18, n_variables: 40 },
+      { n_samples: 72, n_variables: 160 },
     ]);
     await runAll(window, await engineEvents(window));
   });

@@ -143,6 +143,8 @@ class SpectralDataset:
         groups = None if group_ids is None else _strings("group_ids", group_ids)
         if groups is not None:
             _check_length("group_ids", len(groups), n)
+            if any("\0" in g for g in groups):
+                raise ValueError("group_ids must not contain NUL characters")
 
         # Responses
         y_cols = _strings("y_columns", y_columns)
@@ -166,6 +168,8 @@ class SpectralDataset:
         labels = None if classes is None else _strings("classes", classes)
         if labels is not None:
             _check_length("classes", len(labels), n)
+            if any("\0" in label for label in labels):
+                raise ValueError("classes must not contain NUL characters")
         if (labels is None) != (class_column is None):
             raise ValueError("class_column must be set exactly when classes is set")
         if class_column is not None:

@@ -42,22 +42,16 @@ const validateRepeatedKfoldLearn: LearnContent = {
     {
       paramId: "k",
       labelKey: "blocks.validate.repeated_kfold.params.k",
-      defaultText: "5",
-      rangeKey: "blocks.validate.repeated_kfold.param_k_range",
       effectKey: "blocks.validate.repeated_kfold.param_k_effect",
     },
     {
       paramId: "repeats",
       labelKey: "blocks.validate.repeated_kfold.params.repeats",
-      defaultText: "5",
-      rangeKey: "blocks.validate.repeated_kfold.param_repeats_range",
       effectKey: "blocks.validate.repeated_kfold.param_repeats_effect",
     },
     {
       paramId: "seed",
       labelKey: "blocks.validate.repeated_kfold.params.seed",
-      defaultText: "0",
-      rangeKey: "blocks.validate.repeated_kfold.param_seed_range",
       effectKey: "blocks.validate.repeated_kfold.param_seed_effect",
     },
   ],

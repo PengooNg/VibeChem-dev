@@ -112,6 +112,43 @@ describe("useShortcuts", () => {
     expect(ran).toHaveBeenLastCalledWith("palette");
   });
 
+  it("does nothing behind an open modal window, not even Run", () => {
+    const ran = setup();
+    act(() => void usePipeline.getState().add("preprocess.snv"));
+    const all = vi.spyOn(COMMANDS["run.all"], "refuse");
+    const modal = document.createElement("div");
+    modal.setAttribute("aria-modal", "true");
+    const button = modal.appendChild(document.createElement("button"));
+    const seen = vi.fn();
+    button.addEventListener("keydown", seen);
+    document.body.append(modal);
+    const send = (key: string, init: KeyboardEventInit = {}) => {
+      const event = press(key, { bubbles: true, cancelable: true, ...init });
+      act(() => void button.dispatchEvent(event));
+      return event.defaultPrevented;
+    };
+    const keys: [string, KeyboardEventInit?][] = [
+      ["Enter", { ctrlKey: true }],
+      ["Enter", { metaKey: true, shiftKey: true }],
+      ["/"],
+      ["f"],
+      ["?"],
+      ["k", { ctrlKey: true }],
+      ["z", { ctrlKey: true }],
+    ];
+    for (const [key, init] of keys) expect(send(key, init)).toBe(false);
+    expect(seen).toHaveBeenCalledTimes(keys.length); // the window itself still gets them
+    expect(ran).not.toHaveBeenCalled();
+    expect(all).not.toHaveBeenCalled();
+    expect(usePipeline.getState().nodes).toHaveLength(1);
+    // A sheet that is not modal takes nothing away.
+    modal.setAttribute("aria-modal", "false");
+    send("f");
+    expect(ran).toHaveBeenCalledWith("fit");
+    modal.remove();
+    all.mockRestore();
+  });
+
   it("gives the menu the canvas's Fit and shortcut sheet", () => {
     const ran = setup();
     act(() => void usePipeline.getState().add("preprocess.snv"));

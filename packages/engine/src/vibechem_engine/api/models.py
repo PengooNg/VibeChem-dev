@@ -28,6 +28,7 @@ __all__ = [
     "CacheCleared",
     "CacheInfo",
     "CancelledRun",
+    "DamagedDataset",
     "DatasetInfo",
     "DatasetList",
     "EngineEvent",
@@ -55,6 +56,7 @@ __all__ = [
     "TablePreview",
     "TemplateEntry",
     "TemplateList",
+    "UnpackedProject",
     "Validation",
     "arrow",
     "documented",
@@ -149,6 +151,10 @@ class ProjectManifest(_Out):
     updated_at: str
     datasets: list[str]
     pipelines: list[str]
+
+
+class UnpackedProject(_Out):
+    path: str
 
 
 # §2.5 imports and datasets
@@ -273,8 +279,14 @@ class MergedDataset(DatasetInfo):
     merge: MergeReport
 
 
+class DamagedDataset(_Out):
+    dataset_id: str
+    name: str
+
+
 class DatasetList(_Out):
     datasets: list[DatasetInfo]
+    damaged: list[DamagedDataset]
 
 
 # §2.6 pipelines (the pipeline document itself is formats.PipelineFile)
@@ -806,6 +818,7 @@ class PredictionResult(_Out):
     result_key: str
     applicability: PredictionApplicability
     y_units: list[str] = []  # one per ``y_pred_`` column (R150 d); empty: the package has none
+    warnings: list[CodedWarning]
 
 
 class ExportFinishedData(_Out):

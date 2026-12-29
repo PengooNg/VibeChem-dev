@@ -45,6 +45,7 @@ from vibechem_engine.api.models import (
 )
 from vibechem_engine.compiler import PIPELINE_LEAKAGE, compile_pipeline
 from vibechem_engine.formats import ProjectFile
+from vibechem_engine.formats._files import file_sha256
 from vibechem_engine.formats.model import ModelPackage, read_model
 from vibechem_engine.formats.package import predict
 from vibechem_engine.graph import PIPELINE_PORT_UNKNOWN, validate_graph
@@ -432,8 +433,8 @@ def test_background_imports_free_their_tables(
 def test_a_read_cancelled_midway_frees_its_table(
     engine: Engine, monkeypatch: pytest.MonkeyPatch, tables: list[weakref.ref[TableImport]]
 ) -> None:
-    hashing = Gate(datasets_module._sha256)  # pyright: ignore[reportPrivateUsage]
-    monkeypatch.setattr(datasets_module, "_sha256", hashing)
+    hashing = Gate(file_sha256)
+    monkeypatch.setattr(datasets_module, "file_sha256", hashing)
     import_id = _start_job(engine, paths=[engine.file(CSV)])["import_id"]
     assert hashing.entered.wait(5)  # the table was read
     assert engine.call("DELETE", f"{engine.url}/imports/jobs/{import_id}").status_code == 204

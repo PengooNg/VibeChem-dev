@@ -115,7 +115,7 @@ afterEach(() => {
 });
 
 describe("ChangeDataSourceModal", () => {
-  it("lists the project's datasets with their shape and badges, and marks the current one", async () => {
+  it("lists the project's datasets with what they hold, and marks the current one", async () => {
     openModal();
     const honey = await row("Honey");
     expect(mockRequest).toHaveBeenCalledWith(
@@ -126,15 +126,14 @@ describe("ChangeDataSourceModal", () => {
     );
     expect(honey.getAttribute("aria-current")).toBe("true");
     expect(within(honey).getByText("In use")).toBeDefined();
-    expect(within(honey).getByText("240 × 1,557").className).toContain("tabular-nums");
-    expect(within(honey).queryByText(/Y:|Class:|Groups:|Outputs:/)).toBeNull();
+    expect(within(honey).getByText("240 samples.")).toBeDefined();
 
     const wheat = await row("Wheat");
     expect(wheat.getAttribute("aria-current")).toBeNull();
-    for (const text of ["Y: Protein, Moisture", "Class: Origin", "Groups: 80", "Outputs: 2"]) {
-      expect(within(wheat).getByText(text)).toBeDefined();
-    }
-    expect(within(await row("Milk")).queryByText(/Outputs:/)).toBeNull();
+    expect(wheat.textContent).toContain(
+      "Reference values (Y): Protein and Moisture. Class: Origin.",
+    );
+    expect(within(wheat).queryByText("In use")).toBeNull();
   });
 
   it("writes the dataset and its ports as one undo entry, then closes", async () => {
@@ -188,11 +187,28 @@ describe("ChangeDataSourceModal", () => {
     });
   });
 
+  it("gives focus to the block when the element that had it is gone", async () => {
+    const opener = openModal();
+    await row("Honey");
+    const block = document.createElement("div");
+    block.className = "react-flow__node";
+    block.dataset["id"] = "data";
+    block.tabIndex = 0;
+    document.body.append(block);
+    const isConnected = vi.spyOn(opener, "isConnected", "get").mockReturnValue(false);
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(block);
+    });
+    isConnected.mockRestore();
+    block.remove();
+  });
+
   it("asks for a new source for this block", async () => {
     mockRequest.mockResolvedValue({ datasets: [] });
     openModal();
-    expect(await screen.findByText("This project has no imported datasets yet.")).toBeDefined();
-    fireEvent.click(screen.getByRole("button", { name: "Import new source…" }));
+    expect(await screen.findByText("This project has no data yet.")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Import other data…" }));
     expect(onImportNew).toHaveBeenCalledExactlyOnceWith("data");
   });
 

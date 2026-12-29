@@ -7,7 +7,8 @@ import type { DecodedTable, Predictions, RocCurves, Schemas } from "@/api/client
 import type { ExplorationChartSpec, ExtraLine } from "./explorationCharts";
 import { column, paddedRange, type PlotKind, type XYPoint } from "./explorationData";
 import type { HeatmapModel } from "./HeatmapCanvas";
-import { axisLabel, columnFormatter, formatValue } from "./units";
+import { distances, type ReadoutData, reading } from "./readout";
+import { axisLabel, columnFormatter, formatValue, withUnit } from "./units";
 
 export type CvCurveSummary = Schemas["CvCurveSummary"];
 export type OuterFoldChoice = Schemas["OuterFoldChoice"];
@@ -31,10 +32,22 @@ const countRange = (values: readonly number[]): [number, number] =>
   values.length === 0 ? [0, 1] : [Math.min(...values) - 0.5, Math.max(...values) + 0.5];
 const percent = (value: number): string => `${number(value, 3)} %`;
 const title = (kind: PlotKind, t: TFunction): string => t(`plots.exploration.kind.${kind}`);
-const unitText = (unit: string | null | undefined, t: TFunction): string =>
-  unit == null || unit === "" ? t("plots.exploration.unit_arbitrary") : unit;
+const measure = (value: string, unit: string | null | undefined): string =>
+  unit == null || unit === "" ? value : `${value}\u2009${unit}`;
 const finiteOr = (value: number | null | undefined): number | undefined =>
   value != null && Number.isFinite(value) ? value : undefined;
+
+/** The steps of a combination by name; `chain` is the JSON of `chain_label` (validate/grid_search.py). */
+function chainSteps(chain: string, t: TFunction): string {
+  try {
+    const steps = JSON.parse(chain) as { block_id: string }[];
+    return steps
+      .map(({ block_id: id }) => t(`blocks.${id}.title`, { defaultValue: id }))
+      .join(" → ");
+  } catch {
+    return chain;
+  }
+}
 
 /** One variable's selection frequency across unique CV folds (`(repeat, fold)` pairs). */
 export interface SelectionFrequency {
@@ -77,14 +90,13 @@ export function cvCurveSpec(
   yUnit: string | null | undefined,
   t: TFunction,
 ): ExplorationChartSpec {
-  const unit = unitText(yUnit, t);
   const xs: number[] = [];
   const ys: number[] = [];
   const seX: number[] = [];
   const seUpper: number[] = [];
   const seLower: number[] = [];
   const rangeY: number[] = [];
-  const readouts: string[] = [];
+  const readouts: ReadoutData[] = [];
   const count = Math.min(cvCurve.lv.length, cvCurve.rmsecv.length);
   const foldSe = cvCurve.rmsecv_fold_se ?? null;
   const text = numbers(cvCurve.rmsecv);
@@ -104,14 +116,15 @@ export function cvCurveSpec(
       rangeY.push(rmsecv + se, rmsecv - se);
     }
     const chosen = cvCurve.n_lv != null && lv === cvCurve.n_lv;
-    readouts.push(
-      t("plots.diagnostics.readout_cv", {
-        lv: number(lv),
-        rmsecv: text(rmsecv),
-        se: se === undefined ? "" : t("plots.diagnostics.readout_cv_se", { se: text(se) }),
-        chosen: chosen ? t("plots.diagnostics.chosen_marker") : "",
-      }),
-    );
+    readouts.push({
+      name: t(chosen ? "plots.readout.lv_chosen" : "plots.readout.lv", { lv: number(lv) }),
+      values: [
+        ["RMSECV", measure(text(rmsecv), yUnit)],
+        ...(se === undefined
+          ? []
+          : [[t("plots.readout.standard_error"), measure(text(se), yUnit)] as const]),
+      ],
+    });
   }
   const chosenLv = cvCurve.n_lv ?? null;
   let chosenText: string;
@@ -149,8 +162,8 @@ export function cvCurveSpec(
   return {
     kind: "cv_curve",
     title: title("cv_curve", t),
-    xLabel: t("plots.diagnostics.x_latent_variables"),
-    yLabel: t("plots.diagnostics.y_rmsecv", { unit }),
+    xLabel: t("plots.readout.latent_variables"),
+    yLabel: withUnit("RMSECV", yUnit),
     summary: t("plots.diagnostics.summary_cv_curve", {
       title: title("cv_curve", t),
       count: xs.length,
@@ -174,27 +187,29 @@ export function outerFoldSpec(
   yUnit: string | null | undefined,
   t: TFunction,
 ): ExplorationChartSpec {
-  const unit = unitText(yUnit, t);
   const xs: number[] = [];
   const ys: number[] = [];
-  const readouts: string[] = [];
+  const readouts: ReadoutData[] = [];
   const text = numbers(outer.map((entry) => entry.inner_rmsecv ?? null));
+  const repeated = outer.some((entry) => entry.repeat > 0);
   for (const entry of outer) {
     const inner = entry.inner_rmsecv;
     if (inner == null || !Number.isFinite(inner)) continue;
     if (!Number.isFinite(entry.fold)) continue;
-    xs.push(entry.fold);
+    xs.push(entry.fold + 1);
     ys.push(inner);
-    readouts.push(
-      t("plots.diagnostics.readout_outer_fold", {
-        fold: entry.fold,
-        repeat: entry.repeat,
-        value: text(inner),
-        nLv: entry.n_lv,
-        chain: entry.chain,
-        candidate: entry.candidate,
+    const steps = chainSteps(entry.chain, t);
+    readouts.push({
+      name: t(repeated ? "plots.readout.fold_repeat" : "plots.readout.fold", {
+        fold: entry.fold + 1,
+        repeat: entry.repeat + 1,
       }),
-    );
+      values: [
+        [t("plots.readout.inner_rmsecv"), measure(text(inner), yUnit)],
+        [t("plots.readout.latent_variables"), String(entry.n_lv)],
+        ...(steps === "" ? [] : [[t("plots.readout.steps"), steps] as const]),
+      ],
+    });
   }
   const choices =
     outer.length === 0
@@ -202,8 +217,8 @@ export function outerFoldSpec(
       : outer
           .map((entry) =>
             t("plots.diagnostics.outer_choice", {
-              fold: entry.fold,
-              repeat: entry.repeat,
+              fold: entry.fold + 1,
+              repeat: entry.repeat + 1,
               nLv: entry.n_lv,
             }),
           )
@@ -216,7 +231,7 @@ export function outerFoldSpec(
     kind: "cv_curve",
     title: title("cv_curve", t),
     xLabel: t("plots.diagnostics.x_outer_fold"),
-    yLabel: t("plots.diagnostics.y_inner_rmsecv", { unit }),
+    yLabel: withUnit(t("plots.readout.inner_rmsecv"), yUnit),
     summary: t("plots.diagnostics.summary_outer", {
       title: title("cv_curve", t),
       count: outer.length,
@@ -242,11 +257,10 @@ export function influenceSpec(
   yUnit: string | null | undefined,
   t: TFunction,
 ): ExplorationChartSpec {
-  const unit = unitText(yUnit, t);
   const points: XYPoint[] = [];
   const xs: number[] = [];
   const ys: number[] = [];
-  const readouts: string[] = [];
+  const readouts: ReadoutData[] = [];
   let xLabel: string;
   let yLabel: string;
   let modeLabel: string;
@@ -260,10 +274,8 @@ export function influenceSpec(
     const xValues = predictions.leverage ?? new Float64Array(0);
     const count = Math.min(xValues.length, yValues.length);
     const columnName = fallback?.name ?? colName;
-    xLabel = t("plots.diagnostics.x_leverage");
-    yLabel = usesDmodx
-      ? t("plots.diagnostics.y_dmodx", { unit })
-      : t("plots.diagnostics.y_residual", { unit });
+    xLabel = t("plots.readout.leverage");
+    yLabel = usesDmodx ? "DModX" : withUnit(t("plots.validation.residual"), yUnit);
     modeLabel = t("plots.diagnostics.mode_leverage_residual", { column: columnName });
     for (let i = 0; i < count; i++) {
       const x = xValues[i];
@@ -284,21 +296,16 @@ export function influenceSpec(
       });
       xs.push(x);
       ys.push(y);
-      const diagnostics =
-        t2 === undefined && q === undefined
-          ? ""
-          : t("plots.exploration.readout_diagnostics", {
-              t2: t2 === undefined ? "–" : number(t2),
-              q: q === undefined ? "–" : number(q),
-            });
-      readouts.push(
-        t("plots.diagnostics.readout_leverage_residual", {
-          id: sampleId,
-          x: number(x),
-          y: number(y),
-          diagnostics,
-        }),
-      );
+      readouts.push({
+        name: sampleId,
+        values: [
+          [t("plots.readout.leverage"), number(x)],
+          usesDmodx
+            ? ["DModX", number(y)]
+            : [t("plots.validation.residual_short"), measure(number(y), yUnit)],
+          ...distances(t2, q),
+        ],
+      });
     }
   } else {
     const t2Values = predictions.t2 ?? new Float64Array(0);
@@ -317,13 +324,7 @@ export function influenceSpec(
       points.push({ row: i, sampleId, x, y, t2: x, q: y });
       xs.push(x);
       ys.push(y);
-      readouts.push(
-        t("plots.diagnostics.readout_t2_q", {
-          id: sampleId,
-          t2: number(x),
-          q: number(y),
-        }),
-      );
+      readouts.push({ name: sampleId, values: distances(x, y) });
     }
   }
 
@@ -389,7 +390,7 @@ export function modelSpectraSpec(
   const metricValues = metricColumn?.kind === "number" ? metricColumn.values : new Float64Array(0);
   const xs: number[] = [];
   const ys: number[] = [];
-  const readouts: string[] = [];
+  const readouts: ReadoutData[] = [];
   const count = Math.min(axisValues.length, metricValues.length);
   const xLabel = axisLabel(meta.axis_unit, t, meta.axis_unit === "cm-1");
   const yLabel =
@@ -406,14 +407,7 @@ export function modelSpectraSpec(
     }
     xs.push(x);
     ys.push(y);
-    readouts.push(
-      t("plots.exploration.readout_values", {
-        xLabel,
-        x: number(x),
-        yLabel,
-        y: number(y),
-      }),
-    );
+    readouts.push({ values: [reading(xLabel, number(x)), reading(yLabel, number(y))] });
   }
   const x = Float64Array.from(xs);
   const y = Float64Array.from(ys);
@@ -512,18 +506,9 @@ export function confusionHeatmap(confusion: ConfusionSummary, t: TFunction): Hea
 export function rocCurveSpec(roc: RocCurves, t: TFunction): ExplorationChartSpec {
   const aucText = (auc: number | null): string =>
     auc == null || !Number.isFinite(auc) ? "–" : number(auc, 3);
-  const extraLines: ExtraLine[] = roc.curves.map((curve, index) => ({
-    x: curve.fpr,
-    y: curve.tpr,
-    colour: index,
-    dashed: false,
-  }));
-  extraLines.push({
-    x: Float64Array.from([0, 1]),
-    y: Float64Array.from([0, 1]),
-    colour: "muted",
-    dashed: true,
-  });
+  const xLabel = t("plots.diagnostics.x_fpr");
+  const yLabel = t("plots.diagnostics.y_tpr");
+  const chance = Float64Array.from([0, 1]);
   const aucs =
     roc.curves.length === 0
       ? t("plots.diagnostics.none")
@@ -538,8 +523,8 @@ export function rocCurveSpec(roc: RocCurves, t: TFunction): ExplorationChartSpec
   return {
     kind: "roc_curve",
     title: title("roc_curve", t),
-    xLabel: t("plots.diagnostics.x_fpr"),
-    yLabel: t("plots.diagnostics.y_tpr"),
+    xLabel,
+    yLabel,
     summary: t("plots.diagnostics.summary_roc", {
       title: title("roc_curve", t),
       count: roc.curves.length,
@@ -547,25 +532,40 @@ export function rocCurveSpec(roc: RocCurves, t: TFunction): ExplorationChartSpec
     }),
     x: new Float64Array(0),
     y: new Float64Array(0),
-    readouts: roc.curves.map((curve) =>
-      t("plots.diagnostics.readout_roc_class", {
+    readouts: [],
+    lines: roc.curves.map((curve, colour) => ({
+      label: t("plots.diagnostics.auc_entry", {
         className: curve.className,
         auc: aucText(curve.auc),
-        count: curve.fpr.length,
       }),
-    ),
+      x: curve.fpr,
+      y: curve.tpr,
+      colour,
+    })),
+    lineReadout: (line, index) => ({
+      name: line.label,
+      values: [
+        [xLabel, number(line.x[index] ?? Number.NaN, 3)],
+        [yLabel, number(line.y[index] ?? Number.NaN, 3)],
+      ],
+    }),
+    legend: roc.curves.map((curve) => curve.className),
+    extraLines: [{ x: chance, y: chance, colour: "muted", dashed: true }],
     xRange: [0, 1],
     yRange: [0, 1],
-    extraLines,
   };
 }
 
 export function permutationSpec(perm: PermutationSummary, t: TFunction): ExplorationChartSpec {
   const categories = [t("plots.diagnostics.series_train"), t("plots.diagnostics.series_cv")];
+  const scoreName =
+    perm.score_name === ""
+      ? t("plots.diagnostics.score_default")
+      : t(`metrics.names.${perm.score_name}`, { defaultValue: perm.score_name });
   const points: XYPoint[] = [];
   const xs: number[] = [];
   const ys: number[] = [];
-  const readouts: string[] = [];
+  const readouts: ReadoutData[] = [];
   const count = Math.max(perm.correlations.length, perm.scores_train.length, perm.scores_cv.length);
   for (let i = 0; i < count; i++) {
     const correlation = finiteOr(perm.correlations[i]);
@@ -577,14 +577,13 @@ export function permutationSpec(perm: PermutationSummary, t: TFunction): Explora
       points.push({ row: i, sampleId: String(i + 1), x, y, colour: seriesIndex });
       xs.push(x);
       ys.push(y);
-      readouts.push(
-        t("plots.diagnostics.readout_permutation", {
-          series: categories[seriesIndex] ?? "",
-          index: i + 1,
-          r: number(x),
-          score: number(y),
-        }),
-      );
+      readouts.push({
+        name: categories[seriesIndex] ?? "",
+        values: [
+          [t("plots.diagnostics.x_permutation_correlation"), number(x)],
+          [scoreName, number(y)],
+        ],
+      });
     }
   }
   const rangeY = [...ys];
@@ -615,7 +614,6 @@ export function permutationSpec(perm: PermutationSummary, t: TFunction): Explora
   addLine(perm.intercept_cv, perm.slope_cv, 1);
   const pValue = finiteOr(perm.p_value);
   const interceptCv = finiteOr(perm.intercept_cv);
-  const scoreName = perm.score_name === "" ? t("plots.diagnostics.score_default") : perm.score_name;
   const x = Float64Array.from(xs);
   const y = Float64Array.from(ys);
   const yRange = paddedRange(rangeY, 0.08);
@@ -623,7 +621,7 @@ export function permutationSpec(perm: PermutationSummary, t: TFunction): Explora
     kind: "permutation",
     title: title("permutation", t),
     xLabel: t("plots.diagnostics.x_permutation_correlation"),
-    yLabel: t("plots.diagnostics.y_permutation_score", { score: scoreName }),
+    yLabel: scoreName,
     summary: t("plots.diagnostics.summary_permutation", {
       title: title("permutation", t),
       n: perm.n_permutations,
@@ -633,7 +631,8 @@ export function permutationSpec(perm: PermutationSummary, t: TFunction): Explora
     x,
     y,
     points,
-    colour: { kind: "category", name: t("plots.diagnostics.colour_series"), categories },
+    colour: { kind: "category", name: "", categories },
+    legend: categories,
     readouts,
     xRange: [0, 1],
     yRange,
@@ -671,15 +670,15 @@ export function selectionStabilitySpec(
     }),
     x,
     y,
-    readouts: frequencies.map((entry) =>
-      t("plots.diagnostics.readout_selection_stability", {
-        xLabel,
-        x: number(entry.axis),
-        frequency: number(entry.frequency),
-        count: entry.count,
-        folds: entry.folds,
-      }),
-    ),
+    readouts: frequencies.map((entry) => ({
+      values: [
+        reading(xLabel, number(entry.axis)),
+        [
+          t("plots.readout.selected_in"),
+          t("plots.readout.of_folds", { count: entry.count, folds: entry.folds }),
+        ],
+      ],
+    })),
     xRange,
     yRange: [0, 1.05],
     xDirection: axisUnit === "cm-1" ? -1 : 1,

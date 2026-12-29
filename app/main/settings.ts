@@ -33,7 +33,6 @@ const ENGINE = {
 /** The app's own choices; never sent to the engine, which refuses unknown fields. */
 const VALID = {
   ...ENGINE,
-  autosave_interval_s: wholeFrom(0),
   decimal_sign: oneOf("point", "comma"),
   sig_figs: (value: unknown) => wholeFrom(2)(value) && (value as number) <= 10,
   density: oneOf("comfortable", "compact"),

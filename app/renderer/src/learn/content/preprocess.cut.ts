@@ -28,7 +28,6 @@ const cutLearn: LearnContent = {
     {
       paramId: "ranges",
       labelKey: "blocks.preprocess.cut.params.ranges",
-      defaultText: "[[-1e9, 1e9]]",
       effectKey: "blocks.preprocess.cut.param_ranges_effect",
     },
   ],

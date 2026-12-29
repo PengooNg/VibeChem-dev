@@ -25,15 +25,6 @@ export type PlotKind =
   | "permutation"
   | "selection_stability";
 
-export const GENERAL_PLOT_KINDS = [
-  "scatter",
-  "line",
-  "box_violin",
-  "histogram_kde",
-  "bar",
-  "heatmap",
-] as const satisfies readonly PlotKind[];
-
 export function column(table: DecodedTable, name: string): DecodedColumn | undefined {
   return table.columns.find((candidate) => candidate.name === name);
 }

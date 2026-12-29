@@ -124,18 +124,20 @@ const loaders = new Map<string, LearnLoader>(Object.entries(BUILTIN_LOADERS));
 const cache = new Map<string, Promise<LearnContent>>();
 let i18nPromise: Promise<void> | null = null;
 
-/** Load the `learn` i18n namespace (EN/JA/VI) once on demand so it stays out of the start chunk. */
+/** Load the `learn` i18n namespace (all four languages) once on demand so it stays out of the start chunk. */
 export function ensureLearnI18n(): Promise<void> {
   if (i18nPromise !== null) return i18nPromise;
   i18nPromise = Promise.all([
     import("@/i18n/en/learn.json"),
     import("@/i18n/ja/learn.json"),
     import("@/i18n/vi/learn.json"),
+    import("@/i18n/zh/learn.json"),
     import("./overviews.i18n.json"),
-  ]).then(([en, ja, vi, overviews]) => {
+  ]).then(([en, ja, vi, zh, overviews]) => {
     i18next.addResourceBundle("en", "learn", en.default, true, true);
     i18next.addResourceBundle("ja", "learn", ja.default, true, true);
     i18next.addResourceBundle("vi", "learn", vi.default, true, true);
+    i18next.addResourceBundle("zh", "learn", zh.default, true, true);
     for (const [lng, bundle] of Object.entries(overviews.default)) {
       i18next.addResourceBundle(lng, "learn", bundle, true, true);
     }

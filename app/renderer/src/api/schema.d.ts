@@ -106,6 +106,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/unpack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Unpack */
+        post: operations["unpack_api_v1_projects_unpack_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}": {
         parameters: {
             query?: never;
@@ -1021,6 +1038,13 @@ export interface components {
             /** Rmsecv Fold Se */
             rmsecv_fold_se?: (number | null)[] | null;
         };
+        /** DamagedDataset */
+        DamagedDataset: {
+            /** Dataset Id */
+            dataset_id: string;
+            /** Name */
+            name: string;
+        };
         /** DatasetAxis */
         DatasetAxis: {
             /** Max */
@@ -1070,6 +1094,8 @@ export interface components {
         };
         /** DatasetList */
         DatasetList: {
+            /** Damaged */
+            damaged: components["schemas"]["DamagedDataset"][];
             /** Datasets */
             datasets: components["schemas"]["DatasetInfo"][];
         };
@@ -2198,6 +2224,8 @@ export interface components {
              * @constant
              */
             status: "succeeded";
+            /** Warnings */
+            warnings: components["schemas"]["CodedWarning"][];
             /**
              * Y Units
              * @default []
@@ -2977,6 +3005,21 @@ export interface components {
             /** Y */
             y: number;
         };
+        /**
+         * UnpackProject
+         * @description ``POST /projects/unpack`` body: ``path`` is the folder that gets the new one.
+         */
+        UnpackProject: {
+            /** Archive Path */
+            archive_path: string;
+            /** Path */
+            path: string;
+        };
+        /** UnpackedProject */
+        UnpackedProject: {
+            /** Path */
+            path: string;
+        };
         /** Validation */
         Validation: {
             /** Est S */
@@ -3216,6 +3259,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectManifest"];
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    unpack_api_v1_projects_unpack_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnpackProject"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnpackedProject"];
                 };
             };
             /** @description Error (problem details) */

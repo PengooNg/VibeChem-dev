@@ -56,7 +56,7 @@ def test_metadata_and_default() -> None:
             "tooltip_key": "blocks.preprocess.detrend.params.degree.tip",
             "advanced": False,
             "essential": True,
-            "control": "slider",
+            "control": "segmented",
             "preview": True,
         }
     ]

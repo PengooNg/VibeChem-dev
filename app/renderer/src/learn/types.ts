@@ -41,14 +41,11 @@ export interface LearnMath {
   readonly symbols: readonly LearnMathSymbol[];
 }
 
-/** Parameter guidance shown in the Learn panel's Parameters section. */
+/** One setting in "What each setting changes". */
 export interface LearnParamNote {
   readonly paramId: string;
   /** Label key in `common` (or `learn` if prefixed) for the parameter name. */
   readonly labelKey: string;
-  readonly defaultText: string;
-  readonly rangeKey?: string;
-  readonly unitKey?: string;
   readonly effectKey: string;
 }
 

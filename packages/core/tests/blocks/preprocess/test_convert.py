@@ -10,7 +10,7 @@ from typing import Any
 import numpy as np
 import pytest
 
-from vibechem_core.block import parse_params
+from vibechem_core.block import BLOCK_PARAM_INVALID, parse_params
 from vibechem_core.blocks.preprocess import BLOCK_VALUES_NOT_POSITIVE
 from vibechem_core.blocks.preprocess.convert import Convert, ConvertParams
 from vibechem_core.blocks.preprocess.shift_scale import ShiftScale, ShiftScaleParams
@@ -126,3 +126,20 @@ def test_a_shift_scale_beyond_the_number_range_names_the_parameter(name: str, va
     with pytest.raises(ParamError) as err:
         ShiftScale().apply(data, parse_params(ShiftScaleParams, {name: value}))
     assert (err.value.params["param_id"], err.value.params["reason"]) == (name, "constraint")
+
+
+@pytest.mark.parametrize(
+    ("value", "conversion"),
+    [(-400.0, "absorbance_to_transmittance"), (1e-320, "reflectance_to_kubelka_munk")],
+)
+def test_a_conversion_beyond_the_number_range_names_the_parameter(
+    value: float, conversion: str
+) -> None:
+    """Audit F03: it was a ValueError without a code."""
+    with pytest.raises(ParamError) as err:
+        convert([[0.5, value]], conversion)
+    assert err.value.code == BLOCK_PARAM_INVALID
+    assert (err.value.params["param_id"], err.value.params["reason"]) == (
+        "conversion",
+        "constraint",
+    )

@@ -7,7 +7,8 @@ When a user wires ``split.test`` (or a separate external ``data.dataset``) direc
 (e.g. SNV, MSC, autoscale, impute), those blocks must be applied to the test spectra using
 the states already fitted on the training branch (never refitted). Blocks the user already
 placed on the test branch must be the first blocks of the training chain; only the rest is
-replayed, and any other test branch is an error (RISKS R142).
+replayed, and any other test branch is an error (RISKS R142). A ``data.select`` that is replayed
+does not choose rows: its row choice was made for the training data (:func:`for_new_rows`).
 
 A model that learned a wired ``y`` (Stage 7.4) is scored against that wire too, when it has the
 test samples; an external test set brings its own Y.
@@ -21,6 +22,7 @@ from dataclasses import dataclass
 from typing import Any, cast
 
 from vibechem_core.block import BLOCK_INPUT_ROWS_MISMATCH, Block, State, parse_params, port
+from vibechem_core.blocks.data.select import Select
 from vibechem_core.blocks.model._external_y import attach_external_y
 from vibechem_core.blocks.validate import ValidationBlock, parse_tests
 from vibechem_core.blocks.validate.cv import CrossValidation
@@ -34,11 +36,32 @@ from vibechem_engine.graph import known_metas, target_wire
 from vibechem_engine.runners.cached import output_names
 from vibechem_engine.runners.shared import Sharer, unpack
 
-__all__ = ["TEST_BRANCH_MISMATCH", "TEST_SET", "ReplayStep", "apply_replay", "replay_steps"]
+__all__ = [
+    "TEST_BRANCH_MISMATCH",
+    "TEST_SET",
+    "ReplayStep",
+    "apply_replay",
+    "for_new_rows",
+    "replay_steps",
+]
 
 TEST_SET = TestSet.block_id
 TEST_BRANCH_MISMATCH = "PIPELINE_TEST_BRANCH_MISMATCH"
 _STATE_TYPES = frozenset({"Model", "Transform"})
+
+
+def for_new_rows(
+    block_id: str, params: Mapping[str, Any], *, needs_y: bool = False
+) -> dict[str, Any]:
+    """``params`` of a step before a model, for data the model was not fitted on: without the
+    choice of rows of ``data.select``, which was made for the training data, so every new row is
+    used. ``needs_y`` keeps ``drop_missing_y``: a test row without a Y value cannot be judged."""
+    if block_id != Select.block_id:
+        return dict(params)
+    every_row: dict[str, Any] = {"row_sample_ids": "", "filter_column": "", "filter_values": ""}
+    if not needs_y:
+        every_row["drop_missing_y"] = False
+    return {**params, **every_row}
 
 
 class _WiredTarget(Block):
@@ -264,9 +287,8 @@ def replay_steps(
             if e["to_node"] == nid and e["to_port"] != first_port:
                 val = _lookup_output(e["from_node"], e["from_port"], nodes, registry, done)
                 extra[str(e["to_port"])] = sharer.pack(val)
-        steps.append(
-            ReplayStep(block, nodes[nid].get("params", {}), state, first_port, extra, out_port)
-        )
+        params = for_new_rows(nodes[nid]["block_id"], nodes[nid].get("params", {}), needs_y=True)
+        steps.append(ReplayStep(block, params, state, first_port, extra, out_port))
     wire = target_wire(known_metas(pipeline, registry), edges, model_node)
     if wire is not None:
         given = _lookup_output(wire[0], wire[1], nodes, registry, done)

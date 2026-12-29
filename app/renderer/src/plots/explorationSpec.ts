@@ -3,6 +3,7 @@
 import type { TFunction } from "i18next";
 
 import type { DecodedTable, Schemas } from "@/api/client";
+import { plotColumnLabel } from "@/viewers/columns";
 
 import type { ExplorationChartSpec } from "./explorationCharts";
 import {
@@ -18,11 +19,21 @@ import {
   scaleBiplot,
   tableMatrix,
   type PlotKind,
+  type XYPoint,
   type XYSeries,
 } from "./explorationData";
 import type { DendrogramModel } from "./DendrogramCanvas";
 import type { HeatmapModel } from "./HeatmapCanvas";
-import { axisLabel, columnFormatter, formatValue, unitSymbol } from "./units";
+import {
+  barReadout,
+  binReadout,
+  boxReadout,
+  distances,
+  type ReadoutData,
+  type Reading,
+  reading,
+} from "./readout";
+import { axisLabel, columnFormatter, formatValue, unitSymbol, withUnit } from "./units";
 
 export type Projection = NonNullable<Schemas["StateSummary"]["projection"]>;
 export type GeneralChartKind = Exclude<
@@ -48,13 +59,6 @@ const FOLD_COLUMN = /^(fold|repeat)$/;
 const percent = (value: number) => `${number(value, 3)} %`;
 const title = (kind: PlotKind, t: TFunction) => t(`plots.exploration.kind.${kind}`);
 
-function quantity(name: string, unit: string, t: TFunction): string {
-  return t("plots.exploration.axis_quantity", {
-    name,
-    unit: unit === "" ? t("plots.exploration.unit_arbitrary") : unit,
-  });
-}
-
 function xySummary(
   kind: PlotKind,
   spec: Pick<XYSeries, "x" | "y" | "xRange" | "yRange">,
@@ -74,44 +78,35 @@ function xySummary(
   });
 }
 
-function colourText(series: XYSeries, pointIndex: number): string {
-  const point = series.points[pointIndex];
-  const encoding = series.colour;
-  if (point?.colour === undefined || encoding === undefined) return "";
+function colourReading({ colour }: XYPoint, encoding: XYSeries["colour"], t: TFunction): Reading[] {
+  if (colour === undefined || encoding === undefined) return [];
   const value =
     encoding.kind === "category"
-      ? (encoding.categories?.[point.colour] ?? String(point.colour))
-      : number(point.colour);
-  return ` · ${encoding.name}=${value}`;
+      ? (encoding.categories?.[colour] ?? String(colour))
+      : number(colour);
+  return [[plotColumnLabel(encoding.name, t), value]];
 }
 
-function xyReadouts(series: XYSeries, xLabel: string, yLabel: string, t: TFunction): string[] {
+function xyReadouts(series: XYSeries, xLabel: string, yLabel: string, t: TFunction): ReadoutData[] {
   const xText = numbers(series.x);
   const yText = numbers(series.y);
-  return series.points.map((point, index) => {
-    let text = t("plots.exploration.readout_xy", {
-      id: point.sampleId,
-      xLabel,
-      x: xText(point.x),
-      yLabel,
-      y: yText(point.y),
-    });
-    if (point.t2 !== undefined || point.q !== undefined) {
-      text += t("plots.exploration.readout_diagnostics", {
-        t2: point.t2 === undefined ? "–" : number(point.t2),
-        q: point.q === undefined ? "–" : number(point.q),
-      });
-    }
-    return text + colourText(series, index);
-  });
+  return series.points.map((point) => ({
+    name: point.sampleId,
+    values: [
+      reading(xLabel, xText(point.x)),
+      reading(yLabel, yText(point.y)),
+      ...distances(point.t2, point.q),
+      ...colourReading(point, series.colour, t),
+    ],
+  }));
 }
 
-function valueReadouts(series: XYSeries, xLabel: string, yLabel: string, t: TFunction): string[] {
+function valueReadouts(series: XYSeries, xLabel: string, yLabel: string): ReadoutData[] {
   const xText = numbers(series.x);
   const yText = numbers(series.y);
-  return series.points.map(({ x, y }) =>
-    t("plots.exploration.readout_values", { xLabel, x: xText(x), yLabel, y: yText(y) }),
-  );
+  return series.points.map(({ x, y }) => ({
+    values: [reading(xLabel, xText(x)), reading(yLabel, yText(y))],
+  }));
 }
 
 function xySpec(
@@ -144,12 +139,14 @@ export function generalChartSpec(
   unitFor: (name: string) => string,
   t: TFunction,
 ): ExplorationChartSpec {
+  const xTitle = plotColumnLabel(selection.x, t);
+  const yTitle = plotColumnLabel(selection.y, t);
   if (kind === "scatter" || kind === "line" || kind === "pca_scores") {
     const spec = xySpec(
       kind,
       buildXYSeries(table, selection.x, selection.y, kind === "scatter" ? selection.colour : null),
-      quantity(selection.x, unitFor(selection.x), t),
-      quantity(selection.y, unitFor(selection.y), t),
+      withUnit(xTitle, unitFor(selection.x)),
+      withUnit(yTitle, unitFor(selection.y)),
       t,
     );
     if (!INDEX_COLUMN.test(selection.x)) return spec;
@@ -168,23 +165,23 @@ export function generalChartSpec(
     for (const value of histogram.density) maxY = Math.max(maxY, value);
     for (const value of histogram.kde.y) maxY = Math.max(maxY, value);
     maxY = Math.max(maxY * 1.08, 0.001);
-    const xLabel = quantity(selection.y, unit, t);
-    const yLabel =
-      unit === ""
-        ? t("plots.exploration.density_arbitrary")
-        : t("plots.exploration.density_unit", { unit });
+    const xLabel = withUnit(yTitle, unit);
+    const yLabel = withUnit(t("plot.axis.density"), unit === "" ? "" : `1/${unit}`);
     const xRange: [number, number] = [
       histogram.edges[0] ?? 0,
       histogram.edges[histogram.edges.length - 1] ?? 1,
     ];
     const yRange: [number, number] = [0, maxY];
     const readouts = Array.from({ length: histogram.counts.length }, (_, index) =>
-      t("plots.exploration.readout_histogram", {
-        from: number(histogram.edges[index] ?? 0),
-        to: number(histogram.edges[index + 1] ?? 0),
-        count: histogram.counts[index] ?? 0,
-        density: number(histogram.density[index] ?? 0),
-      }),
+      binReadout(
+        {
+          axis: xLabel,
+          from: number(histogram.edges[index] ?? 0),
+          to: number(histogram.edges[index + 1] ?? 0),
+          count: histogram.counts[index] ?? 0,
+        },
+        t,
+      ),
     );
     return {
       kind,
@@ -245,19 +242,10 @@ export function generalChartSpec(
     const xRange: [number, number] = [-0.6, Math.max(0.6, boxes.length - 0.4)];
     const yRange = paddedRange(valueColumn?.kind === "number" ? valueColumn.values : [], 0.08);
     const xLabel = t("plots.exploration.group_axis");
-    const yLabel = quantity(selection.y, unit, t);
+    const yLabel = withUnit(yTitle, unit);
     const text = numbers(valueColumn?.kind === "number" ? valueColumn.values : []);
     const readouts = boxes.map((box) =>
-      t("plots.exploration.readout_box", {
-        group: box.label,
-        count: box.count,
-        lower: text(box.lower),
-        q1: text(box.q1),
-        median: text(box.median),
-        q3: text(box.q3),
-        upper: text(box.upper),
-        outliers: box.outliers.length,
-      }),
+      boxReadout({ ...box, outliers: box.outliers.length }, text, t),
     );
     return {
       kind,
@@ -296,16 +284,12 @@ export function generalChartSpec(
   const xRange: [number, number] = [-0.6, Math.max(0.6, bars.length - 0.4)];
   const yRange = paddedRange(rangeValues, 0.06, true);
   const xLabel = t("plots.exploration.group_axis");
-  const yLabel =
-    selection.y === "" ? t("plots.exploration.count_axis") : quantity(selection.y, unit, t);
+  const yLabel = selection.y === "" ? t("plots.exploration.count_axis") : withUnit(yTitle, unit);
   const text = numbers(bars.flatMap((bar) => [bar.mean, bar.sd]));
   const readouts = bars.map((bar) =>
-    t("plots.exploration.readout_bar", {
-      group: bar.label,
-      mean: text(bar.mean),
-      sd: text(bar.sd),
-      count: bar.count,
-    }),
+    selection.y === ""
+      ? { name: bar.label, values: [[yLabel, text(bar.mean)]] as const }
+      : barReadout({ ...bar, spread: "sd" }, text, t),
   );
   return {
     kind: "bar",
@@ -330,22 +314,17 @@ export function generalChartSpec(
   };
 }
 
-export function generalHeatmap(
+export function correlationMatrix(
   table: DecodedTable,
-  correlation: boolean,
+  samples: boolean,
   t: TFunction,
 ): HeatmapModel {
   const matrix = tableMatrix(table);
-  const kind = correlation ? "correlation_matrix" : "heatmap";
-  const xLabel = t("plots.exploration.variables_column");
-  const yLabel = t(
-    correlation ? "plots.exploration.variables_row" : "plots.exploration.samples_row",
-  );
-  const valueLabel = correlation
-    ? t("plots.exploration.correlation_axis")
-    : t("plots.exploration.value_axis");
-  const min = correlation ? -1 : matrix.min;
-  const max = correlation ? 1 : matrix.max;
+  const kind = "correlation_matrix";
+  const xLabel = t(samples ? "plot.axis.sample" : "plot.axis.variable");
+  const yLabel = xLabel;
+  const valueLabel = t("plots.exploration.correlation_axis");
+  const [min, max] = [-1, 1];
   return {
     ...matrix,
     min,
@@ -381,7 +360,7 @@ export function correlationSpectrumSpec(table: DecodedTable, t: TFunction): Expl
     return xySpec(
       "line",
       buildXYSeries(table, "", ""),
-      quantity("", "", t),
+      "",
       t("plots.exploration.correlation_axis"),
       t,
     );
@@ -399,7 +378,7 @@ export function correlationSpectrumSpec(table: DecodedTable, t: TFunction): Expl
     summary: xySummary("correlation_spectrum", series, xLabel, yLabel, t),
     x: series.x,
     y: series.y,
-    readouts: valueReadouts(series, xLabel, yLabel, t),
+    readouts: valueReadouts(series, xLabel, yLabel),
     xRange: series.xRange,
     yRange: [-1, 1],
     zero: "y",
@@ -441,9 +420,7 @@ export function pcaLoadingsSpec(
   const pcName = `pc_${String(pc + 1)}`;
   const series = buildXYSeries(loadings, "axis", pcName);
   const unit = projection.axis_unit;
-  const baseAxis = axisLabel(unit, t);
-  const xLabel =
-    unit === "cm-1" ? t("plots.exploration.reversed_axis", { axis: baseAxis }) : baseAxis;
+  const xLabel = axisLabel(unit, t, unit === "cm-1");
   const yLabel = t("plots.exploration.pc_loading_axis", { component: pc + 1 });
   const yRange = paddedRange(series.y, 0.08, true);
   return {
@@ -463,7 +440,7 @@ export function pcaLoadingsSpec(
     }),
     x: series.x,
     y: series.y,
-    readouts: valueReadouts(series, xLabel, yLabel, t),
+    readouts: valueReadouts(series, xLabel, yLabel),
     xRange: series.xRange,
     yRange,
     zero: "y",
@@ -544,13 +521,18 @@ export function pcaVarianceSpec(projection: Projection, t: TFunction): Explorati
   const maxY = Math.max(100, cumulative[count - 1] ?? 0);
   const xLabel = t("plots.exploration.pc_index_axis");
   const yLabel = t("plots.exploration.variance_axis");
+  const chartTitle = t("plots.exploration.kind.pca_variance", {
+    defaultValue: "PCA explained variance",
+  });
   return {
     kind: "pca_variance",
-    title: title("pca_variance", t),
+    title: chartTitle,
     xLabel,
     yLabel,
     summary: t("plots.exploration.summary_variance", {
-      title: title("pca_variance", t),
+      defaultValue:
+        "{{title}}: {{components}} components. Cumulative explained variance is {{cumulative}}.",
+      title: chartTitle,
       components: count,
       cumulative: percent(cumulative[count - 1] ?? 0),
     }),
@@ -559,13 +541,19 @@ export function pcaVarianceSpec(projection: Projection, t: TFunction): Explorati
     bars,
     categories,
     extraLines: [{ x, y: cumulative, colour: "viridis" }],
-    readouts: categories.map((label, index) =>
-      t("plots.exploration.readout_variance", {
-        component: label,
-        individual: percent(ratios[index] ?? 0),
-        cumulative: percent(cumulative[index] ?? 0),
-      }),
-    ),
+    readouts: categories.map((label, index) => ({
+      name: label,
+      values: [
+        [
+          t("plots.readout.individual", { defaultValue: "Explained variance" }),
+          percent(ratios[index] ?? 0),
+        ],
+        [
+          t("plots.readout.cumulative", { defaultValue: "Cumulative" }),
+          percent(cumulative[index] ?? 0),
+        ],
+      ],
+    })),
     xRange: [-0.6, Math.max(0.6, count - 0.4)],
     yRange: [0, maxY],
   };

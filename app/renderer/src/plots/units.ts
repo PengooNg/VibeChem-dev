@@ -3,6 +3,7 @@
 import type { TFunction } from "i18next";
 
 import type { SpectraPreview } from "@/api/client";
+import { useAppPrefs } from "@/settings/appSettings";
 
 const SYMBOL: Record<string, string> = { nm: "nm", "cm-1": "cm⁻¹", um: "µm" };
 const LABEL_KEY: Record<string, string> = {
@@ -30,12 +31,26 @@ export function defaultInvertX(unit: string): boolean {
   return unit === "cm-1";
 }
 
+/** An axis title: the quantity, with its unit when one is known. */
+export const withUnit = (name: string, unit: string | null | undefined): string =>
+  unit == null || unit === "" ? name : `${name} (${unit})`;
+
 const SIGNALS = new Set(["absorbance", "reflectance", "transmittance", "counts"]);
 
 /** Y-axis title: the signal quantity (C15, R106 (8)); its units are relative, so none is named. */
 export function signalLabel(signalUnit: string, t: TFunction): string {
   return t(SIGNALS.has(signalUnit) ? `plots.signal_${signalUnit}` : "plots.signal_arbitrary");
 }
+
+/** A number drawn on a chart as the user reads it: their decimal sign and a real minus. */
+export function local(text: string): string {
+  const signed = text.replaceAll("-", "−");
+  return useAppPrefs.getState().decimal_sign === "comma" ? withComma(signed) : signed;
+}
+
+/** `text` with a decimal comma, and points between the thousands. */
+export const withComma = (text: string): string =>
+  text.replace(/[.,]/g, (mark) => (mark === "." ? "," : "."));
 
 /** Four significant figures, no trailing zeros, so a read-out does not claim more than the data has. */
 export function formatValue(value: number, digits = 4): string {
@@ -88,9 +103,9 @@ export const INTEGER_STEPS: number[] = Array.from({ length: 7 }, (_, power) =>
 export function tickLabels(ticks: readonly number[], step: number): string[] {
   const [mantissa = "", exponent = "0"] = step.toExponential().split("e");
   const decimals = Math.max(0, (mantissa.split(".")[1]?.length ?? 0) - Number(exponent));
-  if (decimals > 8) return formatColumn(ticks).map((text) => text.replaceAll("-", "−"));
+  if (decimals > 8) return formatColumn(ticks).map(local);
   const options = { minimumFractionDigits: decimals, maximumFractionDigits: decimals };
-  return ticks.map((tick) => tick.toLocaleString("en-US", options).replaceAll("-", "−"));
+  return ticks.map((tick) => local(tick.toLocaleString("en-US", options)));
 }
 
 /** What the plot shows, for its text alternative (WCAG 1.1.1, R107 (b)). */

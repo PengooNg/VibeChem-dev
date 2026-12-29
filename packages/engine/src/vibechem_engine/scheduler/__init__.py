@@ -268,6 +268,7 @@ def run_jobs(
                 if not ready and not running:
                     continue  # settling skipped jobs made others ready
                 # Step 2: start ready jobs in list order while the budgets allow (no overtaking).
+                settled_in_step = False
                 while ready and not stopping():
                     job = by_id[ready[0]]
                     if running and (
@@ -294,7 +295,24 @@ def run_jobs(
                         if running:
                             break  # their futures fail too: step 3 restarts the pool
                         executor.restart()
-                        future = executor.submit(*call, *dep_results)
+                        try:
+                            future = executor.submit(*call, *dep_results)
+                        except BrokenExecutor as exc:
+                            ready.pop(0)
+                            errors[job.task_id] = exc
+                            _log.error(
+                                "task %s of node %s failed after pool restart",
+                                job.task_id,
+                                job.node_id,
+                                exc_info=exc,
+                            )
+                            blocked.add(job.task_id)
+                            if job.node_id not in failed:
+                                failed[job.node_id] = None
+                                emit("node.state", error_state(job.node_id, exc))
+                            settle(job)
+                            settled_in_step = True
+                            continue
                     ready.pop(0)
                     if fb is not None:
                         emit(
@@ -311,9 +329,13 @@ def run_jobs(
                     if job.node_id not in started_nodes:
                         started_nodes.add(job.node_id)
                         emit("node.state", {"node_id": job.node_id, "state": "running"})
+            else:
+                settled_in_step = False
             if not running:
-                if stopping():
+                if stopping() or not sorter.is_active():
                     break
+                if settled_in_step:
+                    continue
                 raise RuntimeError("scheduler stalled: no job ready or running")
             # Step 3: wait for a job to finish (polling for a cancel) and record it.
             poll = None if cancel is None else _CANCEL_POLL_S
@@ -331,8 +353,14 @@ def run_jobs(
             for future in finished:
                 broken = record(future) or broken
             if broken is not None:
-                # The pool is dead: keep results that came in meanwhile, retry the rest.
-                for future in [f for f in running if f.done() and f.exception() is None]:
+                # The pool is dead: keep results and real failures that came in meanwhile, retry the rest.
+                for future in [
+                    f
+                    for f in running
+                    if f.done()
+                    and not f.cancelled()
+                    and not isinstance(f.exception(), BrokenExecutor)
+                ]:
                     record(future)
                 executor.restart()
                 for job in running.values():

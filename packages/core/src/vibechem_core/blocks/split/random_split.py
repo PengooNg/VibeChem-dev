@@ -79,7 +79,7 @@ def _strata(
     if params.stratify == "none":
         return None
     if params.stratify == "classes":
-        if spectra.classes is None:
+        if spectra.classes is None or any(not c.strip() for c in spectra.classes):
             raise BlockInputError(
                 BLOCK_INPUT_REQUIREMENT_MISSING, {"port_id": "spectra", "requirement": "classes"}
             )

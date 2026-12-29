@@ -29,15 +29,11 @@ const correlationLearn: LearnContent = {
     {
       paramId: "mode",
       labelKey: "blocks.explore.correlation.params.mode",
-      defaultText: "spectrum",
-      rangeKey: "blocks.explore.correlation.param_mode_range",
       effectKey: "blocks.explore.correlation.param_mode_effect",
     },
     {
       paramId: "method",
       labelKey: "blocks.explore.correlation.params.method",
-      defaultText: "pearson",
-      rangeKey: "blocks.explore.correlation.param_method_range",
       effectKey: "blocks.explore.correlation.param_method_effect",
     },
   ],

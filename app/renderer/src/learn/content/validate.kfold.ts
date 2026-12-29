@@ -34,21 +34,16 @@ const validateKfoldLearn: LearnContent = {
     {
       paramId: "k",
       labelKey: "blocks.validate.kfold.params.k",
-      defaultText: "5",
-      rangeKey: "blocks.validate.kfold.param_k_range",
       effectKey: "blocks.validate.kfold.param_k_effect",
     },
     {
       paramId: "shuffle",
       labelKey: "blocks.validate.kfold.params.shuffle",
-      defaultText: "true",
       effectKey: "blocks.validate.kfold.param_shuffle_effect",
     },
     {
       paramId: "seed",
       labelKey: "blocks.validate.kfold.params.seed",
-      defaultText: "0",
-      rangeKey: "blocks.validate.kfold.param_seed_range",
       effectKey: "blocks.validate.kfold.param_seed_effect",
     },
   ],

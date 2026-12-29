@@ -76,7 +76,7 @@ test("two tabs: a run stays with its tab while the other is edited", async () =>
       .last()
       .click();
     await expect(tabs.getByRole("tab")).toHaveCount(2);
-    const dialog = window.getByRole("dialog", { name: "Close tab" });
+    const dialog = window.getByRole("dialog", { name: /^Close .+\?$/ });
     await expect(dialog).toHaveCount(0);
 
     // Tab 2 holds a block: Cancel keeps it, Close removes it and its file.
@@ -87,12 +87,12 @@ test("two tabs: a run stays with its tab while the other is edited", async () =>
     const before = (await files()).length;
     await closeSecond.click();
     await expect(dialog).toContainText(
-      `Close ${name}? Its pipeline goes to the bin. Unsaved results are lost.`,
+      `Close ${name}?The pipeline goes to the recycle bin. Its unsaved results are lost.`,
     );
     await dialog.getByRole("button", { name: "Cancel" }).click();
     await expect(tabs.getByRole("tab")).toHaveCount(2);
     await closeSecond.click();
-    await dialog.getByRole("button", { name: "Close", exact: true }).click();
+    await dialog.getByRole("button", { name: "Close pipeline" }).click();
     await expect(tabs.getByRole("tab")).toHaveCount(1);
     await expect.poll(async () => (await files()).length).toBe(before - 1);
     // The run of tab 1 is untouched.

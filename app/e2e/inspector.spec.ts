@@ -55,10 +55,12 @@ test("the Block panel edits parameters live, shows BLOCK_PARAM_INVALID on bad va
     const windowInput = windowField.locator('input[type="text"]');
     await expect(windowInput).toHaveValue("11");
 
-    // An even window (12) becomes the odd one beside it; text that is no number stays, marked.
+    // What was typed stays, marked: an even window (12) is not changed to 13, nor is text replaced.
     await windowInput.fill("12");
     await windowInput.press("Enter");
-    await expect(windowInput).toHaveValue("13");
+    await expect(windowInput).toHaveValue("12");
+    await expect(windowInput).toHaveAttribute("aria-invalid", "true");
+    await expect(windowField.getByRole("alert")).toHaveText("Enter an odd number, for example 11.");
     await windowInput.fill("wide");
     await windowInput.press("Enter");
     await expect(windowInput).toHaveValue("wide");
@@ -69,7 +71,9 @@ test("the Block panel edits parameters live, shows BLOCK_PARAM_INVALID on bad va
     await windowInput.press("Enter");
     const orderField = panel.locator('[data-param-id="polyorder"]');
     await orderField.getByRole("radio", { name: "3", exact: true }).click();
-    await expect(orderField.getByRole("alert").first()).toContainText("polyorder < window");
+    await expect(orderField.getByRole("alert").first()).toHaveText(
+      "“Polynomial degree” must be smaller than “Smoothing window”.",
+    );
 
     // Reset restores the defaults (11 and 2) and clears the error.
     await windowField.getByRole("button", { name: /^Reset / }).click();
@@ -92,7 +96,7 @@ test("the Block panel edits parameters live, shows BLOCK_PARAM_INVALID on bad va
 
     await panel
       .locator('[data-param-id="size_by"]')
-      .getByRole("radio", { name: "Count", exact: true })
+      .getByRole("radio", { name: "Number of samples", exact: true })
       .click();
     await expect(panel.locator('[data-param-id="test_fraction"]')).toHaveCount(0);
     await expect(panel.locator('[data-param-id="n_test"]')).toBeVisible();

@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 from scipy.stats import linregress, spearmanr  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 
+import vibechem_core.blocks.validate.permutation as permutation_module
 from vibechem_core.blocks.explore.pca import PCA, PCAParams
 from vibechem_core.blocks.model.pls import PLS, PLSParams
 from vibechem_core.blocks.model.plsda import PLSDA, PLSDAParams
@@ -178,6 +179,105 @@ def test_permute_target_preserves_spectra_and_row_index() -> None:
     assert ds.y is not None
     assert np.array_equal(perm.y, ds.y[order])
     assert not np.array_equal(perm.y, ds.y)
+
+
+def _grouped(
+    groups: list[str] | None, y: list[float] | None = None, classes: list[str] | None = None
+) -> SpectralDataset:
+    n = len(y or classes or ())
+    return SpectralDataset(
+        np.zeros((n, 2)),
+        Axis([1.0, 2.0], "nm"),
+        signal_unit="absorbance",
+        sample_ids=[f"s{i}" for i in range(n)],
+        row_index=np.arange(n, dtype=np.int64),
+        source_id="ds_groups",
+        group_ids=groups,
+        y=None if y is None else np.array(y)[:, None],
+        y_columns=[] if y is None else ["y"],
+        y_units=[] if y is None else [""],
+        classes=classes,
+        class_column=None if classes is None else "cls",
+    )
+
+
+def test_replicates_get_one_shuffled_response_whatever_the_group_sizes() -> None:
+    """R143 a: one draw per group, given to all its rows; every group's response is used once."""
+    groups = [*"aaabbcccccdeee"]
+    value = {"a": 1.0, "b": 2.0, "c": 3.0, "d": 4.0, "e": 5.0}
+    ds = _grouped(groups, [value[g] for g in groups])
+    seen: set[tuple[float, ...]] = set()
+    for seed in range(200):
+        perm, order = permute_target(ds, np.random.default_rng(seed))
+        assert perm.y is not None
+        assert ds.y is not None
+        assert np.array_equal(perm.y, ds.y[order])
+        got = {g: {float(v) for v in perm.y[np.array(groups) == g, 0]} for g in value}
+        assert all(len(v) == 1 for v in got.values())
+        assert sorted(next(iter(v)) for v in got.values()) == [1.0, 2.0, 3.0, 4.0, 5.0]
+        seen.add(tuple(next(iter(got[g])) for g in value))
+    assert len(seen) > 90  # of the 5! = 120 orders
+
+
+def test_groups_with_different_responses_inside_move_whole_and_shuffled() -> None:
+    """R143 a: equal sizes keep every value; the order inside changes too, or batches that
+    measured the same standards would give the original response again."""
+    groups = [g for g in "abc" for _ in range(4)]
+    ds = _grouped(groups, [10.0 * i + k for i in range(3) for k in range(4)])
+    perm, _ = permute_target(ds, np.random.default_rng(1))
+    assert perm.y is not None
+    assert ds.y is not None
+    assert sorted(perm.y[:, 0]) == sorted(ds.y[:, 0])
+    assert all(len({v // 10 for v in perm.y[i : i + 4, 0]}) == 1 for i in (0, 4, 8))
+    same = _grouped(groups, [1.0, 2.0, 3.0, 4.0] * 3)
+    for seed in range(20):
+        moved = permute_target(same, np.random.default_rng(seed))[0]
+        assert moved.y is not None
+        assert same.y is not None
+        assert not np.array_equal(moved.y, same.y)
+
+
+def test_a_shuffle_never_loses_a_class() -> None:
+    """R143 a: class B is one row of a large group; a smaller group could leave it out."""
+    groups = [*"aaaaa", *"bcdef"]
+    ds = _grouped(groups, classes=["B", *"AAAA", *"AAAAA"])
+    for seed in range(50):
+        perm, _ = permute_target(ds, np.random.default_rng(seed))
+        assert set(perm.classes or ()) == {"A", "B"}
+
+
+def test_a_shuffle_that_nearly_always_loses_a_class_ends(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Twelve large groups with a class of their own among 60 single rows: all twelve must draw
+    a large group, about 1 draw in 10^13."""
+    groups = [f"g{i}" for i in range(12) for _ in range(30)] + [f"s{i}" for i in range(60)]
+    classes = [c for i in range(12) for c in [f"c{i}", *["A"] * 29]] + ["A"] * 60
+    ds = _grouped(groups, classes=classes)
+    draws = 0
+    shuffled = permutation_module._shuffled_rows  # pyright: ignore[reportPrivateUsage]
+
+    def counted(*args: Any) -> Any:
+        nonlocal draws
+        draws += 1
+        assert draws <= 1000, "the loop does not end"
+        return shuffled(*args)
+
+    monkeypatch.setattr(permutation_module, "_shuffled_rows", counted)
+    perm, order = permute_target(ds, np.random.default_rng(0))
+    assert draws == 1000
+    assert set(perm.classes or ()) == set(classes)
+    assert sorted(order) == list(range(len(groups)))
+    # the last resort keeps every group in its place and shuffles the rows inside it
+    assert [groups[i] for i in order] == groups
+    assert not np.array_equal(order, np.arange(len(groups)))
+
+
+def test_rows_without_a_replicate_shuffle_as_before() -> None:
+    """R143 a: no groups, blank labels and one row per group all give the plain row shuffle."""
+    y = list(np.random.default_rng(0).normal(size=12))
+    want = np.random.default_rng(7).permutation(12)
+    for groups in (None, [""] * 12, [f"g{i}" for i in range(12)]):
+        order = permute_target(_grouped(groups, y), np.random.default_rng(7))[1]
+        assert np.array_equal(order, want), groups
 
 
 def test_prepare_and_apply_regression_and_classification() -> None:

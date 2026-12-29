@@ -65,9 +65,8 @@ describe("TemplateCards", () => {
     const builtin = await screen.findByRole("button", {
       name: /^NIR calibration: PLS with nested CV/,
     });
-    expect(builtin.textContent).toContain("Regression");
-    expect(builtin.textContent).toContain("6 blocks");
-    expect(screen.getByRole("button", { name: /^My PLS/ }).textContent).toContain("5 blocks");
+    expect(builtin.textContent).toContain("nested cross-validation estimates the error");
+    expect(screen.getByRole("button", { name: /^My PLS/ }).textContent).toBe("My PLS");
 
     fireEvent.click(builtin);
     await waitFor(() => {
@@ -82,7 +81,7 @@ describe("TemplateCards", () => {
     mockRequest.mockResolvedValue({ templates: ENTRIES, warnings: [] });
     render(<TemplateCards />);
     const card = await screen.findByRole("button", {
-      name: /NIR calibration.*Regression.*6 blocks/,
+      name: /NIR calibration: PLS with nested CV.*SNV, first-derivative/,
     });
     expect(card.hasAttribute("aria-label")).toBe(false);
     expect(screen.queryByRole("status")).toBeNull();
@@ -105,9 +104,9 @@ describe("TemplateCards", () => {
         .getAllByRole("listitem")
         .map((li) => li.textContent),
     ).toEqual([
-      "tpl_bad.vct.json: The file is not valid JSON.",
-      "tpl_new.vct.json: It was made by a version of VibeChem that this one cannot read.",
-      "tpl_odd.vct.json: The file is damaged (something_new).",
+      "tpl_bad.vct.json: The file is damaged. Delete it, or save the template again.",
+      "tpl_new.vct.json: It was made with another version of VibeChem. Save it again with this one.",
+      "tpl_odd.vct.json: The file is damaged. Delete it, or save the template again.",
     ]);
     expect(screen.getByRole("button", { name: /^My PLS/ })).toBeTruthy();
   });
@@ -116,6 +115,8 @@ describe("TemplateCards", () => {
     mockRequest.mockRejectedValue(new EngineRequestError(500));
     render(<TemplateCards />);
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toBe("The engine returned an error (HTTP 500).");
+    expect(alert.textContent).toBe(
+      "VibeChem could not do this. Try again; if it fails again, restart VibeChem.",
+    );
   });
 });

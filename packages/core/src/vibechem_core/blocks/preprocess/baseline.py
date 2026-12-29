@@ -64,7 +64,7 @@ class BaselineParams:
         min=1,
         visible_if=("method", ("polynomial",)),
         essential=True,
-        control="slider",
+        control="segmented",
         preview=True,
     )
     lam: float = Param(

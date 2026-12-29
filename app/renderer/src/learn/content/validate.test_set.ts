@@ -42,14 +42,11 @@ const validateTestSetLearn: LearnContent = {
     {
       paramId: "micro_metrics",
       labelKey: "blocks.validate.test_set.params.micro_metrics",
-      defaultText: "false",
       effectKey: "blocks.validate.test_set.param_micro_metrics_effect",
     },
     {
       paramId: "severe_imbalance_ratio",
       labelKey: "blocks.validate.test_set.params.severe_imbalance_ratio",
-      defaultText: "20",
-      rangeKey: "blocks.validate.test_set.param_severe_imbalance_ratio_range",
       effectKey: "blocks.validate.test_set.param_severe_imbalance_ratio_effect",
     },
   ],

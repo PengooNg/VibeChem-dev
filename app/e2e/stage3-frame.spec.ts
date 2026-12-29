@@ -2,7 +2,7 @@
 /// <reference lib="dom" />
 // app/e2e/stage3-frame.spec.ts — the Phase 7 Stage 3 window frame in the real app: Edit → Undo on
 // the canvas and in a text field (U02), 12 readable tabs at 800 × 600 (U03), Stop switches Auto-run
-// off (plan_phase7.md §6.5), the title bar (DC-14), and axe on the tabs with an open template menu.
+// off (plan_phase7.md §6.5), the title bar (DC-14) and the menu bar under it, and axe on the tabs with an open template menu.
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
@@ -91,9 +91,9 @@ test("U03: 12 tabs at 800 × 600 stay readable; the rest are in the +N menu", as
     expect(shown.length + hidden.length).toBe(12);
     await expect(more).toHaveText(`+${String(hidden.length)}`);
 
-    // The menu holds exactly the others; picking one brings it into the bar.
+    // The menu holds exactly the others (beside their Rename/Close actions); picking one brings it into the bar.
     await more.click();
-    const items = window.getByRole("menu").getByRole("menuitem");
+    const items = window.getByRole("menu").getByRole("menuitem", { name: /^Run \d\d$/ });
     await expect(items).toHaveText(hidden);
     await items.last().click();
     const picked = tabs.filter({ hasText: names.at(-1) ?? "" });
@@ -170,6 +170,54 @@ test("DC-14: the title bar shows the VibeChem logo and the project name on the a
     await expect(window.getByRole("dialog", { name: "Project folder" })).toContainText(
       folder.replaceAll("\\", "/"),
     );
+  });
+});
+
+test("the menu bar of the page: Edit acts on the field in use; Alt and the zoom work", async () => {
+  test.skip(process.platform === "darwin", "macOS has its menu at the top of the screen");
+  await withApp(async (_folder, launch) => {
+    const { app, window } = await launch();
+    const bar = window.getByRole("menubar", { name: "Main menu" });
+    await expect(bar.getByRole("menuitem")).toHaveText([
+      ...["File", "Edit", "View", "Block", "Run", "Window", "Help"],
+    ]);
+    // The system draws the window buttons: the name in the title bar stays clear of them.
+    const room = await window.evaluate(() => {
+      const overlay = (
+        navigator as unknown as {
+          windowControlsOverlay: { visible: boolean; getTitlebarAreaRect(): DOMRect };
+        }
+      ).windowControlsOverlay;
+      return { visible: overlay.visible, width: overlay.getTitlebarAreaRect().width };
+    });
+    expect(room.visible).toBe(true);
+    expect(room.width).toBeLessThan(await window.evaluate(() => globalThis.innerWidth));
+
+    // Not Paste, which means the same field: the clipboard is the user's.
+    const search = window.getByRole("searchbox", { name: "Search blocks" });
+    await search.fill("SNV");
+    await bar.getByRole("menuitem", { name: "Edit" }).click();
+    await window.getByRole("menuitem", { name: "Select all", exact: true }).click();
+    await expect(search).toBeFocused();
+    await expect.poll(() => search.evaluate((el) => (el as HTMLInputElement).selectionEnd)).toBe(3);
+    await window.keyboard.type("PLS");
+    await expect(search).toHaveValue("PLS");
+
+    // Alt goes to the bar and back; a role of Electron works from the page's menu too.
+    await window.keyboard.press("Alt");
+    await expect(bar.getByRole("menuitem", { name: "File" })).toBeFocused();
+    await window.keyboard.press("Alt");
+    await expect(search).toBeFocused();
+    const zoom = () =>
+      app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0]?.webContents.getZoomLevel(),
+      );
+    await window.keyboard.press("Alt+v");
+    await window.getByRole("menuitem", { name: "Zoom in" }).click();
+    await expect.poll(zoom).toBeGreaterThan(0);
+    await window.keyboard.press("Alt+v");
+    await window.getByRole("menuitem", { name: "Actual size" }).click();
+    await expect.poll(zoom).toBe(0);
   });
 });
 

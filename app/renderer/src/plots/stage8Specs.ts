@@ -19,6 +19,7 @@ import {
 import { generalChartSpec } from "./explorationSpec";
 import type { FigurePanel } from "./figureComposer";
 import { valueRange } from "./lineTrace";
+import { reading } from "./readout";
 import { columnFormatter } from "./units";
 
 export const DISTRIBUTION_KINDS = [
@@ -94,15 +95,13 @@ function linesSpec(
     y: Float64Array.from(lines[0]?.y ?? []),
     readouts: [],
     lines,
-    lineReadout: (line, index) => {
-      const at = t("plots.exploration.readout_values", {
-        xLabel,
-        x: signed(xText(line.x[index])),
-        yLabel,
-        y: signed(yText(line.y[index])),
-      });
-      return line.label === "" ? at : `${line.label} · ${at}`;
-    },
+    lineReadout: (line, index) => ({
+      name: line.label,
+      values: [
+        reading(xLabel, signed(xText(line.x[index]))),
+        reading(yLabel, signed(yText(line.y[index]))),
+      ],
+    }),
     legend: lines.map((line) => line.label),
     // One point, or points on one x, still need an axis with a width.
     xRange: x[0] < x[1] ? x : paddedRange(x),
@@ -278,16 +277,10 @@ export function biplotSpec(
     y,
     points,
     vectors,
-    readouts: kept.map((p) => {
-      const at = t("plots.exploration.readout_xy", {
-        id: p.label,
-        xLabel,
-        x: signed(xText(p.x)),
-        yLabel,
-        y: signed(yText(p.y)),
-      });
-      return p.group === undefined ? at : `${at} · ${p.group}`;
-    }),
+    readouts: kept.map((p) => ({
+      name: p.group === undefined ? p.label : `${p.label} (${p.group})`,
+      values: [reading(xLabel, signed(xText(p.x))), reading(yLabel, signed(yText(p.y)))],
+    })),
     ...(coloured
       ? { colour: { kind: "category", name: "", categories: groups }, legend: groups }
       : {}),

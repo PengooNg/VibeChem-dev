@@ -38,15 +38,11 @@ const selectSpaLearn: LearnContent = {
     {
       paramId: "n_segments",
       labelKey: "blocks.select.spa.params.n_segments",
-      defaultText: "10",
-      rangeKey: "blocks.select.spa.param_n_segments_range",
       effectKey: "blocks.select.spa.param_n_segments_effect",
     },
     {
       paramId: "max_variables",
       labelKey: "blocks.select.spa.params.max_variables",
-      defaultText: "20",
-      rangeKey: "blocks.select.spa.param_max_variables_range",
       effectKey: "blocks.select.spa.param_max_variables_effect",
     },
   ],

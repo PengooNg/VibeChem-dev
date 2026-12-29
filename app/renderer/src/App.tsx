@@ -2,10 +2,12 @@
 // app/renderer/src/App.tsx — main window: accent TitleBar, streamlined TopBar, block library,
 // morphing canvas tabs, canvas with the floating Right drawer and Block panel, and the figure
 // composer's dialog.
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Toaster, toast } from "sonner";
 
-import { EngineRequestError, getEngineConnection, request } from "./api/client";
+import type { ExampleDatasetId } from "./api/client";
 import { errorText } from "./api/errorText";
 import { CanvasTabs } from "./canvas/CanvasTabs";
 import { SkeletonCanvas } from "./canvas/SkeletonCanvas";
@@ -24,19 +26,22 @@ import { ImportPanel } from "./data/ImportPanel";
 import { useDrawer } from "./drawer/drawerState";
 import { blockName, useSelectedNode } from "./drawer/nodes";
 import { RightDrawer } from "./drawer/RightDrawer";
+import { useDatasets } from "./drawer/useDatasets";
 import { HintPopup } from "./hints/HintPopup";
 import { markUsed } from "./hints/hintsState";
 import { loadProfiles, useActiveProfileSettings } from "./hints/profilesState";
 import { ChangeDataSourceModal } from "./inspector/ChangeDataSourceModal";
+import { ArchiveNotice } from "./jobs/ArchiveNotice";
 import { useLearn } from "./learn/state";
 import { BlockLibrary } from "./library/BlockLibrary";
 import { LIBRARY_SEARCH_ID } from "./library/dragType";
+import { testTypeOf } from "./library/hiddenBlocks";
 import { useBlocks } from "./library/useBlocks";
 import { BlockPanel } from "./panel/BlockPanel";
 import { usePanel } from "./panel/panelState";
 import { closePopOut, popOut, usePopoutHost } from "./panel/popoutLink";
 import { RegionCard } from "./panel/RegionCard";
-import { useJobSize } from "./panel/useJobSize";
+import { addSelectedFigure } from "./plots/blockFigure";
 import { FigureComposerModal } from "./plots/FigureComposerModal";
 import { useFigureComposer } from "./plots/figureComposer";
 import type { ReportType } from "./plots/reportExport";
@@ -50,6 +55,7 @@ import {
 import { PredictPanel } from "./predict/PredictPanel";
 import { useAllSettings, useSettingsSync } from "./settings/appSettings";
 import { useDiagnosticsContext } from "./settings/diagnosticsContext";
+import { useTheme } from "./settings/theme";
 import {
   CrashRecoveryBanner,
   EngineCrashNotice,
@@ -61,9 +67,18 @@ import { useCanvasView } from "./state/canvasView";
 import { dispatchCommand, registerCommandHandler, useMenuCommandBridge } from "./state/commands";
 import { dismissEngineNotice, useEngineRecovery, useEngineStatus } from "./state/engineStatus";
 import { startRun, useExecution } from "./state/execution";
-import { addSmart, setValidationDefaults, usePipeline } from "./state/pipeline";
-import { flush, markSaved, useProject, validate } from "./state/project";
-import { useCrashes, useEngineEvents } from "./state/run";
+import { openProjectAt } from "./state/openAt";
+import {
+  addSmart,
+  freshTestId,
+  setValidationDefaults,
+  testsOf,
+  usePills,
+  usePipeline,
+  VALIDATION_BLOCK,
+} from "./state/pipeline";
+import { ensureProject, saveProject, useProject } from "./state/project";
+import { useCrashes, useEngineEvents, useRun } from "./state/run";
 import { activate, syncTabs, useTabs } from "./state/tabs";
 import { Button } from "./ui/Button";
 import { TitleBar } from "./ui/shell/TitleBar";
@@ -97,20 +112,74 @@ function DataWindows({ projectId }: { projectId: string }) {
   );
 }
 
-/** Help → Example data: the example is written to disk, then imported like any other file. */
-async function openExample(projectId: string): Promise<void> {
-  const path = await window.vibechem?.exampleData?.();
-  if (path !== undefined) await openImportModal({ projectId, paths: [path] });
+/** Help → Example datasets: ensure a project (or scratch), write the example, then open Import. */
+async function openExample(id?: ExampleDatasetId): Promise<void> {
+  const project = await ensureProject();
+  const prepare = window.vibechem?.example?.prepare ?? window.vibechem?.exampleData;
+  const path = await prepare?.(id);
+  if (path !== undefined) await openImportModal({ projectId: project.project_id, paths: [path] });
 }
 
 /** The Help menu's command, so the Import menu and the start screen do the same as it. */
-function onExampleData(): void {
-  dispatchCommand("help.example_data");
+function onExampleData(id?: ExampleDatasetId): void {
+  dispatchCommand("help.example_data", id === undefined ? undefined : { example: id });
 }
 
 /** Shows the docs of a block in the Right drawer. */
 function openDocs(blockId: string): void {
   useLearn.getState().openLearn(blockId);
+}
+
+/**
+ * Adds a test of the library to the selected Validation block, else to the only one; without one, a
+ * new Validation block with this test is added as `place` says (state/pipeline.ts `addSmart`).
+ */
+function addTest(type: string, place: Parameters<typeof addSmart>[1]): void {
+  const blocks = usePipeline.getState().nodes.filter((n) => n.data.blockId === VALIDATION_BLOCK);
+  const target =
+    blocks.find((n) => n.selected === true) ?? (blocks.length === 1 ? blocks[0] : undefined);
+  const nodeId = target?.id ?? addSmart(VALIDATION_BLOCK, place);
+  const tests = target === undefined ? [] : testsOf(target.data);
+  const id = freshTestId(tests);
+  const params = type === "kfold" ? { params: { k: 5 } } : {};
+  usePipeline.getState().setTests(nodeId, [...tests, { id, type, ...params }]);
+  usePills.setState({ focus: { nodeId, pillId: id } });
+}
+
+/**
+ * The main process asks before the window closes on an untitled project with something in it; its
+ * "Save" is done here.
+ */
+function useUnsavedScratchGuard(): void {
+  const isScratch = useProject((s) => s.isScratch);
+  const hasBlocks = usePipeline(
+    (s) => s.nodes.length + s.execGroups.length + s.annotations.length > 0,
+  );
+  const moreTabs = useTabs((s) => s.all.length > 1);
+  const hasData = (useDatasets().data?.length ?? 0) > 0;
+  const unsaved = isScratch && (hasBlocks || moreTabs || hasData);
+  useEffect(() => {
+    window.vibechem?.project?.setUnsavedScratch?.(unsaved).catch((error: unknown) => {
+      console.error("[project] the window does not know about the unsaved project", error);
+    });
+  }, [unsaved]);
+  const { t } = useTranslation();
+  useEffect(
+    () =>
+      window.vibechem?.project?.onSaveBeforeClose?.(async () => {
+        try {
+          await saveProject(t("project.pick_new"));
+        } catch (error) {
+          useExecution.setState({
+            error: error instanceof Error ? error : new Error(String(error)),
+          });
+          return false;
+        }
+        const { project, isScratch: still } = useProject.getState();
+        return project !== null && !still;
+      }),
+    [t],
+  );
 }
 
 /** The runs are listed under the CPU · RAM button of the top bar: open it. */
@@ -136,7 +205,6 @@ function CanvasCards({ focusMode }: { focusMode: boolean }) {
   const noBlock = usePipeline((s) => !s.nodes.some((n) => n.selected === true));
   const drawerOpen = useDrawer((s) => s.open) && !focusMode;
   const showRegion = !focusMode && region !== null && noBlock;
-  const jobSize = useJobSize(usePanel((s) => s.nodeId));
   const cards = useRef<HTMLDivElement>(null);
   usePopoutHost();
 
@@ -181,34 +249,30 @@ function CanvasCards({ focusMode }: { focusMode: boolean }) {
   const canPopOut = hasProject && window.vibechem?.openPopout !== undefined;
   return (
     <>
-      {/* Beside the drawer (its 23.75rem, 29rem on wide screens, and margins) or its icon strip, never under it. */}
-      <div
-        ref={cards}
-        className={`pointer-events-none absolute inset-y-0 left-0 ${
-          drawerOpen
-            ? "right-[24.5rem] lg:right-[29.75rem] @max-2xl/canvas:hidden"
-            : focusMode
-              ? "right-0"
-              : "right-14"
-        }`}
-      >
-        {showRegion ? (
-          <RegionCard region={region} />
-        ) : (
-          <BlockPanel
-            jobSize={jobSize}
-            onOpenDocs={openDocs}
-            onPopOut={
-              canPopOut
-                ? (nodeId) => {
-                    markUsed("drag_plot_out");
-                    void popOut("panel", nodeId);
-                  }
-                : undefined
-            }
-          />
-        )}
-      </div>
+      {!focusMode && (
+        <div
+          ref={cards}
+          className={`pointer-events-none absolute inset-y-0 left-0 ${
+            drawerOpen ? "right-[24.5rem] lg:right-[29.75rem] @max-2xl/canvas:hidden" : "right-14"
+          }`}
+        >
+          {showRegion ? (
+            <RegionCard region={region} />
+          ) : (
+            <BlockPanel
+              onOpenDocs={openDocs}
+              onPopOut={
+                canPopOut
+                  ? (nodeId) => {
+                      markUsed("drag_plot_out");
+                      void popOut("panel", nodeId);
+                    }
+                  : undefined
+              }
+            />
+          )}
+        </div>
+      )}
       <RightDrawer
         hidden={focusMode}
         onPopOut={canPopOut ? (tab) => void popOut(tab, node?.id) : undefined}
@@ -240,38 +304,11 @@ function EngineNotice() {
 }
 
 /** Opens the project and pipeline of a crashed session again (main/crashRecovery.ts). */
-async function restoreWork({ lastProjectPath: path, lastPipelineId }: RecoveryInfo): Promise<void> {
-  if (path === null) return;
-  const c = await getEngineConnection();
-  if (useProject.getState().project !== null) await flush(); // keep what was drawn meanwhile
-  useProject.setState({ project: null, save: null, error: null, checked: null });
-  const open = () => request(c, "post", "/api/v1/projects/open", { body: { path } });
-  const project = await open().catch(async (error: unknown) => {
-    const problem = error instanceof EngineRequestError ? error.problem : undefined;
-    const id = problem?.code === "PROJECT_ALREADY_OPEN" ? problem.params["project_id"] : undefined;
-    if (typeof id !== "string") throw error;
-    const at = { path: { project_id: id } };
-    // After a reload of the window the engine still holds the project; closing it would cancel
-    // its runs.
-    const held = await request(c, "get", "/api/v1/projects/{project_id}", at);
-    if (held.path === path) return held;
-    await request(c, "post", "/api/v1/projects/{project_id}/close", at);
-    return open();
-  });
-  const at = { project_id: project.project_id };
-  const { pipelines } = await request(c, "get", "/api/v1/projects/{project_id}/pipelines", {
-    path: at,
-  });
-  const last = pipelines.find((p) => p.pipeline_id === lastPipelineId) ?? pipelines[0];
-  if (last !== undefined) {
-    const doc = await request(c, "get", "/api/v1/projects/{project_id}/pipelines/{pipeline_id}", {
-      path: { ...at, pipeline_id: last.pipeline_id },
-    });
-    usePipeline.getState().load(doc);
-    markSaved();
+async function restoreWork({ lastProjectPath, lastPipelineId }: RecoveryInfo): Promise<void> {
+  if (lastProjectPath === null) return;
+  if (!(await openProjectAt(lastProjectPath, { pipelineId: lastPipelineId }))) {
+    throw new Error("kept the untitled project"); // the offer to restore stays
   }
-  useProject.setState({ project, save: "saved" });
-  await validate();
 }
 
 /** The block that was running when the engine stopped, and the way to run it again. */
@@ -324,20 +361,35 @@ export function App() {
     projectId: string;
     error: Error;
   } | null>(null);
-  const doImport = (id: string) => {
+  const theme = useTheme((s) => s.theme);
+  const doImport = async () => {
     setEmptyImportError(null);
-    void importFile(
-      id,
-      t("import.pick_title"),
-      t("import.pick_filter"),
-      "canvas",
-      t("import.pick_all_files"),
-    ).catch((error: unknown) => {
+    try {
+      const target = await ensureProject();
+      await importFile(
+        target.project_id,
+        t("import.pick_title"),
+        t("import.pick_filter"),
+        "canvas",
+        t("import.pick_all_files"),
+      );
+    } catch (error: unknown) {
       setEmptyImportError({
-        projectId: id,
+        projectId: useProject.getState().project?.project_id ?? "",
         error: error instanceof Error ? error : new Error(String(error)),
       });
-    });
+    }
+  };
+  /** Adds an entry of the library: a block, or a test of a Validation block. */
+  const addEntry = (entryId: string) => {
+    const place = {
+      blocks: blocks ?? [],
+      compatibility,
+      center: useCanvasView.getState().center?.(),
+    };
+    const test = testTypeOf(entryId);
+    if (test === null) addSmart(entryId, place);
+    else addTest(test, place);
   };
   const predictOpen = usePredict((s) => s.open);
   const focusMode = useCanvasView((s) => s.focusMode);
@@ -357,6 +409,7 @@ export function App() {
   }, [validationDefaults]);
   useEngineEvents();
   useEngineRecovery();
+  useUnsavedScratchGuard();
   useSettingsSync(); // the saved theme and tips reach the engine at start and after restarts
   useDiagnosticsContext();
   useMenuCommandBridge();
@@ -381,11 +434,7 @@ export function App() {
         });
       }),
       registerCommandHandler("edit.settings", () => {
-        const button = document.querySelector<HTMLButtonElement>(
-          `button[aria-label="${CSS.escape(t("settings.title"))}"]`,
-        );
-        button?.click();
-        button?.focus();
+        useAllSettings.setState({ open: "top" });
       }),
       registerCommandHandler("file.switch_profile", () => {
         useAllSettings.setState({ open: "profile" });
@@ -398,34 +447,43 @@ export function App() {
       for (const cleanup of cleanups) cleanup();
     };
   }, [t]);
-  // Help → Example data needs a project to import into.
-  useEffect(() => {
-    if (projectId === undefined) return;
-    return registerCommandHandler("help.example_data", () => openExample(projectId));
-  }, [projectId]);
-  // File → Export: figures are put together in their dialog.
+  // Help → Example datasets works immediately, creating a scratch project if needed.
+  useEffect(
+    () =>
+      registerCommandHandler("help.example_data", (context) => {
+        void openExample(context?.example).catch((error: unknown) => {
+          useExecution.setState({
+            error: error instanceof Error ? error : new Error(String(error)),
+          });
+        });
+      }),
+    [],
+  );
+  // File → Export: figures are put together in their dialog, starting with the selected plot.
+  const queries = useQueryClient();
   useEffect(
     () =>
       registerCommandHandler("file.export_figure", () => {
         setFigureOpen(true);
+        return addSelectedFigure(queries, t);
+      }),
+    [queries, t],
+  );
+  // File → Export → Report: opens the report dialog (supports HTML, PDF, Markdown, TXT).
+  useEffect(
+    () =>
+      registerCommandHandler("file.export_report_html", () => {
+        setReportType("html");
       }),
     [],
   );
-  // File → Export → Report: both entries open the report dialog, with their file type chosen.
-  useEffect(() => {
-    const cleanups = (["html", "pdf"] as const).map((type) =>
-      registerCommandHandler(`file.export_report_${type}`, () => {
-        setReportType(type);
-      }),
-    );
-    return () => {
-      for (const cleanup of cleanups) cleanup();
-    };
-  }, []);
-  // A model is exported from its block, so the command is there while one is selected.
+  // A model is exported from its block once it has a stored result.
   const selected = useSelectedNode();
   const isExportable = selected !== undefined && EXPORTABLE_MODEL_BLOCKS.has(selected.data.blockId);
   const modelId = isExportable ? selected.id : undefined;
+  const modelStored = useRun((s) =>
+    modelId === undefined ? false : s.nodes[modelId]?.stored === true,
+  );
   const modelName = isExportable ? blockName(selected, t) : "";
   const pipelineId = usePipeline((s) => s.meta?.pipeline_id);
   // Where the user is, for the offer to restore after a crash.
@@ -441,7 +499,13 @@ export function App() {
       });
   }, [projectPath, pipelineId]);
   useEffect(() => {
-    if (modelId === undefined || projectId === undefined || pipelineId === undefined) return;
+    if (
+      modelId === undefined ||
+      !modelStored ||
+      projectId === undefined ||
+      pipelineId === undefined
+    )
+      return;
     return registerCommandHandler("file.export_model", () => {
       saveModelPackage({
         projectId,
@@ -449,11 +513,17 @@ export function App() {
         nodeId: modelId,
         suggestedName: modelName,
         dialogTitle: t("predict.save_title"),
-      }).catch((error: unknown) => {
-        useExecution.setState({ error: error instanceof Error ? error : new Error(String(error)) });
-      });
+      })
+        .then((savedPath) => {
+          if (savedPath !== null) toast.success(t("predict.saved_model", { file: savedPath }));
+        })
+        .catch((error: unknown) => {
+          useExecution.setState({
+            error: error instanceof Error ? error : new Error(String(error)),
+          });
+        });
     });
-  }, [modelId, modelName, projectId, pipelineId, t]);
+  }, [modelId, modelStored, modelName, projectId, pipelineId, t]);
   // R101 (h): the alert bar also carries the visible reason a Run did nothing.
   const banner =
     headerError !== null ? errorText(headerError, t) : refusalKey !== null ? t(refusalKey) : null;
@@ -465,6 +535,7 @@ export function App() {
         <TopBar onOpenJobs={openJobs} onExampleData={onExampleData} />
       </header>
       <EngineNotice />
+      <ArchiveNotice />
       <CrashRecoveryBanner onRestore={restoreWork} />
       <CrashedBlockNotice />
       {banner !== null && (
@@ -489,11 +560,24 @@ export function App() {
         {!focusMode && showLibrary && (
           <BlockLibrary
             onAdd={(blockId) => {
-              addSmart(blockId, {
-                blocks: blocks ?? [],
-                compatibility,
-                center: useCanvasView.getState().center?.(),
-              });
+              if (
+                projectId !== undefined ||
+                window.vibechem?.project?.createScratch === undefined
+              ) {
+                addEntry(blockId);
+                return;
+              }
+              // The project comes first: made after the block, it would replace the canvas.
+              ensureProject().then(
+                () => {
+                  addEntry(blockId);
+                },
+                (error: unknown) => {
+                  useExecution.setState({
+                    error: error instanceof Error ? error : new Error(String(error)),
+                  });
+                },
+              );
             }}
           />
         )}
@@ -507,12 +591,12 @@ export function App() {
               <StartScreen
                 projectId={projectId}
                 importError={
-                  emptyImportError?.projectId === projectId
+                  emptyImportError?.projectId === (projectId ?? "")
                     ? (emptyImportError?.error ?? null)
                     : null
                 }
                 onImport={() => {
-                  if (projectId !== undefined) doImport(projectId);
+                  void doImport();
                 }}
                 onExampleData={onExampleData}
               />
@@ -558,6 +642,11 @@ export function App() {
         }}
       />
       <HintPopup />
+      <Toaster
+        position="bottom-right"
+        theme={theme === "moonlight" ? "dark" : "light"}
+        closeButton
+      />
     </div>
   );
 }

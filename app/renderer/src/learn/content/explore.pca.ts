@@ -38,15 +38,11 @@ const pcaLearn: LearnContent = {
     {
       paramId: "n_components",
       labelKey: "blocks.explore.pca.params.n_components",
-      defaultText: "10",
-      rangeKey: "blocks.explore.pca.param_n_components_range",
       effectKey: "blocks.explore.pca.param_n_components_effect",
     },
     {
       paramId: "confidence",
       labelKey: "blocks.explore.pca.params.confidence",
-      defaultText: "0.95",
-      rangeKey: "blocks.explore.pca.param_confidence_range",
       effectKey: "blocks.explore.pca.param_confidence_effect",
     },
   ],

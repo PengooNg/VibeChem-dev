@@ -163,13 +163,13 @@ def test_edge_cases_and_errors() -> None:
     # Constant spectrum with correlation distance; zero spectrum with cosine distance
     with pytest.raises(BlockInputError) as exc_corr:
         run(
-            [[1.0, 1.0, 1.0], [1.0, 2.0, 3.0]],
+            [[1.0, 2.0, 3.0], [0.1, 0.1, 0.1], [1.0, 1.0, 1.0]],
             linkage="average",
             metric="correlation",
             n_clusters=2,
         )
     assert exc_corr.value.code == BLOCK_CONSTANT_SPECTRA
-    assert exc_corr.value.params["rows"] == [0]
+    assert exc_corr.value.params["rows"] == [1, 2]
 
     with pytest.raises(BlockInputError) as exc_cos:
         run([[0.0, 0.0], [1.0, 2.0]], linkage="average", metric="cosine", n_clusters=2)

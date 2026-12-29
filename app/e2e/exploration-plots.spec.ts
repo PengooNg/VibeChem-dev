@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /// <reference lib="dom" />
 // app/e2e/exploration-plots.spec.ts — T6.11a cp4, on the Stage 8 UI: exploration results of real
-// engine runs drawn by plot blocks in the Right drawer, plus a timed 2,000-row render switch. No view
-// draws a dendrogram since the bottom drawer went: its table is checked instead.
+// engine runs drawn by plot blocks in the Right drawer, plus a timed 2,000-row render switch. The
+// dendrogram is drawn by its own block.
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -210,8 +210,9 @@ test("exploration plots draw real engine output and 2,000 rows stay responsive",
     await plotOf(window, "nd_corrmap", "heatmap");
     // 60 spectra are joined in 59 steps.
     const tree = await showResults(window, "nd_hierarchical");
-    const dendrogram = tree.getByRole("group", { name: /dendrogram/i });
-    await expect(dendrogram.getByRole("region", { name: "Table" })).toBeVisible();
-    await expect(dendrogram.locator("tbody tr").first()).toBeVisible();
+    await expect(tree.getByText(/^Dendrogram: 60 leaves and 59 merges/)).toBeVisible();
+    await expect(
+      tree.getByRole("group", { name: "Clusters" }).locator("tbody tr").first(),
+    ).toBeVisible();
   });
 });

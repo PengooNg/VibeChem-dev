@@ -10,6 +10,7 @@ import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useProject } from "@/state/project";
+import { useRun } from "@/state/run";
 import { useTabs } from "@/state/tabs";
 import { INSTANT_TRANSITION } from "@/ui/motion";
 
@@ -21,10 +22,14 @@ const spies = vi.hoisted(() => ({
   activate: vi.fn(),
   close: vi.fn(),
   rename: vi.fn(),
+  saveAsTemplate: vi.fn(),
+  toast: vi.fn(),
 }));
+vi.mock("sonner", () => ({ toast: { success: spies.toast } }));
 
 vi.mock("motion/react", () => ({
   useReducedMotion: () => spies.reduced,
+  MotionGlobalConfig: {}, // settings/appSettings.ts sets it
   motion: {
     div: ({
       initial,
@@ -51,6 +56,7 @@ vi.mock("@/state/tabs", async (importOriginal) => {
   return {
     ...actual,
     isTabEmpty: (id: string) => spies.empty.has(id),
+    saveAsTemplate: spies.saveAsTemplate,
     activate: (id: string) => {
       spies.activate(id);
       actual.useTabs.setState({ active: id });
@@ -106,15 +112,19 @@ const instant = (element: HTMLElement | null) =>
   element?.dataset["transition"] === JSON.stringify(INSTANT_TRANSITION);
 const middleClick = (element: Element) =>
   fireEvent(element, new MouseEvent("auxclick", { bubbles: true, cancelable: true, button: 1 }));
-const MESSAGE = "Close Tab 2? Its pipeline goes to the bin. Unsaved results are lost.";
+const MESSAGE = "The pipeline goes to the recycle bin. Its unsaved results are lost.";
 
 beforeEach(() => {
   vi.stubGlobal("ResizeObserver", FakeResizeObserver);
   barWidth = 1000;
 });
 
-afterEach(() => {
+/** A closed dialog gives the focus back a tick later, which would close a menu opened in it. */
+const settle = () => act(() => new Promise<void>((done) => setTimeout(done)));
+
+afterEach(async () => {
   cleanup();
+  await settle();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
   spies.reduced = false;
@@ -180,7 +190,7 @@ describe("width and overflow (U03)", () => {
     const menu = await screen.findByRole("menu");
     expect(
       within(menu)
-        .getAllByRole("menuitem")
+        .getAllByRole("menuitem", { name: /^Tab/ })
         .map((x) => x.textContent),
     ).toEqual(
       ["Tab 8", "Tab 9", "Tab 10", "Tab 11", "Tab 12"], // prettier-ignore
@@ -190,6 +200,49 @@ describe("width and overflow (U03)", () => {
     expect(tab("Tab 11").getAttribute("aria-selected")).toBe("true");
     expect(screen.getAllByTestId("canvas-tab")).toHaveLength(7);
     expect(notch()?.dataset["x"]).toBe("600%");
+  });
+
+  it("renames and closes a tab from the menu of those that do not fit", async () => {
+    barWidth = 800;
+    show(12);
+    const openMenu = async () => {
+      const more = screen.getByRole("button", { name: /^More pipelines/ });
+      fireEvent.pointerDown(more, { button: 0 });
+      return within(await screen.findByRole("menu"));
+    };
+    fireEvent.click((await openMenu()).getByRole("menuitem", { name: "Close Tab 12" }));
+    expect(await screen.findByText(MESSAGE)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await settle();
+    expect(spies.activate).not.toHaveBeenCalled();
+    fireEvent.click((await openMenu()).getByRole("menuitem", { name: "Rename Tab 11" }));
+    const input = await screen.findByRole<HTMLInputElement>("textbox", { name: "Rename" });
+    expect(input.value).toBe("Tab 11");
+    expect(spies.activate).toHaveBeenCalledWith("ppl_11");
+  });
+
+  it("cuts the tab, not the buttons after it, in a bar too narrow for one tab", () => {
+    const widthOf = () => {
+      const width = parseFloat(shell("Tab 1")?.style.width ?? "");
+      cleanup();
+      return width;
+    };
+    barWidth = 200; // 72 px for + and ▾, 56 px for the list of the others
+    show(3);
+    expect(widthOf()).toBe(72);
+    show(1); // no others: no list
+    expect(widthOf()).toBe(128);
+    barWidth = 100;
+    show(3);
+    expect(widthOf()).toBe(48);
+  });
+
+  it("cuts the text of a numbered name, never its number (R149 (h))", () => {
+    show(3);
+    const text = within(tab("Tab 2")).getByText("Tab");
+    expect(text.className).toContain("truncate");
+    expect(text.style.maxWidth).toBe("calc(100% - 1.5ch)"); // a digit, and a space of half its width
+    expect(text.nextSibling?.textContent).toBe(" 2");
   });
 
   it("has no overflow menu while every tab fits, and gives the full name on hover", () => {
@@ -257,7 +310,74 @@ describe("reorder", () => {
   });
 });
 
+describe("keyboard", () => {
+  it("has one tab stop, which the arrows, Home and End move without showing a pipeline", () => {
+    show(3);
+    const stops = () =>
+      screen.getAllByRole("tab").flatMap((x) => (x.tabIndex === 0 ? [x.textContent] : []));
+    expect(stops()).toEqual(["Tab 1"]);
+    act(() => {
+      tab("Tab 1").focus();
+    });
+    const press = (key: string) => {
+      fireEvent.keyDown(document.activeElement as Element, { key });
+      return document.activeElement?.textContent;
+    };
+    expect(press("ArrowRight")).toBe("Tab 2");
+    expect(stops()).toEqual(["Tab 2"]);
+    expect(press("End")).toBe("Tab 3");
+    expect(press("ArrowRight")).toBe("Tab 1"); // round the ends
+    expect(press("ArrowLeft")).toBe("Tab 3");
+    expect(press("Home")).toBe("Tab 1");
+    expect(press("End")).toBe("Tab 3");
+    expect(spies.activate).not.toHaveBeenCalled();
+    act(() => {
+      tab("Tab 3").blur();
+    });
+    expect(stops()).toEqual(["Tab 1"]); // the active one again
+  });
+
+  it("keeps the arrows from the canvas", () => {
+    const canvas = vi.fn();
+    window.addEventListener("keydown", canvas);
+    show(2);
+    fireEvent.keyDown(tab("Tab 1"), { key: "ArrowRight" });
+    fireEvent.keyDown(tab("Tab 1"), { key: "F2" });
+    window.removeEventListener("keydown", canvas);
+    expect(canvas).not.toHaveBeenCalled();
+  });
+
+  it("renames with F2 and gives the tab its focus back", () => {
+    show(2);
+    act(() => {
+      tab("Tab 2").focus();
+    });
+    fireEvent.keyDown(tab("Tab 2"), { key: "F2" });
+    const input = screen.getByRole("textbox", { name: "Rename" });
+    expect(document.activeElement).toBe(input);
+    fireEvent.change(input, { target: { value: "Honey" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(spies.rename).toHaveBeenCalledWith("ppl_2", "Honey");
+    expect(document.activeElement).toBe(tab("Tab 2"));
+  });
+});
+
 describe("close", () => {
+  it("warns that closing stops a calculation, also of a tab without blocks", () => {
+    show(2);
+    spies.empty.add("ppl_2");
+    const jobs = { run_1: { runId: "run_1", pipelineId: "ppl_2", status: "running" } };
+    act(() => {
+      useRun.setState({ jobs: jobs as never });
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Close Tab 2" }));
+    expect(screen.getByRole("dialog").textContent).toContain("Closing stops it.");
+    expect(spies.close).not.toHaveBeenCalled();
+    act(() => {
+      useRun.setState({ jobs: {} });
+    });
+  });
+
   it("closes an empty tab at once and hands a lost focus to the active tab", async () => {
     show(3);
     spies.empty.add("ppl_2");
@@ -293,7 +413,9 @@ describe("close", () => {
   it("closes after the confirmation", async () => {
     show(3, "ppl_2");
     fireEvent.click(screen.getByRole("button", { name: "Close Tab 2" }));
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Close" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Close pipeline" }),
+    );
     expect(spies.close).toHaveBeenCalledWith("ppl_2");
     expect(names()).toEqual(["Tab 1", "Tab 3"]);
     await waitFor(() => {
@@ -314,7 +436,7 @@ describe("close", () => {
   it("closes from the tab's own menu", async () => {
     show(3);
     fireEvent.contextMenu(tab("Tab 2"));
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Close tab" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Close pipeline" }));
     expect(await screen.findByText(MESSAGE)).toBeTruthy();
   });
 
@@ -325,6 +447,26 @@ describe("close", () => {
     middleClick(tab("Tab 1"));
     expect(spies.close).not.toHaveBeenCalled();
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("save as template", () => {
+  const save = async () => {
+    show(1);
+    fireEvent.contextMenu(tab("Tab 1"));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Save as template" }));
+    await act(() => Promise.resolve());
+  };
+
+  it("says so when it is saved, and only then", async () => {
+    spies.saveAsTemplate.mockResolvedValue(false);
+    await save();
+    expect(spies.saveAsTemplate).toHaveBeenCalledWith("ppl_1");
+    expect(spies.toast).not.toHaveBeenCalled();
+    cleanup();
+    spies.saveAsTemplate.mockResolvedValue(true);
+    await save();
+    expect(spies.toast).toHaveBeenCalledExactlyOnceWith("“Tab 1” is saved as a template.");
   });
 });
 

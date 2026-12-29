@@ -26,8 +26,12 @@ const datasetLearn: LearnContent = {
     {
       paramId: "dataset_id",
       labelKey: "blocks.data.dataset.params.dataset_id",
-      defaultText: "dataset",
       effectKey: "blocks.data.dataset.param_dataset_id_effect",
+    },
+    {
+      paramId: "output_ports",
+      labelKey: "blocks.data.dataset.params.output_ports",
+      effectKey: "blocks.data.dataset.param_output_ports_effect",
     },
   ],
   limits: [

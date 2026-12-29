@@ -29,8 +29,6 @@ const pcaDenoiseLearn: LearnContent = {
     {
       paramId: "n_components",
       labelKey: "blocks.preprocess.pca_denoise.params.n_components",
-      defaultText: "5",
-      rangeKey: "blocks.preprocess.pca_denoise.param_n_components_range",
       effectKey: "blocks.preprocess.pca_denoise.param_n_components_effect",
     },
   ],
@@ -38,7 +36,6 @@ const pcaDenoiseLearn: LearnContent = {
     "blocks.preprocess.pca_denoise.limit_minor_signal",
     "blocks.preprocess.pca_denoise.limit_fitted",
     "blocks.preprocess.pca_denoise.limit_outliers",
-    "blocks.preprocess.pca_denoise.use_nir",
   ],
   refs: ["pedregosa2011sklearn"],
 };

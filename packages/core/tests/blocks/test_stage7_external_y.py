@@ -91,7 +91,9 @@ def class_table(spectra: SpectralDataset, order: np.ndarray[Any, Any]) -> dict[s
 
 
 def defaults(block: type[Block]) -> Any:
-    return parse_params(cast(Any, block.params_type), {})
+    # PLS has a fixed LV count by default, which must fit the P variables
+    values = {"n_components": P} if block is PLS else {}
+    return parse_params(cast(Any, block.params_type), values)
 
 
 def assert_same_bits(found: Any, expected: Any) -> None:

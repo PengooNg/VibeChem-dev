@@ -32,6 +32,7 @@ import { useLearn } from "@/learn/state";
 import { usePipeline } from "@/state/pipeline";
 import { useRun } from "@/state/run";
 import { Button } from "@/ui/Button";
+import { CrashGuard } from "@/ui/CrashGuard";
 import { DUR_DRAWER_IN, EASE_DRAWER } from "@/ui/motion";
 
 import { DataTab } from "./DataTab";
@@ -186,6 +187,7 @@ export interface RightDrawerProps {
 
 export function RightDrawer({ onPopOut, onBringBack, hidden = false }: RightDrawerProps) {
   const { t } = useTranslation();
+  const selectedId = useSelectedNode()?.id;
   const { open, tab, heightPct, resized, poppedOut, openTab, close, returnPoppedOut } = useDrawer();
   const reducedMotion = useReducedMotion() === true;
   const problems = useProblems();
@@ -407,7 +409,9 @@ export function RightDrawer({ onPopOut, onBringBack, hidden = false }: RightDraw
         tabIndex={0}
         className="focus-visible:outline-focus min-h-0 flex-1 overflow-y-auto p-3 focus-visible:outline-2 focus-visible:-outline-offset-2"
       >
-        {content()}
+        <CrashGuard message={t("state.part_failed")} resetKey={`${tab}/${selectedId ?? ""}`}>
+          {content()}
+        </CrashGuard>
       </div>
       <ResizeHandle card={card} />
     </motion.aside>

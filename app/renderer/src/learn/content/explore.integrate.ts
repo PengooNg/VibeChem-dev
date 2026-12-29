@@ -26,20 +26,16 @@ const integrateLearn: LearnContent = {
     {
       paramId: "method",
       labelKey: "blocks.explore.integrate.params.method",
-      defaultText: "area_baseline",
-      rangeKey: "blocks.explore.integrate.param_method_range",
       effectKey: "blocks.explore.integrate.param_method_effect",
     },
     {
       paramId: "ranges",
       labelKey: "blocks.explore.integrate.params.ranges",
-      defaultText: "[[-1e9, 1e9]]",
       effectKey: "blocks.explore.integrate.param_ranges_effect",
     },
     {
       paramId: "baseline_ranges",
       labelKey: "blocks.explore.integrate.params.baseline_ranges",
-      defaultText: "[[-1e9, 1e9]]",
       effectKey: "blocks.explore.integrate.param_baseline_ranges_effect",
     },
   ],

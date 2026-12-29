@@ -112,13 +112,13 @@ afterEach(() => {
 });
 
 describe("SpectraViewer", () => {
-  it("reverses x for cm⁻¹ by default and offers Invert X (UI_GUIDE §0 C15)", () => {
+  it("reverses x for cm⁻¹ by default and offers to turn it around (UI_GUIDE §0 C15)", () => {
     const { unmount } = render(<Viewer xUnit="cm-1" />);
     expect(chartInput().invertX).toBe(true);
     expect(screen.getByRole("img").getAttribute("aria-label")).toContain(
       "Wavenumber (cm⁻¹) (reversed)",
     );
-    const invert = screen.getByRole("button", { name: "Invert X" });
+    const invert = screen.getByRole("button", { name: "Reverse X axis" });
     expect(invert.getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(invert);
     expect(chartInput().invertX).toBe(false);
@@ -180,9 +180,12 @@ describe("SpectraViewer", () => {
     expect(screen.getByText("1 selected")).toBeDefined();
     fireEvent.keyDown(screen.getByRole("img"), { key: "Escape" });
     expect(chart.clearCursor).toHaveBeenCalled();
-    expect(screen.getByText("0 selected")).toBeDefined();
+    // Nothing selected: the line says how to select instead.
+    expect(screen.getByText(/^Click a spectrum to select it/)).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Clear selection" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "s1" }));
     fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
-    expect(screen.getByText("0 selected")).toBeDefined();
+    expect(screen.queryByText(/selected$/)).toBeNull();
   });
 
   it("shows the rows as Row n without the table preview", () => {
@@ -268,10 +271,11 @@ describe("SpectraViewer", () => {
     expect(screen.getByText("2 selected")).toBeDefined();
   });
 
-  it("disables Density for a single spectrum (R101 e)", () => {
+  it("offers no Density or mean for a single spectrum (R101 e)", () => {
     const single: SpectraPreview = { mode: "lines", x, y: [Float32Array.from([0.1, 0.2, 0.3])] };
     render(<Viewer preview={single} />);
-    expect(screen.getByRole("button", { name: "Density" }).hasAttribute("disabled")).toBe(true);
-    expect(screen.getByRole("button", { name: "Lines" }).hasAttribute("disabled")).toBe(false);
+    for (const name of ["Density", "Lines", "Mean ± SD"]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
   });
 });

@@ -9,6 +9,9 @@ import { useTranslation } from "react-i18next";
 import { type Region, useCanvasView } from "@/state/canvasView";
 import { startRun, useExecution } from "@/state/execution";
 import { type Frame, type Group, NOTE_MAX, usePipeline } from "@/state/pipeline";
+import { paramLabel } from "@/panel/paramUi";
+import { PickerInputContext, useBlockInput } from "@/panel/pickers/pickerInput";
+import { readsValues } from "@/panel/pickers/settingKinds";
 import { useProject } from "@/state/project";
 import { markStale } from "@/state/run";
 import { Button } from "@/ui/Button";
@@ -102,8 +105,9 @@ function Promoted({ group, nodeId, param }: { group: Group; nodeId: string; para
   const issues = useProject((s) => s.checked?.issues ?? NO_ISSUES);
   const detail = useBlockDetail(node?.data.blockId ?? null).data;
   const spec = detail?.params.find((p) => p.param_id === param);
+  const values = resolvedValues(detail?.params ?? [], node?.data.params);
+  const input = useBlockInput(nodeId, spec !== undefined && readsValues(spec, values));
   if (node === undefined || detail === undefined || spec === undefined) return null;
-  const values = resolvedValues(detail.params, node.data.params);
   const blockName = node.data.label ?? t(detail.title_key, { defaultValue: detail.block_id });
   const { errors, warnings } = issuesForField(issues, nodeId, param);
   return (
@@ -112,31 +116,34 @@ function Promoted({ group, nodeId, param }: { group: Group; nodeId: string; para
         <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs">{blockName}</span>
         <button
           type="button"
-          aria-label={t("inspector.unpin_param", { name: param })}
-          title={t("inspector.unpin_param", { name: param })}
+          aria-label={t("inspector.unpin_param", { name: paramLabel(spec, t) })}
+          title={t("inspector.unpin_param", { name: paramLabel(spec, t) })}
           onClick={() => {
             togglePromoted(group.group_id, nodeId, param);
           }}
-          className="text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:outline-focus inline-flex size-8 cursor-default items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:outline-focus inline-flex size-8 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
         >
           <PinOff aria-hidden size={14} />
         </button>
       </div>
-      <ParamField
-        param={spec}
-        value={values[param]}
-        allValues={values}
-        engineErrors={errors}
-        engineWarnings={warnings}
-        onChange={(next) => {
-          setParam(nodeId, param, next);
-          markStale(downstreamNodeIds(nodeId, edges));
-        }}
-        onReset={() => {
-          resetParam(nodeId, param);
-          markStale(downstreamNodeIds(nodeId, edges));
-        }}
-      />
+      <PickerInputContext value={input}>
+        <ParamField
+          nodeId={nodeId}
+          param={spec}
+          value={values[param]}
+          allValues={values}
+          engineErrors={errors}
+          engineWarnings={warnings}
+          onChange={(next) => {
+            setParam(nodeId, param, next);
+            markStale(downstreamNodeIds(nodeId, edges));
+          }}
+          onReset={() => {
+            resetParam(nodeId, param);
+            markStale(downstreamNodeIds(nodeId, edges));
+          }}
+        />
+      </PickerInputContext>
     </div>
   );
 }

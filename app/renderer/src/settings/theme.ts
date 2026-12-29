@@ -67,6 +67,15 @@ let requested: Theme | null = null;
 /** The running reveal; an older one that it cut short must not clean up after it. */
 let reveal: ViewTransition | null = null;
 
+/**
+ * Whether the user wants less motion, by the operating system or in All settings, which
+ * appSettings.ts puts on `<html>`. Components follow it with `useEffectiveReducedMotion`.
+ */
+export const prefersReducedMotion = (): boolean =>
+  document.documentElement.dataset["motion"] === "reduced" ||
+  (typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+
 function clearReveal(): void {
   const root = document.documentElement;
   delete root.dataset["themeTransition"];
@@ -77,7 +86,7 @@ function clearReveal(): void {
 function prepareReveal({ x, y }: RevealOrigin): void {
   clearReveal();
   const root = document.documentElement;
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  if (prefersReducedMotion()) {
     root.dataset["themeTransition"] = "fade";
   } else if (x !== undefined && y !== undefined) {
     const radius = Math.hypot(

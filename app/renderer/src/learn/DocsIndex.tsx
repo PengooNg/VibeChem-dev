@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// app/renderer/src/learn/DocsIndex.tsx — every docs page grouped by family, filtered as you type by
-// title, summary, block id and search keywords in EN, JA and VI (plan_phase7.md §11.1).
+// app/renderer/src/learn/DocsIndex.tsx — every docs page grouped by family, filtered by the search of
+// the panel (LearnPanel.tsx) in title, summary, block id and search keywords in every language (plan_phase7.md §11.1).
 import { useTranslation } from "react-i18next";
 
 import { Glyph } from "@/canvas/glyphs/Glyph";
 import { GLYPHS } from "@/canvas/glyphs/glyphs";
-import i18next from "@/i18n";
+import i18next, { LANGUAGES } from "@/i18n";
 import { groupBlocks, type LibraryItem } from "@/library/groupBlocks";
 import { useBlocks } from "@/library/useBlocks";
 
@@ -13,8 +13,6 @@ import { FAMILIES, type Overview, overviewKeys, OVERVIEWS } from "./overviews";
 import { listLearnBlockIds } from "./registry";
 import { LINK } from "./shared";
 import { useLearn } from "./state";
-
-const LANGUAGES = ["en", "ja", "vi"] as const;
 
 /** The texts of `keys` in every language, so a search finds any of them. */
 function inAllLanguages(ns: "common" | "learn", keys: readonly string[]): string {
@@ -34,7 +32,6 @@ export function DocsIndex({ onOpen }: { onOpen: (page: string) => void }) {
   const { t } = useTranslation("learn");
   const blocks = useBlocks();
   const query = useLearn((s) => s.query);
-  const setQuery = useLearn((s) => s.setQuery);
 
   const blockItems = listLearnBlockIds().map((blockId): LibraryItem => {
     const summary = blocks.data?.find((b) => b.block_id === blockId);
@@ -91,17 +88,6 @@ export function DocsIndex({ onOpen }: { onOpen: (page: string) => void }) {
 
   return (
     <div className="flex flex-col gap-3">
-      <input
-        type="search"
-        value={query}
-        onChange={(event) => {
-          setQuery(event.target.value);
-        }}
-        aria-label={t("panel.search", { defaultValue: "Search the documentation" })}
-        placeholder={t("panel.search", { defaultValue: "Search the documentation" })}
-        className="bg-surface text-foreground placeholder:text-muted-foreground focus-visible:outline-focus min-h-8 w-full rounded-md border px-2 text-[13px] focus-visible:outline-2 focus-visible:-outline-offset-2"
-      />
-
       {overviewsOf(null).length > 0 && <ul>{overviewsOf(null).map(overviewLink)}</ul>}
 
       {families.map(([family, name]) => {
@@ -131,7 +117,9 @@ export function DocsIndex({ onOpen }: { onOpen: (page: string) => void }) {
                     >
                       <Glyph name={blockId} size={16} />
                     </span>
-                    <span className="min-w-0 truncate">{title}</span>
+                    <span title={title} className="min-w-0 truncate">
+                      {title}
+                    </span>
                   </button>
                 </li>
               ))}

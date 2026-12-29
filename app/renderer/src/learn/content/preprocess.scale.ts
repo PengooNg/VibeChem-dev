@@ -36,27 +36,21 @@ const scaleLearn: LearnContent = {
     {
       paramId: "method",
       labelKey: "blocks.preprocess.scale.params.method",
-      defaultText: "autoscale",
-      rangeKey: "blocks.preprocess.scale.param_method_range",
       effectKey: "blocks.preprocess.scale.param_method_effect",
     },
     {
       paramId: "target",
       labelKey: "blocks.preprocess.scale.params.target",
-      defaultText: "X",
-      rangeKey: "blocks.preprocess.scale.param_target_range",
       effectKey: "blocks.preprocess.scale.param_target_effect",
     },
     {
       paramId: "offset",
       labelKey: "blocks.preprocess.scale.params.offset",
-      defaultText: "0",
       effectKey: "blocks.preprocess.scale.param_offset_effect",
     },
     {
       paramId: "scale",
       labelKey: "blocks.preprocess.scale.params.scale",
-      defaultText: "1",
       effectKey: "blocks.preprocess.scale.param_scale_effect",
     },
   ],

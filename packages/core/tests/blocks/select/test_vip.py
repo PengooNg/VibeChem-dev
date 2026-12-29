@@ -9,6 +9,7 @@ from typing import Any
 
 import numpy as np
 import pytest
+from sklearn.cross_decomposition import PLSRegression  # pyright: ignore[reportMissingTypeStubs]
 
 from vibechem_core.block import (
     BLOCK_INPUT_AXIS_MISMATCH,
@@ -21,6 +22,7 @@ from vibechem_core.blocks.select.vip import VIP, VIPParams
 from vibechem_core.blocks.split import BLOCK_MISSING_VALUES
 from vibechem_core.data import Axis, SpectralDataset
 from vibechem_core.errors import BlockInputError, VibeChemWarning
+from vibechem_core.reference_datasets import load_reference_dataset
 from vibechem_core.testing import assert_close, assert_reference
 
 
@@ -233,4 +235,32 @@ def test_block_metadata() -> None:
         "n_components_mode",
         "n_segments",
         "threshold",
+        "algorithm",
     ]
+
+
+@pytest.mark.parametrize("algorithm", ["nipals", "simpls"])
+def test_the_user_chooses_the_algorithm_of_the_scores(algorithm: str) -> None:
+    """Audit F26: Wold's VIP from the NIPALS weights, or that of the SIMPLS weights R."""
+    raw = load_reference_dataset("gasoline_nir")
+    X, y = raw.spectra[:, ::4], raw.target.astype(np.float64)
+    data = SpectralDataset(
+        X, Axis(raw.axis[::4], "nm"), signal_unit="absorbance",
+        sample_ids=[f"g{i}" for i in range(60)], row_index=np.arange(60), source_id="gas",
+        y=y[:, None], y_columns=["octane"], y_units=["RON"],
+    )  # fmt: skip
+    chosen = {"n_components": 3, "n_components_mode": "fixed", "algorithm": algorithm}
+    state = VIP().fit(data, parse_params(VIPParams, chosen))
+    pls: Any = PLSRegression(3, scale=False, tol=1e-14, max_iter=9999)
+    pls.fit(X, y)
+    # for one y the SIMPLS weights are the NIPALS rotations, up to the length of each column
+    weights = pls.x_weights_ if algorithm == "nipals" else pls.x_rotations_
+    share = pls.y_loadings_[0] ** 2 * (pls.x_scores_**2).sum(axis=0)
+    squared = weights**2 / (weights**2).sum(axis=0)
+    expected = np.sqrt(X.shape[1] * (squared @ share) / share.sum())
+    np.testing.assert_allclose(state.arrays["score"], expected, rtol=1e-6)
+    np.testing.assert_array_equal(state.arrays["keep"], np.flatnonzero(expected > 1.0))
+
+
+def test_the_default_algorithm_is_still_simpls() -> None:
+    assert VIPParams().algorithm == "simpls"

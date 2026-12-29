@@ -23,8 +23,13 @@ import { useTabs } from "./state/tabs";
 // The block library has its own tests; here the engine lists no blocks.
 const engine = vi.hoisted(() => ({
   datasets: [] as object[],
+  /** What the block library lists. */
+  blocks: [] as object[],
   /** The project `POST /projects/open` answers with. */
   opened: null as object | null,
+  /** The outputs of every block, and the full figure of each. */
+  outputs: [] as object[],
+  figure: {} as object,
 }));
 vi.mock("./api/client", async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -43,9 +48,24 @@ vi.mock("./api/client", async (importOriginal) => ({
                 ? { port_types: [], compatibility: [] }
                 : route === "/api/v1/blocks/{block_id}"
                   ? { block_id: "model.pls", title_key: "x", inputs: [], outputs: [], params: [] }
-                  : { blocks: [] },
+                  : route.endsWith("/outputs")
+                    ? { outputs: engine.outputs }
+                    : route.endsWith("/figure")
+                      ? engine.figure
+                      : { blocks: engine.blocks },
     ),
 }));
+
+const libraryBlock = (id: string, blockClass: string) => ({
+  block_id: id,
+  block_class: blockClass,
+  title_key: `blocks.${id}.title`,
+  tooltip_key: `blocks.${id}.tip`,
+  search_key: `blocks.${id}.search`,
+  version: "1.0.0",
+  inputs: [],
+  outputs: [],
+});
 
 /** All dotted keys of a nested string table, e.g. ["app.name", "toolbar.run"]. */
 function keys(table: object, prefix = ""): string[] {
@@ -82,7 +102,9 @@ beforeAll(() => {
 afterEach(() => {
   cleanup();
   engine.datasets = [];
+  engine.blocks = [];
   engine.opened = null;
+  engine.outputs = [];
   useCanvasView.setState({ focusMode: false, region: null });
   useDrawer.setState(useDrawer.getInitialState(), true);
   usePanel.setState({ open: false, nodeId: null, poppedOut: false });
@@ -114,8 +136,8 @@ describe("App", () => {
   it("shows a failed run start under the app bar until it is dismissed", () => {
     useExecution.setState({ error: new EngineRequestError(500) });
     renderApp();
-    expect(screen.getByRole("alert").querySelector("span")?.textContent).toBe(
-      "The engine returned an error (HTTP 500).",
+    expect(screen.getByRole("alert").querySelector("span")?.textContent).toContain(
+      "could not do this",
     );
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByRole("alert")).toBeNull();
@@ -158,7 +180,7 @@ describe("App", () => {
     const panel = screen.getByRole("dialog", { name: "SNV" });
     // Both float inside the canvas's own box.
     expect(panel.closest("main")).not.toBeNull();
-    fireEvent.click(within(panel).getByRole("button", { name: "Open the docs of this block" }));
+    fireEvent.click(within(panel).getByRole("button", { name: "Help for this block" }));
     expect(screen.getByRole("tab", { name: "Docs" }).getAttribute("aria-selected")).toBe("true");
     fireEvent.click(within(panel).getByRole("button", { name: "Open in a separate window" }));
     await waitFor(() => {
@@ -209,6 +231,56 @@ describe("App", () => {
     expect(screen.queryByRole("region", { name: "Frame settings" })).toBeNull();
   });
 
+  it("makes the untitled project before the first block of the library goes on the canvas", async () => {
+    let made: (path: string) => void = () => undefined;
+    const createScratch = vi.fn(() => new Promise<string>((resolve) => (made = resolve)));
+    window.vibechem = { project: { createScratch } } as never;
+    engine.blocks = [libraryBlock("preprocess.snv", "preprocess")];
+    renderApp();
+    const [entry] = await screen.findAllByRole("button", { name: "SNV" });
+    fireEvent.click(entry as HTMLElement);
+    await waitFor(() => expect(createScratch).toHaveBeenCalledOnce());
+    expect(usePipeline.getState().nodes).toEqual([]);
+    await act(async () => {
+      made("/user/scratch/untitled-1");
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(usePipeline.getState().nodes).toHaveLength(1));
+    expect(useProject.getState().isScratch).toBe(true);
+    useProject.setState({ isScratch: false });
+    delete window.vibechem;
+  });
+
+  it("adds a test of the library to the only Validation block, else in a new one", async () => {
+    engine.blocks = [libraryBlock("validate.validation", "validate")];
+    renderApp();
+    fireEvent.click(await screen.findByRole("button", { name: "Permutation" }));
+    const tests = () => usePipeline.getState().nodes.map((n) => n.data.tests);
+    expect(tests()).toEqual([[{ id: "t1", type: "permutation" }]]);
+    fireEvent.click(screen.getByRole("button", { name: "5-fold CV" }));
+    expect(tests()).toEqual([
+      [
+        { id: "t1", type: "permutation" },
+        { id: "t2", type: "kfold", params: { k: 5 } },
+      ],
+    ]);
+  });
+
+  it("tells the main process while closing would lose an untitled project", async () => {
+    const setUnsavedScratch = vi.fn(() => Promise.resolve());
+    window.vibechem = { project: { setUnsavedScratch } } as never;
+    useProject.setState({ project: { project_id: "prj_1" } as never, isScratch: true });
+    renderApp();
+    expect(setUnsavedScratch).toHaveBeenLastCalledWith(false);
+    act(() => void usePipeline.getState().add("preprocess.snv"));
+    expect(setUnsavedScratch).toHaveBeenLastCalledWith(true);
+    act(() => {
+      useProject.setState({ isScratch: false });
+    });
+    await waitFor(() => expect(setUnsavedScratch).toHaveBeenLastCalledWith(false));
+    delete window.vibechem;
+  });
+
   it("toggles the block library from the unified view.toggle_library command", () => {
     renderApp();
     expect(screen.getByRole("complementary", { name: "Blocks" })).toBeDefined();
@@ -233,31 +305,6 @@ describe("App", () => {
     expect(useExecution.getState().refusalKey).toBeNull();
   });
 
-  it("tells the panel of a model block how much it computes", async () => {
-    engine.datasets = [
-      { dataset_id: "ds_1", n_samples: 60, n_variables: 700, axis: {}, outputs: [] },
-    ].map((d) => ({ ...d, y_columns: [], factor_columns: [], metadata_columns: [] }));
-    useProject.setState({ project: { project_id: "prj_1" } as never });
-    renderApp();
-    await waitFor(() => {
-      expect(useTabs.getState().open).toEqual([]);
-    });
-    act(() => {
-      usePipeline.setState({
-        nodes: ["data.dataset", "model.pls"].map((blockId, i) => ({
-          id: `nd_${String(i + 1)}`,
-          type: "library",
-          position: { x: 0, y: 0 },
-          data: { blockId, params: blockId === "data.dataset" ? { dataset_id: "ds_1" } : {} },
-        })),
-        edges: [{ id: "eg_1", source: "nd_1", target: "nd_2" }],
-      });
-      openBlockPanel("nd_2");
-    });
-    expect(await screen.findByText("Values to compute")).toBeTruthy();
-    expect(screen.getByText("42,000")).toBeTruthy();
-  });
-
   it("does not show an empty-canvas import error in another project", async () => {
     useProject.setState({ project: { project_id: "prj_1" } as never });
     renderApp();
@@ -275,7 +322,7 @@ describe("App", () => {
     const bar = screen.getByRole("banner");
     fireEvent.click(within(bar).getByRole("button", { name: "Import data" }));
     const openAlert = await within(bar).findByRole("alert");
-    expect(openAlert.textContent).toContain("Cannot reach the engine");
+    expect(openAlert.textContent).toContain("not responding");
 
     // A save failure that arrives later is shown next to the import error, never hidden behind it.
     act(() => {
@@ -283,16 +330,14 @@ describe("App", () => {
     });
     const alerts = within(bar).getAllByRole("alert");
     expect(alerts).toHaveLength(2);
-    expect(alerts[0]?.textContent).toContain("Cannot reach the engine");
-    expect(alerts[1]?.textContent).toBe("The engine returned an error (HTTP 500).");
+    expect(alerts[0]?.textContent).toContain("not responding");
+    expect(alerts[1]?.textContent).toContain("could not do this");
 
     fireEvent.click(within(bar).getByRole("button", { name: "Dismiss" }));
     await waitFor(() => {
-      expect(within(bar).queryByText(/Cannot reach the engine/)).toBeNull();
+      expect(within(bar).queryByText(/not responding/)).toBeNull();
     });
-    expect(within(bar).getByRole("alert").textContent).toBe(
-      "The engine returned an error (HTTP 500).",
-    );
+    expect(within(bar).getByRole("alert").textContent).toContain("could not do this");
   });
 
   it("shows the import window in focus mode, and its read error only there", async () => {
@@ -324,7 +369,7 @@ describe("App", () => {
       openChangeDataSource("nd_1");
     });
     const dialog = await screen.findByRole("dialog", { name: "Change data source" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Import new source…" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Import other data…" }));
     expect(await screen.findByRole("dialog", { name: "Import data" })).toBeDefined();
     expect(screen.queryByRole("dialog", { name: "Change data source" })).toBeNull();
     expect(useImport.getState().pending).toMatchObject({
@@ -340,23 +385,69 @@ describe("App", () => {
     renderApp();
     const button = screen.getByRole("button", { name: "Settings" });
     fireEvent.click(button);
-    expect(screen.getByRole("group", { name: "Settings" })).toBeDefined();
+    expect(screen.getByRole("dialog", { name: "Settings" })).toBeDefined();
 
     fireEvent.keyDown(window, { key: "Escape" });
-    expect(screen.queryByRole("group", { name: "Settings" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
     expect(document.activeElement).toBe(button);
   });
 
   it("opens the figure composer in a dialog from File → Export → Figures, and closes it on Esc", () => {
     renderApp();
+    // A figure belongs to a project: without one the command does nothing.
+    act(() => {
+      expect(dispatchCommand("file.export_figure")).toBe(false);
+    });
     expect(screen.queryByRole("dialog", { name: "Figure composer" })).toBeNull();
+    act(() => {
+      useProject.setState({ project: { project_id: "prj_1" } as never });
+    });
     act(() => {
       expect(dispatchCommand("file.export_figure")).toBe(true);
     });
     const dialog = screen.getByRole("dialog", { name: "Figure composer" });
-    expect(within(dialog).getByText(/Add a panel from the exploration view/)).toBeDefined();
+    // The hint names the button and the tab as they are labelled (audit F24).
+    expect(within(dialog).getByText(/“Add to figure” in the Results tab/)).toBeDefined();
     fireEvent.keyDown(within(dialog).getByRole("button", { name: "Close" }), { key: "Escape" });
     expect(screen.queryByRole("dialog", { name: "Figure composer" })).toBeNull();
+  });
+
+  it("starts the figure composer with the plot of the selected block (audit F24)", async () => {
+    engine.outputs = [
+      { port_id: "figure", port_type: "Figure", result_key: "rk_1", summary: { n_series: 1 } },
+    ];
+    engine.figure = {
+      kind: "line",
+      title: "Drift",
+      series: [{ type: "line", panel: 0, name: "", x: [1, 2], y: [3, 4] }],
+    };
+    useProject.setState({ project: { project_id: "prj_1" } as never });
+    renderApp();
+    await waitFor(() => {
+      expect(useTabs.getState().open).toEqual([]);
+    });
+    act(() => {
+      useRun.setState({ nodes: { nd_1: { state: "done", warning: false, stored: true } } });
+      usePipeline.setState({
+        meta: { pipeline_id: "ppl_1" } as never,
+        nodes: [
+          {
+            id: "nd_1",
+            type: "library",
+            position: { x: 0, y: 0 },
+            data: { blockId: "plot.line" },
+            selected: true,
+          },
+        ],
+      });
+    });
+    act(() => {
+      dispatchCommand("file.export_figure");
+    });
+    const dialog = screen.getByRole("dialog", { name: "Figure composer" });
+    expect(await within(dialog).findByText("Drift")).toBeDefined();
+    expect(within(dialog).getAllByRole("listitem")).toHaveLength(1);
+    useRun.setState(useRun.getInitialState(), true);
   });
 
   it("empties the figure composer on project change", () => {
@@ -424,11 +515,17 @@ describe("App", () => {
     select("preprocess.snv");
     expect(COMMANDS["file.export_model"].isEnabled()).toBe(false);
     select("model.pls");
+    // A model without a stored result has nothing to save yet.
+    expect(COMMANDS["file.export_model"].isEnabled()).toBe(false);
+    act(() => {
+      useRun.setState({ nodes: { nd_1: { state: "done", warning: false, stored: true } } });
+    });
     expect(COMMANDS["file.export_model"].isEnabled()).toBe(true);
     act(() => {
       dispatchCommand("file.export_model");
     });
     expect(saveFile).toHaveBeenCalledWith(expect.any(String), "Octane.vcm", "vcm");
+    useRun.setState(useRun.getInitialState(), true);
     vi.unstubAllGlobals();
   });
 
@@ -437,9 +534,7 @@ describe("App", () => {
     act(() => {
       dispatchCommand("help.report_problem");
     });
-    expect(
-      await screen.findByRole("dialog", { name: "Report a problem or send feedback" }),
-    ).toBeTruthy();
+    expect(await screen.findByRole("dialog", { name: "Report a problem" })).toBeTruthy();
   });
 
   it("restores the project of a crashed session and keeps track of where the user is", async () => {
@@ -453,7 +548,7 @@ describe("App", () => {
       setRecoveryPlace,
     } as never;
     renderApp();
-    fireEvent.click(await screen.findByRole("button", { name: "Restore" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Restore my work" }));
     await waitFor(() => expect(dismissRecovery).toHaveBeenCalledOnce());
     expect(useProject.getState().project?.path).toBe("/projects/a");
     expect(setRecoveryPlace).toHaveBeenLastCalledWith({

@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { DecodedTable } from "@/api/client";
+import { plotColumnLabel } from "@/viewers/columns";
 
 import { ExplorationChart } from "./ExplorationChart";
 import { groupingColumns, numericColumns } from "./explorationData";
@@ -72,7 +73,7 @@ export function DistributionPlot({
     if (options === undefined || onOptionsChange === undefined) setChanged({ ...changed, ...part });
     onOptionsChange?.({ ...shown, ...part });
   };
-  const columns = numeric.map((name) => ({ value: name, label: name }));
+  const columns = numeric.map((name) => ({ value: name, label: plotColumnLabel(name, t) }));
   const check = (key: Check, label: string, byDefault = true) => (
     <OptionCheck
       key={key}
@@ -83,17 +84,19 @@ export function DistributionPlot({
       }}
     />
   );
-  const colourGroups = check(
-    "colourGroups",
-    t("plots.options.colour_groups", { defaultValue: "Colour by group" }),
-    false,
-  );
+  const colourGroups =
+    shown.group !== null &&
+    check(
+      "colourGroups",
+      t("plots.options.colour_groups", { defaultValue: "Colour by group" }),
+      false,
+    );
   const styles: Record<DistributionKind, React.ReactNode> = {
     box: [
       check("outliers", t("plots.options.outliers", { defaultValue: "Show outliers" })),
       colourGroups,
     ],
-    violin: colourGroups,
+    violin: colourGroups || undefined,
     histogram: check("density", t("plots.options.density", { defaultValue: "Show density curve" })),
     distribution: undefined,
     bar: [
@@ -144,7 +147,7 @@ export function DistributionPlot({
                   value={shown.group ?? ""}
                   options={[
                     { value: "", label: t("plots.exploration.no_group") },
-                    ...groups.map((name) => ({ value: name, label: name })),
+                    ...groups.map((name) => ({ value: name, label: plotColumnLabel(name, t) })),
                   ]}
                   onChange={(next) => {
                     set({ group: next === "" ? null : next });

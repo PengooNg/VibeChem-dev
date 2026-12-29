@@ -84,22 +84,16 @@ const knnLearn: LearnContent = {
     {
       paramId: "n_neighbors",
       labelKey: "blocks.model.knn.params.n_neighbors",
-      defaultText: "5",
-      rangeKey: "blocks.model.knn.param_n_neighbors_range",
       effectKey: "blocks.model.knn.param_n_neighbors_effect",
     },
     {
       paramId: "weights",
       labelKey: "blocks.model.knn.params.weights",
-      defaultText: "uniform",
-      rangeKey: "blocks.model.knn.param_weights_range",
       effectKey: "blocks.model.knn.param_weights_effect",
     },
     {
       paramId: "metric",
       labelKey: "blocks.model.knn.params.metric",
-      defaultText: "euclidean",
-      rangeKey: "blocks.model.knn.param_metric_range",
       effectKey: "blocks.model.knn.param_metric_effect",
     },
   ],

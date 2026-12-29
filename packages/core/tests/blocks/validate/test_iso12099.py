@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import math
+import warnings
 from typing import Any, cast
 
 import numpy as np
@@ -16,10 +17,13 @@ from vibechem_core.blocks.split import BLOCK_MISSING_VALUES
 from vibechem_core.blocks.stats import BLOCK_STATS_INSUFFICIENT_SAMPLES
 from vibechem_core.blocks.validate.iso12099 import ISO12099Params, ISO12099Test
 from vibechem_core.data import Results
-from vibechem_core.errors import BlockInputError
+from vibechem_core.errors import BlockInputError, VibeChemWarning
 from vibechem_core.testing import assert_close, assert_reference
 
 _SP = cast(Any, sp_stats)
+
+# The hand calculations need few samples; ``test_few_samples_warn`` tests the warning itself.
+pytestmark = pytest.mark.filterwarnings("ignore:METRIC_FEW_SAMPLES")
 
 
 def _results(
@@ -245,7 +249,7 @@ def test_perfect_prediction_zero_bias_and_unit_slope() -> None:
 def test_significant_bias_detection() -> None:
     n = 12
     y_true = np.arange(1.0, n + 1.0)
-    y_pred = y_true + np.linspace(0.8, 1.2, n)
+    y_pred = y_true + np.tile([0.8, 1.2], n // 2)
     out = ISO12099Test().apply(
         _results([f"s{i}" for i in range(n)], y_true.tolist(), y_pred.tolist()),
         ISO12099Params(),
@@ -357,3 +361,130 @@ def test_repeated_cv_rows_average_predictions_per_sample_id() -> None:
     lr = _SP.linregress([1.2, 2.4, 3.4], [1.0, 2.0, 3.0])
     assert results.metrics["slope"] == pytest.approx(float(lr.slope), abs=1e-12)
     assert results.metrics["intercept"] == pytest.approx(float(lr.intercept), abs=1e-12)
+
+
+@pytest.mark.parametrize(
+    ("n", "want"), [(9, {"sep": 20, "bias": 10}), (10, {"sep": 20}), (19, {"sep": 20}), (20, {})]
+)
+def test_few_samples_warn(n: int, want: dict[str, int]) -> None:
+    """R143 c: METHODS.md#regression-metrics asks for 20 samples for SEP and 10 for the bias."""
+    rng = np.random.default_rng(3)
+    y = rng.normal(size=n)
+    res = _results([f"s{i}" for i in range(n)], list(y), list(y + rng.normal(size=n)))
+    copies = [f"s{i}_{k}" for i in range(n) for k in range(3)]
+    noisy = np.repeat(y, 3) + rng.normal(size=3 * n)
+    thrice = _results(copies, list(np.repeat(y, 3)), list(noisy))
+    for given, units in ((res, None), (thrice, {c: c.partition("_")[0] for c in copies})):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            ISO12099Test().apply(given, ISO12099Params(), units=units)
+        found = [w.message for w in caught if isinstance(w.message, VibeChemWarning)]
+        assert [(w.code, w.params) for w in found] == [
+            ("METRIC_FEW_SAMPLES", {"metric": k, "n": n, "minimum": v}) for k, v in want.items()
+        ]
+
+
+def test_replicate_spectra_count_once() -> None:
+    """R143 d: the tests get one mean error per replicate; RMSEP and SEP stay per spectrum."""
+    rng = np.random.default_rng(8)
+    sizes = [3, 1, 2, 3, 4, 3, 2]
+    groups = [f"g{i}" for i, size in enumerate(sizes) for _ in range(size)]
+    ids = [f"s{i}" for i in range(len(groups))]
+    y_true = np.repeat(rng.normal(size=7), sizes)
+    y_pred = y_true + rng.normal(size=y_true.size)
+    res = _results(ids, list(y_true), list(y_pred))
+    units = dict(zip(ids, groups, strict=True))
+    out = ISO12099Test().apply(res, ISO12099Params(), units=units)
+    metrics, details = out["results"].metrics, out["results"].details
+
+    at = np.array(groups)
+    mean_true = [float(y_true[at == g].mean()) for g in dict.fromkeys(groups)]
+    mean_pred = [float(y_pred[at == g].mean()) for g in dict.fromkeys(groups)]
+    t_bias = _SP.ttest_1samp(np.subtract(mean_pred, mean_true), 0.0)
+    line = _SP.linregress(mean_pred, mean_true)
+    assert metrics["bias_t"] == pytest.approx(float(t_bias.statistic), rel=1e-12)
+    assert metrics["bias_p"] == pytest.approx(float(t_bias.pvalue), rel=1e-12)
+    assert metrics["slope"] == pytest.approx(float(line.slope), rel=1e-12)
+    assert out["table"]["se"][1] == pytest.approx(float(line.stderr), rel=1e-12)
+    assert out["table"]["df"].tolist() == [6, 5]
+    e = y_pred - y_true
+    assert metrics["rmsep"] == pytest.approx(float(np.sqrt(np.mean(e**2))), rel=1e-12)
+    assert metrics["sep"] == pytest.approx(float(np.std(e, ddof=1)), rel=1e-12)
+    assert (details["n_samples"], details["replicates"], details["n_replicates"]) == (
+        18,
+        "averaged",
+        7,
+    )
+    # a sample without a replicate counts for itself; two replicates are too few
+    alone = ISO12099Test().apply(res, ISO12099Params(), units={s: units[s] for s in ids[3:]})
+    assert alone["results"].details["n_replicates"] == 9
+    halves = {s: "a" if i < 9 else "b" for i, s in enumerate(ids)}
+    with pytest.raises(BlockInputError) as two:
+        ISO12099Test().apply(res, ISO12099Params(), units=halves)
+    assert two.value.code == BLOCK_STATS_INSUFFICIENT_SAMPLES
+    assert two.value.params["found"] == 2
+
+
+def test_without_replicates_nothing_changes() -> None:
+    """R143 d: no names, and one spectrum per replicate, give the same numbers bit for bit."""
+    rng = np.random.default_rng(9)
+    ids = [f"s{i}" for i in range(25)]
+    res = _results(ids, list(rng.normal(size=25)), list(rng.normal(size=25)))
+    plain = ISO12099Test().apply(res, ISO12099Params())
+    single = ISO12099Test().apply(res, ISO12099Params(), units={s: f"r{s}" for s in ids})
+    assert plain["results"].details["replicates"] == "none"
+    assert plain["results"].details["n_replicates"] is None
+    assert single["results"].metrics == plain["results"].metrics
+
+
+_Y = np.linspace(1.0, 9.37, 12)
+_THREES = {f"s{i}": f"g{i // 3}" for i in range(12)}
+
+
+@pytest.mark.parametrize("units", [None, _THREES])
+@pytest.mark.parametrize(
+    ("y_true", "y_pred", "test"),
+    [
+        (_Y, _Y + 0.1, "iso12099_bias"),  # equal errors but for the rounding: p was 8e-163
+        (_Y + 1e6, _Y + 1e6 + 0.1, "iso12099_bias"),
+        (_Y * 1e-9, _Y * 1e-9 + 1e-10, "iso12099_bias"),
+        (_Y, _Y * 1.1, "iso12099_slope"),  # every point on one line: p was 3e-146
+        (_Y, 2.0 + _Y * 1.3, "iso12099_slope"),
+        (_Y, np.full(12, 0.1), "iso12099_slope"),  # constant predictions: slope was -16
+    ],
+)
+def test_equal_errors_and_perfect_lines_have_no_p_value(
+    y_true: np.ndarray, y_pred: np.ndarray, test: str, units: dict[str, str] | None
+) -> None:
+    """Audit F29: a rounded mean leaves an SD > 0, so the guards on an SD of 0 did nothing."""
+    res = _results(list(_THREES), list(y_true), list(y_pred))
+    with pytest.raises(BlockInputError) as exc:
+        ISO12099Test().apply(res, ISO12099Params(), units=units)
+    assert exc.value.params == {"test": test, "reason": "zero_variance"}
+
+
+@pytest.mark.parametrize("units", [None, _THREES])
+@pytest.mark.parametrize("scale", [1e-9, 1.0, 1e6])
+def test_a_prediction_equal_but_for_rounding_is_perfect(
+    scale: float, units: dict[str, str] | None
+) -> None:
+    y = _Y * scale
+    res = _results(list(_THREES), list(y), list((y * 3.0 + 0.3 * scale) / 3.0 - 0.1 * scale))
+    metrics = ISO12099Test().apply(res, ISO12099Params(), units=units)["results"].metrics
+    assert (metrics["bias_t"], metrics["bias_p"]) == (0.0, 1.0)
+    assert (metrics["slope_t"], metrics["slope_p"]) == (0.0, 1.0)
+    assert metrics["sep"] == 0.0
+
+
+@pytest.mark.parametrize("scale", [1e-9, 1e6])
+def test_real_errors_do_not_depend_on_the_unit(scale: float) -> None:
+    rng = np.random.default_rng(6)
+    y_pred = _Y + rng.normal(scale=1e-3, size=12)
+    want, got = (
+        ISO12099Test()
+        .apply(_results(list(_THREES), list(_Y * k), list(y_pred * k)), ISO12099Params())["results"]
+        .metrics
+        for k in (1.0, scale)
+    )
+    for name in ("bias_t", "bias_p", "slope", "slope_t", "slope_p"):
+        assert got[name] == pytest.approx(want[name], rel=1e-6), name

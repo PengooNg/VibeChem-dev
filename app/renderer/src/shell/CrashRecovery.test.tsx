@@ -38,7 +38,7 @@ describe("CrashRecoveryBanner", () => {
       await screen.findByText("VibeChem closed unexpectedly. Restore your work?"),
     ).toBeTruthy();
     expect(onRestore).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+    fireEvent.click(screen.getByRole("button", { name: "Restore my work" }));
     await vi.waitFor(() => expect(screen.queryByRole("status")).toBeNull());
     expect(onRestore).toHaveBeenCalledExactlyOnceWith(OFFER);
     expect(dismissRecovery).toHaveBeenCalledOnce();
@@ -67,7 +67,7 @@ describe("CrashRecoveryBanner", () => {
         <CrashRecoveryBanner onRestore={onRestore} />
       </StrictMode>,
     );
-    expect(await screen.findByText("Your work was restored after a crash.")).toBeTruthy();
+    expect(await screen.findByText("Your work is back after an unexpected stop.")).toBeTruthy();
     expect(onRestore).toHaveBeenCalledExactlyOnceWith(automatic);
   });
 
@@ -76,9 +76,9 @@ describe("CrashRecoveryBanner", () => {
     const dismissRecovery = vi.fn(() => Promise.resolve());
     bridge({ recoveryStatus: () => Promise.resolve(OFFER), dismissRecovery });
     render(<CrashRecoveryBanner onRestore={() => Promise.reject(new Error("gone"))} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Restore" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Restore my work" }));
     expect((await screen.findByRole("alert")).textContent).toContain("could not be restored");
-    expect(screen.getByRole("button", { name: "Restore" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Restore my work" })).toBeTruthy();
     expect(dismissRecovery).not.toHaveBeenCalled();
   });
 
@@ -105,7 +105,7 @@ describe("EngineCrashNotice", () => {
   it("names the block and offers to run it again", () => {
     const onRunAgain = vi.fn();
     render(<EngineCrashNotice crash={crash} onRunAgain={onRunAgain} onDismiss={vi.fn()} />);
-    expect(screen.getByRole("alert").textContent).toContain("while PLS was running");
+    expect(screen.getByRole("alert").textContent).toContain("stopped unexpectedly in PLS");
     fireEvent.click(screen.getByRole("button", { name: "Run again" }));
     expect(onRunAgain).toHaveBeenCalledExactlyOnceWith("nd_1");
   });
@@ -118,7 +118,7 @@ describe("EngineCrashNotice", () => {
         onDismiss={vi.fn()}
       />,
     );
-    expect(screen.getByRole("alert").textContent).toContain("PLS is Locked");
+    expect(screen.getByRole("alert").textContent).toContain("PLS is locked");
     expect(screen.queryByRole("button", { name: "Run again" })).toBeNull();
   });
 });
@@ -147,7 +147,7 @@ describe("ReportProblemModal", () => {
     render(<ReportProblemModal open onClose={vi.fn()} />);
     type("Summary", "PLS stops on C:\\Users\\Jane Doe\\My Data\\patient 17.csv");
     type(
-      "Steps to reproduce, or your feedback",
+      "Steps to reproduce",
       [
         "1. Open /home/hanako/lab notes/run",
         '2. Load "patient 17.csv" and sample.0',
@@ -160,7 +160,7 @@ describe("ReportProblemModal", () => {
     await vi.waitFor(() => expect(preview()).toContain("app_version"));
 
     const body = [
-      "## Steps to reproduce, or your feedback",
+      "## Steps to reproduce",
       "1. Open [path]",
       "2. Load [file] and [file]",
       "3. Open [path]",
@@ -175,8 +175,8 @@ describe("ReportProblemModal", () => {
     ].join("\n");
     expect(preview()).toBe(`PLS stops on [path]\n\n${body}`);
 
-    fireEvent.click(screen.getByRole("button", { name: "Open in browser (GitHub Issues)" }));
-    fireEvent.click(screen.getByRole("button", { name: "Open in email" }));
+    fireEvent.click(screen.getByRole("button", { name: "Report on GitHub" }));
+    fireEvent.click(screen.getByRole("button", { name: "Report by email" }));
     const shared = expect.objectContaining({ title: "PLS stops on [path]", body }) as unknown;
     expect(openReport.mock.calls).toEqual([
       ["github", shared],
@@ -189,12 +189,18 @@ describe("ReportProblemModal", () => {
     for (const request of network) expect(request).not.toHaveBeenCalled();
   });
 
-  it("adds a note, not a picture, for a screenshot", async () => {
+  it("shows the preview without opening anything, and offers to attach a screenshot", async () => {
     bridge({ reportDiagnostics: () => Promise.resolve(DIAGNOSTICS) });
     render(<ReportProblemModal open onClose={vi.fn()} />);
-    fireEvent.click(screen.getByRole("switch", { name: "I will attach a screenshot" }));
-    await vi.waitFor(() => expect(preview()).toContain("## Screenshot"));
-    expect(screen.getByText(/does not take or send it/)).toBeTruthy();
+    type("Summary", "x");
+    expect(document.querySelector("details")).toBeNull();
+    await vi.waitFor(() => expect(preview()).toContain("app_version"));
+    const shot = screen.getByRole("switch", { name: "I will attach a screenshot" });
+    expect(shot.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(shot);
+    expect(shot.getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByText(/VibeChem does not take or send it/)).toBeDefined();
+    expect(preview()).toContain("## Screenshot\nI will attach a screenshot.");
   });
 
   it("copies the diagnostics", async () => {
@@ -225,22 +231,22 @@ describe("ReportProblemModal", () => {
     bridge({ reportDiagnostics: () => Promise.resolve(DIAGNOSTICS), openReport });
     render(<ReportProblemModal open onClose={vi.fn()} />);
     type("Summary", "x");
-    const github = screen.getByRole("button", { name: "Open in browser (GitHub Issues)" });
+    const github = screen.getByRole("button", { name: "Report on GitHub" });
     await vi.waitFor(() => expect(github.hasAttribute("disabled")).toBe(false));
     fireEvent.click(github);
-    expect(await screen.findByText(/link could not hold all of the text/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Open in email" }));
-    expect((await screen.findByRole("alert")).textContent).toContain("could not be opened");
+    expect(await screen.findByText(/exceeded the URL length limit/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Report by email" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("did not open");
   });
 
   it("still lets the user report when the diagnostics cannot be read", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     bridge({ reportDiagnostics: () => Promise.reject(new Error("no handler")) });
     render(<ReportProblemModal open onClose={vi.fn()} />);
-    expect((await screen.findByRole("alert")).textContent).toContain("Diagnostics could not");
+    expect((await screen.findByRole("alert")).textContent).toContain("diagnostics could not");
     type("Summary", "x");
     expect(preview()).not.toContain("## Diagnostics");
-    const github = screen.getByRole("button", { name: "Open in browser (GitHub Issues)" });
+    const github = screen.getByRole("button", { name: "Report on GitHub" });
     expect(github.hasAttribute("disabled")).toBe(false);
     expect(screen.getByRole("button", { name: "Copy diagnostics" }).hasAttribute("disabled")).toBe(
       true,

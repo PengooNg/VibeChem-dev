@@ -106,22 +106,16 @@ const elasticNetLearn: LearnContent = {
     {
       paramId: "alpha",
       labelKey: "blocks.model.elastic_net.params.alpha",
-      defaultText: "0.001",
-      rangeKey: "blocks.model.elastic_net.param_alpha_range",
       effectKey: "blocks.model.elastic_net.param_alpha_effect",
     },
     {
       paramId: "l1_ratio",
       labelKey: "blocks.model.elastic_net.params.l1_ratio",
-      defaultText: "0.5",
-      rangeKey: "blocks.model.elastic_net.param_l1_ratio_range",
       effectKey: "blocks.model.elastic_net.param_l1_ratio_effect",
     },
     {
       paramId: "max_iter",
       labelKey: "blocks.model.elastic_net.params.max_iter",
-      defaultText: "10000",
-      rangeKey: "blocks.model.elastic_net.param_max_iter_range",
       effectKey: "blocks.model.elastic_net.param_max_iter_effect",
     },
   ],

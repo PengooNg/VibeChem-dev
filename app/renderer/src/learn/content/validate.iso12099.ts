@@ -68,14 +68,11 @@ const validateIso12099Learn: LearnContent = {
     {
       paramId: "y_column",
       labelKey: "blocks.validate.iso12099.params.y_column",
-      defaultText: '""',
       effectKey: "blocks.validate.iso12099.param_y_column_effect",
     },
     {
       paramId: "alpha",
       labelKey: "blocks.validate.iso12099.params.alpha",
-      defaultText: "0.05",
-      rangeKey: "blocks.validate.iso12099.param_alpha_range",
       effectKey: "blocks.validate.iso12099.param_alpha_effect",
     },
   ],

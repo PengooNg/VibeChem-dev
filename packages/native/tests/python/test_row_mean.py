@@ -103,14 +103,20 @@ def test_worker_exception_reaches_python(n_threads: int) -> None:
 
 def test_fallback_when_extension_hidden() -> None:
     # Hide the compiled module (sys.modules entry None makes its import fail) in a
-    # fresh interpreter, then check the wrapper falls back to the NumPy reference.
+    # fresh interpreter, then check the wrapper falls back to the NumPy reference and
+    # logs WARNING (with traceback) because the compiled extension exists on disk (R77).
     code = (
-        "import sys; sys.modules['vibechem_native._core'] = None\n"
+        "import logging, sys\n"
+        "records = []\n"
+        "class H(logging.Handler):\n"
+        "    def emit(self, r): records.append((r.levelname, r.exc_info is not None))\n"
+        "logging.getLogger('vibechem_native').addHandler(H())\n"
+        "sys.modules['vibechem_native._core'] = None\n"
         "import numpy as np, vibechem_native\n"
         "X = np.array([[1.0, 2.0, 3.0], [4.0, 5.0, 9.0]])\n"
-        "print(vibechem_native.BACKEND, vibechem_native.row_mean(X, n_threads=4).tolist())\n"
+        "print(vibechem_native.BACKEND, vibechem_native.row_mean(X, n_threads=4).tolist(), records)\n"
     )
     proc = subprocess.run(
         [sys.executable, "-c", code], capture_output=True, text=True, check=True, timeout=60
     )
-    assert proc.stdout.strip() == "python [2.0, 6.0]"
+    assert proc.stdout.strip() == "python [2.0, 6.0] [('WARNING', True)]"

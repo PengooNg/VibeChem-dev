@@ -23,13 +23,8 @@ import {
 import { findPeaks, linesInBox, meanSd } from "./spectraStats";
 import { formatValue, tickLabels } from "./units";
 
-/** One colour for every spectrum: viridis at 0.5, semi-transparent so overlaps read as density. */
-const LINE = "rgba(33, 145, 140, 0.55)";
-const DENSITY_RGB = "33, 145, 140";
 /** Selected spectra drawn over everything else. */
 const SELECTED = "rgba(184, 50, 42, 0.9)";
-/** The spectrum under the pointer, and how much of the others the surface colour covers. */
-const ACTIVE = "rgb(33, 145, 140)";
 const VEIL_ALPHA = 0.7;
 /** Points drawn per redraw over all spectra; above it, columns get wider than a pixel. */
 const MAX_POINTS = 600_000;
@@ -110,12 +105,36 @@ function token(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
 
+/** The red/green/blue of the theme's primary colour, for the spectra and their density. */
+function primaryRgb(): [number, number, number] {
+  const value = token("--primary") || "#0f6e7a";
+  const hex = /^#([0-9a-f]{6})$/i.exec(value)?.[1];
+  if (hex !== undefined) {
+    return [
+      parseInt(hex.slice(0, 2), 16),
+      parseInt(hex.slice(2, 4), 16),
+      parseInt(hex.slice(4, 6), 16),
+    ];
+  }
+  const parts =
+    value
+      .match(/[\d.]+/g)
+      ?.slice(0, 3)
+      .map(Number) ?? [];
+  return parts.length === 3 && parts.every(Number.isFinite)
+    ? [parts[0] ?? 15, parts[1] ?? 110, parts[2] ?? 122]
+    : [15, 110, 122];
+}
+
 function pixelRatio(): number {
   return window.devicePixelRatio || 1;
 }
 
 /** Density raster as an offscreen image (columns × bins, top row = highest y), alpha = log count. */
-function rasterImage(preview: Extract<SpectraPreview, { mode: "density" }>): HTMLCanvasElement {
+function rasterImage(
+  preview: Extract<SpectraPreview, { mode: "density" }>,
+  [red, green, blue]: readonly [number, number, number],
+): HTMLCanvasElement {
   const { bins, counts } = preview;
   const columns = preview.x.length;
   let peak = 0;
@@ -127,9 +146,9 @@ function rasterImage(preview: Extract<SpectraPreview, { mode: "density" }>): HTM
       const count = counts[column * bins + bin] ?? 0;
       if (count === 0) continue;
       const at = ((bins - 1 - bin) * columns + column) * 4;
-      image.data[at] = 33;
-      image.data[at + 1] = 145;
-      image.data[at + 2] = 140;
+      image.data[at] = red;
+      image.data[at + 1] = green;
+      image.data[at + 2] = blue;
       image.data[at + 3] = Math.round(255 * Math.log1p(count) * scale);
     }
   }
@@ -207,6 +226,10 @@ export function createSpectraChart(element: HTMLElement, input: ChartInput): Spe
   const border = token("--border");
   const surface = token("--surface");
   const fontFamily = token("--font-ui");
+  const [red, green, blue] = primaryRgb();
+  const lineColour = `rgba(${String(red)}, ${String(green)}, ${String(blue)}, 0.55)`;
+  const activeColour = `rgb(${String(red)}, ${String(green)}, ${String(blue)})`;
+  const densityRgb = `${String(red)}, ${String(green)}, ${String(blue)}`;
   const axis: uPlot.Axis = {
     values: (_u, ticks, _axis, _space, step) => tickLabels(ticks, step),
     stroke: token("--text-muted"),
@@ -252,7 +275,7 @@ export function createSpectraChart(element: HTMLElement, input: ChartInput): Spe
     ctx.translate(-left, -top);
     const colour = selectedLines.includes(active)
       ? SELECTED
-      : (display.lineColours?.[active] ?? ACTIVE);
+      : (display.lineColours?.[active] ?? activeColour);
     ctx.strokeStyle = colour;
     ctx.lineWidth = 2 * pixelRatio();
     ctx.beginPath();
@@ -311,7 +334,7 @@ export function createSpectraChart(element: HTMLElement, input: ChartInput): Spe
         ctx.lineWidth = pixelRatio();
         // Each spectrum has its own stroke: overlaps must add up.
         paths.forEach((path, i) => {
-          ctx.strokeStyle = display.lineColours?.[i] ?? LINE;
+          ctx.strokeStyle = display.lineColours?.[i] ?? lineColour;
           ctx.stroke(path);
         });
       });
@@ -355,10 +378,10 @@ export function createSpectraChart(element: HTMLElement, input: ChartInput): Spe
     series = [
       {},
       { stroke: text, width: 1.5, points: { show: false } },
-      { stroke: `rgba(${DENSITY_RGB}, 0.6)`, width: 1, dash: [4, 3], points: { show: false } },
-      { stroke: `rgba(${DENSITY_RGB}, 0.6)`, width: 1, dash: [4, 3], points: { show: false } },
+      { stroke: `rgba(${densityRgb}, 0.6)`, width: 1, dash: [4, 3], points: { show: false } },
+      { stroke: `rgba(${densityRgb}, 0.6)`, width: 1, dash: [4, 3], points: { show: false } },
     ];
-    bands = [{ series: [3, 2], fill: `rgba(${DENSITY_RGB}, 0.15)` }];
+    bands = [{ series: [3, 2], fill: `rgba(${densityRgb}, 0.15)` }];
     // No finite value at all (`nan`): a unit range keeps the axes drawable.
     full =
       Number.isFinite(preview.yMin) && Number.isFinite(preview.yMax)
@@ -367,7 +390,7 @@ export function createSpectraChart(element: HTMLElement, input: ChartInput): Spe
             yMax: preview.yMax > preview.yMin ? preview.yMax : preview.yMin + 1,
           }
         : { yMin: 0, yMax: 1 };
-    const raster = rasterImage(preview);
+    const raster = rasterImage(preview, [red, green, blue]);
     hooks.drawClear?.push((u) => {
       const { ctx, bbox } = u;
       const left = u.valToPos(preview.x[0] ?? 0, "x", true);

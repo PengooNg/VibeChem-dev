@@ -46,7 +46,7 @@ const ldaLearn: LearnContent = {
       ],
     },
     {
-      tex: String.raw`\boldsymbol{\Sigma} = \frac{1}{n - G}\sum_{g=1}^{G}\sum_{i:\, y_i = g}(\mathbf{x}_i - \boldsymbol{\mu}_g)(\mathbf{x}_i - \boldsymbol{\mu}_g)^{\top}`,
+      tex: String.raw`\boldsymbol{\Sigma} = \frac{1}{n}\sum_{g=1}^{G}\sum_{i:\, y_i = g}(\mathbf{x}_i - \boldsymbol{\mu}_g)(\mathbf{x}_i - \boldsymbol{\mu}_g)^{\top}`,
       display: true,
       symbols: [
         {
@@ -84,15 +84,11 @@ const ldaLearn: LearnContent = {
     {
       paramId: "solver",
       labelKey: "blocks.model.lda.params.solver",
-      defaultText: "svd",
-      rangeKey: "blocks.model.lda.param_solver_range",
       effectKey: "blocks.model.lda.param_solver_effect",
     },
     {
       paramId: "shrinkage",
       labelKey: "blocks.model.lda.params.shrinkage",
-      defaultText: "none",
-      rangeKey: "blocks.model.lda.param_shrinkage_range",
       effectKey: "blocks.model.lda.param_shrinkage_effect",
     },
   ],

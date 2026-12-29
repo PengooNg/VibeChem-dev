@@ -2,8 +2,7 @@
 // app/renderer/src/jobs/format.ts — pure formatting helpers for the Jobs panel and Run HUD (T4.09/T4.09b).
 import type { TFunction } from "i18next";
 
-import { nodeErrorText } from "@/api/errorText";
-import { formatClock } from "@/state/execution";
+import { codedText, nodeErrorText } from "@/api/errorText";
 import type { HudState, JobStatus, NodeError, SystemUsage } from "@/state/run";
 
 const BYTES_PER_GB = 1024 ** 3;
@@ -11,51 +10,46 @@ const BYTES_PER_GB = 1024 ** 3;
 /** Why a run failed: the failed block's reason, else the run's own, which blames no block (R124). */
 export function runFailureText(failure: NodeError, blockFailed: boolean, t: TFunction): string {
   if (blockFailed) return nodeErrorText(failure, t);
-  const fallback = t("run_error.run_failed", {
-    code: failure.code ?? "?",
-    defaultValue: "The run failed ({{code}}).",
-  });
+  const fallback = t("run_error.run_failed");
   return failure.messageKey === null
     ? fallback
-    : t(failure.messageKey, { ...failure.params, defaultValue: fallback });
+    : codedText(failure.messageKey, failure.params, t, { fallback });
 }
 
-/** Pure Run HUD pill text from one HUD state (unit-tested against a recorded event stream). */
-export function pillText(
-  hud: HudState,
-  nodeTitle: string,
-  elapsedS: number,
-  t: TFunction,
-): string | null {
+/** What the progress pill says, one fact; `nodeTitle` is the block it is about, if there is one. */
+export function pillText(hud: HudState, nodeTitle: string | null, t: TFunction): string | null {
   if (hud.kind === "idle") return null;
   if (hud.kind === "running") {
-    const base = t("hud.running", {
-      block: nodeTitle,
-      done: hud.doneNodes.length,
-      total: Math.max(hud.runNodes.length, hud.doneNodes.length),
-      clock: formatClock(elapsedS),
-    });
-    // 0 s is the end of one engine stage, not of the run
+    let base: string;
+    if (nodeTitle === null) base = t("tabs.run.running");
+    else {
+      const total = Math.max(hud.runNodes.length, hud.doneNodes.length);
+      base =
+        total <= 1
+          ? t("hud.running_block", { block: nodeTitle })
+          : t("hud.running", {
+              block: nodeTitle,
+              n: Math.min(hud.doneNodes.length + 1, total),
+              total,
+            });
+    }
+    // 0 s is the end of one engine stage, not of the run.
     return hud.etaS !== null && hud.etaS > 0
       ? `${base} · ${t("jobs.eta", { time: formatSeconds(hud.etaS) })}`
       : base;
   }
-  if (hud.kind === "done") {
-    const count = Math.max(hud.doneNodes.length, hud.runNodes.length);
-    const clock = formatClock(hud.durationS ?? elapsedS);
-    // A run served from the cache names no block; its task count is not a block count (F-14).
-    if (count === 0) return t("hud.done_clock", { clock, defaultValue: "Done · {{clock}}" });
-    return t("hud.done_blocks", {
-      count,
-      clock,
-      defaultValue_one: "Done · {{count}} block · {{clock}}",
-      defaultValue_other: "Done · {{count}} blocks · {{clock}}",
-    });
-  }
+  if (hud.kind === "done") return doneText(hud.durationS, t);
   if (hud.failedNodeId === null && hud.failure !== null) {
     return runFailureText(hud.failure, false, t);
   }
-  return t("hud.stopped_at", { block: nodeTitle });
+  return nodeTitle === null ? t("jobs.status.failed") : t("hud.stopped_at", { block: nodeTitle });
+}
+
+/** "Done in 5 s"; a run that took no time worth a word is just "Done". */
+export function doneText(durationS: number | null, t: TFunction): string {
+  return durationS === null || durationS < 1
+    ? t("hud.done")
+    : t("hud.done_in", { time: formatSeconds(durationS) });
 }
 
 /** Default "CPU cores to use" matching the engine's `default_cores(physical)` (Stage 2.3 / A10). */
@@ -75,20 +69,33 @@ export function jobPercent(status: JobStatus, done: number, total: number): numb
   return status === "succeeded" ? 100 : progressPercent(done, total);
 }
 
-/** Compact seconds formatter for ETA and elapsed duration (e.g. "< 1 s", "41 s", "2m 15s"). */
+/** A duration in words, the two largest units: "< 1 s", "41 s", "2 min 15 s", "1 h 1 min". */
 export function formatSeconds(seconds: number | null | undefined): string {
   if (seconds === null || seconds === undefined || !Number.isFinite(seconds) || seconds < 0) {
     return "—";
   }
   if (seconds > 0 && seconds < 1) return "< 1 s";
   const rounded = Math.round(seconds);
-  if (rounded < 60) return `${String(rounded)} s`;
-  const mins = Math.floor(rounded / 60);
-  const secs = rounded % 60;
-  if (mins < 60) return `${String(mins)}m ${String(secs).padStart(2, "0")}s`;
-  const hours = Math.floor(mins / 60);
-  const remMins = mins % 60;
-  return `${String(hours)}h ${String(remMins).padStart(2, "0")}m`;
+  const [hours, mins, secs] = [
+    Math.floor(rounded / 3600),
+    Math.floor((rounded % 3600) / 60),
+    rounded % 60,
+  ];
+  const parts = [hours > 0 && `${String(hours)} h`, mins > 0 && `${String(mins)} min`];
+  if (hours === 0 && (secs > 0 || mins === 0)) parts.push(`${String(secs)} s`);
+  return parts.filter(Boolean).join(" ");
+}
+
+/** Elapsed run clock with tenths: "00:04.2", "01:02.3"; fixed width (C16). */
+export function formatClock(seconds: number | null | undefined): string {
+  if (seconds === null || seconds === undefined || !Number.isFinite(seconds) || seconds < 0) {
+    return "00:00.0";
+  }
+  const tenths = Math.floor(seconds * 10 + 1e-6);
+  const mins = Math.floor(tenths / 600);
+  const secs = Math.floor((tenths % 600) / 10);
+  const rest = tenths % 10;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}.${String(rest)}`;
 }
 
 /** Clamp percentage to [0, 100] and return an integer display value. */
@@ -113,39 +120,31 @@ export function ramPercent(usedBytes: number, totalBytes: number): number {
   return clampPercent((usedBytes / totalBytes) * 100);
 }
 
-/** What the machine uses now, one line per part (the chip's popover). */
-export function usageLines(usage: SystemUsage | null, t: TFunction): string[] {
-  if (usage === null) return [t("meter.waiting")];
-  const cpuPct = clampPercent(usage.cpu_percent);
-  const parts: string[] = [
-    t("meter.tip_cpu", {
-      percent: cpuPct,
-      used: usage.cores_used,
-      total: usage.cores_total,
-    }),
-    t("meter.tip_ram", {
-      used: formatGb(usage.ram_used_bytes),
-      total: formatGb(usage.ram_total_bytes),
-    }),
+/** What the computer uses now, one row per part. */
+export function usageRows(usage: SystemUsage, t: TFunction): { label: string; value: string }[] {
+  return [
+    {
+      label: t("meter.cpu"),
+      value: t("meter.cpu_value", {
+        percent: clampPercent(usage.cpu_percent),
+        used: usage.cores_used,
+        total: usage.cores_total,
+      }),
+    },
+    {
+      label: t("meter.ram"),
+      value: t("meter.ram_value", {
+        used: formatGb(usage.ram_used_bytes),
+        total: formatGb(usage.ram_total_bytes),
+      }),
+    },
+    ...usage.gpus.map((gpu) => ({
+      label: gpu.name,
+      value: t("meter.gpu_value", {
+        percent: clampPercent(gpu.util_percent),
+        used: formatGb(gpu.mem_used_bytes),
+        total: formatGb(gpu.mem_total_bytes),
+      }),
+    })),
   ];
-  if (usage.gpus.length === 0) {
-    parts.push(t("meter.no_gpu"));
-  } else {
-    for (const gpu of usage.gpus) {
-      parts.push(
-        t("meter.tip_gpu", {
-          name: gpu.name,
-          percent: clampPercent(gpu.util_percent),
-          used: formatGb(gpu.mem_used_bytes),
-          total: formatGb(gpu.mem_total_bytes),
-        }),
-      );
-    }
-  }
-  return parts;
-}
-
-/** Build the hover label for the resource meter (TASKS.md T4.09c). */
-export function formatUsageTooltip(usage: SystemUsage | null, t: TFunction): string {
-  return usageLines(usage, t).join(" · ");
 }

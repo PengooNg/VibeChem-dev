@@ -4,15 +4,16 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Button } from "@/ui/Button";
 import { cn } from "@/ui/utils";
 
+import { ChartReadout } from "./ChartReadout";
 import { applyView, type ChartView, type PlotArea, readView } from "./chartView";
 import type { ExplorationChart as ChartHandle, ExplorationChartSpec } from "./explorationCharts";
 import { colourCount, legendFont } from "./figureStyle";
 import { paletteColour, rebuildChart, registerThemeRedraw } from "./palette";
-import { FitHeightButton, LockViewButton, ResetZoomButton } from "./PlotButtons";
+import { SelectionBar, ViewButtons } from "./PlotButtons";
 import { PlotRangeSlider } from "./PlotRangeSlider";
+import type { ReadoutData } from "./readout";
 import { usePlotSelection } from "./selectedRows";
 import { formatValue } from "./units";
 import { useLockView } from "./useLockView";
@@ -24,6 +25,7 @@ const LONG_AXIS_GROUPS = 8;
 /** The line a range slider shows in small, when the plot has a long enough axis for one. */
 function sliderOverview(spec: ExplorationChartSpec) {
   if (spec.points !== undefined && spec.kind !== "line") return undefined;
+  if (spec.kind === "roc_curve") return undefined; // read as a whole, from 0 to 1
   const line = spec.lines?.[0] ?? spec;
   if (spec.categories !== undefined) {
     return spec.categories.length > LONG_AXIS_GROUPS ? line : undefined;
@@ -73,17 +75,28 @@ export function ExplorationChart({ spec }: { spec: ExplorationChartSpec }) {
   const container = useRef<HTMLDivElement>(null);
   const chart = useRef<ChartHandle | null>(null);
   const before = useRef<{ axes: string; view: ChartView } | null>(null);
-  const [readout, setReadout] = useState<string | null>(null);
+  const [readout, setReadout] = useState<ReadoutData | null>(null);
   const [area, setArea] = useState<PlotArea | null>(null);
   const [failed, setFailed] = useState(false);
   const { locked, toggle, isLocked } = useLockView(chart);
   const summaryId = useId();
+  const down = useRef<{ x: number; y: number } | null>(null);
 
   const selection = usePlotSelection();
   const selectable =
     selection !== null && spec.points?.some((point) => Number.isInteger(point.row)) === true;
   // The chart gets the selection without being built again.
   const latest = useRef(selection);
+  const toggleRow = (row: number) => {
+    const active = latest.current;
+    if (active === null) return;
+    const rows = active.rows;
+    active.select(
+      rows.includes(row)
+        ? rows.filter((other) => other !== row)
+        : [...rows, row].sort((a, b) => a - b),
+    );
+  };
   useEffect(() => {
     latest.current = selection;
     chart.current?.setSelected(selection?.rows ?? []);
@@ -113,7 +126,10 @@ export function ExplorationChart({ spec }: { spec: ExplorationChartSpec }) {
               selected: latest.current?.rows ?? [],
               onBrush: selectable
                 ? (rows) => {
-                    latest.current?.select(rows);
+                    const current = latest.current?.rows ?? [];
+                    latest.current?.select(
+                      [...new Set([...current, ...rows])].sort((a, b) => a - b),
+                    );
                   }
                 : undefined,
             },
@@ -161,18 +177,21 @@ export function ExplorationChart({ spec }: { spec: ExplorationChartSpec }) {
 
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-        <LockViewButton locked={locked} onToggle={toggle} />
-        <FitHeightButton locked={locked} onClick={() => chart.current?.fitHeight()} />
-        <ResetZoomButton locked={locked} onClick={() => chart.current?.reset()} />
+      <div className="flex min-w-0 items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <ChartReadout
+            readout={readout}
+            values={spec.readouts[0]?.values.length}
+            hint={t("plots.viewer.hover_hint")}
+          />
+        </div>
+        <ViewButtons
+          locked={locked}
+          onLock={toggle}
+          onFitHeight={() => chart.current?.fitHeight()}
+          onReset={() => chart.current?.reset()}
+        />
       </div>
-      {/* Two lines are always kept, and the text never widens the panel: the plot must not move. */}
-      <p
-        aria-live="polite"
-        className="text-muted-foreground line-clamp-2 min-h-[2lh] w-0 min-w-full font-mono text-xs break-words tabular-nums"
-      >
-        {readout ?? t("plots.exploration.hover_hint")}
-      </p>
       {legendPosition === "top" && <Legend spec={spec} />}
       {failed ? (
         <p role="alert" className="text-state-error text-xs">
@@ -184,13 +203,41 @@ export function ExplorationChart({ spec }: { spec: ExplorationChartSpec }) {
             <div
               ref={container}
               role="img"
+              tabIndex={0}
               aria-label={spec.title}
               aria-describedby={summaryId}
               data-plot-kind={spec.kind}
               data-x-label={spec.xLabel}
               data-y-label={spec.yLabel}
               data-point-count={points}
-              className="bg-surface h-[clamp(16rem,32vh,26rem)] w-full min-w-0 overflow-hidden rounded-md border"
+              className="bg-surface focus-visible:outline-focus h-[clamp(16rem,32vh,26rem)] w-full min-w-0 overflow-hidden rounded-md border focus-visible:outline-2 focus-visible:outline-offset-2"
+              onPointerDown={(event) => {
+                if (event.button !== 0) return;
+                down.current = { x: event.clientX, y: event.clientY };
+              }}
+              onClick={(event) => {
+                if (!selectable || event.button !== 0) return;
+                const start = down.current;
+                down.current = null;
+                if (
+                  start !== null &&
+                  Math.hypot(event.clientX - start.x, event.clientY - start.y) > 4
+                ) {
+                  return;
+                }
+                const rect = event.currentTarget.getBoundingClientRect();
+                const row = chart.current?.rowAt({
+                  x: event.clientX - rect.left,
+                  y: event.clientY - rect.top,
+                });
+                if (row !== null && row !== undefined) toggleRow(row);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Escape" && selection !== null) {
+                  event.stopPropagation();
+                  selection.select([]);
+                }
+              }}
             />
             {overview !== undefined && (
               <PlotRangeSlider
@@ -218,21 +265,13 @@ export function ExplorationChart({ spec }: { spec: ExplorationChartSpec }) {
       )}
       {legendPosition === "bottom" && <Legend spec={spec} />}
       {selectable && (
-        <div className="text-muted-foreground flex flex-wrap items-center gap-2 text-xs">
-          <span className="font-mono tabular-nums">
-            {t("plots.viewer.selected_count", { count: selection.rows.length })}
-          </span>
-          <Button
-            className="px-2 text-xs"
-            disabled={selection.rows.length === 0}
-            onClick={() => {
-              selection.select([]);
-            }}
-          >
-            {t("plots.viewer.clear_selection")}
-          </Button>
-          {t("plots.view.brush_hint", { defaultValue: "Shift+drag on the plot to select." })}
-        </div>
+        <SelectionBar
+          count={selection.rows.length}
+          onClear={() => {
+            selection.select([]);
+          }}
+          hint={t("plots.view.brush_hint", { defaultValue: "Shift+drag on the plot to select." })}
+        />
       )}
       <p id={summaryId} className="sr-only">
         {spec.summary}

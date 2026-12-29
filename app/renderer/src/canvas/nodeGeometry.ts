@@ -12,10 +12,19 @@ export const ARC_GAP = 6;
 export const DOT_RADIUS = 3.9;
 /** Distance along the arc between neighbouring dots. */
 export const DOT_STEP = 14;
-/** Width of an arc's grab zone on screen, at every zoom (U01). */
+/** Width of an arc's grab zone on screen (U01), as far as `ARC_HIT_MAX` allows. */
 const ARC_HIT = 24;
+/**
+ * Widest grab zone, canvas px: tidied blocks stand 80 px apart (`ranksep` of autoLayout.ts), so the
+ * zones of two neighbours leave the wire between them free, whatever the zoom.
+ */
+const ARC_HIT_MAX = 38;
+/** Height of a port's grab zone on screen, as far as its neighbours allow. */
+const PORT_HIT = 16;
 /** How far that zone reaches over the card; the rest lies outside, so the card stays draggable. */
 const HIT_INSET = 6;
+/** How far a zone may reach above or below the card: half the space between rows (autoLayout.ts). */
+const HIT_REACH = 24;
 /** Dots stay this close to the arc's middle, in arc lengths: u is inside [0.12, 0.88]. */
 const SLOT_REACH = 0.38;
 /** Part of each wire end that is not clickable: the dot there starts a new wire. */
@@ -115,21 +124,48 @@ export function portSlots(wired: number, free: number, h = CARD_HEIGHT): number[
 
 /**
  * The grab zone of each port of a side, for port heights `ys`: together they cover the whole arc
- * and meet half-way between neighbours, so any point of the arc belongs to its nearest port. They
- * are ≥ 24 px wide on screen at every zoom down to 25 %.
+ * and never overlap. They are 24 px wide and 16 px high on screen while there is room: neither
+ * reaches into the next block, nor over the dot of the next port.
  */
 export function hitZones(side: ArcSide, ys: readonly number[], scale: number): Rect[] {
   const clamped = Math.min(1, Math.max(scale, 0.25));
-  const width = ARC_HIT / clamped;
-  const minHeight = 16 / clamped;
+  const width = Math.min(ARC_HIT / clamped, ARC_HIT_MAX);
+  const minHeight = PORT_HIT / clamped;
   const sorted = [...ys].sort((a, b) => a - b);
+  // Neighbours meet half-way, so stacked ports never steal each other's dot at low zoom.
+  const borders = sorted.slice(1).map((y, i) => ((sorted[i] ?? y) + y) / 2);
+  if (sorted.length > 2) {
+    // A port between two others cannot grow outwards: the outer ones, which can, give way to it, up
+    // to their own dot and as long as they keep their height.
+    const giveWay = (half: number, outer: number, inner: number) => {
+      const kept = minHeight - HIT_REACH;
+      return Math.min(
+        half,
+        Math.max(outer + DOT_RADIUS, inner - minHeight / 2, kept <= half ? kept : -HIT_REACH),
+      );
+    };
+    const last = borders.length - 1;
+    const [first = 0, second = 0] = sorted;
+    const [beforeLast = 0, bottom = 0] = sorted.slice(-2);
+    borders[0] = giveWay(borders[0] ?? 0, first, second);
+    borders[last] =
+      CARD_HEIGHT -
+      giveWay(CARD_HEIGHT - (borders[last] ?? 0), CARD_HEIGHT - bottom, CARD_HEIGHT - beforeLast);
+  }
   return ys.map((y) => {
     const i = sorted.indexOf(y);
-    const [above, below] = [sorted[i - 1], sorted[i + 1]];
-    // Meet half-way between neighbours so stacked ports never steal each other's dot at low zoom;
-    // extend only the outer edges to keep the outer hit height >= 16 screen px.
-    const top = above === undefined ? Math.min(0, y - minHeight / 2) : (above + y) / 2;
-    const bottom = below === undefined ? Math.max(CARD_HEIGHT, y + minHeight / 2) : (below + y) / 2;
+    const [above, below] = [borders[i - 1], borders[i]];
+    // The outer edges reach out as far as the space between two rows of blocks allows.
+    const inner = { top: above ?? y, bottom: below ?? y };
+    const one = sorted.length === 1 ? 2 : 1; // a lone port grows to both sides alike
+    const top =
+      above === undefined
+        ? Math.min(0, Math.max(-HIT_REACH, inner.bottom - minHeight / one))
+        : inner.top;
+    const bottom =
+      below === undefined
+        ? Math.max(CARD_HEIGHT, Math.min(CARD_HEIGHT + HIT_REACH, inner.top + minHeight / one))
+        : inner.bottom;
     return {
       left: side === "left" ? HIT_INSET - width : CARD_WIDTH - HIT_INSET,
       top,
@@ -183,5 +219,9 @@ export function orderConnectedPorts(
     heights.set(port, [...(heights.get(port) ?? []), y]);
   }
   const mean = (ys: readonly number[]) => ys.reduce((a, b) => a + b, 0) / ys.length;
-  return [...heights].sort(([, a], [, b]) => mean(a) - mean(b)).map(([port]) => port);
+  // Equal heights, such as two wires from one block, go by name: the dots must not swap places
+  // when a wire is drawn again.
+  return [...heights]
+    .sort(([p, a], [q, b]) => mean(a) - mean(b) || (p < q ? -1 : 1))
+    .map(([port]) => port);
 }

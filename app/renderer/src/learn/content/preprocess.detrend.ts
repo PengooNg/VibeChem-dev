@@ -30,8 +30,6 @@ const detrendLearn: LearnContent = {
     {
       paramId: "degree",
       labelKey: "blocks.preprocess.detrend.params.degree",
-      defaultText: "2",
-      rangeKey: "blocks.preprocess.detrend.param_degree_range",
       effectKey: "blocks.preprocess.detrend.param_degree_effect",
     },
   ],

@@ -10,6 +10,7 @@ imports, otherwise ``"python"`` and every kernel runs its NumPy reference
 import logging
 import operator
 import os
+from pathlib import Path
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -18,11 +19,28 @@ from vibechem_native._reference import row_mean_reference
 
 logger = logging.getLogger(__name__)
 
+
+def _extension_on_disk() -> bool:
+    for entry in __path__:
+        directory = Path(entry)
+        if any(directory.glob("_core*.pyd")) or any(directory.glob("_core*.so")):
+            return True
+    return False
+
+
 try:
     from vibechem_native import _core
-except ImportError as exc:  # extension not built, or hidden on purpose
+except (ImportError, OSError) as exc:  # extension not built, hidden, or ABI/DLL broken
     _core = None
-    logger.info("vibechem_native extension unavailable, using NumPy fallback: %s", exc)
+    if _extension_on_disk():
+        logger.warning(
+            "vibechem_native extension exists on disk but failed to import; "
+            "using NumPy fallback: %s",
+            exc,
+            exc_info=True,
+        )
+    else:
+        logger.info("vibechem_native extension unavailable, using NumPy fallback: %s", exc)
 
 BACKEND = "python" if _core is None else "native"
 

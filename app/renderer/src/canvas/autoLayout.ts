@@ -4,47 +4,62 @@
 import dagre from "@dagrejs/dagre";
 import type { Edge, XYPosition } from "@xyflow/react";
 
-import type { Group, PipelineNode } from "@/state/pipeline";
+import type { PipelineNode } from "@/state/pipeline";
 
 /** Block size used before React Flow has measured it (Stage 4 card: 112 × 58 px). */
 const FALLBACK = { width: 112, height: 58 };
 const LAYOUT = { rankdir: "LR", nodesep: 48, ranksep: 80, marginx: 40, marginy: 40 } as const;
 
-/** New top-left positions for every node, keyed by node id. */
+/** An outermost executable group: one box, whose blocks keep their places in it. */
+export interface LayoutBox {
+  id: string;
+  width: number;
+  height: number;
+  /** The top-left corner of each block, from the corner of the box. */
+  places: Readonly<Record<string, XYPosition>>;
+}
+
+/** New top-left positions for every node and every box, keyed by id. */
 export function autoLayout(
   nodes: readonly PipelineNode[],
   edges: readonly Edge[],
-  groups?: readonly Group[],
+  boxes: readonly LayoutBox[] = [],
 ): Record<string, XYPosition> {
-  void groups; // groups do not change the DAG ranks of their member blocks
-  if (nodes.length === 0) return {};
+  if (nodes.length === 0 && boxes.length === 0) return {};
+  const boxOf = new Map(boxes.flatMap((b) => Object.keys(b.places).map((id) => [id, b.id])));
+  const units = [
+    ...nodes
+      .filter((n) => !boxOf.has(n.id))
+      .map((n) => ({
+        id: n.id,
+        width: n.measured?.width ?? FALLBACK.width,
+        height: n.measured?.height ?? FALLBACK.height,
+      })),
+    ...boxes,
+  ];
   const graph = new dagre.graphlib.Graph();
   graph.setGraph({ ...LAYOUT });
   graph.setDefaultEdgeLabel(() => ({}));
   const sizes = new Map<string, { width: number; height: number }>();
-  for (const node of nodes) {
-    const size = {
-      width: node.measured?.width ?? FALLBACK.width,
-      height: node.measured?.height ?? FALLBACK.height,
-    };
-    sizes.set(node.id, size);
-    graph.setNode(node.id, size);
+  for (const { id, width, height } of units) {
+    sizes.set(id, { width, height });
+    graph.setNode(id, { width, height });
   }
   for (const edge of edges) {
-    if (sizes.has(edge.source) && sizes.has(edge.target)) {
-      graph.setEdge(edge.source, edge.target);
-    }
+    const source = boxOf.get(edge.source) ?? edge.source;
+    const target = boxOf.get(edge.target) ?? edge.target;
+    if (source !== target && sizes.has(source) && sizes.has(target)) graph.setEdge(source, target);
   }
   dagre.layout(graph);
   const out: Record<string, XYPosition> = {};
-  for (const node of nodes) {
-    const size = sizes.get(node.id) ?? FALLBACK;
-    const at = graph.node(node.id) as { x: number; y: number };
+  for (const { id, width, height } of units) {
+    const at = graph.node(id) as { x: number; y: number };
     // Dagre gives the centre; React Flow positions the top-left corner.
-    out[node.id] = {
-      x: Math.round(at.x - size.width / 2),
-      y: Math.round(at.y - size.height / 2),
-    };
+    out[id] = { x: Math.round(at.x - width / 2), y: Math.round(at.y - height / 2) };
+  }
+  for (const { id, places } of boxes) {
+    const { x, y } = out[id] ?? { x: 0, y: 0 };
+    for (const [leaf, at] of Object.entries(places)) out[leaf] = { x: x + at.x, y: y + at.y };
   }
   return out;
 }

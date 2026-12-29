@@ -12,28 +12,28 @@ PLS (Partial least squares),偏最小二乘回归 (PLS),PLS（部分最小二乗
 PCR (Principal component regression),主成分回归 (PCR),PCR（主成分回帰）,PCR (hồi quy thành phần chính),VibeChem METHODS.md,draft,Regression on PCA scores
 PCA (Principal component analysis),主成分分析 (PCA),PCA（主成分分析）,PCA (phân tích thành phần chính),VibeChem METHODS.md,draft,Unsupervised projection
 SNV (Standard normal variate),标准正态变量变换 (SNV),SNV（標準正規変量）,SNV (biến chuẩn hóa chuẩn tắc),VibeChem METHODS.md,draft,Per-spectrum centring and unit-variance scaling
-MSC (Multiplicative scatter correction),多元散射校正 (MSC),MSC（乗法散乱補正）,MSC (hiệu chỉnh tán xạ nhân),VibeChem METHODS.md,draft,Fit each spectrum to a reference spectrum
-Savitzky–Golay,Savitzky–Golay 滤波求导,Savitzky–Golay,Savitzky–Golay,VibeChem METHODS.md,draft,Proper name kept across locales
+MSC (Multiplicative scatter correction),多元散射校正 (MSC),MSC（乗法的散乱補正）,MSC (hiệu chỉnh tán xạ nhân),VibeChem METHODS.md,draft,Fit each spectrum to a reference spectrum
+Savitzky–Golay,Savitzky–Golay,Savitzky–Golay,Savitzky–Golay,VibeChem METHODS.md,draft,Proper name kept across locales
 Baseline,基线,ベースライン,Đường nền,VibeChem METHODS.md,draft,Smooth background under a spectrum
 Test set,测试集,テストセット,Tập kiểm tra,VibeChem METHODS.md,draft,Held-out samples used only for final judging
 Permutation test,置换检验,置換検定,Kiểm định hoán vị,VibeChem METHODS.md,draft,Y-randomisation significance test
 Leverage,杠杆值,レバレッジ,Đòn bẩy,VibeChem METHODS.md,draft,Influence of a sample in PCA score space
-Hotelling T²,霍特林 T² (Hotelling T²),Hotelling T²（ホテリング T²）,Hotelling T²,VibeChem METHODS.md,draft,Model-distance limit for PCA scores
+Hotelling T²,Hotelling T²,Hotelling T²（ホテリング T²）,T² Hotelling,VibeChem METHODS.md,draft,Model-distance limit for PCA scores
 Q residuals,Q 残差,Q 残差,Phần dư Q,VibeChem METHODS.md,draft,Sum of squared residuals orthogonal to the PCA model
 RMSECV,交叉验证均方根误差 (RMSECV),RMSECV,RMSECV,VibeChem METHODS.md,draft,Keep RMSECV in all locales and explain in tooltips
 RMSEP,预测均方根误差 (RMSEP),RMSEP,RMSEP,VibeChem METHODS.md,draft,Keep RMSEP in all locales and explain in tooltips
 R²,决定系数 (R²),R²（決定係数）,R²,VibeChem METHODS.md,draft,Coefficient of determination
-Outlier,异常样本,外れ値,Mẫu ngoại lai,VibeChem METHODS.md,draft,Sample flagged by T² or Q diagnostics
+Outlier,异常样品,外れ値,Mẫu ngoại lai,VibeChem METHODS.md,draft,Sample flagged by T² or Q diagnostics
 Replicate,重复测定,反復測定,Mẫu lặp,VibeChem METHODS.md,draft,Repeated measurements of one sample
-Fold,折,分割（フォールド）,Fold,VibeChem METHODS.md,draft,One cross-validation split; keep Fold in VI
-Calibration,校正,校正,Hiệu chuẩn,VibeChem METHODS.md,draft,Model fitting from reference values
+Fold,折,フォールド,Fold,VibeChem METHODS.md,draft,One cross-validation split; keep Fold in VI
+Calibration,校正,検量,Hiệu chuẩn,VibeChem METHODS.md,draft,Model fitting from reference values
 Prediction,预测,予測,Dự đoán,VibeChem METHODS.md,draft,Output for new spectra
 Preprocessing,预处理,前処理,Tiền xử lý,VibeChem METHODS.md,draft,Signal correction before modelling
 Derivative,导数,微分,Đạo hàm,VibeChem METHODS.md,draft,Often paired with Savitzky–Golay smoothing
 Smoothing,平滑,平滑化,Làm trơn,VibeChem METHODS.md,draft,Gaussian moving-average or median filtering
 Mean centring,均值中心化,平均中心化,Trừ trung bình,VibeChem METHODS.md,draft,Subtract the training mean
-Autoscale,自动缩放,オートスケーリング,Chuẩn hóa thang đo,VibeChem METHODS.md,draft,Centre and divide by standard deviation
-Pareto scaling,Pareto 缩放,パレートスケーリング,Chuẩn hóa Pareto,VibeChem METHODS.md,draft,Divide by the square root of the standard deviation
+Autoscale,自标度化,オートスケーリング,Chuẩn hóa thang đo,VibeChem METHODS.md,draft,Centre and divide by standard deviation
+Pareto scaling,Pareto 标度化,パレートスケーリング,Chuẩn hóa Pareto,VibeChem METHODS.md,draft,Divide by the square root of the standard deviation
 Standard deviation,标准差,標準偏差,Độ lệch chuẩn,VibeChem METHODS.md,draft,Sample or population ddof is explicit in blocks
 Variance,方差,分散,Phương sai,VibeChem METHODS.md,draft,-
 Training set,训练集,訓練セット,Tập huấn luyện,VibeChem METHODS.md,draft,Only rows fitted steps may learn from
@@ -41,17 +41,17 @@ Validation set,验证集,検証セット,Tập kiểm định,VibeChem METHODS.m
 Kennard–Stone split,Kennard–Stone 划分,Kennard–Stone 分割,Chia Kennard–Stone,VibeChem METHODS.md,draft,Even coverage of spectral space
 SPXY split,SPXY 划分,SPXY 分割,Chia SPXY,VibeChem METHODS.md,draft,Joint X-Y distance split
 Grid search,网格搜索,グリッドサーチ,Tìm kiếm lưới,VibeChem METHODS.md,draft,Cross-validated preprocessing or parameter search
-Bias,偏差,バイアス,Độ lệch,VibeChem METHODS.md,draft,Mean signed prediction error
+Bias,偏差,バイアス,Độ chệch,VibeChem METHODS.md,draft,Mean signed prediction error
 Slope,斜率,傾き,Độ dốc,VibeChem METHODS.md,draft,ISO 12099 reference-on-prediction slope
 Intercept,截距,切片,Hệ số chặn,VibeChem METHODS.md,draft,Regression constant term
-SEP,预测标准误差 (SEP),SEP（予測標準誤差）,SEP (sai số dự đoán chuẩn),VibeChem METHODS.md,draft,Standard error of prediction
+SEP,预测标准误差 (SEP),SEP（予測標準誤差）,SEP (sai số chuẩn của dự đoán),VibeChem METHODS.md,draft,Standard error of prediction
 RPD,相对分析误差 (RPD),RPD（相対分析誤差）,RPD (tỷ số sai lệch dự đoán),VibeChem METHODS.md,draft,Ratio of reference standard deviation to prediction error
-Scores,得分 (Scores),スコア,Điểm (scores),VibeChem METHODS.md,draft,Sample coordinates in a PCA or PLS model
-Loadings,载荷 (Loadings),ローディング,Hệ số tải (loadings),VibeChem METHODS.md,draft,Variable weights per component
+Scores,得分,スコア,Điểm số (scores),VibeChem METHODS.md,draft,Sample coordinates in a PCA or PLS model
+Loadings,载荷,ローディング,Hệ số tải (loadings),VibeChem METHODS.md,draft,Variable weights per component
 Principal component,主成分,主成分,Thành phần chính,VibeChem METHODS.md,draft,PCA or PCR direction of maximum variance
-VIP,变量投影重要性 (VIP),VIP（変数重要度）,VIP (tầm quan trọng biến trong chiếu),VibeChem METHODS.md,draft,Variable importance in projection from a PLS model
-Selectivity ratio,选择性比,選択比,Tỷ số chọn lọc,VibeChem METHODS.md,draft,Target-projection selectivity ratio
-Jackknife,刀切法 (Jackknife),ジャックナイフ,Jackknife,VibeChem METHODS.md,draft,Cross-validated coefficient uncertainty test
+VIP,变量投影重要性 (VIP),VIP（変数重要度）,VIP (tầm quan trọng của biến trong phép chiếu),VibeChem METHODS.md,draft,Variable importance in projection from a PLS model
+Selectivity ratio,选择性比率,選択比,Tỷ số chọn lọc,VibeChem METHODS.md,draft,Target-projection selectivity ratio
+Jackknife,刀切法,ジャックナイフ,Jackknife,VibeChem METHODS.md,draft,Cross-validated coefficient uncertainty test
 kNN (k-nearest neighbours),k 近邻 (kNN),k 近傍法（kNN）,kNN (k lân cận gần nhất),VibeChem METHODS.md,draft,Distance-based classifier
 SIMCA,SIMCA,SIMCA,SIMCA,VibeChem METHODS.md,draft,Soft independent modelling of class analogy
 LDA (Linear discriminant analysis),线性判别分析 (LDA),線形判別分析（LDA）,LDA (phân tích phân biệt tuyến tính),VibeChem METHODS.md,draft,Linear class boundaries

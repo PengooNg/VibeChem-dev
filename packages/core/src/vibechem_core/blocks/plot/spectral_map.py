@@ -100,7 +100,7 @@ def _pixels(
 
 class SpectralMapPlot(Block):
     block_id = "plot.spectral_map"
-    version = "1.0.0"
+    version = "1.0.1"  # areas leave out the gap of a cut
     icon = "glyph-plot-spectral-map"
     references = ("virtanen2020scipy",)
     fitted = False

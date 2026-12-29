@@ -14,6 +14,7 @@ Reviewer:       Quan
 
 Row selection lists sample_ids, values of a Factor (``filter_column``), or both, all
 comma-separated; ``row_mode`` applies to each list and a row stays when both keep it.
+``drop_missing_y`` also leaves out every row with a missing value in any Y column.
 Kept rows stay in input order
 with their ``row_index``, groups, y, classes and metadata. Column selection
 keeps (or drops) the axis points inside the given ranges, in axis order. The
@@ -28,10 +29,16 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from vibechem_core.block import BLOCK_PARAM_INVALID, Block, Param, port
+from vibechem_core.block import (
+    BLOCK_INPUT_REQUIREMENT_MISSING,
+    BLOCK_PARAM_INVALID,
+    Block,
+    Param,
+    port,
+)
 from vibechem_core.blocks.split import REPLICATE_COLUMNS, metadata_label
 from vibechem_core.data import Axis, SpectralDataset
-from vibechem_core.errors import ParamError
+from vibechem_core.errors import BlockInputError, ParamError
 
 # ``filter_column`` items for the Replicate and the class (a metadata column of that name wins)
 _GROUP_NAMES = (*REPLICATE_COLUMNS, "Replicate", "group", "group_id")
@@ -51,6 +58,7 @@ class SelectParams:
     row_sample_ids: str = Param("", essential=True, preview=True)
     filter_column: str = Param("", essential=True, control="column_picker", preview=True)
     filter_values: str = Param("", essential=True, preview=True)
+    drop_missing_y: bool = Param(False, essential=True, preview=True)
     column_mode: str = Param(
         "all",
         choices=("all", "include", "exclude"),
@@ -122,6 +130,7 @@ def _factor_labels(spectra: SpectralDataset, filter_column: str) -> list[str]:
 class Select(Block):
     block_id = "data.select"
     version = "1.1.0"  # Factor filter
+    results_version = "1.0.0"  # 1.1.0 added the Factor filter
     icon = "glyph-select"
     fitted = False
     inputs = (port("spectra", "Spectra"),)
@@ -154,7 +163,20 @@ class Select(Block):
                 raise _invalid("filter_values")
             filtered = f"filter={params.filter_column}: {params.filter_values}, "
 
-        # Step 3: mark the axis points inside a range (parse_params sorted every pair)
+        # Step 3: of those rows, drop the ones with a missing value in any Y column
+        if params.drop_missing_y:
+            if spectra.y is None:
+                raise BlockInputError(
+                    BLOCK_INPUT_REQUIREMENT_MISSING, {"port_id": "spectra", "requirement": "y"}
+                )
+            missing = np.isnan(spectra.y).any(axis=1)
+            before = len(keep_rows)
+            keep_rows = [i for i in keep_rows if not missing[i]]
+            if not keep_rows:
+                raise _invalid("drop_missing_y")
+            filtered += f"missing_y={before - len(keep_rows)}, "
+
+        # Step 4: mark the axis points inside a range (parse_params sorted every pair)
         lam = spectra.axis.values
         if params.column_mode == "all":
             keep_cols = np.ones(lam.size, dtype=bool)
@@ -165,7 +187,7 @@ class Select(Block):
         if not keep_cols.any():
             raise _invalid("column_ranges")
 
-        # Step 4: subset the rows (row_index travels with them), then the columns;
+        # Step 5: subset the rows (row_index travels with them), then the columns;
         # the reason is logged in the history entry
         out = spectra.subset(keep_rows)
         axis = Axis(lam[keep_cols], spectra.axis.unit)

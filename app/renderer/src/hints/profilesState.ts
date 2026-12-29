@@ -75,7 +75,9 @@ export interface ProfilesBridge {
   switchTo(id: string | null): Promise<ProfileList>;
   update(id: string, patch: Partial<ProfileSettings>): Promise<unknown>;
   remove(id: string): Promise<ProfileList>;
-  /** The main process asks where to save the file. */
+  /** The main process keeps a renamed profile under a new id. */
+  rename?(id: string, name: string): Promise<ProfileList>;
+  /** The main process asks where to save the file; `false` when the user cancels. */
   exportProfile(id: string): Promise<unknown>;
   /** The main process asks for the file; `null` when the user cancels. */
   importProfile(): Promise<ProfileList | null>;

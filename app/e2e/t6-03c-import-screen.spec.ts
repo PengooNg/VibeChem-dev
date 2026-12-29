@@ -56,8 +56,8 @@ test("import two JCAMP files together, merge metadata CSV, delete Dataset block 
     await window.getByRole("main").getByRole("button", { name: "Import data" }).click();
     const panel = window.getByRole("dialog", { name: "Import data" });
     await expect(panel).toBeVisible({ timeout: 30_000 });
-    await expect(panel.getByText(/^2 samples × /)).toBeVisible();
-    await panel.getByRole("button", { name: "Import", exact: true }).click();
+    await expect(panel.getByText(/^2 samples, /)).toBeVisible();
+    await panel.getByRole("button", { name: /^Import/ }).click();
     await expect(panel).toBeHidden({ timeout: 30_000 });
     await expect(window.locator(".react-flow__node")).toHaveCount(1);
 
@@ -69,10 +69,10 @@ test("import two JCAMP files together, merge metadata CSV, delete Dataset block 
     await expect(datasetSelect).toBeVisible({ timeout: 30_000 });
     const importedDatasetId = await datasetSelect.inputValue();
     expect(importedDatasetId).not.toBe("");
-    await settings.getByRole("button", { name: "Merge metadata…" }).click();
-    await expect(settings.getByLabel("Sample ID column")).toBeVisible({ timeout: 30_000 });
-    await settings.getByRole("button", { name: "Merge", exact: true }).click();
-    await expect(settings.getByText(/Metadata merged|unmatched/)).toBeVisible({ timeout: 30_000 });
+    await settings.getByRole("button", { name: "Add metadata from a file…" }).click();
+    await expect(settings.getByLabel("Match samples by")).toBeVisible({ timeout: 30_000 });
+    await settings.getByRole("button", { name: "Add metadata", exact: true }).click();
+    await expect(settings.getByText(/^Metadata added/)).toBeVisible({ timeout: 30_000 });
     const mergedDatasetId = await datasetSelect.inputValue();
     expect(mergedDatasetId).not.toBe(importedDatasetId);
 
@@ -119,6 +119,6 @@ test("import two JCAMP files together, merge metadata CSV, delete Dataset block 
     await window.getByRole("main").getByRole("button", { name: "Import data" }).click();
     // The window stays open and says why the file cannot be read.
     await expect(panel.getByRole("alert")).toBeVisible({ timeout: 30_000 });
-    await expect(panel.getByRole("button", { name: "Import", exact: true })).toBeDisabled();
+    await expect(panel.getByRole("button", { name: /^Import/ })).toBeDisabled();
   });
 });

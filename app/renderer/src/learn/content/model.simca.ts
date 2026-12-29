@@ -204,22 +204,16 @@ const simcaLearn: LearnContent = {
     {
       paramId: "n_components",
       labelKey: "blocks.model.simca.params.n_components",
-      defaultText: "3",
-      rangeKey: "blocks.model.simca.param_n_components_range",
       effectKey: "blocks.model.simca.param_n_components_effect",
     },
     {
       paramId: "acceptance",
       labelKey: "blocks.model.simca.params.acceptance",
-      defaultText: "dd_simca",
-      rangeKey: "blocks.model.simca.param_acceptance_range",
       effectKey: "blocks.model.simca.param_acceptance_effect",
     },
     {
       paramId: "alpha",
       labelKey: "blocks.model.simca.params.alpha",
-      defaultText: "0.05",
-      rangeKey: "blocks.model.simca.param_alpha_range",
       effectKey: "blocks.model.simca.param_alpha_effect",
     },
   ],

@@ -6,7 +6,6 @@
 import { tableFromIPC, Type } from "apache-arrow";
 
 import type { ProfilesBridge } from "@/hints/profilesState";
-import type { TranslationOverride } from "@/i18n";
 import type { RecoveryInfo } from "@/shell/CrashRecoveryBanner";
 
 import type { components, paths } from "./schema";
@@ -20,6 +19,33 @@ export interface EngineConnection {
 /** What can be shown in a window of its own (main/popout.ts). */
 export type PopoutKind = "data" | "results" | "panel";
 
+/** One entry of the menu bar the page draws (main/menu.ts `PageMenuItem`). */
+export interface AppMenuItem {
+  /** Absent on a separator. */
+  id?: string;
+  type: "normal" | "separator" | "checkbox" | "radio";
+  label: string;
+  shortcut?: string;
+  enabled: boolean;
+  checked: boolean;
+  submenu?: AppMenuItem[];
+}
+
+/** An example dataset (main/exampleData.ts). */
+export type ExampleDatasetId = "olive_oil_ftir" | "wheat_nir" | "polymer_raman" | "nir_transfer";
+
+export interface ExampleDatasetInfo {
+  id: ExampleDatasetId;
+  /** English name; show `examples.<id>.title` instead. */
+  title: string;
+  technique: "FTIR" | "NIR" | "Raman";
+  nSamples: number;
+  nVariables: number;
+  axis: { from: number; to: number; unit: "nm" | "cm-1" };
+  /** Made up, not measured. */
+  synthetic: boolean;
+}
+
 declare global {
   interface Window {
     /** Set by the Electron preload; absent in a plain browser. */
@@ -31,6 +57,8 @@ declare global {
        */
       onEngineStatus?(listener: (status: unknown, crash?: unknown) => void): () => void;
       pickFolder(title: string): Promise<string | null>;
+      /** File dialog for a project copy (.vcz): its path, or null when cancelled. */
+      pickProjectArchive?(title: string, filterName: string): Promise<string | null>;
       saveFile(
         title: string,
         defaultName: string,
@@ -56,8 +84,33 @@ declare global {
       printReportPdf?(pdfPath: string): Promise<void>;
       /** Remove the temporary report files after a PDF export succeeds or fails. */
       discardReport?(): Promise<void>;
-      /** Writes the example data set (Help → Example data) and returns its path. */
-      exampleData?(): Promise<string>;
+      /** The same as `example.prepare`. */
+      exampleData?(id?: ExampleDatasetId): Promise<string>;
+      /** The example datasets of Help → Example datasets. */
+      example?: {
+        list(): Promise<ExampleDatasetInfo[]>;
+        /** Writes one to disk (default: wheat) and returns its path. */
+        prepare(id?: ExampleDatasetId): Promise<string>;
+      };
+      /** The folder of a project the user has not named yet (main/scratchProject.ts). */
+      project?: {
+        /** Makes a new empty folder and returns its path. */
+        createScratch(): Promise<string>;
+        /**
+         * Moves the project to the folder the user picked, or to a new subfolder when that holds
+         * other files, and returns its new path. Close the project in the engine first.
+         */
+        adoptScratch(scratchPath: string, targetFolder: string): Promise<string>;
+        cleanupScratch(scratchPath: string): Promise<void>;
+        /** Asks what to do with an unsaved, untitled project; `null`: not asked (tests). */
+        confirmUnsaved?(): Promise<"save" | "discard" | "cancel" | null>;
+        /** Whether closing the window would lose an untitled project. */
+        setUnsavedScratch?(unsaved: boolean): Promise<void>;
+        /** `save` runs before a closing window goes; it answers whether the project is saved. */
+        onSaveBeforeClose?(save: () => Promise<boolean>): () => void;
+        /** Shows the folder of a project in the file manager. */
+        showInFolder?(projectPath: string): Promise<void>;
+      };
       /** File dialog for data file(s) to import: their paths, or null when cancelled. */
       pickDataFile(
         title: string,
@@ -82,13 +135,6 @@ declare global {
       openDownloadPage?(): Promise<void>;
       /** Run and node ids for Help → Copy diagnostics. */
       setRunContext?(context: { run_ids: string[]; node_ids: string[] }): void;
-      /** The user's translation file (main/translations.ts). */
-      translations?: {
-        /** `language` is the one on screen; null when cancelled, rejects on a file it cannot use. */
-        pickAndLoad(language: string): Promise<TranslationOverride | null>;
-        get(): Promise<TranslationOverride | null>;
-        clear(): Promise<void>;
-      };
       /** Named sets of defaults (main/profiles.ts). */
       profiles?: ProfilesBridge;
       /** What there is to restore after a crash, or null (main/crashRecovery.ts). */
@@ -110,8 +156,14 @@ declare global {
       ): Promise<{ complete: boolean }>;
       /** Persist user-changed engine settings for replay on restart (R79). */
       saveSettings?(patch: Record<string, unknown>): Promise<void>;
+      /** The settings kept on this machine (main/settings.ts), already checked. */
+      readSettings?(): Promise<Record<string, unknown>>;
       /** Calls `listener` for each command picked in the native menu; returns the unsubscribe. */
       onMenuCommand?(listener: (command: unknown) => void): () => void;
+      /** Calls `listener` with the menu to draw, now and after every change (Windows, Linux). */
+      onAppMenu?(listener: (menu: AppMenuItem[]) => void): () => void;
+      /** Does what a click on this item of the native menu does. */
+      pickMenuItem?(id: string): void;
       /** What the native menu shows (state/commands.ts). */
       syncMenuState?(state: {
         enabled: Record<string, boolean>;
@@ -119,6 +171,8 @@ declare global {
         undoLabel: string;
         redoLabel: string;
         cores?: { current: number; max: number };
+        /** How many blocks are selected: Distribute needs three. */
+        selectedCount?: number;
       }): void;
       /** Chromium's own text editing, for the text field that has the focus. */
       nativeEdit?(action: "undo" | "redo" | "cut" | "copy" | "paste" | "selectAll"): Promise<void>;

@@ -13,6 +13,9 @@ import {
   type MenuDynamicState,
   menuState,
   menuTemplate,
+  pageMenu,
+  type PageMenuItem,
+  unsavedProjectBox,
 } from "./menu";
 
 const noop = () => undefined;
@@ -42,6 +45,15 @@ const click = (
 ) => {
   (item?.click as unknown as Click)(menuItem, undefined, event);
 };
+
+describe("unsavedProjectBox", () => {
+  it("offers Save, Discard and Cancel in this order, which main/index.ts reads", () => {
+    const { buttons, message, detail } = unsavedProjectBox("en");
+    expect(buttons).toEqual(["Save project…", "Discard", "Cancel"]);
+    expect(message).toBe("Save the untitled project?");
+    expect(detail).toContain("lost");
+  });
+});
 
 describe("menuTemplate", () => {
   it.each(["en", "ja", "vi", "zh"] as const)(
@@ -106,6 +118,14 @@ describe("menuTemplate", () => {
       expect(item?.role).toBeUndefined();
       expect(item?.accelerator).toBe(`CmdOrCtrl+${key}`);
     }
+  });
+
+  it("offers to open a project copy (audit F11)", () => {
+    const command = vi.fn();
+    const item = itemOf("file.open_archive", { command });
+    expect(item?.label).toBe("Open project copy (.vcz)…");
+    click(item);
+    expect(command).toHaveBeenCalledWith({ id: "file.open_archive" });
   });
 
   it("before the page reports its state, only text editing is enabled", () => {
@@ -220,6 +240,15 @@ describe("menuTemplate", () => {
     expect(diagnosticsMessage("ja", true).message).toBe("診断情報をコピーしました");
   });
 
+  it("shows no Open recent while there is nothing behind it (audit F17)", () => {
+    for (const platform of ["win32", "darwin"] as const) {
+      const items = flat(menuTemplate("en", platform, false, actions()));
+      expect(
+        items.map((item) => item.label ?? "").filter((l) => /recent|not avail/i.test(l)),
+      ).toEqual([]);
+    }
+  });
+
   it("File → Export lists the model and figure exports", () => {
     const command = vi.fn();
     const file = menuTemplate("en", "win32", false, actions({ command }))[0];
@@ -228,14 +257,59 @@ describe("menuTemplate", () => {
     const exportItems = (exportItem?.submenu ?? []) as MenuItemConstructorOptions[];
     expect(exportItems.map((item) => [item.id, item.label])).toEqual(
       expect.arrayContaining([
-        ["file.export_model", "Model (.vcm)…"],
-        ["file.export_figure", "Figures…"],
+        ["file.export_model", "Export model (.vcm)…"],
+        ["file.export_figure", "Export figures…"],
       ]),
     );
     click(itemOf("file.export_model", { command }));
     expect(command).toHaveBeenLastCalledWith({ id: "file.export_model" });
     click(itemOf("file.export_figure", { command }));
     expect(command).toHaveBeenLastCalledWith({ id: "file.export_figure" });
+  });
+
+  it("File → Export has one report entry", () => {
+    const command = vi.fn();
+    const reports = flat(menuTemplate("en", "win32", false, actions({ command }))).filter((item) =>
+      item.id?.startsWith("file.export_report"),
+    );
+    expect(reports.map((item) => item.label)).toEqual(["Export report…"]);
+    click(reports[0]);
+    expect(command).toHaveBeenCalledWith({ id: "file.export_report_html" });
+  });
+
+  it("Distribute needs three selected blocks; a page that sends no count keeps it", () => {
+    const usable = (selectedCount?: number) =>
+      (["align-left", "align-top", "distribute-h", "distribute-v"] as const).map(
+        (how) =>
+          itemOf(`block.align:${how}`, {
+            state: {
+              enabled: { "block.align": true },
+              ...(selectedCount === undefined ? {} : { selectedCount }),
+            },
+          })?.enabled,
+      );
+    expect(usable(2)).toEqual([true, true, false, false]);
+    expect(usable(3)).toEqual([true, true, true, true]);
+    expect(usable()).toEqual([true, true, true, true]);
+  });
+
+  it("Help → Example datasets lists the four, and still answers to help.example_data", () => {
+    const command = vi.fn();
+    const state = { enabled: { "help.example_data": true } };
+    const parent = itemOf("help.example_data", { command, state });
+    expect(parent).toMatchObject({ label: "Example datasets", enabled: true });
+    click(parent);
+    expect(command).toHaveBeenLastCalledWith({ id: "help.example_data" });
+    const items = parent?.submenu as MenuItemConstructorOptions[];
+    expect(items.map((item) => [item.id, item.label, item.enabled])).toEqual([
+      ["help.example_data:olive_oil_ftir", "Olive oil FTIR", true],
+      ["help.example_data:wheat_nir", "Wheat flour NIR", true],
+      ["help.example_data:polymer_raman", "Polymer Raman", true],
+      ["help.example_data:nir_transfer", "Two-instrument NIR", true],
+    ]);
+    click(items[2]);
+    expect(command).toHaveBeenLastCalledWith({ id: "help.example_data", example: "polymer_raman" });
+    expect(itemOf("help.example_data:wheat_nir")?.enabled).toBe(false); // no page yet
   });
 
   it("Window lists the open pop-outs and Bring all back only while one is open", () => {
@@ -264,7 +338,7 @@ describe("menuTemplate", () => {
       ["window.focus_popout:data", "Data"],
       ["window.focus_popout:results", "Results"],
       ["window.focus_popout:panel", "Block panel"],
-      ["window.bring_all_back", "Bring all back"],
+      ["window.bring_all_back", "Bring all windows back"],
       ["window.close", "Close window"],
     ]);
     expect(
@@ -284,6 +358,40 @@ describe("menuTemplate", () => {
     expect(isMenuLanguage("fr")).toBe(false);
     expect(isMenuLanguage("toString")).toBe(false);
     expect(isMenuLanguage(undefined)).toBe(false);
+  });
+});
+
+describe("pageMenu", () => {
+  const entries = (items: PageMenuItem[]): PageMenuItem[] =>
+    items.flatMap((item) => [item, ...entries(item.submenu ?? [])]);
+  const state: MenuDynamicState = {
+    enabled: { "run.auto_run": true, "edit.undo": true },
+    checked: { "run.auto_run": true },
+    undoLabel: "Undo delete R&D",
+    cores: { current: 2, max: 4 },
+  };
+
+  it("is plain data with a different id for every item that can be picked", () => {
+    const menu = pageMenu(menuTemplate("en", "win32", true, actions(), state));
+    expect(structuredClone(menu)).toEqual(menu);
+    const ids = entries(menu)
+      .filter((item) => item.type !== "separator")
+      .map((item) => item.id);
+    expect(ids).not.toContain(undefined);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("carries the label, shortcut, state and submenu the native menu shows", () => {
+    const all = entries(pageMenu(menuTemplate("en", "win32", true, actions(), state)));
+    const item = (id: string) => all.find((entry) => entry.id === id);
+    expect(item("edit.undo")).toMatchObject({ label: "Undo delete R&D", shortcut: "Ctrl+Z" });
+    expect(item("run.auto_run")).toMatchObject({ type: "checkbox", checked: true, enabled: true });
+    expect(item("run.all")?.enabled).toBe(false);
+    expect(item("run.cores")?.submenu?.map((n) => n.checked)).toEqual([false, true, false, false]);
+    // Electron gives its own items their shortcut; the page has to be told.
+    expect(item("view.zoom_in")?.shortcut).toBe("Ctrl++");
+    expect(item("view.full_screen")?.shortcut).toBe("F11");
+    expect(item("edit.delete")?.shortcut).toBe("Del");
   });
 });
 
@@ -309,6 +417,14 @@ describe("menuState", () => {
   it("turns anything else into an empty state", () => {
     for (const value of [null, undefined, "x", 3, [], { cores: { current: 0, max: 1e9 } }]) {
       expect(menuState(value)).toEqual({ enabled: {}, checked: {} });
+    }
+  });
+
+  it("keeps a whole number of selected blocks", () => {
+    expect(menuState({ selectedCount: 0 }).selectedCount).toBe(0);
+    expect(menuState({ selectedCount: 3 }).selectedCount).toBe(3);
+    for (const selectedCount of [-1, 2.5, Number.NaN, "3", null]) {
+      expect(menuState({ selectedCount })).toEqual({ enabled: {}, checked: {} });
     }
   });
 

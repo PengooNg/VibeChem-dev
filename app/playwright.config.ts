@@ -14,6 +14,8 @@ export const RENDERER_PORT = Number(process.env["VIBECHEM_E2E_PORT"] ?? 5179);
 // The engine of every test caches its results here, never in the user's own cache folder; the specs
 // hand their environment to Electron. `withApp` (e2e/qa.ts) puts them in its throwaway profile.
 process.env["VIBECHEM_CACHE_DIR"] ??= join(tmpdir(), "vibechem-e2e-cache");
+// Automated Playwright teardown calls `app.close()` without clicking native close dialogs.
+process.env["VIBECHEM_E2E"] ??= "1";
 
 export default defineConfig({
   testDir: "e2e",

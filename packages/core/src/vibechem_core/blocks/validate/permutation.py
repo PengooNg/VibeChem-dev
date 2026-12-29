@@ -21,7 +21,8 @@ Fitted:         No (the engine re-fits the model subgraph per fold and per permu
 Reviewer:       Quan
 
 Tests whether a regression (``model.pls``) or classification (``model.plsda``) model
-outperforms chance by repeatedly permuting the response ``y`` (or ``classes``), refitting
+outperforms chance by repeatedly permuting the response ``y`` (or ``classes``) across the
+samples (replicates, the rows of one ``group_ids`` value, stay together), refitting
 the preprocessing and model subgraph on every fold and on all training rows at the chosen
 latent-variable count, and comparing the original calibration and cross-validation scores
 (R² for regression, macro ROC-AUC for classification) against the permuted distribution.
@@ -52,7 +53,7 @@ from vibechem_core.metrics import classification_metrics, regression_metrics
 @dataclass(frozen=True)
 class PermutationParams:
     n_permutations: int = Param(100, min=1, max=10000)
-    seed: int = Param(0, min=0)
+    seed: int = Param(0, min=0, advanced=True)
     lv_rule: str = Param("global_min", choices=LV_RULES, advanced=True)
     aggregation: str = Param("pooled", choices=("pooled", "fold_mean"), advanced=True)
 
@@ -79,11 +80,60 @@ class PermutationBaseline:
     is_classification: bool
 
 
+_MAX_DRAWS = 1000  # shuffles tried until one keeps every class
+
+
+def _groups(group_ids: Sequence[str]) -> list[list[int]]:
+    """The rows of each group; a row with an empty label is a group of its own."""
+    members: dict[str | int, list[int]] = {}
+    for i, group in enumerate(group_ids):
+        members.setdefault(group or i, []).append(i)
+    return list(members.values())
+
+
+def _shuffled_rows(
+    group_ids: Sequence[str] | None, n_samples: int, rng: np.random.Generator
+) -> NDArray[np.intp]:
+    """The row whose response each row gets. Without groups: a shuffle of the rows. With
+    groups the replicates of a sample stay together: one shuffle of the groups, and each group
+    takes the rows of the group it drew, in random order, repeated or cut to its own size."""
+    if group_ids is None:
+        return np.asarray(rng.permutation(n_samples), dtype=np.intp)
+    rows = _groups(group_ids)
+    order = np.empty(n_samples, dtype=np.intp)
+    for own, drawn in zip(rows, rng.permutation(len(rows)), strict=True):
+        order[own] = np.resize(rng.permutation(rows[int(drawn)]), len(own))
+    return order
+
+
+def _rows_shuffled_in_place(group_ids: Sequence[str], rng: np.random.Generator) -> NDArray[np.intp]:
+    """The draw of :func:`_shuffled_rows` in which every group drew itself: no row is lost."""
+    order = np.empty(len(group_ids), dtype=np.intp)
+    for own in _groups(group_ids):
+        order[own] = rng.permutation(own)
+    return order
+
+
 def permute_target(
     spectra: SpectralDataset, rng: np.random.Generator
 ) -> tuple[SpectralDataset, NDArray[np.intp]]:
-    """Return a copy of ``spectra`` with ``y`` and/or ``classes`` permuted across rows."""
-    order = np.asarray(rng.permutation(spectra.n_samples), dtype=np.intp)
+    """Return a copy of ``spectra`` with ``y`` and/or ``classes`` permuted across its groups
+    (across its rows without ``group_ids``), and the row each response came from.
+
+    A shuffle that loses a class is drawn again. When ``_MAX_DRAWS`` of them do (large groups of
+    mixed classes among small ones), every group keeps its place and only the rows inside it are
+    shuffled: one of the possible draws, nearer to the original order, so the p-value errs on
+    the large side."""
+    order = _shuffled_rows(spectra.group_ids, spectra.n_samples, rng)
+    if spectra.classes is not None:  # a cut group can lose a class: draw again
+        labels = np.asarray(spectra.classes, dtype=np.str_)
+        n_classes, draws = np.unique(labels).size, 1
+        while np.unique(labels[order]).size < n_classes:
+            if draws == _MAX_DRAWS and spectra.group_ids is not None:
+                order = _rows_shuffled_in_place(spectra.group_ids, rng)
+                break
+            order = _shuffled_rows(spectra.group_ids, spectra.n_samples, rng)
+            draws += 1
     y_perm = None if spectra.y is None else spectra.y[order].copy()
     classes_perm = (
         None if spectra.classes is None else tuple(spectra.classes[int(i)] for i in order)
@@ -312,7 +362,7 @@ def prepare_permutation(
 
 class PermutationTest(Block):
     block_id = "validate.permutation"
-    version = "1.0.1"
+    version = "1.0.2"  # shuffles whole groups: older p-values must not be served
     icon = "glyph-permutation"
     references = ("lindgren1996permutation", "phipson2010permutation", "stone1974cv")
     fitted = False

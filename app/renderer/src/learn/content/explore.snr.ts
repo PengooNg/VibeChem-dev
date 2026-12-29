@@ -27,28 +27,21 @@ const snrLearn: LearnContent = {
     {
       paramId: "output",
       labelKey: "blocks.explore.snr.params.output",
-      defaultText: "snr",
-      rangeKey: "blocks.explore.snr.param_output_range",
       effectKey: "blocks.explore.snr.param_output_effect",
     },
     {
       paramId: "group_by",
       labelKey: "blocks.explore.snr.params.group_by",
-      defaultText: "group_ids",
-      rangeKey: "blocks.explore.snr.param_group_by_range",
       effectKey: "blocks.explore.snr.param_group_by_effect",
     },
     {
       paramId: "group_column",
       labelKey: "blocks.explore.snr.params.group_column",
-      defaultText: '""',
       effectKey: "blocks.explore.snr.param_group_column_effect",
     },
     {
       paramId: "ddof",
       labelKey: "blocks.explore.snr.params.ddof",
-      defaultText: "1",
-      rangeKey: "blocks.explore.snr.param_ddof_range",
       effectKey: "blocks.explore.snr.param_ddof_effect",
     },
   ],

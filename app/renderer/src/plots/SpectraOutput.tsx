@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/plots/SpectraOutput.tsx — the viewer for one result: fetches its `view=spectra`
-// preview (lines or density) and the `view=table` row metadata, and keeps the mode switch, the
-// display resolution and the colour-by variable (T4.08a, T6.11b). Used by the inspector and the Spectra tab.
+// preview (lines or density) and the `view=table` row metadata, and keeps the mode switch and the
+// colour-by variable (T4.08a, T6.11b). Used by the inspector and the Spectra tab.
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -16,8 +16,10 @@ import {
   type SpectraPreview,
 } from "@/api/client";
 import { useProject } from "@/state/project";
+import { columnLabel } from "@/viewers/columns";
 
 import { compactRows, rowMeta } from "./spectraStats";
+import { usePlotSelection } from "./selectedRows";
 import { MAX_LINES, SpectraViewer, type ViewerMode } from "./SpectraViewer";
 
 const PREVIEW = "/api/v1/projects/{project_id}/results/{result_key}/preview" as const;
@@ -26,7 +28,7 @@ const DEFAULT_WIDTH = 1200;
 const MIN_WIDTH = 64;
 const MAX_WIDTH = 4096;
 /** Display resolutions offered besides "auto" (DATA_MODEL.md §2.8 `width` 64–4096). */
-const RESOLUTIONS = [256, 512, 1024, 2048, 4096] as const;
+const RESOLUTIONS = [512, 1024, 2048] as const;
 
 /** A multiple of 64 px inside the engine's range, so a resize asks for a new preview only now and then. */
 function quantize(width: number): number {
@@ -61,7 +63,13 @@ export function SpectraOutput({
   const [mode, setMode] = useState<ViewerMode | undefined>(undefined);
   const [resolution, setResolution] = useState<number | "auto">("auto");
   const [colourBy, setColourBy] = useState<string | undefined>(undefined);
-  const [selectedRows, setSelectedRows] = useState<number[]>([]);
+  const [ownRows, setOwnRows] = useState<number[]>([]);
+  const shared = usePlotSelection();
+  const selectedRows = shared?.rows ?? ownRows;
+  const setSelectedRows = (next: number[]) => {
+    if (shared !== null) shared.select(next);
+    else setOwnRows(next);
+  };
   // `max_lines` forces the mode: the cap for lines, 1 for density (n > 1 always rasters).
   const maxLines = mode === undefined ? undefined : mode === "lines" ? MAX_LINES : 1;
 
@@ -79,8 +87,9 @@ export function SpectraOutput({
   }, []);
 
   const fallback = typeof width === "number" && width > 0 ? width : DEFAULT_WIDTH;
-  const requestWidth =
-    resolution === "auto" ? quantize(measured > 0 ? measured : fallback) : resolution;
+  // Twice the pixels it is drawn on, so there is still detail to see after zooming in.
+  const automatic = quantize(2 * (measured > 0 ? measured : fallback));
+  const requestWidth = resolution === "auto" ? automatic : resolution;
   const selection = rows ?? compactRows(selectedRows);
 
   const preview = useQuery({
@@ -144,37 +153,43 @@ export function SpectraOutput({
             </p>
           )}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            {(meta?.variables.length ?? 0) > 0 && (
+              <label className="flex items-center gap-1 text-xs">
+                <span className="text-muted-foreground">{t("plots.viewer.colour_by")}</span>
+                <select
+                  value={colourBy ?? ""}
+                  onChange={(event) => {
+                    setColourBy(event.target.value === "" ? undefined : event.target.value);
+                  }}
+                  className="bg-surface-2 text-foreground focus-visible:outline-focus h-8 cursor-pointer rounded-md border px-2 text-xs focus-visible:outline-2 focus-visible:outline-offset-2"
+                >
+                  <option value="">{t("plots.viewer.colour_none")}</option>
+                  {(meta?.variables ?? []).map((variable) => (
+                    <option key={variable.name} value={variable.name}>
+                      {columnLabel(variable.name, false, t)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <label className="flex items-center gap-1 text-xs">
-              <span className="text-muted-foreground">{t("plots.viewer.colour_by")}</span>
+              <span className="text-muted-foreground">
+                {t("plots.viewer.resolution", { defaultValue: "Display resolution" })}
+              </span>
               <select
-                value={colourBy ?? ""}
-                onChange={(event) => {
-                  setColourBy(event.target.value === "" ? undefined : event.target.value);
-                }}
-                className="bg-surface-2 text-foreground focus-visible:outline-focus h-8 cursor-default rounded-md border px-2 text-xs focus-visible:outline-2 focus-visible:outline-offset-2"
-              >
-                <option value="">{t("plots.viewer.colour_none")}</option>
-                {(meta?.variables ?? []).map((variable) => (
-                  <option key={variable.name} value={variable.name}>
-                    {variable.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex items-center gap-1 text-xs">
-              <span className="text-muted-foreground">{t("plots.viewer.resolution")}</span>
-              <select
-                value={resolution}
+                value={resolution === "auto" ? "auto" : String(resolution)}
                 onChange={(event) => {
                   setResolution(
                     event.target.value === "auto" ? "auto" : Number(event.target.value),
                   );
                 }}
-                className="bg-surface-2 text-foreground focus-visible:outline-focus h-8 cursor-default rounded-md border px-2 text-xs focus-visible:outline-2 focus-visible:outline-offset-2"
+                className="bg-surface-2 text-foreground focus-visible:outline-focus h-8 cursor-pointer rounded-md border px-2 text-xs focus-visible:outline-2 focus-visible:outline-offset-2"
               >
-                <option value="auto">{t("plots.viewer.resolution_auto")}</option>
+                <option value="auto">
+                  {t("plots.viewer.resolution_auto", { defaultValue: "Auto" })}
+                </option>
                 {RESOLUTIONS.map((value) => (
-                  <option key={value} value={value}>
+                  <option key={value} value={String(value)}>
                     {value}
                   </option>
                 ))}

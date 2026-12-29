@@ -8,7 +8,7 @@ import type { Connection, Edge, HandleType } from "@xyflow/react";
 import type { TFunction } from "i18next";
 
 import type { Schemas } from "@/api/client";
-import { requirementText } from "@/api/errorText";
+import { codedText } from "@/api/errorText";
 import type { BlockSummary } from "@/library/useBlocks";
 
 export type Compatibility = Schemas["Compatibility"];
@@ -78,11 +78,11 @@ export function refusal(
   compatibility: readonly Compatibility[],
 ): Refusal | null {
   const dataOf = (id: string) => nodes.find((n) => n.id === id)?.data;
-  const block = (id: string) => blocks.find((b) => b.block_id === dataOf(id)?.blockId);
-  const [source, target] = [block(c.source), block(c.target)];
+  const [sourceData, targetData] = [dataOf(c.source), dataOf(c.target)];
+  const source = blocks.find((b) => b.block_id === sourceData?.blockId);
+  const target = blocks.find((b) => b.block_id === targetData?.blockId);
   const from =
-    source &&
-    outputPorts(source, dataOf(c.source)?.params).find((p) => p.port_id === c.sourceHandle);
+    source && outputPorts(source, sourceData?.params).find((p) => p.port_id === c.sourceHandle);
   const to = target?.inputs.find((p) => p.port_id === c.targetHandle);
   if (source === undefined || target === undefined || from === undefined || to === undefined) {
     return { code: "PIPELINE_PORT_UNKNOWN", params: { direction: from ? "input" : "output" } };
@@ -105,7 +105,14 @@ export function refusal(
       params: { requirement: "predictive_model", port: to.port_id },
     };
   }
-  if (!to.multiple && edges.some((e) => e.target === c.target && e.targetHandle === to.port_id)) {
+  // An input takes one wire; one that takes several still takes each output only once.
+  const taken = edges.some(
+    (e) =>
+      e.target === c.target &&
+      e.targetHandle === to.port_id &&
+      (!to.multiple || (e.source === c.source && e.sourceHandle === from.port_id)),
+  );
+  if (taken) {
     return { code: "PIPELINE_INPUT_MULTIPLE_EDGES", params: { to_port: to.port_id } };
   }
   // A loop: the new edge's target already reaches its source.
@@ -192,37 +199,42 @@ interface NamedPort {
   port_type: OutputPort["port_type"] | "Figure";
 }
 
-/** What a port type carries, as `canvas.carries.<key>` and in English. */
-const CARRIES: Readonly<Record<NamedPort["port_type"], readonly [string, string]>> = {
-  Spectra: ["xy", "X and Y"],
-  Table: ["table", "Table"],
-  Model: ["model", "Model"],
-  Transform: ["transform", "Transform"],
-  Folds: ["folds", "Folds"],
-  Results: ["results", "Results"],
-  ImageCube: ["image_cube", "Image cube"],
-  Figure: ["figure", "Figure"],
+/** The words for what a port type carries. */
+const TYPE_WORDS: Readonly<Record<NamedPort["port_type"], string>> = {
+  Spectra: "canvas.carries.spectra",
+  Table: "canvas.carries.table",
+  Model: "canvas.carries.model",
+  Transform: "canvas.carries.transform",
+  Folds: "canvas.carries.folds",
+  Results: "canvas.carries.results",
+  ImageCube: "canvas.carries.image_cube",
+  // `Figure` is named by its port-type key (`GET /port-types` `description_key`).
+  Figure: "ports.figure",
 };
-/** `Spectra` inputs a block reads only for their spectra or axis, never for Y. */
-const X_ONLY = new Set(["reference", "target_axis"]);
+/** Ports whose id says more than their type: `canvas.carries.<port_id>`. */
+const NAMED_PORTS = new Set(
+  "reference target_axis train test selected y y_transform predictions scores clusters correlation dendrogram features summary".split(
+    " ",
+  ),
+);
+const wordsFor = (port: NamedPort) =>
+  NAMED_PORTS.has(port.port_id) ? `canvas.carries.${port.port_id}` : TYPE_WORDS[port.port_type];
 
 /**
- * What a port carries ("X and Y", "Model"), for its dot and the port picker. Where two of its
- * `siblings` (the ports of its side) carry the same, the port's own name tells them apart.
+ * What a port carries ("Predictions", "Model"), for its dot and the port picker. Where two of its
+ * `siblings` (the ports of its side) carry the same, the port's own name tells them apart, such as
+ * the name the user gave to a range of a dataset.
  */
 export function portLabel(port: NamedPort, siblings: readonly NamedPort[], t: TFunction): string {
-  const carries = (p: NamedPort) =>
-    p.port_type === "Spectra" && X_ONLY.has(p.port_id)
-      ? (["x", "X"] as const)
-      : CARRIES[p.port_type];
-  const [key, text] = carries(port);
-  // `Figure` is named by its port-type key (`GET /port-types` `description_key`).
-  const labelKey = key === "figure" ? "ports.figure" : `canvas.carries.${key}`;
-  const label = t(labelKey, { defaultValue: text });
-  return siblings.filter((p) => carries(p)[0] === key).length > 1
+  const words = wordsFor(port);
+  const label = t(words);
+  return siblings.filter((p) => wordsFor(p) === words).length > 1
     ? `${label} (${port.port_id})`
     : label;
 }
+
+/** What the type of a port is called, whatever the port itself is called. */
+export const typeLabel = (port: NamedPort, t: TFunction): string => t(TYPE_WORDS[port.port_type]);
 
 interface End {
   nodeId: string;
@@ -242,12 +254,8 @@ export function toConnection(a: End, b: End): Connection | null {
   };
 }
 
-/** User-visible reason: the engine's message key for the code (`vibechem_core.errors.message_key`). */
+/** User-visible reason: the engine's message for the code (`vibechem_core.errors.message_key`). */
 export function refusalText(r: Refusal, t: TFunction): string {
   const [area = "", ...name] = r.code.toLowerCase().split("_");
-  const { requirement } = r.params;
-  return t(`errors.${area}.${name.join("_")}`, {
-    ...r.params,
-    ...(requirement === undefined ? {} : { requirement: requirementText(requirement, t) }),
-  });
+  return codedText(`errors.${area}.${name.join("_")}`, r.params, t);
 }

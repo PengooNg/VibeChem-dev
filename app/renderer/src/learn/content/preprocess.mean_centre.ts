@@ -29,8 +29,6 @@ const meanCentreLearn: LearnContent = {
     {
       paramId: "target",
       labelKey: "blocks.preprocess.mean_centre.params.target",
-      defaultText: "X",
-      rangeKey: "blocks.preprocess.mean_centre.param_target_range",
       effectKey: "blocks.preprocess.mean_centre.param_target_effect",
     },
   ],

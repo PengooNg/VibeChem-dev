@@ -5,14 +5,19 @@
 from __future__ import annotations
 
 import json
+import time
+import zipfile
 from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+import vibechem_engine.api.projects as projects_api
 import vibechem_engine.formats.migrations as mig
 import vibechem_engine.project as project_module
+from vibechem_engine.api.projects import Session
 from vibechem_engine.project import SUBFOLDERS
 
 V1 = "/api/v1"
@@ -207,3 +212,124 @@ def test_a_mistyped_parent_folder_is_not_created(
     assert response.status_code == 422, response.text
     assert response.json()["code"] == "PROJECT_PATH_NOT_FOUND"
     assert not path.parent.exists()
+
+
+def export_vcz(client: TestClient, auth: dict[str, str], project: dict[str, Any], to: Path) -> None:
+    """Export the open project as the app does, and wait for the file."""
+    exports = f"{V1}/projects/{project['project_id']}/exports"
+    body = {"kind": "project", "format": "vcz", "output_path": str(to)}
+    export_id = client.post(exports, json=body, headers=auth).json()["export_id"]
+    status = "queued"
+    for _ in range(500):
+        status = client.get(f"{exports}/{export_id}", headers=auth).json()["status"]
+        if status not in ("queued", "running"):
+            break
+        time.sleep(0.01)
+    assert status == "succeeded"
+
+
+def unpack(client: TestClient, auth: dict[str, str], archive: Path, path: Path) -> Any:
+    body = {"archive_path": str(archive), "path": str(path)}
+    return client.post(f"{V1}/projects/unpack", json=body, headers=auth)
+
+
+def test_an_exported_project_unpacks_into_a_new_folder_and_opens(
+    client: TestClient, auth: dict[str, str], tmp_path: Path
+) -> None:
+    project = create(client, auth, tmp_path / "Honey").json()
+    archive = tmp_path / "Honey.vcz"
+    export_vcz(client, auth, project, archive)
+
+    # "Honey" is taken, by the open project itself: that one stays untouched and open
+    before = (tmp_path / "Honey" / "project.json").read_bytes()
+    response = unpack(client, auth, archive, tmp_path)
+    assert response.status_code == 201
+    assert response.json() == {"path": (tmp_path / "Honey 2").as_posix()}
+    assert (tmp_path / "Honey" / "project.json").read_bytes() == before
+    at = f"{V1}/projects/{project['project_id']}"
+    assert client.get(at, headers=auth).json()["path"] == project["path"]
+
+    client.post(f"{at}/close", headers=auth)
+    opened = client.post(f"{V1}/projects/open", json=response.json(), headers=auth)
+    assert opened.json() == {**project, "path": response.json()["path"]}
+    # a zip stores no empty folder, and the first pipeline needs one
+    body = {"name": "p", "template_id": None}
+    assert client.post(f"{at}/pipelines", json=body, headers=auth).status_code == 201
+
+
+def test_unpack_holds_no_session_lock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every other request needs these locks: a long unpacking would stall them all."""
+    session = Session()
+    held: list[bool] = []
+
+    def look(*_: object) -> None:
+        held.append(session.files.locked() or session.lock.locked())
+
+    monkeypatch.setattr(projects_api, "unpack_project", look)
+    app = FastAPI()
+    app.include_router(projects_api.make_projects_router(session))
+    (tmp_path / "a.vcz").write_bytes(b"")
+    body = {"archive_path": str(tmp_path / "a.vcz"), "path": str(tmp_path)}
+    with TestClient(app) as client:
+        assert client.post("/projects/unpack", json=body).status_code == 201
+    assert held == [False]
+
+
+def test_unpack_refuses_a_hostile_archive_and_leaves_no_folder(
+    client: TestClient, auth: dict[str, str], tmp_path: Path
+) -> None:
+    archive = tmp_path / "in" / "a.vcz"
+    archive.parent.mkdir()
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.writestr("project.json", "{}")
+        zf.writestr("data/../../evil.txt", "x")
+    out = tmp_path / "out"
+    out.mkdir()
+    body = check_error(unpack(client, auth, archive, out), 422, "PROJECT_FILE_INVALID")
+    assert body["params"] == {"reason": "entry", "entry": "data/../../evil.txt"}
+    assert not list(out.iterdir())
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["in", "out"]
+
+
+def test_unpack_checks_its_paths(
+    client: TestClient, auth: dict[str, str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    archive = tmp_path / "a.vcz"
+    archive.write_bytes(b"no zip")
+    for source, path, location in (
+        (Path("a.vcz"), tmp_path, "body.archive_path"),
+        (tmp_path / "none.vcz", tmp_path, "body.archive_path"),
+        (tmp_path, tmp_path, "body.archive_path"),
+        (archive, Path("out"), "body.path"),
+    ):
+        body = check_error(unpack(client, auth, source, path), 422, "REQUEST_INVALID")
+        assert body["params"]["errors"][0]["location"] == location
+    missing = tmp_path / "none"
+    body = check_error(unpack(client, auth, archive, missing), 422, "PROJECT_PATH_NOT_FOUND")
+    assert body["params"]["path"] == missing.as_posix()
+    assert not missing.exists()
+
+    def full(*_: object) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(projects_api, "unpack_project", full)
+    body = check_error(unpack(client, auth, archive, tmp_path), 422, "PROJECT_PATH_NOT_WRITABLE")
+    assert "No space left" in body["params"]["detail"]
+
+
+def test_unpack_names_an_archive_that_cannot_be_read(
+    client: TestClient, auth: dict[str, str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    archive = tmp_path / "a.vcz"
+    archive.write_bytes(b"no zip")
+    real: Any = Path.open
+
+    def locked(self: Path, *args: Any, **kwargs: Any) -> Any:
+        if self == archive:
+            raise PermissionError(13, "Permission denied")
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", locked)
+    body = check_error(unpack(client, auth, archive, tmp_path), 422, "REQUEST_INVALID")
+    assert body["params"]["errors"][0]["location"] == "body.archive_path"
+    assert [p.name for p in tmp_path.iterdir()] == ["a.vcz"]

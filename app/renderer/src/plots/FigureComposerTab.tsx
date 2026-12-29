@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// app/renderer/src/plots/FigureComposerTab.tsx — T6.12b figure composer screen: journal/custom
-// templates, panel management, live scaled page preview and live preflight with warnings, then
-// single and batch export (DATA_MODEL.md §2.9; the wire requests are built by figureComposer.ts).
-import { ArrowDown, ArrowUp, Check, Trash2 } from "lucide-react";
-import { useId, useState, type ReactNode } from "react";
+// app/renderer/src/plots/FigureComposerTab.tsx — figure composer: the page first, beside it the choices a
+// paper or a talk asks for, and the button that saves the files (DATA_MODEL.md §2.9; the wire requests
+// are built by figureComposer.ts).
+import { QueryClient, QueryClientContext } from "@tanstack/react-query";
+import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
+import { type ReactNode, useContext, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { errorText } from "@/api/errorText";
+import { blockName } from "@/drawer/nodes";
+import { addSelectedFigure } from "@/plots/blockFigure";
+import { usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
+import { useRun } from "@/state/run";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/utils";
 
@@ -15,71 +20,72 @@ import {
   computeLivePreflight,
   exportFigure,
   exportFigureBatch,
-  FIGURE_I18N_KEYS,
-  FIGURE_TEMPLATE_LABEL_KEYS,
+  type FigureComposerInput,
+  type FigureExportJob,
+  type FigureFormat,
+  type FigureLastExport,
+  type FigureWarning,
   FIGURE_WARNING_MESSAGE_KEYS,
   GENERIC_JOURNAL,
   JOURNAL_COLUMNS,
   JOURNAL_PRESETS,
-  journalColumnSettings,
-  journalSettings,
-  journalWarnings,
-  panelLetter,
-  RECOMMENDED_FORMATS,
-  useFigureComposer,
-  type FigureExportJob,
-  type FigureFormat,
-  type FigureLastExport,
-  type FigurePanel,
-  type FigureSeries,
-  type FigureTemplate,
-  type FigureWarning,
   type JournalColumn,
+  journalColumnSettings,
+  journalWarnings,
+  MAX_COLUMNS,
+  MAX_LEGEND_SERIES,
+  panelLetter,
   type PanelLetterStyle,
+  RECOMMENDED_FORMATS,
+  SLIDE,
+  useFigureComposer,
 } from "./figureComposer";
+import { FigurePreview } from "./FigureComposerPreview";
+import { paletteColour, PALETTES } from "./palette";
+import { OptionCheck } from "./PlotOptions";
 
-const FORMATS: FigureFormat[] = ["tiff", "pdf", "eps", "svg", "png"];
-const TEMPLATES: FigureTemplate[] = ["single", "one_and_half", "double", "custom"];
-const COLUMN_COUNTS = [1, 2, 3, 4];
-const ROW_COUNTS = [1, 2, 3, 4, 5, 6];
-const LETTER_STYLES: PanelLetterStyle[] = ["a", "A", "(a)"];
-
-/** File-format names are proper nouns, identical in every locale (as in the save dialog). */
-const FORMAT_LABELS: Record<FigureFormat, string> = {
-  tiff: "TIFF",
+/** File-format names, the same in every language (as in the save dialog). */
+const FORMATS: Record<FigureFormat, string> = {
   pdf: "PDF",
-  eps: "EPS",
   svg: "SVG",
+  eps: "EPS",
+  tiff: "TIFF",
   png: "PNG",
 };
+const SHARPNESS = [300, 600, 1000, 1200];
+const LETTER_STYLES: PanelLetterStyle[] = ["a", "A", "(a)"];
+const ROW_COUNTS = [1, 2, 3, 4, 5, 6];
 
-const FIELD =
-  "bg-surface-2 text-foreground focus-visible:outline-focus min-h-8 min-w-0 rounded-md border " +
-  "px-2 text-xs tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2";
-const CHECKBOX =
-  "accent-primary focus-visible:outline-focus size-4 rounded-sm focus-visible:outline-2 " +
-  "focus-visible:outline-offset-2";
-const CHECK_LABEL = "inline-flex min-h-8 cursor-default items-center gap-1.5 text-xs select-none";
-const ICON_BTN =
-  "text-muted-foreground hover:text-foreground hover:bg-surface-2 inline-flex size-8 shrink-0 " +
-  "cursor-default items-center justify-center rounded-md transition-colors duration-(--dur-1) " +
-  "focus-visible:outline-focus focus-visible:outline-2 focus-visible:outline-offset-2 " +
-  "disabled:cursor-not-allowed disabled:opacity-40";
+const WARNING_FALLBACK: Record<FigureWarning, string> = {
+  FONT_BELOW_6PT: "Font size is below 6 pt; journals may require at least 6 pt.",
+  DPI_BELOW_300: "DPI is below 300; print quality may be too low.",
+  FILE_SIZE_ABOVE_LIMIT: "The exported file is larger than the maximum file size.",
+};
 
-function formatNames(formats: readonly FigureFormat[]): string {
-  return formats.map((format) => FORMAT_LABELS[format]).join(" / ");
-}
+const RING =
+  "focus-visible:outline-focus focus-visible:outline-2 focus-visible:outline-offset-2 rounded-md";
+const FIELD = cn(
+  "bg-surface-2 text-foreground h-8 w-full min-w-0 shrink-0 border px-2 text-sm cursor-pointer",
+  RING,
+);
+const ICON_BTN = cn(
+  "text-muted-foreground hover:text-foreground hover:bg-surface-2 inline-flex size-8 shrink-0 items-center",
+  "cursor-pointer justify-center disabled:cursor-not-allowed disabled:opacity-40",
+  RING,
+);
 
 /** At most two decimals, without trailing zeros. */
-function short(value: number): string {
-  return String(Number(value.toFixed(2)));
-}
+const short = (value: number): string => String(Number(value.toFixed(2)));
 
 /** KB below one MB, MB above it (DATA_MODEL.md §2.9 preflight sizes). */
 function formatFileSize(bytes: number): string {
   return bytes >= 1024 * 1024
     ? `${(bytes / (1024 * 1024)).toFixed(1)} MB`
     : `${(bytes / 1024).toFixed(1)} KB`;
+}
+
+function formatNames(formats: readonly FigureFormat[]): string {
+  return formats.map((format) => FORMATS[format]).join(" / ");
 }
 
 function isFigureWarning(code: string): code is FigureWarning {
@@ -101,129 +107,60 @@ function jobToLastExport(job: FigureExportJob, format: FigureFormat): FigureLast
   };
 }
 
-interface TraceRange {
-  xMin: number;
-  xMax: number;
-  yMin: number;
-  yMax: number;
-}
-
-function panelRange(panel: FigurePanel): TraceRange | null {
-  let xMin = Infinity;
-  let xMax = -Infinity;
-  let yMin = Infinity;
-  let yMax = -Infinity;
-  for (const series of panel.series) {
-    const count = Math.min(series.x.length, series.y.length);
-    for (let i = 0; i < count; i++) {
-      const xv = series.x[i];
-      const yv = series.y[i];
-      if (xv === undefined || yv === undefined) continue;
-      if (xv < xMin) xMin = xv;
-      if (xv > xMax) xMax = xv;
-      if (yv < yMin) yMin = yv;
-      if (yv > yMax) yMax = yv;
-    }
-  }
-  return Number.isFinite(xMin) && Number.isFinite(yMin) ? { xMin, xMax, yMin, yMax } : null;
-}
-
-/** One range over every panel, for shared axes. */
-function unionRange(panels: readonly FigurePanel[]): TraceRange | null {
-  const ranges = panels.map(panelRange).filter((range) => range !== null);
-  if (ranges.length === 0) return null;
-  return {
-    xMin: Math.min(...ranges.map((range) => range.xMin)),
-    xMax: Math.max(...ranges.map((range) => range.xMax)),
-    yMin: Math.min(...ranges.map((range) => range.yMin)),
-    yMax: Math.max(...ranges.map((range) => range.yMax)),
-  };
-}
-
-const MAX_TRACE_POINTS = 120;
-
-/** The panel's real points in a 0–100 box, stride-sampled so the DOM stays light. */
-function tracePoints(series: FigureSeries, range: TraceRange, invertX: boolean): string {
-  const count = Math.min(series.x.length, series.y.length);
-  const xSpan = range.xMax - range.xMin || 1;
-  const ySpan = range.yMax - range.yMin || 1;
-  const stride = Math.max(1, Math.ceil(count / MAX_TRACE_POINTS));
-  const parts: string[] = [];
-  for (let i = 0; i < count; i += stride) {
-    const xv = series.x[i];
-    const yv = series.y[i];
-    if (xv === undefined || yv === undefined) continue;
-    const nx = (xv - range.xMin) / xSpan;
-    const px = invertX ? 100 - nx * 100 : nx * 100;
-    const py = 100 - ((yv - range.yMin) / ySpan) * 100;
-    parts.push(`${px.toFixed(2)},${py.toFixed(2)}`);
-  }
-  return parts.join(" ");
-}
-
-function PanelTrace({
-  panel,
-  shared,
-  invertX,
-}: {
-  panel: FigurePanel;
-  shared: Partial<TraceRange>;
-  invertX: boolean;
-}) {
-  const own = panelRange(panel);
-  if (own === null) return null;
-  const range = { ...own, ...shared };
+function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <svg
-      viewBox="0 0 100 100"
-      preserveAspectRatio="none"
-      aria-hidden
-      className="text-primary h-full w-full"
-    >
-      {panel.series.map((series, index) => {
-        const points = tracePoints(series, range, invertX);
-        return points === "" ? null : (
-          <polyline
-            key={index}
-            points={points}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={1}
-            vectorEffect="non-scaling-stroke"
-          />
-        );
-      })}
-    </svg>
+    <label className="text-muted-foreground flex min-w-0 flex-col gap-1 text-xs">
+      {label}
+      {children}
+    </label>
   );
 }
 
-function SelectField({
+function withUnit(label: string, unit: string): string {
+  return label.includes(unit) ? label : `${label} (${unit})`;
+}
+
+function Slide({
   label,
+  unit,
   value,
+  min,
+  max,
+  step,
   onChange,
-  children,
 }: {
   label: string;
-  value: string;
-  onChange: (value: string) => void;
-  children: ReactNode;
+  unit: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  onChange: (value: number) => void;
 }) {
   const id = useId();
+  const shown = `${short(value)} ${unit}`;
   return (
-    <label
-      htmlFor={id}
-      className="text-muted-foreground flex min-w-32 flex-1 items-center gap-1.5 text-xs"
-    >
-      <span className="shrink-0">{label}</span>
-      <select
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] text-xs">
+      <label htmlFor={id} className="text-muted-foreground">
+        {label}
+      </label>
+      <span aria-hidden className="tabular-nums">
+        {shown}
+      </span>
+      <input
         id={id}
+        type="range"
+        min={min}
+        max={max}
+        step={step}
         value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className={cn(FIELD, "cursor-default")}
-      >
-        {children}
-      </select>
-    </label>
+        aria-valuetext={shown}
+        onChange={(event) => {
+          onChange(Number(event.target.value));
+        }}
+        className={cn("accent-primary col-span-2 m-0 h-8 w-full cursor-pointer", RING)}
+      />
+    </div>
   );
 }
 
@@ -249,10 +186,7 @@ function NumberField({
   const [draft, setDraft] = useState<string | null>(null);
   const shown = draft ?? (value === null ? "" : String(value));
   return (
-    <label
-      htmlFor={id}
-      className="text-muted-foreground flex min-w-32 flex-1 items-center gap-1.5 text-xs"
-    >
+    <label htmlFor={id} className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-xs">
       <span className="shrink-0">{label}</span>
       <input
         id={id}
@@ -273,140 +207,335 @@ function NumberField({
           if (Number.isFinite(parsed)) onChange(parsed);
         }}
         onBlur={() => {
-          const parsed = draft === null ? value : Number(draft);
+          const parsed = draft === null ? value : draft === "" ? null : Number(draft);
           setDraft(null);
+          if (draft === null) return;
           if (parsed === null || !Number.isFinite(parsed)) {
             onChange(null);
           } else {
             onChange(Math.min(max, Math.max(min, parsed)));
           }
         }}
-        className={cn(FIELD, "cursor-text")}
+        className={cn(FIELD, "cursor-text tabular-nums")}
       />
     </label>
   );
 }
 
-function CheckField({
+/** Buttons of which one or several are on. */
+function Toggles<T extends string | number>({
   label,
-  checked,
-  onChange,
+  items,
+  on,
+  onPick,
 }: {
   label: string;
-  checked: boolean;
-  onChange: (checked: boolean) => void;
+  /** `show` is drawn instead of the name, which is then the tooltip. */
+  items: readonly { value: T; name: string; show?: ReactNode }[];
+  on: (value: T) => boolean;
+  onPick: (value: T) => void;
 }) {
+  const id = useId();
   return (
-    <label className={CHECK_LABEL}>
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(event) => onChange(event.target.checked)}
-        className={CHECKBOX}
-      />
-      <span>{label}</span>
-    </label>
+    <div className="flex min-w-0 flex-col gap-1 text-xs">
+      <span id={id} className="text-muted-foreground">
+        {label}
+      </span>
+      <div role="group" aria-labelledby={id} className="flex flex-wrap gap-1">
+        {items.map(({ value, name, show }) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={on(value)}
+            aria-label={name}
+            title={show === undefined ? undefined : name}
+            onClick={() => {
+              onPick(value);
+            }}
+            className={cn(
+              "hover:bg-surface-2 aria-pressed:border-primary aria-pressed:bg-surface-2 aria-pressed:text-primary flex h-8 min-w-0 flex-1 cursor-pointer items-center justify-center border",
+              RING,
+            )}
+          >
+            {show ?? name}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 
-/** Publisher choice, its column widths, and where and when its numbers were checked. */
-function JournalFields({ widthMm }: { widthMm: number }) {
+/** The entry of the size list that the settings are, `custom` when they are none of it. */
+function sizeOf(state: FigureComposerInput): string {
+  if (state.template !== "custom") {
+    const names = { single: "one", one_and_half: "middle", double: "two" } as const;
+    return `${GENERIC_JOURNAL} ${names[state.template]}`;
+  }
+  if (
+    state.customWidthMm === SLIDE.customWidthMm &&
+    state.customHeightMm === SLIDE.customHeightMm
+  ) {
+    return "slide";
+  }
+  const preset = JOURNAL_PRESETS[state.journal];
+  const widths = preset?.widths_mm;
+  if (
+    state.journal !== GENERIC_JOURNAL &&
+    preset !== undefined &&
+    !JOURNAL_COLUMNS.some((name) => widths?.[name] !== null)
+  ) {
+    return state.journal;
+  }
+  const column =
+    state.journal === GENERIC_JOURNAL
+      ? undefined
+      : JOURNAL_COLUMNS.find((name) => widths?.[name] === state.customWidthMm);
+  return column === undefined ? "custom" : `${state.journal} ${column}`;
+}
+
+/** Publisher metadata and unconfirmed guidance for the journal chosen. */
+function JournalInfo() {
   const { t } = useTranslation();
   const journal = useFigureComposer((state) => state.journal);
-  const setSettings = useFigureComposer((state) => state.setSettings);
   const preset = JOURNAL_PRESETS[journal];
-  if (preset === undefined) return null;
-  const columnLabels: Record<JournalColumn, string> = {
-    one: t("plots.figure.journal.one", { defaultValue: "One column" }),
-    middle: t("plots.figure.journal.middle", { defaultValue: "Middle" }),
-    two: t("plots.figure.journal.two", { defaultValue: "Two columns" }),
-  };
-  const columns = JOURNAL_COLUMNS.filter((column) => preset.widths_mm[column] !== null);
+  if (preset === undefined || journal === GENERIC_JOURNAL) return null;
+  if (preset.unconfirmed) {
+    return (
+      <p data-journal-unconfirmed className="text-state-warning text-xs">
+        {t("plots.figure.journal.unconfirmed", {
+          defaultValue: "Sizes are not confirmed: check the journal's guide.",
+        })}
+      </p>
+    );
+  }
   const dpi = Object.entries(preset.dpi).map(
     ([kind, value]) =>
-      `${t(`plots.figure.journal.dpi_kind.${kind}`, { defaultValue: kind })} ${String(value)}`,
+      `${t(`plots.figure.journal.dpi_kind.${kind}`, {
+        defaultValue: kind.charAt(0).toUpperCase() + kind.slice(1),
+      })} ${String(value)}`,
   );
-  const sourceName = preset.source?.startsWith("https://")
-    ? new URL(preset.source).hostname
-    : preset.source;
+  const sourceName =
+    preset.source?.startsWith("https://") === true
+      ? new URL(preset.source).hostname
+      : preset.source;
   return (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex flex-wrap items-center gap-2">
-        <SelectField
-          label={t("plots.figure.journal.label", { defaultValue: "Journal" })}
-          value={journal}
-          onChange={(value) => setSettings(journalSettings(value))}
-        >
-          {Object.entries(JOURNAL_PRESETS).map(([id, item]) => (
-            <option key={id} value={id}>
-              {id === GENERIC_JOURNAL
-                ? t("plots.figure.journal.generic", { defaultValue: "Generic" })
-                : item.label}
-            </option>
-          ))}
-        </SelectField>
-        {columns.length > 0 && (
-          <div
-            role="group"
-            aria-label={t("plots.figure.journal.columns", { defaultValue: "Column width" })}
-            className="flex flex-wrap gap-1"
-          >
-            {columns.map((column) => (
-              <Button
-                key={column}
-                aria-pressed={preset.widths_mm[column] === widthMm}
-                className="aria-pressed:bg-surface-2 aria-pressed:text-primary px-2 text-xs"
-                onClick={() => setSettings(journalColumnSettings(journal, column) ?? {})}
-              >
-                {columnLabels[column]}
-                <span className="text-muted-foreground tabular-nums">
-                  {String(preset.widths_mm[column])}
-                </span>
-              </Button>
-            ))}
+    <p className="text-muted-foreground flex flex-wrap gap-x-3 text-xs">
+      {preset.text_pt_min !== null && (
+        <span>
+          {t("plots.figure.journal.text_min", {
+            defaultValue: "Text at least {{value}} pt",
+            value: preset.text_pt_min,
+          })}
+        </span>
+      )}
+      {preset.max_height_mm !== null && (
+        <span>
+          {t("plots.figure.journal.max_height", {
+            defaultValue: "Height up to {{value}} mm",
+            value: preset.max_height_mm,
+          })}
+        </span>
+      )}
+      {dpi.length > 0 && (
+        <span>
+          {t("plots.figure.journal.dpi", {
+            defaultValue: "DPI: {{values}}",
+            values: dpi.join(", "),
+          })}
+        </span>
+      )}
+      {preset.source !== null && (
+        <span title={`${preset.source} (${preset.verified_date ?? ""})`}>
+          {t("plots.figure.journal.source", {
+            defaultValue: "Source: {{source}}, checked {{date}}",
+            source: sourceName,
+            date: preset.verified_date,
+          })}
+        </span>
+      )}
+    </p>
+  );
+}
+
+function Preflight({
+  warnings,
+  sizeWarnings,
+  preflight,
+}: {
+  warnings: readonly FigureWarning[];
+  sizeWarnings: ReturnType<typeof journalWarnings>;
+  preflight: ReturnType<typeof computeLivePreflight>;
+}) {
+  const { t } = useTranslation();
+  const exportState = useFigureComposer((state) => state.lastExport);
+  const sizeText = `${preflight.widthMm.toFixed(1)} × ${preflight.heightMm.toFixed(1)} mm`;
+  const pixelText = `${String(preflight.widthPx)} × ${String(preflight.heightPx)} px`;
+  const dpiText = `${String(preflight.dpi)} DPI`;
+  const fontText = `${String(preflight.minFontPt)} pt`;
+  return (
+    <section
+      aria-label={t("plots.figure.preflight.title", { defaultValue: "Preflight" })}
+      className="flex flex-col gap-1"
+    >
+      <dl className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs tabular-nums">
+        <div className="flex items-baseline gap-1">
+          <dt className="sr-only">{t("plots.figure.preflight.size", { defaultValue: "Size" })}</dt>
+          <dd className="font-mono">{sizeText}</dd>
+        </div>
+        <div className="flex items-baseline gap-1">
+          <dt className="sr-only">
+            {t("plots.figure.preflight.pixels", { defaultValue: "Pixels" })}
+          </dt>
+          <dd className="font-mono">{pixelText}</dd>
+        </div>
+        <div className="flex items-baseline gap-1">
+          <dt className="sr-only">{t("plots.figure.preflight.dpi", { defaultValue: "DPI" })}</dt>
+          <dd className="font-mono">{dpiText}</dd>
+        </div>
+        <div className="flex items-baseline gap-1">
+          <dt className="sr-only">{t("plots.figure.preflight.font", { defaultValue: "Font" })}</dt>
+          <dd className="font-mono">{fontText}</dd>
+        </div>
+        {exportState !== null && (
+          <div className="flex items-baseline gap-1">
+            <dt className="sr-only">
+              {t("plots.figure.preflight.file_size", { defaultValue: "File size" })}
+            </dt>
+            <dd className="font-mono">{formatFileSize(exportState.fileSizeBytes)}</dd>
           </div>
         )}
+      </dl>
+      <div role="status" className="flex flex-col gap-0.5">
+        {sizeWarnings.map(({ code, value, limit }) => (
+          <p
+            key={code}
+            data-preflight-warning={code}
+            className="border-state-warning text-state-warning rounded-md border px-2 py-1 text-xs"
+          >
+            {code === "TEXT_BELOW_MIN"
+              ? t("plots.figure.warnings.TEXT_BELOW_MIN", {
+                  defaultValue: "Text prints at {{value}} pt; the minimum is {{limit}} pt.",
+                  value: short(value),
+                  limit: short(limit),
+                })
+              : t("plots.figure.warnings.HEIGHT_ABOVE_MAX", {
+                  defaultValue: "Height is {{value}} mm; the journal allows {{limit}} mm.",
+                  value: short(value),
+                  limit: short(limit),
+                })}
+          </p>
+        ))}
+        {warnings.map((code) => (
+          <p key={code} data-preflight-warning={code} className="text-state-warning text-xs">
+            {t(FIGURE_WARNING_MESSAGE_KEYS[code], { defaultValue: WARNING_FALLBACK[code] })}
+          </p>
+        ))}
       </div>
-      {preset.unconfirmed && (
-        <p data-journal-unconfirmed className="text-state-warning text-xs">
-          {t("plots.figure.journal.unconfirmed", {
-            defaultValue: "Sizes are not confirmed: check the journal's guide.",
+    </section>
+  );
+}
+
+/** Add the primary plot of one finished block to the composer, temporarily selecting it. */
+async function addNodeToFigure(
+  queries: QueryClient,
+  nodeId: string,
+  t: ReturnType<typeof useTranslation>["t"],
+): Promise<void> {
+  const state = usePipeline.getState();
+  if (!state.nodes.some((node) => node.id === nodeId)) return;
+  const before = state.nodes.filter((node) => node.selected === true).map((node) => node.id);
+  state.onNodesChange(
+    state.nodes.map((node) => ({ type: "select", id: node.id, selected: node.id === nodeId })),
+  );
+  try {
+    await addSelectedFigure(queries, t);
+  } finally {
+    const now = usePipeline.getState();
+    if (now.nodes.some((node) => node.id === nodeId)) {
+      now.onNodesChange(
+        now.nodes.map((node) => ({
+          type: "select",
+          id: node.id,
+          selected: before.includes(node.id),
+        })),
+      );
+    }
+  }
+}
+
+function EmptyFigure() {
+  const { t } = useTranslation();
+  const provided = useContext(QueryClientContext);
+  const fallback = useRef<QueryClient | null>(null);
+  if (fallback.current === null) fallback.current = new QueryClient();
+  const queries = provided ?? fallback.current;
+  const nodes = usePipeline((state) => state.nodes);
+  const runs = useRun((state) => state.nodes);
+  const stale = useProject((state) => state.checked?.staleNodes);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  const available = nodes.filter(
+    (node) => runs[node.id]?.state === "done" && stale?.includes(node.id) !== true,
+  );
+  return (
+    <div
+      data-figure-empty
+      className="text-muted-foreground mx-auto flex max-w-lg flex-col items-center gap-3 px-4 py-16 text-sm"
+    >
+      <p>
+        {t("plots.figure.empty", {
+          button: t("plots.exploration.add_to_figure"),
+          tab: t("right_drawer.tab.results"),
+        })}
+      </p>
+      <label className="flex w-full max-w-sm flex-col gap-1 text-xs">
+        <span>
+          {t("plots.figure.add_from_pipeline", { defaultValue: "Add panel from pipeline…" })}
+        </span>
+        <select
+          aria-label={t("plots.figure.add_from_pipeline", {
+            defaultValue: "Add panel from pipeline…",
+          })}
+          value=""
+          disabled={busy || available.length === 0}
+          onChange={(event) => {
+            const nodeId = event.target.value;
+            if (nodeId === "") return;
+            setBusy(true);
+            setFailed(null);
+            void addNodeToFigure(queries, nodeId, t)
+              .catch((error: unknown) => {
+                setFailed(error instanceof Error ? error.message : String(error));
+              })
+              .finally(() => {
+                setBusy(false);
+              });
+          }}
+          className="bg-surface text-foreground focus-visible:outline-focus h-8 w-full min-w-0 cursor-pointer rounded-md border px-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45"
+        >
+          <option value="" disabled>
+            {t("plots.figure.add_from_pipeline", { defaultValue: "Add panel from pipeline…" })}
+          </option>
+          {available.map((node) => (
+            <option key={node.id} value={node.id}>
+              {blockName(node, t)}
+            </option>
+          ))}
+        </select>
+      </label>
+      {available.length === 0 && (
+        <p className="text-xs">
+          {t("plots.figure.no_finished_blocks", {
+            defaultValue: "Run a plot or result block to add a panel.",
           })}
         </p>
       )}
-      {journal !== GENERIC_JOURNAL && !preset.unconfirmed && (
-        <p className="text-muted-foreground flex flex-wrap gap-x-3 text-xs">
-          {preset.text_pt_min !== null && (
-            <span>
-              {t("plots.figure.journal.text_min", {
-                defaultValue: "Text at least {{value}} pt",
-                value: preset.text_pt_min,
-              })}
-            </span>
-          )}
-          {preset.max_height_mm !== null && (
-            <span>
-              {t("plots.figure.journal.max_height", {
-                defaultValue: "Height up to {{value}} mm",
-                value: preset.max_height_mm,
-              })}
-            </span>
-          )}
-          {dpi.length > 0 && (
-            <span>
-              {t("plots.figure.journal.dpi", {
-                defaultValue: "DPI: {{values}}",
-                values: dpi.join(", "),
-              })}
-            </span>
-          )}
-          <span title={`${preset.source ?? ""} (${preset.verified_date ?? ""})`}>
-            {t("plots.figure.journal.source", {
-              defaultValue: "Source: {{source}}, checked {{date}}",
-              source: sourceName,
-              date: preset.verified_date,
-            })}
-          </span>
+      {failed !== null && (
+        <p role="alert" className="text-state-error text-xs">
+          {t("plots.figure.add_failed", {
+            defaultValue: "The panel could not be added: {{reason}}",
+            reason: failed,
+          })}
         </p>
       )}
     </div>
@@ -417,474 +546,536 @@ export function FigureComposerTab() {
   const { t } = useTranslation();
   const projectId = useProject((state) => state.project?.project_id);
   const state = useFigureComposer();
-  const [exporting, setExporting] = useState(false);
-  const [exportError, setExportError] = useState<string | null>(null);
+  const { panels, formats, setSettings } = state;
+  const [saving, setSaving] = useState(false);
+  const [result, setResult] = useState<{ path: string } | { error: Error } | null>(null);
 
-  const preflight = computeLivePreflight(state);
-  const warnings: FigureWarning[] = [...preflight.warnings];
+  if (panels.length === 0) {
+    return <EmptyFigure />;
+  }
+
+  const page = computeLivePreflight(state);
+  const size = sizeOf(state);
+  const several = panels.length > 1;
+  const warnings: FigureWarning[] = [...page.warnings];
   if (state.lastExport !== null) {
     for (const code of state.lastExport.warnings) {
       if (isFigureWarning(code) && !warnings.includes(code)) warnings.push(code);
     }
+    if (
+      state.maxFileMb !== null &&
+      state.lastExport.fileSizeBytes > state.maxFileMb * 1024 * 1024 &&
+      !warnings.includes("FILE_SIZE_ABOVE_LIMIT")
+    ) {
+      warnings.push("FILE_SIZE_ABOVE_LIMIT");
+    }
   }
+  const sizeWarnings = journalWarnings(state, page);
+  const columnNames: Record<JournalColumn, string> = {
+    one: t("plots.figure.size.one"),
+    middle: t("plots.figure.size.middle"),
+    two: t("plots.figure.size.two"),
+  };
+  const journals = Object.entries(JOURNAL_PRESETS).map(([id, preset]) => {
+    const columns = JOURNAL_COLUMNS.filter((column) => preset.widths_mm[column] !== null);
+    const generic = id === GENERIC_JOURNAL;
+    return {
+      id,
+      name: generic ? t("plots.figure.size.any_journal") : preset.label,
+      journal: generic ? t("plots.figure.size.journal") : preset.label,
+      columns,
+      widths: preset.widths_mm,
+    };
+  });
 
-  const sizeWarnings = journalWarnings(state, preflight);
-  const union = state.shareX || state.shareY ? unionRange(state.panels) : null;
-  const shared: Partial<TraceRange> =
-    union === null
-      ? {}
-      : {
-          ...(state.shareX ? { xMin: union.xMin, xMax: union.xMax } : {}),
-          ...(state.shareY ? { yMin: union.yMin, yMax: union.yMax } : {}),
-        };
-  const legendLabels = [
-    ...new Set(state.panels.flatMap((panel) => panel.series.map((series) => series.label))),
-  ].filter((label) => label != null && label !== "");
-
-  const sizeText = `${preflight.widthMm.toFixed(1)} × ${preflight.heightMm.toFixed(1)} mm`;
-  const pixelText = `${String(preflight.widthPx)} × ${String(preflight.heightPx)} px`;
-  const dpiText = `${String(preflight.dpi)} DPI`;
-  const fontText = `${String(preflight.minFontPt)} pt`;
-  const nothingToExport = state.panels.length === 0 || projectId === undefined;
-  const exportDisabled = nothingToExport || exporting;
-  const batchDisabled = exportDisabled || state.batchFormats.length === 0;
-
-  const handleExport = async (): Promise<void> => {
-    if (projectId === undefined || state.panels.length === 0) return;
-    setExporting(true);
-    setExportError(null);
-    try {
-      const format = state.format;
-      const outputPath = await window.vibechem?.saveFile(
-        t(FIGURE_I18N_KEYS.export),
-        `figure.${format}`,
-        format,
-      );
-      if (outputPath == null) return;
-      const job = await exportFigure(projectId, format, outputPath, state);
-      state.setLastExport(jobToLastExport(job, format));
-    } catch (error) {
-      setExportError(errorText(error instanceof Error ? error : new Error(String(error)), t));
-    } finally {
-      setExporting(false);
+  const pickSize = (next: string) => {
+    // The large text of a slide is not for paper.
+    const paper = size === "slide" ? { fontPt: 8, linePt: 1 } : {};
+    if (next === "slide") {
+      setSettings({ ...SLIDE, journal: GENERIC_JOURNAL });
+    } else if (next === "custom") {
+      setSettings({
+        journal: GENERIC_JOURNAL,
+        template: "custom",
+        // One step beside a slide, which would be the slide again.
+        customWidthMm: Math.round(page.widthMm) - (size === "slide" ? 1 : 0),
+        customHeightMm: Math.round(page.heightMm),
+      });
+    } else {
+      const [journal = GENERIC_JOURNAL, column] = next.split(" ");
+      const chosen = journalColumnSettings(journal, column as JournalColumn);
+      setSettings({
+        ...paper,
+        customHeightMm: null,
+        ...(chosen ?? { journal, template: "custom" as const }),
+      });
     }
   };
 
-  const handleBatch = async (): Promise<void> => {
-    if (projectId === undefined || state.panels.length === 0 || state.batchFormats.length === 0) {
-      return;
-    }
-    setExporting(true);
-    setExportError(null);
+  const save = async () => {
+    if (projectId === undefined) return;
+    setSaving(true);
+    setResult(null);
+    const [first = "pdf"] = formats;
+    const title = t("plots.figure.modal_title");
     try {
-      const folder = await window.vibechem?.pickFolder(t(FIGURE_I18N_KEYS.batch_export));
-      if (folder == null) return;
-      const jobs = await exportFigureBatch(projectId, folder, "figure", state.batchFormats, state);
-      const job = jobs.at(-1);
-      const format = state.batchFormats.at(-1);
-      if (job !== undefined && format !== undefined)
-        state.setLastExport(jobToLastExport(job, format));
+      if (formats.length === 1) {
+        const path = await window.vibechem?.saveFile(title, `figure.${first}`, first);
+        if (path == null) return;
+        const job = await exportFigure(projectId, first, path, state);
+        setResult({ path: job.output_path });
+        state.setLastExport(jobToLastExport(job, first));
+      } else {
+        const folder = await window.vibechem?.pickFolder(title);
+        if (folder == null) return;
+        const jobs = await exportFigureBatch(projectId, folder, "figure", formats, state);
+        setResult({ path: folder });
+        const job = jobs.at(-1);
+        const format = formats.at(-1);
+        if (job !== undefined && format !== undefined) {
+          state.setLastExport(jobToLastExport(job, format));
+        }
+      }
     } catch (error) {
-      setExportError(errorText(error instanceof Error ? error : new Error(String(error)), t));
+      setResult({ error: error instanceof Error ? error : new Error(String(error)) });
     } finally {
-      setExporting(false);
+      setSaving(false);
     }
   };
+
+  const widthLabel = withUnit(t("plots.figure.width"), "mm");
+  const heightLabel = withUnit(t("plots.figure.height"), "mm");
+  const dpiLabel = t("plots.figure.preflight.dpi", { defaultValue: "DPI" });
+  const autoHeight = t("plots.figure.auto_height", { defaultValue: "Auto height" });
+  const auto = t("plots.viewer.resolution_auto", { defaultValue: "Auto" });
 
   return (
-    <div className="flex flex-wrap gap-3 p-2 min-w-0">
-      <div className="flex-1 min-w-[16rem] max-w-[26rem] flex flex-col gap-2.5">
-        <JournalFields widthMm={preflight.widthMm} />
-        <div className="flex flex-wrap items-center gap-2">
-          <SelectField
-            label={t(FIGURE_I18N_KEYS.template)}
-            value={state.template}
-            onChange={(value) => state.setSettings({ template: value as FigureTemplate })}
-          >
-            {TEMPLATES.map((template) => (
-              <option key={template} value={template}>
-                {t(FIGURE_TEMPLATE_LABEL_KEYS[template])}
-              </option>
-            ))}
-          </SelectField>
-          {state.template === "custom" && (
+    <>
+      <div className="grid min-h-0 grow gap-4 overflow-y-auto p-4 md:grid-cols-[minmax(0,1fr)_16rem]">
+        <div className="bg-surface-2 flex min-h-0 min-w-0 flex-col justify-center gap-3 self-start rounded-md p-4 md:sticky md:top-0 md:max-h-[calc(100dvh-11rem)] md:overflow-y-auto">
+          <Preflight warnings={warnings} sizeWarnings={sizeWarnings} preflight={page} />
+          <FigurePreview state={state} size={page} onText={state.setPanelText} />
+        </div>
+        <div className="flex min-w-0 flex-col gap-4">
+          <Field label={t("plots.figure.size.label")}>
+            <select
+              value={size}
+              onChange={(event) => {
+                pickSize(event.target.value);
+              }}
+              className={FIELD}
+            >
+              {journals.map(({ id, name, journal, columns, widths }) => (
+                <optgroup key={id} label={name}>
+                  {columns.length === 0 ? (
+                    <option value={id}>{journal}</option>
+                  ) : (
+                    columns.map((column) => (
+                      <option key={column} value={`${id} ${column}`}>
+                        {t("plots.figure.size.entry", {
+                          journal,
+                          column: columnNames[column],
+                          width: widths[column],
+                        })}
+                      </option>
+                    ))
+                  )}
+                </optgroup>
+              ))}
+              <optgroup label={t("plots.figure.size.other")}>
+                <option value="slide">{t("plots.figure.size.slide")}</option>
+                <option value="custom">{t("plots.figure.size.custom")}</option>
+              </optgroup>
+            </select>
+          </Field>
+          <JournalInfo />
+          <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
+            {state.template === "custom" && (
+              <NumberField
+                label={widthLabel}
+                value={page.widthMm}
+                min={20}
+                max={500}
+                step={1}
+                onChange={(value) => {
+                  if (value !== null) setSettings({ customWidthMm: value });
+                }}
+              />
+            )}
             <NumberField
-              label={t(FIGURE_I18N_KEYS.width)}
-              value={state.customWidthMm}
+              label={heightLabel}
+              placeholder={autoHeight}
+              value={state.customHeightMm}
               min={20}
-              max={500}
+              max={600}
               step={1}
               onChange={(value) => {
-                if (value !== null) state.setSettings({ customWidthMm: value });
+                setSettings({ customHeightMm: value });
               }}
             />
-          )}
-          <NumberField
-            label={t(FIGURE_I18N_KEYS.height)}
-            placeholder={t(FIGURE_I18N_KEYS.auto_height)}
-            value={state.customHeightMm}
-            min={20}
-            max={600}
-            step={1}
-            onChange={(value) => state.setSettings({ customHeightMm: value })}
-          />
-          <SelectField
-            label={t(FIGURE_I18N_KEYS.columns)}
-            value={String(state.columnsOverride ?? "")}
-            onChange={(value) =>
-              state.setSettings({ columnsOverride: value === "" ? null : Number(value) })
-            }
-          >
-            {/* The one existing generic "Auto" string (viewer display resolution). */}
-            <option value="">{t("plots.viewer.resolution_auto")}</option>
-            {COLUMN_COUNTS.map((count) => (
-              <option key={count} value={String(count)}>
-                {String(count)}
-              </option>
-            ))}
-          </SelectField>
-          <SelectField
-            label={t("plots.figure.rows", { defaultValue: "Rows" })}
-            value={String(state.rowsOverride ?? "")}
-            onChange={(value) =>
-              state.setSettings({ rowsOverride: value === "" ? null : Number(value) })
-            }
-          >
-            <option value="">{t("plots.viewer.resolution_auto")}</option>
-            {ROW_COUNTS.map((count) => (
-              <option key={count} value={String(count)}>
-                {String(count)}
-              </option>
-            ))}
-          </SelectField>
-          <NumberField
-            label={t(FIGURE_I18N_KEYS.dpi)}
-            value={state.dpi}
-            min={72}
-            max={1200}
-            step={1}
-            onChange={(value) => {
-              if (value !== null) state.setSettings({ dpi: value });
-            }}
-          />
-          <NumberField
-            label={t(FIGURE_I18N_KEYS.font_size)}
+            {state.customHeightMm !== null && (
+              <Button
+                className="text-xs"
+                onClick={() => {
+                  setSettings({ customHeightMm: null });
+                }}
+              >
+                {autoHeight}
+              </Button>
+            )}
+            <NumberField
+              label={dpiLabel}
+              value={state.dpi}
+              min={72}
+              max={1200}
+              step={1}
+              onChange={(value) => {
+                if (value !== null) setSettings({ dpi: value });
+              }}
+            />
+            <NumberField
+              label={t("plots.figure.max_file_size", { defaultValue: "Max file size (MB)" })}
+              value={state.maxFileMb}
+              min={0.1}
+              max={1000}
+              step={0.1}
+              onChange={(value) => {
+                setSettings({ maxFileMb: value });
+              }}
+            />
+          </div>
+          <Slide
+            label={t("plots.figure.font_size")}
+            unit="pt"
             value={state.fontPt}
             min={4}
             max={24}
             step={0.5}
-            onChange={(value) => {
-              if (value !== null) state.setSettings({ fontPt: value });
+            onChange={(fontPt) => {
+              setSettings({ fontPt });
             }}
           />
-          <NumberField
-            label={t(FIGURE_I18N_KEYS.line_width)}
+          <Slide
+            label={t("plots.figure.line_width")}
+            unit="pt"
             value={state.linePt}
             min={0.25}
             max={4}
             step={0.25}
-            onChange={(value) => {
-              if (value !== null) state.setSettings({ linePt: value });
+            onChange={(linePt) => {
+              setSettings({ linePt });
             }}
           />
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <CheckField
-            label={t(FIGURE_I18N_KEYS.panel_labels)}
-            checked={state.panelLabels}
-            onChange={(panelLabels) => state.setSettings({ panelLabels })}
+          <Toggles
+            label={t("plots.figure.colours")}
+            items={PALETTES.map((palette) => ({
+              value: palette,
+              name: t(`plots.figure.palettes.${palette}`),
+              show: [0, 1, 2, 3].map((index) => (
+                <span
+                  key={index}
+                  aria-hidden
+                  className="h-4 w-2.5"
+                  style={{ backgroundColor: paletteColour(palette, index, 4) }}
+                />
+              )),
+            }))}
+            on={(palette) => palette === state.palette}
+            onPick={(palette) => {
+              setSettings({ palette });
+            }}
           />
-          {state.panelLabels && (
-            <SelectField
-              label={t("plots.figure.letter_style", { defaultValue: "Letters" })}
-              value={state.panelLetterStyle}
-              onChange={(value) =>
-                state.setSettings({ panelLetterStyle: value as PanelLetterStyle })
-              }
+          <div className="flex flex-col gap-1">
+            <span className="text-muted-foreground text-xs">{t("plots.figure.charts")}</span>
+            <ul className="flex flex-col">
+              {panels.map((panel, index) => {
+                const name = panel.title ?? panel.y_label ?? t("plots.figure.chart_title");
+                return (
+                  <li key={panel.id} className="flex items-center text-sm">
+                    <span title={name} className="min-w-0 flex-1 truncate">
+                      {several && (
+                        <b className="mr-2">{panelLetter(index, state.panelLetterStyle)}</b>
+                      )}
+                      {name}
+                    </span>
+                    {several && (
+                      <>
+                        <button
+                          type="button"
+                          aria-label={t("plots.figure.move_up")}
+                          title={t("plots.figure.move_up")}
+                          disabled={index === 0}
+                          onClick={() => {
+                            state.movePanel(index, -1);
+                          }}
+                          className={ICON_BTN}
+                        >
+                          <ArrowUp aria-hidden size={16} />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={t("plots.figure.move_down")}
+                          title={t("plots.figure.move_down")}
+                          disabled={index === panels.length - 1}
+                          onClick={() => {
+                            state.movePanel(index, 1);
+                          }}
+                          className={ICON_BTN}
+                        >
+                          <ArrowDown aria-hidden size={16} />
+                        </button>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      aria-label={t("plots.figure.remove")}
+                      title={t("plots.figure.remove")}
+                      onClick={() => {
+                        state.removePanel(panel.id);
+                      }}
+                      className={ICON_BTN}
+                    >
+                      <Trash2 aria-hidden size={16} />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            <Button
+              className="self-start text-xs"
+              disabled={saving}
+              onClick={() => {
+                state.clearPanels();
+              }}
+            >
+              {t("plots.figure.clear_all", { defaultValue: "Clear all" })}
+            </Button>
+          </div>
+          {several && (
+            <>
+              <Toggles
+                label={t("plots.figure.columns")}
+                items={Array.from({ length: Math.min(MAX_COLUMNS, panels.length) }, (_, index) => ({
+                  value: index + 1,
+                  name: String(index + 1),
+                }))}
+                on={(count) => count === page.columns}
+                onPick={(columnsOverride) => {
+                  setSettings({ columnsOverride });
+                }}
+              />
+              <Field label={t("plots.figure.rows", { defaultValue: "Rows" })}>
+                <select
+                  value={state.rowsOverride === null ? "" : String(state.rowsOverride)}
+                  onChange={(event) => {
+                    setSettings({
+                      rowsOverride: event.target.value === "" ? null : Number(event.target.value),
+                    });
+                  }}
+                  className={FIELD}
+                >
+                  <option value="">{auto}</option>
+                  {ROW_COUNTS.map((count) => (
+                    <option key={count} value={String(count)}>
+                      {String(count)}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </>
+          )}
+          <Toggles
+            label={t("plots.figure.formats")}
+            items={(Object.keys(FORMATS) as FigureFormat[]).map((value) => ({
+              value,
+              name: FORMATS[value],
+            }))}
+            on={(value) => formats.includes(value)}
+            onPick={state.toggleFormat}
+          />
+          {formats.length === 1 && (
+            <p data-last-format-note className="text-muted-foreground text-xs">
+              {t("plots.figure.keep_one_format", {
+                defaultValue: "At least one file type is needed; the last one cannot be unchecked.",
+              })}
+            </p>
+          )}
+          <p data-format-advice className="text-muted-foreground text-xs">
+            <span className="bg-surface-2 text-foreground rounded-sm border px-1.5 py-0.5 font-medium">
+              {t("plots.figure.format_plots", {
+                defaultValue: "Best for plots: {{formats}}",
+                formats: formatNames(RECOMMENDED_FORMATS.vector),
+              })}
+            </span>{" "}
+            {t("plots.figure.format_images", {
+              defaultValue: "For images and spectral maps: {{formats}}",
+              formats: formatNames(RECOMMENDED_FORMATS.raster),
+            })}
+          </p>
+          <MoreOptions pixels={`${String(page.widthPx)} × ${String(page.heightPx)}`} />
+        </div>
+      </div>
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t px-4 py-3">
+        {result !== null && (
+          <p
+            role={"error" in result ? "alert" : "status"}
+            className={cn(
+              "min-w-0 flex-1 text-xs break-words",
+              "error" in result ? "text-state-error" : "text-muted-foreground",
+            )}
+          >
+            {"error" in result
+              ? errorText(result.error, t)
+              : t("predict.saved_model", { file: result.path })}
+          </p>
+        )}
+        <Button
+          variant="primary"
+          className="text-xs"
+          disabled={saving || projectId === undefined}
+          onClick={() => {
+            void save();
+          }}
+        >
+          {t("plots.figure.save", {
+            formats: formats.map((value) => FORMATS[value]).join(", "),
+            size: `${String(Math.round(page.widthMm))} × ${String(Math.round(page.heightMm))} mm`,
+          })}
+        </Button>
+      </div>
+    </>
+  );
+}
+
+/** What most figures do not need. An option that would change nothing is not shown. */
+function MoreOptions({ pixels }: { pixels: string }) {
+  const { t } = useTranslation();
+  const state = useFigureComposer();
+  const { panels, formats, setSettings } = state;
+  const several = panels.length > 1;
+  const raster = formats.includes("tiff") || formats.includes("png");
+  const editablePanels = panels
+    .map((panel, at) => ({ panel, at }))
+    .filter(({ panel }) => panel.series.length <= MAX_LEGEND_SERIES);
+  return (
+    <details className="min-w-0">
+      <summary
+        className={cn(
+          "text-muted-foreground hover:text-foreground w-fit cursor-pointer py-2 text-xs font-medium",
+          RING,
+        )}
+      >
+        {t("plots.figure.more")}
+      </summary>
+      <div className="flex flex-col gap-3 pt-1">
+        {several && (
+          <Field label={t("plots.figure.letters")}>
+            <select
+              value={state.panelLabels ? state.panelLetterStyle : "none"}
+              onChange={(event) => {
+                const { value } = event.target;
+                setSettings(
+                  value === "none"
+                    ? { panelLabels: false }
+                    : { panelLabels: true, panelLetterStyle: value as PanelLetterStyle },
+                );
+              }}
+              className={FIELD}
             >
               {LETTER_STYLES.map((style) => (
                 <option key={style} value={style}>
                   {[0, 1, 2].map((index) => panelLetter(index, style)).join(", ")}
                 </option>
               ))}
-            </SelectField>
+              <option value="none">{t("plots.figure.no_letters")}</option>
+            </select>
+          </Field>
+        )}
+        {raster && (
+          <Field label={t("plots.figure.sharpness")}>
+            <select
+              value={String(state.dpi)}
+              onChange={(event) => {
+                setSettings({ dpi: Number(event.target.value) });
+              }}
+              className={FIELD}
+            >
+              {[...new Set([...SHARPNESS, state.dpi])]
+                .sort((a, b) => a - b)
+                .map((dpi) => (
+                  <option key={dpi} value={String(dpi)}>
+                    {t("plots.figure.dpi", { dpi })}
+                  </option>
+                ))}
+            </select>
+            <span className="tabular-nums">{t("plots.figure.pixels", { pixels })}</span>
+          </Field>
+        )}
+        <div className="flex flex-col">
+          {several && (
+            <OptionCheck
+              label={t("plots.figure.share_x")}
+              checked={state.shareX}
+              onChange={(shareX) => {
+                setSettings({ shareX });
+              }}
+            />
           )}
-          <CheckField
-            label={t("plots.figure.share_x", { defaultValue: "Share X axis" })}
-            checked={state.shareX}
-            onChange={(shareX) => state.setSettings({ shareX })}
-          />
-          <CheckField
-            label={t("plots.figure.share_y", { defaultValue: "Share Y axis" })}
-            checked={state.shareY}
-            onChange={(shareY) => state.setSettings({ shareY })}
-          />
-          <CheckField
-            label={t("plots.figure.shared_legend", { defaultValue: "Shared legend" })}
-            checked={state.sharedLegend}
-            onChange={(sharedLegend) => state.setSettings({ sharedLegend })}
-          />
-          <CheckField
-            label={t(FIGURE_I18N_KEYS.provenance)}
+          {several && (
+            <OptionCheck
+              label={t("plots.figure.share_y")}
+              checked={state.shareY}
+              onChange={(shareY) => {
+                setSettings({ shareY });
+              }}
+            />
+          )}
+          {several && (
+            <OptionCheck
+              label={t("plots.figure.shared_legend")}
+              checked={state.sharedLegend}
+              onChange={(sharedLegend) => {
+                setSettings({ sharedLegend });
+              }}
+            />
+          )}
+          <OptionCheck
+            label={t("plots.figure.provenance")}
             checked={state.provenance}
-            onChange={(provenance) => state.setSettings({ provenance })}
+            onChange={(provenance) => {
+              setSettings({ provenance });
+            }}
           />
         </div>
-        {state.panels.length === 0 ? (
-          <p className="text-muted-foreground text-xs">{t(FIGURE_I18N_KEYS.empty)}</p>
-        ) : (
-          <div className="flex flex-col gap-1.5">
-            <ul className="flex flex-col gap-1">
-              {state.panels.map((panel, index) => (
-                <li
-                  key={panel.id}
-                  className="flex flex-wrap items-center gap-1.5 rounded-md border px-1.5 py-1"
-                >
-                  {state.panelLabels && (
-                    <span className="font-semibold">
-                      {panelLetter(index, state.panelLetterStyle)}
-                    </span>
-                  )}
-                  <span className="min-w-0 flex-1 truncate text-xs">
-                    {panel.title != null && panel.title !== "" ? panel.title : panel.id}
-                  </span>
-                  <span className="text-muted-foreground text-xs tabular-nums">
-                    ×{String(panel.series.length)}
-                  </span>
-                  <button
-                    type="button"
-                    aria-label={t(FIGURE_I18N_KEYS.move_up)}
-                    disabled={index === 0}
-                    onClick={() => state.movePanel(index, -1)}
-                    className={ICON_BTN}
-                  >
-                    <ArrowUp aria-hidden size={16} />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={t(FIGURE_I18N_KEYS.move_down)}
-                    disabled={index === state.panels.length - 1}
-                    onClick={() => state.movePanel(index, 1)}
-                    className={ICON_BTN}
-                  >
-                    <ArrowDown aria-hidden size={16} />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={t(FIGURE_I18N_KEYS.remove)}
-                    onClick={() => state.removePanel(panel.id)}
-                    className={ICON_BTN}
-                  >
-                    <Trash2 aria-hidden size={16} />
-                  </button>
-                  {/* Charts arrive without series names: the shared legend needs them typed. */}
-                  {state.sharedLegend && (
-                    <div className="flex w-full flex-wrap gap-1">
-                      {panel.series.map((series, seriesIndex) => {
-                        const name = t("plots.figure.series_name", {
-                          defaultValue: "Legend name of series {{number}}",
-                          number: seriesIndex + 1,
-                        });
-                        return (
-                          <input
-                            key={seriesIndex}
-                            type="text"
-                            aria-label={name}
-                            placeholder={name}
-                            value={series.label ?? ""}
-                            onChange={(event) =>
-                              state.setSeriesLabel(panel.id, seriesIndex, event.target.value)
-                            }
-                            className={cn(FIELD, "min-w-32 flex-1 cursor-text")}
-                          />
-                        );
-                      })}
-                    </div>
-                  )}
-                </li>
-              ))}
-            </ul>
-            <Button
-              className="self-start px-2 text-xs"
-              onClick={() => state.clearPanels()}
-              disabled={exporting}
-            >
-              {t(FIGURE_I18N_KEYS.clear)}
-            </Button>
-          </div>
-        )}
-        <div className="flex flex-wrap items-center gap-2">
-          <SelectField
-            label={t(FIGURE_I18N_KEYS.format)}
-            value={state.format}
-            onChange={(value) => state.setSettings({ format: value as FigureFormat })}
-          >
-            {FORMATS.map((format) => (
-              <option key={format} value={format}>
-                {FORMAT_LABELS[format]}
-              </option>
-            ))}
-          </SelectField>
-          <Button
-            variant="primary"
-            disabled={exportDisabled}
-            onClick={() => {
-              void handleExport();
-            }}
-          >
-            {t(FIGURE_I18N_KEYS.export)}
-          </Button>
-        </div>
-        <p data-format-advice className="text-muted-foreground text-xs">
-          <span className="bg-surface-2 text-foreground rounded-sm border px-1.5 py-0.5 font-medium">
-            {t("plots.figure.format_plots", {
-              defaultValue: "Best for plots: {{formats}}",
-              formats: formatNames(RECOMMENDED_FORMATS.vector),
-            })}
-          </span>{" "}
-          {t("plots.figure.format_images", {
-            defaultValue: "For images and spectral maps: {{formats}}",
-            formats: formatNames(RECOMMENDED_FORMATS.raster),
-          })}
-        </p>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-muted-foreground text-xs">{t(FIGURE_I18N_KEYS.batch_formats)}</span>
-          {FORMATS.map((format) => (
-            <label key={format} className={CHECK_LABEL}>
-              <input
-                type="checkbox"
-                checked={state.batchFormats.includes(format)}
-                onChange={() => state.toggleBatchFormat(format)}
-                className={CHECKBOX}
-              />
-              <span>{FORMAT_LABELS[format]}</span>
-            </label>
-          ))}
-          <Button
-            disabled={batchDisabled}
-            onClick={() => {
-              void handleBatch();
-            }}
-          >
-            {t(FIGURE_I18N_KEYS.batch_export)}
-          </Button>
-        </div>
-        {exportError !== null && (
-          <p role="alert" className="text-state-error text-xs">
-            {exportError}
-          </p>
-        )}
-        {state.lastExport !== null && (
-          <p role="status" className="flex items-center gap-1.5 text-xs">
-            <Check aria-hidden size={14} className="text-state-done shrink-0" />
-            <span
-              title={state.lastExport.outputPath}
-              className="font-mono min-w-0 truncate tabular-nums"
-            >
-              {state.lastExport.outputPath}
-            </span>
-            <span className="text-muted-foreground shrink-0 tabular-nums">
-              {t(FIGURE_I18N_KEYS.preflight.file_size)}{" "}
-              {formatFileSize(state.lastExport.fileSizeBytes)}
-            </span>
-          </p>
-        )}
-      </div>
-      <div className="flex-1 min-w-[16rem] flex flex-col gap-2">
-        <section aria-label={t(FIGURE_I18N_KEYS.preflight.title)} className="flex flex-col gap-1">
-          <dl className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs tabular-nums">
-            <div className="flex items-baseline gap-1">
-              <dt className="sr-only">{t(FIGURE_I18N_KEYS.preflight.size)}</dt>
-              <dd className="font-mono">{sizeText}</dd>
-            </div>
-            <div className="flex items-baseline gap-1">
-              <dt className="sr-only">{t(FIGURE_I18N_KEYS.preflight.pixels)}</dt>
-              <dd className="font-mono">{pixelText}</dd>
-            </div>
-            <div className="flex items-baseline gap-1">
-              <dt className="sr-only">{t(FIGURE_I18N_KEYS.preflight.dpi)}</dt>
-              <dd className="font-mono">{dpiText}</dd>
-            </div>
-            <div className="flex items-baseline gap-1">
-              <dt className="sr-only">{t(FIGURE_I18N_KEYS.preflight.font)}</dt>
-              <dd className="font-mono">{fontText}</dd>
-            </div>
-            {state.lastExport !== null && (
-              <div className="flex items-baseline gap-1">
-                <dt className="sr-only">{t(FIGURE_I18N_KEYS.preflight.file_size)}</dt>
-                <dd className="font-mono">{formatFileSize(state.lastExport.fileSizeBytes)}</dd>
-              </div>
+        {editablePanels.length > 0 && (
+          <fieldset className="flex min-w-0 flex-col gap-1">
+            <legend className="text-muted-foreground pb-1 text-xs">
+              {t("plots.figure.legend_names")}
+            </legend>
+            {editablePanels.flatMap(({ panel, at }) =>
+              panel.series.map((series, index) => {
+                const letter = several ? panelLetter(at, state.panelLetterStyle) : "";
+                const name = t("plots.figure.series_name", {
+                  number: `${letter}${String(index + 1)}`,
+                });
+                return (
+                  <input
+                    key={`${panel.id} ${String(index)}`}
+                    type="text"
+                    aria-label={name}
+                    placeholder={name}
+                    value={series.label ?? ""}
+                    onChange={(event) => {
+                      state.setSeriesLabel(panel.id, index, event.target.value);
+                    }}
+                    className={cn(FIELD, "cursor-text")}
+                  />
+                );
+              }),
             )}
-          </dl>
-          <div role="status" className="flex flex-col gap-0.5">
-            {sizeWarnings.map(({ code, value, limit }) => (
-              <p
-                key={code}
-                data-preflight-warning={code}
-                className="border-state-warning text-state-warning rounded-md border px-2 py-1 text-xs"
-              >
-                {code === "TEXT_BELOW_MIN"
-                  ? t("plots.figure.warnings.TEXT_BELOW_MIN", {
-                      defaultValue: "Text prints at {{value}} pt; the minimum is {{limit}} pt.",
-                      value: short(value),
-                      limit: short(limit),
-                    })
-                  : t("plots.figure.warnings.HEIGHT_ABOVE_MAX", {
-                      defaultValue: "Height is {{value}} mm; the journal allows {{limit}} mm.",
-                      value: short(value),
-                      limit: short(limit),
-                    })}
-              </p>
-            ))}
-            {warnings.map((code) => (
-              <p key={code} data-preflight-warning={code} className="text-state-warning text-xs">
-                {t(FIGURE_WARNING_MESSAGE_KEYS[code])}
-              </p>
-            ))}
-          </div>
-        </section>
-        <div
-          role="img"
-          aria-label={t(FIGURE_I18N_KEYS.title)}
-          className="bg-surface flex min-h-36 flex-1 flex-col items-center gap-1 justify-center overflow-hidden rounded-md border p-2"
-        >
-          <div
-            className="grid max-h-full w-full gap-1"
-            style={{
-              aspectRatio: `${String(preflight.widthMm)} / ${String(preflight.heightMm)}`,
-              gridTemplateColumns: `repeat(${String(preflight.columns)}, minmax(0, 1fr))`,
-              gridTemplateRows: `repeat(${String(preflight.rows)}, minmax(0, 1fr))`,
-            }}
-          >
-            {state.panels.map((panel, index) => (
-              <div
-                key={panel.id}
-                className="relative min-h-0 min-w-0 overflow-hidden rounded-sm border"
-              >
-                {state.panelLabels && (
-                  <span
-                    aria-hidden
-                    className="absolute top-0 left-0.5 text-xs leading-tight font-bold"
-                  >
-                    {panelLetter(index, state.panelLetterStyle)}
-                  </span>
-                )}
-                <PanelTrace
-                  panel={panel}
-                  shared={shared}
-                  // One shared axis has one direction: the first panel's (as figures.py).
-                  invertX={(state.shareX ? (state.panels[0] ?? panel) : panel).invert_x}
-                />
-              </div>
-            ))}
-          </div>
-          {state.sharedLegend && legendLabels.length > 0 && (
-            <p data-shared-legend className="max-w-full truncate text-xs">
-              {legendLabels.join(" · ")}
-            </p>
-          )}
-        </div>
+          </fieldset>
+        )}
       </div>
-    </div>
+    </details>
   );
 }

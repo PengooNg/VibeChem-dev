@@ -45,7 +45,9 @@ MODES = ("interp", "nearest", "mirror", "constant", "wrap")
 
 @dataclass(frozen=True)
 class SavitzkyGolayParams:
-    window: int = Param(11, min=3, odd_only=True, essential=True, control="slider", preview=True)
+    window: int = Param(
+        11, min=3, odd_only=True, unit="points", essential=True, control="slider", preview=True
+    )
     polyorder: int = Param(
         2, min=0, constraint="polyorder < window", essential=True, control="segmented", preview=True
     )

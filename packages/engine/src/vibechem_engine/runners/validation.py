@@ -39,8 +39,9 @@ from __future__ import annotations
 import dataclasses
 import json
 import math
+import re
 import warnings
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, cast
 
@@ -102,6 +103,7 @@ __all__ = [
     "fixed_path",
     "model_pipeline",
     "model_run",
+    "replicates",
     "search_outcome",
     "steps_before",
     "validation_registry",
@@ -276,6 +278,22 @@ def _held_out(tests: Sequence[ValidationTest]) -> ValidationTest | None:
 
 def _split_id(plan: ValidationPlan, held_out: ValidationTest | None) -> str | None:
     return None if held_out is None else f"{plan.node_id}.{held_out.id}.split"
+
+
+def seed_names(plan: ValidationPlan, tests: Sequence[ValidationTest]) -> Callable[[str], str]:
+    """The name a job of a sub-run of ``tests`` draws its seed under. An upgraded test
+    (``seed_node``) has the names its old blocks had: the fold block, and the validation node
+    itself, whose id did not change."""
+    old: dict[str, str] = {}
+    for test in tests:
+        if test.seed_node is not None:
+            base = f"{plan.node_id}.{test.id}"
+            old |= {base: plan.node_id, f"{base}.folds": test.seed_node}
+    if not old:
+        return str
+    longest_first = "|".join(re.escape(name) for name in sorted(old, key=len, reverse=True))
+    whole = re.compile(rf"(?<![\w.-])(?:{longest_first})(?![\w-])")
+    return lambda name: whole.sub(lambda found: old[found[0]], name)
 
 
 def model_pipeline(
@@ -587,14 +605,27 @@ def best_of_rounds(
 _FOLD_OF = ("row_index", "sample_id", "fold", "repeat")
 
 
+def replicates(rows: object) -> dict[str, str] | None:
+    """The ``group_id`` of each sample ID of ``rows``, for ``validate.compare``; ``None`` when
+    ``rows`` are no spectra or have no groups. An empty label names no replicate."""
+    if not isinstance(rows, SpectralDataset) or rows.group_ids is None:
+        return None
+    return {s: g for s, g in zip(rows.sample_ids, rows.group_ids, strict=True) if g}
+
+
 def comparison(
-    results: Results, tested: Sequence[Tested], seconds: Sequence[float]
+    results: Results,
+    tested: Sequence[Tested],
+    seconds: Sequence[float],
+    units: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     """``results`` details with a ``comparison`` row per wired model, in edge order.
 
     The first fold test gives the headline number (``rmsecv``, or ``accuracy``), the fold
     errors and the p-values: those of ``validate.compare`` (van der Voet, Holm-adjusted over
-    all pairs of models) between a model and the best one. ``p_value`` is ``None`` for the best
+    all pairs of models) between a model and the best one, on one mean error per replicate
+    (``units``: sample ID -> ``group_id``) when the rows have replicates. ``p_value`` is 1 where the
+    test points the other way: it is no evidence for the best model. It is ``None`` for the best
     model, for classes, for several Y columns and for models that failed or have other rows.
     ``runtime_s`` adds up the computing time of the model's own jobs, whatever ran beside them.
     """
@@ -639,14 +670,16 @@ def comparison(
                 "runtime_s": spent,
             }
         )  # fmt: skip
-    _rank(rows, cv_of)
+    _rank(rows, cv_of, units)
     steps = [
         {**e, "steps": [s._asdict() for s in t.steps]} for e, t in zip(entries, tested, strict=True)
     ]
     return {**results.details, "models": steps, "comparison": rows}
 
 
-def _rank(rows: list[dict[str, Any]], cv_of: Mapping[int, Results]) -> None:
+def _rank(
+    rows: list[dict[str, Any]], cv_of: Mapping[int, Results], units: Mapping[str, str] | None
+) -> None:
     """Mark the best row and give the others their p-value against it."""
 
     def real(k: int, name: str) -> bool:
@@ -675,12 +708,16 @@ def _rank(rows: list[dict[str, Any]], cv_of: Mapping[int, Results]) -> None:
     try:
         with WARNINGS_LOCK, warnings.catch_warnings():
             warnings.simplefilter("ignore")  # it drops no row: the rows are the same
-            compared = ModelComparison().apply([cv_of[k] for k in same], ModelComparisonParams())
-    except VibeChemError:  # fewer than three samples: there is nothing to test
+            compared = ModelComparison().apply(
+                [cv_of[k] for k in same], ModelComparisonParams(), units=[units] * len(same)
+            )
+    except VibeChemError:  # fewer than three samples or replicates: there is nothing to test
         return
     pairs = cast(Results, compared["results"]).details["pairs"]
     names = {f"model_{i}": k for i, k in enumerate(same, start=1)}
     for pair in pairs:
         a, b = names[pair["model_a"]], names[pair["model_b"]]
         if best in (a, b):
-            rows[b if a == best else a]["p_value"] = pair["voet_p_adj"]
+            # The best has the lowest RMSECV over all rows; the replicates can favour the other
+            favours_best = pair["mean_sq_err_diff"] < 0.0 if a == best else pair["mean_sq_err_diff"] > 0.0  # fmt: skip
+            rows[b if a == best else a]["p_value"] = pair["voet_p_adj"] if favours_best else 1.0

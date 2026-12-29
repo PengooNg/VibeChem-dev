@@ -16,7 +16,8 @@
 A group member has one edge from each node before the group. One edge out of a group is an edge
 of the whole group, so a node outside any group gets one, from the first member.
 
-The validation node keeps the id of the old one, so its results stay wired. A validation
+The validation node keeps the id of the old one, so its results stay wired. Its test names the
+old fold block as ``seed_node``, so shuffled folds are drawn as before. A validation
 block that cannot be said this way (no fold block on its ``folds`` port, an unknown block, a
 slot that mixes steps and model settings) is left as it is, as are ``validate.test_set``
 and ``validate.permutation``; a fold block that something still reads stays with them.
@@ -137,7 +138,8 @@ def _to_validation(doc: Doc, node: Doc, registry: Registry, used: set[str]) -> s
     if folds["block_id"] not in kinds:
         return None
     params = dict(node["params"])
-    test: Doc = {"id": "t1", "type": kinds[folds["block_id"]], "params": folds["params"]}
+    # random draws follow a node id: the test keeps that of the fold block, and its numbers
+    test: Doc = {"id": "t1", "type": kinds[folds["block_id"]], "params": folds["params"], "seed_node": folds["node_id"]}  # fmt: skip
     if node["block_id"] == _NESTED:
         inner = params.pop("inner_folds", {"block_id": "validate.kfold"})
         if not isinstance(inner, dict) or inner.get("block_id") not in kinds:  # pyright: ignore[reportUnknownMemberType]

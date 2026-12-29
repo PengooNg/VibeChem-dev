@@ -111,10 +111,13 @@ export function removePill<P extends Pill>(pills: readonly P[], id: string): rea
   return pills.filter((p) => p.id !== id).map((p) => (p.inner?.id === id ? withoutInner(p) : p));
 }
 
-/** Copies a top-level pill below itself, under new ids; a node has one test set at most. */
+/**
+ * Copies a top-level pill below itself, under new ids; a node has one test set at most, and tries a
+ * setting once.
+ */
 export function duplicatePill<P extends Pill>(pills: readonly P[], id: string): readonly P[] {
   const pill = pills.find((p) => p.id === id);
-  if (pill === undefined || pill.type === "test_set") return pills;
+  if (pill === undefined || pill.type === "test_set" || pill.type === "value") return pills;
   const taken = new Set(flattenPills(pills).map((f) => f.pill.id));
   const freshId = () => {
     let n = 1;
@@ -128,7 +131,7 @@ export function duplicatePill<P extends Pill>(pills: readonly P[], id: string): 
   return pills.flatMap((p) => (p === pill ? [p, copy] : [p]));
 }
 
-export type PillKeyAction = "up" | "down" | "nest" | "unnest" | "remove" | "open";
+export type PillKeyAction = "up" | "down" | "nest" | "unnest" | "remove" | "duplicate" | "open";
 
 type PillKey = Pick<KeyboardEvent, "key" | "altKey" | "ctrlKey" | "metaKey" | "shiftKey">;
 
@@ -146,7 +149,10 @@ const PLAIN_KEYS: Partial<Record<string, PillKeyAction>> = {
 
 /** What a key does on a focused pill; `null` leaves it to the canvas. */
 export function pillKeyAction(event: PillKey): PillKeyAction | null {
-  if (event.ctrlKey || event.metaKey || event.shiftKey) return null;
+  if (event.shiftKey) return null;
+  if (event.ctrlKey || event.metaKey) {
+    return !event.altKey && event.key.toLowerCase() === "d" ? "duplicate" : null;
+  }
   return (event.altKey ? ALT_KEYS : PLAIN_KEYS)[event.key] ?? null;
 }
 
@@ -167,7 +173,35 @@ export function applyPillKey<P extends Pill>(
       return unnestPill(pills, id);
     case "remove":
       return removePill(pills, id);
+    case "duplicate":
+      return duplicatePill(pills, id);
   }
+}
+
+/** How far a pill is dragged sideways to go into the one above, or out, card px. */
+const NEST_PX = 24;
+
+/**
+ * The pills while pill `id` is dragged by (dx, dy) card px from where it was: left takes it out, up
+ * and down moves it past the pills whose middle it has passed, right puts it into the one above.
+ */
+export function dragPill<P extends Pill>(
+  pills: readonly P[],
+  id: string,
+  dx: number,
+  dy: number,
+): readonly P[] {
+  let now = dx <= -NEST_PX ? applyPillKey(pills, id, "unnest") : pills;
+  const by = dy < 0 ? -1 : 1;
+  for (let left = Math.abs(dy) / PILL_HEIGHT; ;) {
+    const next = now[now.findIndex((p) => p.id === id) + by];
+    if (next === undefined || !now.some((p) => p.id === id)) break;
+    const rows = next.inner === undefined ? 1 : 2;
+    if (left <= rows / 2) break;
+    now = applyPillKey(now, id, by < 0 ? "up" : "down");
+    left -= rows;
+  }
+  return dx >= NEST_PX ? applyPillKey(now, id, "nest") : now;
 }
 
 // ---- Neighbours make room ----

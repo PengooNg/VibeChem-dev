@@ -5,7 +5,7 @@
 ``POST …/imports`` reads the files with the core readers (``read_files``: format
 detection, multi-file concatenation, suggested roles) and keeps the table in the
 session; ``POST …/imports/{import_id}/commit`` applies the confirmed roles, refuses
-non-finite X or Y (``DATASET_VALUES_NOT_FINITE``, R74) and writes ``data/<dataset_id>/``
+infinite X or Y (``DATASET_VALUES_NOT_FINITE``, R74) and writes ``data/<dataset_id>/``
 (``project.datasets``). Datasets are listed, read and deleted (``DATASET_IN_USE`` when a
 pipeline's ``data.dataset`` node names it, unless ``?force=true``).
 
@@ -17,7 +17,6 @@ project was closed meanwhile is dropped. ``POST …/imports`` waits for its job;
 
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
 import math
@@ -37,7 +36,7 @@ import numpy as np
 from fastapi import APIRouter, Response
 from fastapi.exceptions import RequestValidationError
 from numpy.typing import NDArray
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from vibechem_core.blocks.data.dataset import DATASET_PORT, RESERVED_PORTS
 from vibechem_core.data import Axis, AxisUnit, SpectralDataset
@@ -59,6 +58,7 @@ from vibechem_engine.api.models import (
 from vibechem_engine.api.projects import Session, absolute, invalid
 from vibechem_engine.errors import ApiError
 from vibechem_engine.formats import load_pipeline
+from vibechem_engine.formats._files import file_sha256
 from vibechem_engine.ids import new_id
 from vibechem_engine.pipeline import DATASET_BLOCK
 from vibechem_engine.project import not_writable
@@ -66,7 +66,9 @@ from vibechem_engine.project.datasets import (
     DATASET_IN_USE,
     DATASET_NOT_FOUND,
     DATASET_VALUES_NOT_FINITE,
+    DatasetDamaged,
     Range,
+    damaged,
     dataset_info,
     load_dataset_outputs,
     save_dataset,
@@ -78,6 +80,7 @@ __all__ = [
     "Commit",
     "ImportJob",
     "Inspect",
+    "checked_info",
     "make_datasets_router",
 ]
 
@@ -198,14 +201,6 @@ def _cell(value: Any) -> str:
     return str(value)
 
 
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
 class ImportJob:
     """Reads the files of one import in a thread: the table, then each file's SHA-256.
 
@@ -260,7 +255,7 @@ class ImportJob:
             for path in self._paths:
                 if self._future.cancelled():
                     return
-                source_files.append({"path": path.as_posix(), "sha256": _sha256(path)})
+                source_files.append({"path": path.as_posix(), "sha256": file_sha256(path)})
                 self.done += 1
         except BaseException as exc:  # noqa: BLE001  (raised again by result(), in the request)
             self._end(exc)
@@ -470,17 +465,15 @@ def _port_ids(ranges: Sequence[NamedRange]) -> list[str]:
     return found
 
 
-def _not_finite(
-    role: str, columns: list[str], values: NDArray[np.float64], *, allow_nan: bool = False
-) -> ApiError | None:
-    bad = np.isinf(values) if allow_nan else ~np.isfinite(values)
+def _infinite(role: str, columns: list[str], values: NDArray[np.float64]) -> ApiError | None:
+    bad = np.isinf(values)
     if not bad.any():
         return None
     column = columns[int(np.flatnonzero(bad.any(axis=0))[0])]
     return ApiError(
         422,
         DATASET_VALUES_NOT_FINITE,
-        "Empty or non-finite values",
+        "Infinite values",
         {"role": role, "count": int(bad.sum()), "column": column},
     )
 
@@ -495,13 +488,11 @@ def _dataset(
         for columns in spectral
     ]
     y = np.column_stack([table.columns[c] for c in roles.y]).astype(np.float64) if roles.y else None
-    # D4 / N1 (Quan 2026-12-14): allow NaN in X so data.impute and data.interpolate can consume
-    # imported datasets; still reject +/-inf in X and any non-finite value in y.
-    checks = [
-        _not_finite("X", c, X, allow_nan=True) for c, X in zip(spectral, matrices, strict=True)
-    ]
+    # N1: empty cells are allowed in X (Quan 2026-12-14; data.impute and data.interpolate fill
+    # them) and in y (Quan 2026-12-25; data.select leaves the rows out), +/-inf in neither.
+    checks = [_infinite("X", c, X) for c, X in zip(spectral, matrices, strict=True)]
     if y is not None:
-        checks.append(_not_finite("y", roles.y, y, allow_nan=False))
+        checks.append(_infinite("y", roles.y, y))
     for error in checks:
         if error is not None:
             raise error
@@ -570,6 +561,25 @@ def _info(
         "source_files": source_files,
         "created_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
+
+
+def checked_info(path: Path, dataset_id: str) -> dict[str, Any]:
+    """:func:`dataset_info` with every field of §2.5; ``DatasetDamaged`` if one is wrong."""
+    info = dataset_info(path, dataset_id)
+    try:
+        DatasetInfo.model_validate(info, strict=True)
+    except ValidationError as exc:
+        first = exc.errors()[0]
+        where = ".".join(str(part) for part in first["loc"])
+        problem = ValueError(f"state.json {where}: {first['msg']}")
+        raise damaged(path, dataset_id, problem) from exc
+    return info
+
+
+def _not_removed(_function: object, path: str, exc: BaseException) -> None:
+    """``onexc`` of ``rmtree``: log a file that stays (in use) and go on with the others."""
+    if not isinstance(exc, FileNotFoundError):
+        _log.warning("could not remove %s of a deleted dataset", path, exc_info=exc)
 
 
 def _users(path: Path, pipelines: tuple[str, ...], dataset_id: str) -> list[str]:
@@ -810,8 +820,8 @@ def make_datasets_router(session: Session) -> APIRouter:
         if len(set(columns)) != len(columns):
             raise invalid(("body", "options", "metadata"), "A column is named twice")
         try:
-            found, info = load_dataset_outputs(path, dataset_id), dataset_info(path, dataset_id)
-        except OSError:
+            found, info = load_dataset_outputs(path, dataset_id), checked_info(path, dataset_id)
+        except (OSError, DatasetDamaged):
             with session.lock:
                 known(project_id, dataset_id)  # 404 if it was deleted meanwhile
             raise
@@ -853,31 +863,43 @@ def make_datasets_router(session: Session) -> APIRouter:
 
     @router.get("/projects/{project_id}/datasets", **documented(DatasetList))
     def datasets(project_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
+        found: list[dict[str, Any]] = []
+        broken: list[dict[str, str]] = []
         with session.files:
             path, project = session.opened(project_id)
-            return {"datasets": [dataset_info(path, d) for d in project.datasets]}
+            for dataset_id in project.datasets:
+                # one damaged dataset (logged) does not hide the others
+                try:
+                    found.append(checked_info(path, dataset_id))
+                except DatasetDamaged as exc:
+                    broken.append(
+                        {"dataset_id": dataset_id, "name": str(exc.params.get("name", dataset_id))}
+                    )
+        return {"datasets": found, "damaged": broken}
 
     @router.get("/projects/{project_id}/datasets/{dataset_id}", **documented(DatasetInfo))
     def dataset(project_id: str, dataset_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
         with session.files:
-            return dataset_info(known(project_id, dataset_id), dataset_id)
+            return checked_info(known(project_id, dataset_id), dataset_id)
 
     @router.delete("/projects/{project_id}/datasets/{dataset_id}", status_code=204)
     def delete(project_id: str, dataset_id: str, force: bool = False) -> Response:  # pyright: ignore[reportUnusedFunction]
         with session.files:
             path = known(project_id, dataset_id)
             project = session.opened(project_id)[1]
-            users = _users(path, project.pipelines, dataset_id)
-            if users and not force:
-                raise ApiError(
-                    409,
-                    DATASET_IN_USE,
-                    "Dataset is used by a pipeline",
-                    {"dataset_id": dataset_id, "pipeline_ids": list[ErrorParam](users)},
-                )
+            if not force:
+                users = _users(path, project.pipelines, dataset_id)
+                if users:
+                    raise ApiError(
+                        409,
+                        DATASET_IN_USE,
+                        "Dataset is used by a pipeline",
+                        {"dataset_id": dataset_id, "pipeline_ids": list[ErrorParam](users)},
+                    )
             session.save(datasets=tuple(d for d in project.datasets if d != dataset_id))
             # the folder goes after project.json no longer lists it; a leftover folder is harmless
-            shutil.rmtree(path / "data" / dataset_id, ignore_errors=True)
+            folder = path / "data" / dataset_id
+            shutil.rmtree(folder, onexc=_not_removed)
         return Response(status_code=204)
 
     return router

@@ -100,15 +100,11 @@ const pcrLearn: LearnContent = {
     {
       paramId: "n_components",
       labelKey: "blocks.model.pcr.params.n_components",
-      defaultText: "20",
-      rangeKey: "blocks.model.pcr.param_n_components_range",
       effectKey: "blocks.model.pcr.param_n_components_effect",
     },
     {
       paramId: "n_components_mode",
       labelKey: "blocks.model.pcr.params.n_components_mode",
-      defaultText: "search_max",
-      rangeKey: "blocks.model.pcr.param_n_components_mode_range",
       effectKey: "blocks.model.pcr.param_n_components_mode_effect",
     },
   ],

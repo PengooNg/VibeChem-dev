@@ -55,7 +55,7 @@ def _registry() -> Registry:
 
 
 REGISTRY = _registry()
-PLS_: dict[str, Any] = {"n_components": 5}
+PLS_: dict[str, Any] = {"n_components": 5, "n_components_mode": "search_max"}
 FIXED: dict[str, Any] = {"n_components": 3, "n_components_mode": "fixed"}
 K5: dict[str, Any] = {"id": "a", "type": "kfold", "params": {"k": 5, "seed": 4}}
 INNER: dict[str, Any] = {"type": "kfold", "params": {"k": 5, "seed": 9}}

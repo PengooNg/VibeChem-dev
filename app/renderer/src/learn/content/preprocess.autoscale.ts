@@ -30,8 +30,6 @@ const autoscaleLearn: LearnContent = {
     {
       paramId: "target",
       labelKey: "blocks.preprocess.autoscale.params.target",
-      defaultText: "X",
-      rangeKey: "blocks.preprocess.autoscale.param_target_range",
       effectKey: "blocks.preprocess.autoscale.param_target_effect",
     },
   ],

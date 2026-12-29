@@ -32,8 +32,6 @@ const rangeScaleLearn: LearnContent = {
     {
       paramId: "target",
       labelKey: "blocks.preprocess.range_scale.params.target",
-      defaultText: "X",
-      rangeKey: "blocks.preprocess.range_scale.param_target_range",
       effectKey: "blocks.preprocess.range_scale.param_target_effect",
     },
   ],

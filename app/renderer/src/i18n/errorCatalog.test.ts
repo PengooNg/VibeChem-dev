@@ -44,7 +44,9 @@ const OWN_WORDING = new Set([
   "errors.model.signal_unit_mismatch",
   "warnings.block.selection_insignificant_kept",
   "warnings.data.missing_values_removed",
+  "import.warnings.IMPORT_FILE_INVALID",
   "import.warnings.IMPORT_DUPLICATE_SAMPLE_IDS",
+  "import.warnings.IMPORT_FILE_INVALID",
   "import.warnings.IMPORT_NON_NUMERIC_VALUES",
 ]);
 

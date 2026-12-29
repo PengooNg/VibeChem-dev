@@ -11,7 +11,7 @@ from vibechem_core.block import BLOCK_INPUT_REQUIREMENT_MISSING, BLOCK_PARAM_INV
 from vibechem_core.blocks.split import BLOCK_MISSING_VALUES
 from vibechem_core.blocks.split.by_group import ByGroupParams, SplitByGroup
 from vibechem_core.data import Axis, SpectralDataset
-from vibechem_core.errors import BlockInputError, ParamError
+from vibechem_core.errors import BlockInputError, ParamError, VibeChemWarning
 from vibechem_core.testing import assert_reference
 
 
@@ -79,29 +79,31 @@ def test_split_by_group_metadata_and_classes_and_group_respected_flag() -> None:
         classes=["A", "A", "A", "A", "B", "B", "B", "B"],
         metadata={"batch": np.array(["X", "X", "Y", "Y", "Z", "Z", "Z", "Z"])},
     )
-    out_meta = SplitByGroup().apply(
-        ds,
-        parse_params(
-            ByGroupParams,
-            {
-                "group_by": "metadata",
-                "group_column": "batch",
-                "select_by": "groups",
-                "test_groups": "Y",
-            },
-        ),
-    )
+    with pytest.warns(VibeChemWarning, match="VALIDATION_GROUPS_IGNORED"):
+        out_meta = SplitByGroup().apply(
+            ds,
+            parse_params(
+                ByGroupParams,
+                {
+                    "group_by": "metadata",
+                    "group_column": "batch",
+                    "select_by": "groups",
+                    "test_groups": "Y",
+                },
+            ),
+        )
     assert out_meta["test"].row_index.tolist() == [102, 103]
     # g1 is in train (100, 101) and test (102) -> groups_respected must be False
     assert out_meta["folds"].groups_respected is False
 
-    out_cls = SplitByGroup().apply(
-        ds,
-        parse_params(
-            ByGroupParams,
-            {"group_by": "classes", "select_by": "groups", "test_groups": "B"},
-        ),
-    )
+    with pytest.warns(VibeChemWarning, match="VALIDATION_GROUPS_IGNORED"):
+        out_cls = SplitByGroup().apply(
+            ds,
+            parse_params(
+                ByGroupParams,
+                {"group_by": "classes", "select_by": "groups", "test_groups": "B"},
+            ),
+        )
     assert out_cls["test"].row_index.tolist() == [104, 105, 106, 107]
 
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/plots/ValidationPlots.tsx — predicted-vs-measured and residual plot controls
-// opened from a regression validation block (T6.00b; DATA_MODEL.md §2.8 `view=scatter`).
+// of a regression validation result (T6.00b; DATA_MODEL.md §2.8 `view=scatter`). A sample picked in one
+// plot is marked in the other.
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -13,6 +14,7 @@ import {
 } from "@/api/client";
 import { useProject } from "@/state/project";
 
+import { ChartToggle } from "./PlotButtons";
 import { ScatterPlot } from "./ScatterPlot";
 
 const PREVIEW = "/api/v1/projects/{project_id}/results/{result_key}/preview" as const;
@@ -25,9 +27,10 @@ interface ValidationPlotsProps {
 export function ValidationPlots({ resultKey, yUnit }: ValidationPlotsProps) {
   const { t } = useTranslation();
   const projectId = useProject((s) => s.project?.project_id);
-  const [showPred, setShowPred] = useState(false);
+  const [showPred, setShowPred] = useState(true);
   const [showRes, setShowRes] = useState(false);
   const [selectedCol, setSelectedCol] = useState<string | null>(null);
+  const [selected, setSelected] = useState<number[]>([]);
   const selectId = useId();
   const anyOpen = showPred || showRes;
 
@@ -49,34 +52,22 @@ export function ValidationPlots({ resultKey, yUnit }: ValidationPlotsProps) {
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap gap-1.5">
-        <button
-          type="button"
-          aria-pressed={showPred}
+        <ChartToggle
+          pressed={showPred}
           onClick={() => {
             setShowPred((open) => !open);
           }}
-          className={`focus-visible:outline-focus inline-flex min-h-8 cursor-default items-center rounded-md border px-2.5 text-xs font-medium active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 ${
-            showPred
-              ? "border-primary bg-surface-2 text-foreground"
-              : "bg-surface text-foreground hover:bg-surface-2"
-          }`}
         >
           {t("plots.validation.pred_vs_meas")}
-        </button>
-        <button
-          type="button"
-          aria-pressed={showRes}
+        </ChartToggle>
+        <ChartToggle
+          pressed={showRes}
           onClick={() => {
             setShowRes((open) => !open);
           }}
-          className={`focus-visible:outline-focus inline-flex min-h-8 cursor-default items-center rounded-md border px-2.5 text-xs font-medium active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 ${
-            showRes
-              ? "border-primary bg-surface-2 text-foreground"
-              : "bg-surface text-foreground hover:bg-surface-2"
-          }`}
         >
           {t("plots.validation.residuals")}
-        </button>
+        </ChartToggle>
       </div>
 
       {anyOpen && scatter.isPending && (
@@ -118,6 +109,8 @@ export function ValidationPlots({ resultKey, yUnit }: ValidationPlotsProps) {
               repeats={scatter.data.repeats}
               column={activeColumn}
               {...(yUnit === undefined ? {} : { yUnit })}
+              selectedIndices={selected}
+              onSelectionChange={setSelected}
             />
           )}
           {showRes && (
@@ -127,6 +120,8 @@ export function ValidationPlots({ resultKey, yUnit }: ValidationPlotsProps) {
               repeats={scatter.data.repeats}
               column={activeColumn}
               {...(yUnit === undefined ? {} : { yUnit })}
+              selectedIndices={selected}
+              onSelectionChange={setSelected}
             />
           )}
         </>

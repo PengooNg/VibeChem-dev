@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/jobs/ProgressPill.tsx — top-centre Run HUD pill (TASKS.md T4.09b; UI_GUIDE.md
-// §0 C3/C16, §5, §8): live block count, fixed-width tabular clock, optional node bar/ETA, click to
-// focus running block, second click opens Jobs tab, 4 s Done summary, Error click focuses node.
+// §0 C16, §5, §8): the running block and its place in the run, with the block's bar; a click goes to
+// that block, a second one opens the runs. "Done in 5 s" stays 4 s; a failure goes to its block.
 import { AlertCircle, Check } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -10,7 +10,7 @@ import { useBlocks } from "@/library/useBlocks";
 import { usePipeline } from "@/state/pipeline";
 import { useRun } from "@/state/run";
 
-import { pillText, runFailureText } from "./format";
+import { formatClock, formatSeconds, pillText, runFailureText } from "./format";
 
 const DONE_VISIBLE_MS = 4000;
 const SEARCH_BLOCKS = new Set(["validate.grid_search", "validate.nested_cv"]);
@@ -77,26 +77,31 @@ export function ProgressPill({ onFocusNode, onOpenJobs }: ProgressPillProps) {
   const targetNode = nodes.find((n) => n.id === targetNodeId);
   const targetBlock = blocks?.find((b) => b.block_id === targetNode?.data.blockId);
   const nodeTitle =
-    targetNode?.data.label ??
-    (targetBlock !== undefined ? t(targetBlock.title_key) : t("hud.pipeline"));
+    targetNode?.data.label ?? (targetBlock !== undefined ? t(targetBlock.title_key) : null);
 
   const isDoneHidden = hud.kind === "done" && hiddenDoneRunId === (hud.runId ?? "__done__");
-  const text = isDoneHidden ? null : pillText(hud, nodeTitle, elapsedS, t);
-  // The pill truncates; hovering it shows the whole reason, and Jobs lists it.
-  const reason =
+  const text = isDoneHidden ? null : pillText(hud, nodeTitle, t);
+  // The pill truncates; hovering it shows the whole reason, or the time left.
+  const detail =
     hud.kind === "error" && hud.failure !== null
       ? runFailureText(hud.failure, hud.failedNodeId !== null, t)
-      : undefined;
+      : hud.kind === "running" && hud.etaS !== null && hud.etaS > 0 // 0 s: one stage ends, not the run
+        ? t("jobs.eta", { time: formatSeconds(hud.etaS) })
+        : (text ?? undefined);
 
   return (
     // Never `shrink-0`: the pill truncates in its own flex slot and never covers the top bar
     // buttons in a small window (R101 (i)).
-    <div className="flex h-8 max-w-full min-w-0 shrink items-center justify-center overflow-hidden">
+    <div className="relative flex h-8 max-w-full min-w-0 shrink items-center justify-center overflow-hidden">
+      {/* Read out: the start and the end of a run, not every tick of its clock (R127 (e)). */}
+      <span data-testid="run-announce" aria-live="polite" aria-atomic="true" className="sr-only">
+        {hud.kind === "running" ? t("tabs.run.running") : text}
+      </span>
       {text !== null && (
         <button
           type="button"
           data-testid="progress-pill"
-          title={reason}
+          title={detail}
           onClick={() => {
             if (hud.kind === "running") {
               const runKey = hud.runId ?? "__running__";
@@ -118,17 +123,19 @@ export function ProgressPill({ onFocusNode, onOpenJobs }: ProgressPillProps) {
               : "border-border text-foreground"
           }`}
         >
-          {hud.kind === "running" && (
-            <span
-              aria-hidden
-              className="bg-primary size-2 shrink-0 rounded-full motion-safe:animate-pulse"
-            />
-          )}
           {hud.kind === "done" && <Check aria-hidden size={13} className="text-primary shrink-0" />}
           {hud.kind === "error" && (
             <AlertCircle aria-hidden size={13} className="text-state-error shrink-0" />
           )}
           <span className="truncate">{text}</span>
+          {hud.kind === "running" && (
+            <span
+              data-testid="pill-elapsed"
+              className="text-muted-foreground shrink-0 font-mono tabular-nums"
+            >
+              {formatClock(elapsedS)}
+            </span>
+          )}
           {hud.kind === "running" && (
             <span
               aria-hidden

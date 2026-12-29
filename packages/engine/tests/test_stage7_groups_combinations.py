@@ -29,7 +29,6 @@ from vibechem_engine.compiler import compile_pipeline
 from vibechem_engine.compiler.combinations import (
     CandidateChain,
     expand_combinations,
-    sequential_candidates,
     validation_targets,
 )
 from vibechem_engine.formats import ProjectFile
@@ -248,7 +247,8 @@ def test_groups_in_a_row_multiply_and_one_after_another_add() -> None:
     )
     assert _issues(doc) == []
     assert len(_expand(doc)) == 3 * 7 * 3 == 63
-    assert sequential_candidates(doc, REGISTRY, "pls") == 13
+    search = SearchGraph(doc, known_metas(doc, REGISTRY), REGISTRY)
+    assert search.sequential_size(search.path("pls") or ()) == 13
 
 
 # ---- Values to try --------------------------------------------------------------------

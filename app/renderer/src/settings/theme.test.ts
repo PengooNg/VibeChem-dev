@@ -117,8 +117,14 @@ describe("theme reveal (View Transitions API)", () => {
       return { finished, ready: finished } as unknown as ViewTransition;
     }) as unknown as typeof document.startViewTransition;
   });
+  it("fades when All settings ask for less motion, whatever the system says", () => {
+    root.dataset["motion"] = "reduced";
+    setTheme("moonlight", { x: 1, y: 1 });
+    expect(root.dataset["themeTransition"]).toBe("fade");
+  });
   afterEach(() => {
     Reflect.deleteProperty(document, "startViewTransition");
+    delete root.dataset["motion"];
     delete root.dataset["theme"];
     delete root.dataset["themeTransition"];
     root.removeAttribute("style");

@@ -232,7 +232,8 @@ def test_a_selection_that_does_not_fit_the_model_is_model_package_invalid(
 def test_a_search_max_model_behind_a_selection_is_packaged_as_cv_chose(
     model: str, tmp_path: Path
 ) -> None:
-    doc, data = _doc(_CUT, ("select.vip", _FIXED), (model, {"n_components": 6})), _gasoline()
+    searched = {"n_components": 6, "n_components_mode": "search_max"}
+    doc, data = _doc(_CUT, ("select.vip", _FIXED), (model, searched)), _gasoline()
     template = doc["nodes"][0]
     for node_id, block_id, params in (
         ("nd_kf", "validate.kfold", {"k": 5}),

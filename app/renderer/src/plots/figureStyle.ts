@@ -5,6 +5,7 @@ import type { FigureChart, FigureData, FigureSeriesData, Limits } from "@/viewer
 
 import type { ChartStyle, ExplorationChartSpec } from "./explorationCharts";
 import { PALETTES } from "./palette";
+import { reading } from "./readout";
 import { columnFormatter } from "./units";
 
 /** The app's own plot text in rem, and the block defaults in points that stand for the app's look. */
@@ -117,7 +118,7 @@ function withSizes(
     readouts: spec.readouts.map((readout, i) => {
       const value = values[i] ?? Number.NaN;
       const shown = Number.isFinite(value) ? text(value).replaceAll("-", "−") : "–";
-      return `${readout} · ${size.name}=${shown}`;
+      return { ...readout, values: [...readout.values, reading(size.name, shown)] };
     }),
   };
 }

@@ -11,19 +11,13 @@ import { newFromTemplate } from "@/state/tabs";
 import { Button } from "@/ui/Button";
 
 import { SkippedTemplates } from "./TemplateCards";
-import { type TemplateEntry, templateTitle, useTemplates } from "./templates";
+import { type TemplateEntry, templateDescription, templateTitle, useTemplates } from "./templates";
 
 /** Steps drawn for each kind of template, as block class colours: data, preprocess, then … */
 const FLOW = {
   exploration: ["--block-data", "--block-preprocess", "--block-explore"],
   regression: ["--block-data", "--block-preprocess", "--block-model", "--block-split"],
   classification: ["--block-data", "--block-preprocess", "--block-model", "--block-split"],
-} as const;
-/** The question each kind of template answers. */
-const ANSWER = {
-  exploration: "Do my samples form groups or outliers?",
-  regression: "How well do spectra predict a measured value?",
-  classification: "Can spectra tell my classes apart?",
 } as const;
 const STEP = 15;
 
@@ -56,6 +50,7 @@ function MiniPipeline({ entry }: { entry: TemplateEntry }) {
 function Item({ entry }: { entry: TemplateEntry }) {
   const { t } = useTranslation();
   const title = templateTitle(entry, t);
+  const description = templateDescription(entry, t);
   return (
     <DropdownMenu.Item
       textValue={title}
@@ -65,11 +60,9 @@ function Item({ entry }: { entry: TemplateEntry }) {
       <MiniPipeline entry={entry} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="font-medium break-words">{title}</span>
-        <span className="text-muted-foreground text-xs break-words">
-          {entry.task === null
-            ? t("templates.nodes", { count: entry.n_nodes })
-            : t(`templates.answer.${entry.task}`, { defaultValue: ANSWER[entry.task] })}
-        </span>
+        {description !== null && (
+          <span className="text-muted-foreground text-xs break-words">{description}</span>
+        )}
       </span>
     </DropdownMenu.Item>
   );

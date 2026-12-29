@@ -191,15 +191,16 @@ def test_describe_student_sleep_reference_values() -> None:
     )
 
 
-def test_describe_constant_group_ci_and_moments_are_clean() -> None:
-    ds = make_dataset(y=[5.0, 5.0, 5.0, 5.0])
+@pytest.mark.parametrize("value", [5.0, 0.1])  # the mean of 0.1s is rounded
+def test_describe_constant_group_ci_and_moments_are_clean(value: float) -> None:
+    ds = make_dataset(y=[value] * 3)
     table = Describe().apply(ds, params())
-    assert table["n"].tolist() == [4]
-    assert_close(table["mean"], [5.0], rtol=0, atol=0)
+    assert table["n"].tolist() == [3]
+    assert_close(table["mean"], [value], rtol=1e-15, atol=0)
     assert_close(table["std"], [0.0], rtol=0, atol=0)
     assert_close(table["se"], [0.0], rtol=0, atol=0)
-    assert_close(table["ci_low"], [5.0], rtol=0, atol=0)
-    assert_close(table["ci_high"], [5.0], rtol=0, atol=0)
+    assert_close(table["ci_low"], [value], rtol=1e-15, atol=0)
+    assert_close(table["ci_high"], [value], rtol=1e-15, atol=0)
     assert_close(table["skewness"], [0.0], rtol=0, atol=0)
     assert_close(table["kurtosis"], [0.0], rtol=0, atol=0)
     for name in ("mean", "std", "se", "ci_low", "ci_high", "skewness", "kurtosis"):
@@ -331,3 +332,15 @@ def test_describe_errors_are_typed() -> None:
 
     with pytest.raises(ParamError):
         params(confidence=0.4)
+
+
+def test_describe_refuses_a_wavelength_outside_the_axis() -> None:
+    """Audit F04: it silently used the end point."""
+    ds = make_dataset([[1.0, 2.0], [3.0, 4.0]], axis=[1000.0, 1100.0])
+    near = Describe().apply(ds, params(target="wavelength", wavelength=1200.0))
+    assert_close(near["mean"], [3.0], rtol=1e-12, atol=1e-12)  # one axis step outside: the end
+    for wavelength in (899.0, 1201.0, 99999.0):
+        with pytest.raises(ParamError) as err:
+            Describe().apply(ds, params(target="wavelength", wavelength=wavelength))
+        assert err.value.code == BLOCK_PARAM_INVALID
+        assert err.value.params["param_id"] == "wavelength"

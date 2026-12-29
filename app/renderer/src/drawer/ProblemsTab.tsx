@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/drawer/ProblemsTab.tsx — what keeps the pipeline from giving good results: the
-// problems validation found and the blocks that failed. A click shows the block.
+// problems validation found and the blocks that failed. A click shows the block, and opens its settings
+// where they are what must change.
 import { CircleCheck, CircleX, TriangleAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
+
+import { usePanel } from "@/panel/panelState";
 
 import { showNode } from "./nodes";
 import type { ProblemItem } from "./useProblems";
@@ -21,7 +24,7 @@ export function ProblemsTab({ problems }: { problems: readonly ProblemItem[] }) 
   }
   return (
     <ul className="flex flex-col gap-1">
-      {problems.map(({ id, nodeId, severity, block, message }) => {
+      {problems.map(({ id, nodeId, severity, block, message, inSettings }) => {
         const isError = severity === "error";
         const Icon = isError ? CircleX : TriangleAlert;
         const content = (
@@ -49,15 +52,16 @@ export function ProblemsTab({ problems }: { problems: readonly ProblemItem[] }) 
             ) : (
               <button
                 type="button"
-                title={t("right_drawer.problems.show", {
-                  defaultValue: "Show this block on the canvas",
-                })}
                 onClick={() => {
                   showNode(nodeId);
+                  if (inSettings) usePanel.getState().openPanel(nodeId);
                 }}
                 className={`hover:bg-surface-2 focus-visible:outline-focus cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 ${ROW}`}
               >
                 {content}
+                <span className="text-primary shrink-0 font-medium">
+                  {t(inSettings ? "right_drawer.problems.settings" : "right_drawer.problems.show")}
+                </span>
               </button>
             )}
           </li>

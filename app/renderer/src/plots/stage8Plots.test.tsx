@@ -77,7 +77,10 @@ describe("plot models", () => {
     const spec = distributionSpec(table, { ...options, kind: "line" }, () => "", t);
     expect(spec.integerX).toBe(true);
     expect(spec.markers).toBe("only");
-    expect(spec.lineReadout?.(spec.lines?.[0] as never, 0)).toContain("fold (a.u.)=1 ");
+    expect(spec.lineReadout?.(spec.lines?.[0] as never, 0)).toMatchObject({
+      name: "north",
+      values: [["fold", "1"], expect.anything()],
+    });
   });
 
   it("scales the longest loadings to the scores and leaves out missing points", () => {
@@ -95,7 +98,7 @@ describe("plot models", () => {
     const scatter = figurePanelSpec({ kind: "scatter", series, invert_x: false }, t);
     expect(scatter.markers).toBe("only");
     // The values of a series share their decimals (U08).
-    expect(scatter.lineReadout?.(scatter.lines?.[0] as never, 2)).toContain("0.2000");
+    expect(scatter.lineReadout?.(scatter.lines?.[0] as never, 2).values[1]?.[1]).toBe("0.2000");
   });
 });
 
@@ -184,7 +187,7 @@ describe("Stage8PlotRenderer", () => {
 
   it("says so when there is nothing to plot", () => {
     render(<Stage8PlotRenderer plot="distribution" table={{ numRows: 0, columns: [] }} />);
-    expect(screen.getByText("This output has no finite numeric data to plot.")).toBeDefined();
+    expect(screen.getByText("There are no numbers to draw here.")).toBeDefined();
   });
 });
 
@@ -209,7 +212,7 @@ describe("ScatterPlot selection", () => {
     const plot = screen.getByRole("img");
     fireEvent.keyDown(plot, { key: "ArrowRight" });
     // The lowest measured value is sample b, at position 1.
-    expect(container.querySelector("[data-scatter-readout]")?.textContent).toContain("b");
+    expect(container.querySelector("[data-readout] p")?.textContent).toBe("b");
     fireEvent.keyDown(plot, { key: "Enter" });
     expect(onSelectionChange).toHaveBeenLastCalledWith([1, 2]);
     fireEvent.keyDown(plot, { key: "ArrowRight" });

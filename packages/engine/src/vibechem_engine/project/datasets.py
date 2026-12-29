@@ -5,7 +5,8 @@
 A committed dataset is written once in the ``save_state`` layout (ADR-007: ``state.json``
 + ``arrays/<j>.npy``, no pickle) and never changed. ``state.json`` values hold the §2.5
 dataset object plus ``class_column`` and ``y_units``; :func:`dataset_info` reads only
-that file, :func:`load_dataset` rebuilds the ``SpectralDataset``.
+that file, :func:`load_dataset` rebuilds the ``SpectralDataset``. Both raise
+:class:`DatasetDamaged` when the files are missing, unreadable or do not fit together.
 
 A dataset with several named ranges (§2.5 ``ranges``) stores the first one as ``X`` and
 ``axis`` and every further one as ``range.<port_id>.X`` and ``range.<port_id>.axis``; all
@@ -16,6 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import shutil
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
@@ -25,15 +27,26 @@ from typing import Any, cast
 import numpy as np
 from numpy.typing import NDArray
 
-from vibechem_core.block import State, load_state, save_state
+from vibechem_core.block import (
+    State,
+    _finite_float,  # pyright: ignore[reportPrivateUsage]
+    _reject_constant,  # pyright: ignore[reportPrivateUsage]
+    load_state,
+    save_state,
+)
 from vibechem_core.blocks.data.dataset import DATASET_PORT
 from vibechem_core.data import Axis, SpectralDataset
+from vibechem_core.errors import VibeChemError
+from vibechem_engine.formats.model import _npy_fits  # pyright: ignore[reportPrivateUsage]
 
 __all__ = [
+    "DATASET_DAMAGED",
     "DATASET_IN_USE",
     "DATASET_NOT_FOUND",
     "DATASET_VALUES_NOT_FINITE",
+    "DatasetDamaged",
     "Range",
+    "damaged",
     "dataset_info",
     "dataset_of",
     "load_dataset",
@@ -44,12 +57,24 @@ __all__ = [
     "save_dataset",
 ]
 
+_log = logging.getLogger(__name__)
+
 DATASET_NOT_FOUND = "DATASET_NOT_FOUND"
 DATASET_IN_USE = "DATASET_IN_USE"
 DATASET_VALUES_NOT_FINITE = "DATASET_VALUES_NOT_FINITE"
+DATASET_DAMAGED = "DATASET_DAMAGED"
 
 type Range = tuple[NDArray[np.float64], Axis]
 """``X`` and axis of one named range."""
+
+
+class DatasetDamaged(VibeChemError, ValueError):
+    """``DATASET_DAMAGED``: files of a stored dataset are missing, unreadable or do not fit
+    together. A ``ValueError`` too, for callers that can do without the dataset."""
+
+
+_BAD_CONTENT = (ValueError, TypeError, LookupError, AttributeError, ArithmeticError, RecursionError)
+"""What reading damaged ``state.json`` values or arrays raises."""
 
 _STORED_ONLY = ("class_column", "y_units", "range_units")
 
@@ -119,14 +144,42 @@ def save_dataset(
 
 
 def _values(project: Path, dataset_id: str) -> dict[str, Any]:
-    doc = json.loads((project / "data" / dataset_id / "state.json").read_text(encoding="utf-8"))
-    values: dict[str, Any] = doc["values"]
-    return values
+    text = (project / "data" / dataset_id / "state.json").read_text(encoding="utf-8")
+    doc = json.loads(text, parse_constant=_reject_constant, parse_float=_finite_float)
+    values: object = doc["values"]
+    if not isinstance(values, dict):
+        raise TypeError("state.json: 'values' must be an object")
+    return cast(dict[str, Any], values)
+
+
+def damaged(project: Path, dataset_id: str, cause: Exception) -> DatasetDamaged:
+    """The error for a dataset that cannot be read because of ``cause``, which is logged."""
+    _log.warning("dataset %s is damaged", dataset_id, exc_info=cause)
+    try:
+        name = _values(project, dataset_id).get("name")
+    except (OSError, *_BAD_CONTENT):
+        name = None
+    if isinstance(cause, FileNotFoundError):
+        detail = f"{Path(str(cause.filename)).name} is missing"
+    else:
+        detail = f"{type(cause).__name__}: {cause}"[:200]
+    return DatasetDamaged(
+        DATASET_DAMAGED,
+        {
+            "dataset_id": dataset_id,
+            "name": name if isinstance(name, str) and name else dataset_id,
+            "detail": detail,
+        },
+    )
 
 
 def dataset_info(project: Path, dataset_id: str) -> dict[str, Any]:
-    """The §2.5 dataset object of a stored dataset (reads ``state.json`` only)."""
-    values = _values(project, dataset_id)
+    """The §2.5 dataset object of a stored dataset (reads ``state.json`` only). Its fields are
+    not checked; :class:`DatasetDamaged` if the file is missing or holds no such object."""
+    try:
+        values = _values(project, dataset_id)
+    except (FileNotFoundError, *_BAD_CONTENT) as exc:
+        raise damaged(project, dataset_id, exc) from exc
     info = {k: v for k, v in values.items() if k not in _STORED_ONLY}
     # datasets written before Stage 5 have one unnamed range
     info.setdefault("factor_columns", [])
@@ -176,8 +229,19 @@ def load_dataset_ports(
 def load_dataset_outputs(project: Path, dataset_id: str) -> dict[str, SpectralDataset]:
     """Every output of the stored dataset by port id, the first range first. They differ in
     ``X`` and ``axis`` only: same ``source_id``, ``row_index``, sample IDs, groups, targets
-    and metadata."""
-    state = load_state(project / "data" / dataset_id)
+    and metadata. :class:`DatasetDamaged` if files are missing or do not fit together."""
+    folder = project / "data" / dataset_id
+    try:
+        return _outputs(load_state(folder), dataset_id)
+    except (FileNotFoundError, *_BAD_CONTENT) as exc:
+        raise damaged(project, dataset_id, exc) from exc
+    except MemoryError as exc:  # too little memory, or a damaged header that asks for too much
+        if all(_npy_fits(file.read_bytes()) for file in (folder / "arrays").glob("*.npy")):
+            raise
+        raise damaged(project, dataset_id, ValueError("array shape larger than its data")) from exc
+
+
+def _outputs(state: State, dataset_id: str) -> dict[str, SpectralDataset]:
     arrays = state.arrays
     metadata = {
         name.removeprefix("metadata."): arrays[name]
@@ -209,4 +273,8 @@ def load_dataset_outputs(project: Path, dataset_id: str) -> dict[str, SpectralDa
     for port_id, unit in values.get("range_units", {}).items():
         axis = Axis(arrays[f"range.{port_id}.axis"], unit)
         outputs[port_id] = replace(first, X=arrays[f"range.{port_id}.X"], axis=axis)
+    if "outputs" in values and {o["port_id"] for o in values["outputs"]} != set(outputs):
+        raise ValueError("the stored ranges are not those of 'outputs'")
+    if not isinstance(values["result_key"], str):
+        raise TypeError("'result_key' must be a string")
     return outputs

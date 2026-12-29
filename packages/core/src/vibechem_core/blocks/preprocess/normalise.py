@@ -45,6 +45,7 @@ from vibechem_core.blocks.preprocess import (
     check_axis,
 )
 from vibechem_core.data import SpectralDataset
+from vibechem_core.data.axis import gap_steps
 from vibechem_core.errors import BlockInputError, ErrorParam
 
 METHODS = ("vector", "min_max", "area", "attribute")
@@ -70,7 +71,7 @@ def _positions(mask: NDArray[np.bool_]) -> list[ErrorParam]:
 
 class Normalise(Block):
     block_id = "preprocess.normalise"
-    version = "1.0.0"
+    version = "1.1.0"
     icon = "glyph-normalise"
     references = ()
     fitted = False
@@ -95,8 +96,10 @@ class Normalise(Block):
         elif method == "area":
             # Trapezoid rule: area = Σ 0.5 * (y[i] + y[i+1]) * |x[i+1] - x[i]|
             # Using |step| ensures a descending axis (negative steps) gives the same
-            # positive area as an ascending axis.
+            # positive area as an ascending axis. A step across a gap (a range that was cut
+            # out) has no signal under it and does not count.
             steps = np.abs(np.diff(spectra.axis.values))
+            steps[gap_steps(steps)] = 0.0
             divisor = (0.5 * (X[:, 1:] + X[:, :-1]) * steps).sum(axis=1, keepdims=True)
             self._reject(~(divisor.ravel() > 0), BLOCK_DIVISOR_INVALID)
         else:

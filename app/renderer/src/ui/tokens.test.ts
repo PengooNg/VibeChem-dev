@@ -87,7 +87,7 @@ describe("theme tokens", () => {
       "--banner-data",
       "--banner-validation",
       "--banner-groups",
-      "--banner-plots",
+      "--banner-plot",
     ]) {
       expect(day).toContain(name);
     }

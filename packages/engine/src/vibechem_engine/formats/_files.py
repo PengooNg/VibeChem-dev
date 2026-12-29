@@ -10,13 +10,15 @@ packages, ``zip``, ``entry`` and ``state``. A missing or unreadable file is an
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
 import re
+import secrets
 from collections import Counter
 from collections.abc import Iterable
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any, cast
 
@@ -125,17 +127,30 @@ def dump(model: BaseModel) -> bytes:
 
 
 def write_atomic(path: str | os.PathLike[str], data: bytes) -> None:
-    """Write ``data`` to ``path`` through a temporary file, so a crash never leaves half a file."""
+    """Write ``data`` to ``path`` through a new temporary file beside it, so a crash never leaves
+    half a file and two writers never share one. ``OSError`` if the folder is missing."""
     target = Path(path)
-    tmp = target.with_name(target.name + ".tmp")
+    # not ``mkstemp``: only its owner could read the file
+    tmp = target.with_name(f".{secrets.token_hex(8)}.tmp")
     try:
-        with tmp.open("wb") as f:
+        with tmp.open("xb") as f:
             f.write(data)
             f.flush()
             os.fsync(f.fileno())
         tmp.replace(target)
     finally:
         tmp.unlink(missing_ok=True)
+
+
+def file_sha256(path: Path) -> str:
+    """The SHA-256 of a file's content, in hex."""
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def timestamp() -> str:
+    """The time now, as a :data:`Timestamp`."""
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def id_pattern(prefix: str) -> str:

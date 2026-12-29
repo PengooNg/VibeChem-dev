@@ -97,8 +97,10 @@ PDF reports: the engine produces HTML; the desktop app converts to PDF with Chro
 | cmdk | 1.x via shadcn Command | Command palette and quick insert (T4.06f; revise 261206, approved) |
 | zundo | 2.x | zustand undo/redo history (T4.06e; revise 261206, approved; fallback: an own 60-line history in `state/pipeline.ts`) |
 | @dagrejs/dagre | 3.1.x (T6.17a: 3.1.5, exact pin) | Canvas DAG auto-layout (T6.17a; MIT; bundled by electron-vite) |
-| shadcn popover, hover-card, context-menu, switch, dropdown-menu, dialog | Radix (`@radix-ui/react-popover`, `-hover-card` 1.2.4, `-context-menu` 2.4.2, `-switch` 1.4.6, `-dropdown-menu` 2.3.1, `-dialog` 1.3.6) | Learn popover, menus, toggle pills, split buttons, dialogs (T4.06f, T4.10b, Stage 3; MIT) |
+| shadcn popover, hover-card, context-menu, switch, dropdown-menu, dialog | Radix (`@radix-ui/react-popover` 1.4.1, `-hover-card` 1.2.4, `-context-menu` 2.4.2, `-switch` 1.4.6, `-dropdown-menu` 2.3.1, `-dialog` 1.3.6) | Popovers, Learn popover, menus, toggle pills, split buttons, dialogs (T4.06f, T4.10b, Stage 3, Stage 11; MIT) |
 | motion | 15.x (`15.0.3`, MIT) | Interruptible spring motion, beUI MorphingTabs, state transitions (`motion/react`; Stage 3, approved in §11) |
+| sonner | 2.x (`2.0.8`, MIT) | Non-blocking toast feedback for exports, saves, templates, and errors (Stage 11, approved in §11) |
+| react-resizable-panels | 4.x (`4.28.1`, MIT) | Resizable multi-pane desktop workspace layout without hardcoded overlay overlap hacks (Stage 11, approved in §11) |
 Fonts IBM Plex Sans, IBM Plex Sans JP, IBM Plex Mono, Source Serif 4, Noto Serif JP (A+B, UI_GUIDE §3; installed in T4.06d, replacing Inter, JetBrains Mono and Noto Sans JP, which are removed): SIL Open Font Licence, bundled locally (no web fonts) through `@fontsource` / `@fontsource-variable` 5.x npm packages; Vite copies the font files into the build.
 
 ### 1.6 Frontend dev tools
@@ -309,6 +311,7 @@ Status: **candidate** (evaluate in the listed step, per docs/rules/CODING.md#reu
 | Morphing tabs & UI springs (Phase 7 Stage 3, `plan_phase7.md` §2.3, §0.5) | `motion` (`motion/react`) | MIT | Interruptible tab/pill morphs and beUI MorphingTabs reference | approved (Quan 2026-12-22, `plan_phase7.md` §0.5 Rule 4; `15.0.3` exact pin installed in Stage 3) |
 | Toggle pills, split buttons, accessible dialogs (Phase 7 Stage 3, `DC-14`, `DC-17`) | `@radix-ui/react-switch` (`1.4.6`), `@radix-ui/react-dropdown-menu` (`2.3.1`), `@radix-ui/react-dialog` (`1.3.6`) | MIT | Accessible toggle pills (UIArc Switch), merged Save & Export / Import split menus (UIArc SplitButton), close-tab confirmation dialog | approved (Quan 2026-12-22, `DC-17`; same `@radix-ui/*` family already in `app/package.json`; installed in Stage 3) |
 | Fast Excel `.xlsx` import (Phase 7 Stage 2.7, `plan_phase7.md` §7.5, §0.5) | `python-calamine` (0.11.0+) | MIT | Rust-backed Excel reader: 1,000 × 1,500 `.xlsx` in ~1.1 s vs 6.9 s in openpyxl; Python 3.14 wheels for Windows/macOS/Linux (~1 MB) | approved (Quan 2026-12-22, `plan_phase7.md` §0.5 Rule 4; installed in Stage 2.7) |
+| Non-modal popovers, desktop toast notifications, and resizable split panes (Phase 7 Stage 11) | `@radix-ui/react-popover` (`1.4.1`), `sonner` (`2.0.8`), `react-resizable-panels` (`4.28.1`) | MIT | Reliable canvas-safe popovers, non-focus-stealing export/save feedback toasts, and overlap-free resizable desktop panes | approved (Quan 2026-12-25, Stage 11 UX overhaul; installed in `app/package.json`) |
 Add a row whenever a step finds a new candidate, even if rejected — it prevents the same search next time.
 
 ### 11.1 Quasar / Orange port inventory (T1.00)

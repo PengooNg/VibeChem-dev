@@ -163,6 +163,19 @@ describe("the work of a redraw", () => {
     expect(median).toBeLessThan(100);
   });
 
+  it("draws the spectra lines in the primary CSS colour, not a fixed teal", () => {
+    const previous = document.documentElement.style.getPropertyValue("--primary");
+    document.documentElement.style.setProperty("--primary", "#123456");
+    try {
+      drawn.clear();
+      build(1, 10);
+      expect(drawn.strokes).toContain("rgba(18, 52, 86, 0.55)");
+    } finally {
+      if (previous === "") document.documentElement.style.removeProperty("--primary");
+      else document.documentElement.style.setProperty("--primary", previous);
+    }
+  });
+
   it("does not trace the spectra again for a hover or a new selection", () => {
     const onReadout = vi.fn();
     const { plot, setDisplay } = build(200, 300, { onReadout });

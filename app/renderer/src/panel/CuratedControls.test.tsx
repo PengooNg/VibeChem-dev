@@ -3,29 +3,20 @@
 // what they commit, and the keyboard.
 import "@/i18n";
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { type ComponentProps, useState } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render as mount, screen } from "@testing-library/react";
+import { type ComponentProps, type ReactElement, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { CuratedField } from "./CuratedControls";
+import { NumberRow, SegmentedControl } from "./NumberControls";
 import {
-  ColumnPickerControl,
-  CuratedField,
-  RangeOnSpectrumControl,
-  SegmentedControl,
-  SliderControl,
-} from "./CuratedControls";
-import {
-  columnsFor,
   controlOf,
   type EnumParam,
   type NumberParam,
   numberScale,
-  type Range,
-  type RangesParam,
-  sliderTrack,
   snapNumber,
   splitParams,
-  type StringParam,
 } from "./paramUi";
 
 const base = (paramId: string, blockId = "preprocess.savgol") => ({
@@ -50,19 +41,14 @@ const deriv: EnumParam = {
   choices: [0, 1, 2],
   control: "segmented",
 };
-const ranges: RangesParam = {
-  ...base("ranges", "preprocess.cut"),
-  type: "wavelength_ranges",
-  default: [[-1e9, 1e9]],
-  control: "range_on_spectrum",
-};
-const column = (id: string, block: string): StringParam => ({
-  ...base(id, block),
-  type: "string",
-  default: "",
-  control: "column_picker",
-});
 
+/** The number controls ask for the datasets of the project. */
+const render = (ui: ReactElement) =>
+  mount(ui, {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
+    ),
+  });
 const onPreview = vi.fn();
 const onCommit = vi.fn();
 beforeEach(() => {
@@ -104,7 +90,8 @@ describe("curation metadata", () => {
   it("ignores a hint that does not fit the type", () => {
     expect(controlOf(windowParam)).toBe("slider");
     expect(controlOf({ ...deriv, control: "slider" })).toBeNull();
-    expect(controlOf({ ...deriv, choices: [1, 2, 3, 4, 5, 6] })).toBeNull();
+    expect(controlOf({ ...deriv, choices: [1, 2, 3, 4, 5, 6] })).toBe("segmented");
+    expect(controlOf({ ...deriv, choices: [1, 2, 3, 4, 5, 6, 7] })).toBeNull();
     expect(controlOf({ ...windowParam, control: null })).toBeNull();
   });
 
@@ -114,44 +101,28 @@ describe("curation metadata", () => {
     const essential = { ...b, essential: true };
     expect(splitParams([a, essential])).toEqual({ main: [essential], more: [a] });
   });
-
-  it("offers the kind of column the sibling setting asks for", () => {
-    const data = [
-      { y_columns: ["Protein"], class_columns: [], factor_columns: [], metadata_columns: ["Farm"] },
-    ];
-    const param = {
-      ...column("column", "stats.describe"),
-      visible_if: { param_id: "target", values: ["y", "metadata"] },
-    };
-    expect(columnsFor(param, { target: "y" }, data)).toEqual(["Protein"]);
-    expect(columnsFor(param, { target: "metadata" }, data)).toEqual(["Farm"]);
-    expect(columnsFor(column("column", "split.by_column"), {}, data)).toEqual(["Protein", "Farm"]);
-  });
 });
 
-describe("SliderControl", () => {
-  function Host(props: Partial<ComponentProps<typeof SliderControl>>) {
+describe("NumberRow", () => {
+  function Host(props: Partial<ComponentProps<typeof NumberRow>>) {
     const [value, setValue] = useState<unknown>(15);
     return (
-      <>
-        <span id="l">Window</span>
-        <SliderControl
-          id="n"
-          labelId="l"
-          param={windowParam}
-          value={value}
-          onPreview={onPreview}
-          onCommit={(next) => {
-            onCommit(next);
-            setValue(next);
-          }}
-          {...props}
-        />
-      </>
+      <NumberRow
+        nodeId={null}
+        param={windowParam}
+        value={value}
+        onPreview={onPreview}
+        onReset={vi.fn()}
+        onCommit={(next) => {
+          onCommit(next);
+          setValue(next);
+        }}
+        {...props}
+      />
     );
   }
-  const slider = () => screen.getByRole<HTMLInputElement>("slider", { name: "Window" });
-  const field = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Window" });
+  const slider = () => screen.getByRole<HTMLInputElement>("slider");
+  const field = () => screen.getByRole<HTMLInputElement>("textbox");
 
   it("previews every value while dragging and commits once on release", () => {
     render(<Host />);
@@ -173,17 +144,19 @@ describe("SliderControl", () => {
     expect(onCommit.mock.calls).toEqual([[17]]);
   });
 
-  it("snaps a typed even number to an odd one, on Enter or blur", () => {
+  it("keeps a typed number as it is, on Enter or blur, also one the setting refuses", () => {
     render(<Host />);
     fireEvent.change(field(), { target: { value: "20" } });
     expect(onCommit).not.toHaveBeenCalled();
     fireEvent.keyDown(field(), { key: "Enter" });
     fireEvent.blur(field());
-    expect(onCommit.mock.calls).toEqual([[21]]);
+    expect(onCommit.mock.calls).toEqual([[20]]);
+    expect(field().value).toBe("20");
     fireEvent.change(field(), { target: { value: "999" } });
     fireEvent.blur(field());
-    expect(onCommit).toHaveBeenLastCalledWith(101);
-    expect(slider().value).toBe("101");
+    expect(onCommit).toHaveBeenLastCalledWith(999);
+    expect(field().value).toBe("999");
+    expect(slider().value).toBe("99"); // the end of the usual values
   });
 
   it("keeps text that is not a number, and drops it on Esc without closing the panel", () => {
@@ -197,6 +170,13 @@ describe("SliderControl", () => {
     expect(field().value).toBe("15");
   });
 
+  it("names both controls after the setting and shows the ends of the slider", () => {
+    render(<Host param={{ ...windowParam, max: null }} />);
+    expect(slider().labels?.length ?? 0).toBe(0);
+    expect(slider().getAttribute("aria-labelledby")).toBe(field().getAttribute("aria-labelledby"));
+    expect(slider().nextSibling?.textContent).toBe("599");
+  });
+
   it("slides over the usual values without an upper bound, but takes a typed one beyond", () => {
     render(<Host param={{ ...windowParam, max: null }} />);
     expect([slider().min, slider().max, slider().step]).toEqual(["5", "99", "2"]);
@@ -208,9 +188,9 @@ describe("SliderControl", () => {
 
   it("slides a smoothing weight by factors", () => {
     const lam: NumberParam = { ...base("lam"), type: "float", default: 1e6, min: 1e-8 };
-    render(<Host param={{ ...lam, control: "slider" }} value={1e6} />);
-    expect([slider().min, slider().max, slider().value]).toEqual(["2", "9", "6"]);
-    expect(field().value).toBe("1000000");
+    render(<Host param={lam} value={1e6} />);
+    expect([slider().min, slider().max, slider().value]).toEqual(["0", "9", "6"]);
+    expect(field().value).toBe("1e6");
     fireEvent.change(slider(), { target: { value: "9" } });
     expect(onPreview).toHaveBeenLastCalledWith(1e9);
     expect(field().value).toBe("1e9");
@@ -218,22 +198,48 @@ describe("SliderControl", () => {
     expect(onPreview).toHaveBeenLastCalledWith(13000);
   });
 
-  it.each([
-    ["n_components", 1, 30],
-    ["poly_order", 1, 6],
-    ["n_test", 1, 50],
-  ])("knows a usual range for %s", (id, min, max) => {
-    expect(sliderTrack({ ...base(id), type: "int", default: 1, min: 1 })).toMatchObject({
-      min,
-      max,
-    });
-    expect(sliderTrack({ ...base(id), type: "int", default: 1, min: 0, max: 9 })?.max).toBe(9);
-  });
-
   it("has only the number field when no range is known, and shows the unit", () => {
     render(<Host param={{ ...windowParam, param_id: "offset", max: null, unit: "cm-1" }} />);
     expect(screen.queryByRole("slider")).toBeNull();
     expect(screen.getByText("cm⁻¹")).toBeTruthy();
+  });
+
+  it("says what the data cannot give before the run does", () => {
+    const lv: NumberParam = { ...base("n_components", "model.pls"), type: "int", default: 20 };
+    render(<Host param={{ ...lv, min: 1 }} value={20} facts={{ samples: 15, points: 700 }} />);
+    expect(slider().max).toBe("14");
+    expect(screen.getByRole("status").textContent).toBe("This data allows at most 14.");
+  });
+
+  it("shows widths in the unit of the data", () => {
+    const width: NumberParam = {
+      ...base("width", "preprocess.despike"),
+      type: "float",
+      default: 5,
+      min: 0,
+      unit: "axis units",
+    };
+    const facts = { unit: "cm-1", axis: [400, 4000], step: 4 } as const;
+    render(<Host param={width} value={4} facts={facts} />);
+    expect(screen.getByText("cm⁻¹")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toContain("4 cm⁻¹ apart");
+    expect([slider().min, slider().max, slider().step]).toEqual(["5", "100", "5"]);
+  });
+
+  it("draws other random numbers for a seed, without a slider", () => {
+    const seed: NumberParam = { ...base("seed", "split.random"), type: "int", default: 0, min: 0 };
+    render(<Host param={seed} value={0} />);
+    expect(screen.queryByRole("slider")).toBeNull();
+    vi.spyOn(crypto, "getRandomValues").mockReturnValue(new Uint32Array([4_000_123]) as never);
+    fireEvent.click(screen.getByRole("button", { name: "New random numbers" }));
+    expect(onCommit.mock.calls).toEqual([[123]]);
+  });
+
+  it("drops what was typed when the value changes from outside", () => {
+    const { rerender } = render(<Host value={15} />);
+    fireEvent.change(field(), { target: { value: "ab" } });
+    rerender(<Host value={9} />);
+    expect(field().value).toBe("9");
   });
 });
 
@@ -305,229 +311,12 @@ describe("SegmentedControl", () => {
   });
 });
 
-describe("RangeOnSpectrumControl", () => {
-  const spectrum = { axis: [1000, 1500, 2000], signal: [0, 1, 0.5], unit: "nm" };
-  function Host(
-    props: Partial<ComponentProps<typeof RangeOnSpectrumControl>> & { start?: Range[] },
-  ) {
-    const { start = [[1200, 1400]], ...rest } = props;
-    const [value, setValue] = useState<Range[]>(start);
-    return (
-      <>
-        <span id="l">Ranges</span>
-        <RangeOnSpectrumControl
-          id="r"
-          labelId="l"
-          param={ranges}
-          value={value}
-          spectrum={spectrum}
-          onPreview={onPreview}
-          onCommit={(next) => {
-            onCommit(next);
-            setValue(next);
-          }}
-          {...rest}
-        />
-      </>
-    );
-  }
-  const low = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Range 1: low end" });
-  const edge = (name: string) => screen.getByRole("slider", { name });
-  const band = () => {
-    const [rect] = screen.getAllByTestId("range-band");
-    return [rect?.getAttribute("x"), rect?.getAttribute("width")];
-  };
-  const layStrip = () => {
-    vi.spyOn(screen.getByTestId("range-strip"), "getBoundingClientRect").mockReturnValue({
-      left: 100,
-      width: 200,
-    } as DOMRect);
-  };
-
-  it("draws the band on the spectrum, never JSON", () => {
-    const { container } = render(<Host />);
-    expect(band()).toEqual(["20%", "20%"]);
-    expect(container.querySelector("path")?.getAttribute("d")).toMatch(/^M0\.0 64\.0L200\.0 0\.0/);
-    expect(container.querySelector("textarea")).toBeNull();
-    expect(container.textContent).not.toContain("[");
-  });
-
-  it("previews while an edge is dragged and commits on release, not past the other edge", () => {
-    render(<Host />);
-    layStrip();
-    const high = edge("Range 1: high end");
-    fireEvent.pointerDown(high, { pointerId: 1, clientX: 180 });
-    fireEvent.pointerMove(high, { pointerId: 1, clientX: 200 });
-    fireEvent.pointerMove(high, { pointerId: 1, clientX: 260 });
-    expect(onPreview.mock.calls).toEqual([[[[1200, 1500]]], [[[1200, 1800]]]]);
-    expect(onCommit).not.toHaveBeenCalled();
-    fireEvent.pointerMove(high, { pointerId: 1, clientX: 100 });
-    fireEvent.pointerUp(high, { pointerId: 1 });
-    expect(onCommit.mock.calls).toEqual([[[[1200, 1200]]]]);
-    fireEvent.pointerMove(high, { pointerId: 1, clientX: 250 }); // only hovering now
-    expect(onPreview).toHaveBeenCalledTimes(3);
-  });
-
-  it("draws wavenumbers from high to low and drags them that way", () => {
-    render(<Host spectrum={{ ...spectrum, unit: "cm-1" }} />);
-    expect(band()).toEqual(["60%", "20%"]);
-    layStrip();
-    const lowEdge = edge("Range 1: low end");
-    fireEvent.pointerDown(lowEdge, { pointerId: 1 });
-    fireEvent.pointerMove(lowEdge, { pointerId: 1, clientX: 280 });
-    expect(onPreview).toHaveBeenLastCalledWith([[1100, 1400]]);
-  });
-
-  it("moves an edge with the arrow keys", () => {
-    render(<Host />);
-    fireEvent.keyDown(edge("Range 1: low end"), { key: "ArrowRight" });
-    expect(onPreview).toHaveBeenLastCalledWith([[1205, 1400]]);
-    fireEvent.keyUp(edge("Range 1: low end"), { key: "ArrowRight" });
-    expect(onCommit.mock.calls).toEqual([[[[1205, 1400]]]]);
-  });
-
-  it("commits typed ends in order", () => {
-    render(<Host />);
-    fireEvent.change(low(), { target: { value: "1600" } });
-    fireEvent.blur(low());
-    expect(onCommit.mock.calls).toEqual([[[[1400, 1600]]]]);
-  });
-
-  it("shows an open end as an empty field and takes it back", () => {
-    render(<Host start={[[-1e9, 1e9]]} />);
-    expect(low().value).toBe("");
-    expect(band()).toEqual(["0%", "100%"]);
-    fireEvent.change(low(), { target: { value: "1100" } });
-    fireEvent.keyDown(low(), { key: "Enter" });
-    expect(onCommit).toHaveBeenLastCalledWith([[1100, 1e9]]);
-    fireEvent.change(low(), { target: { value: "" } });
-    fireEvent.keyDown(low(), { key: "Enter" });
-    expect(onCommit).toHaveBeenLastCalledWith([[-1e9, 1e9]]);
-  });
-
-  it("adds and removes ranges but keeps one", () => {
-    render(<Host />);
-    const remove = () => screen.getByRole<HTMLButtonElement>("button", { name: "Remove range 1" });
-    expect(remove().disabled).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Add range" }));
-    expect(onCommit).toHaveBeenLastCalledWith([
-      [1200, 1400],
-      [1400, 1600],
-    ]);
-    expect(screen.getAllByTestId("range-band")).toHaveLength(2);
-    fireEvent.click(remove());
-    expect(onCommit).toHaveBeenLastCalledWith([[1400, 1600]]);
-  });
-
-  it("still takes numbers without a spectrum", () => {
-    render(<Host spectrum={null} start={[[-1e9, 1e9]]} />);
-    expect(screen.queryByTestId("range-strip")).toBeNull();
-    expect(low()).toBeTruthy();
-  });
-});
-
-describe("ColumnPickerControl", () => {
-  const show = (param: StringParam, value: string, columns: string[], hasReplicates = false) =>
-    render(
-      <ColumnPickerControl
-        id="c"
-        labelId="l"
-        param={param}
-        value={value}
-        columns={columns}
-        hasReplicates={hasReplicates}
-        onCommit={onCommit}
-      />,
-    );
-
-  it("lists the data's columns and keeps a stored one that is gone", () => {
-    show(column("column", "split.by_column"), "Old", ["Set", "Farm"]);
-    const options = screen.getAllByRole("option").map((o) => o.textContent);
-    expect(options).toEqual(["Choose a column", "Old (not in the data)", "Set", "Farm"]);
-    fireEvent.change(screen.getByRole("combobox"), { target: { value: "Farm" } });
-    expect(onCommit.mock.calls).toEqual([["Farm"]]);
-  });
-
-  it("takes a typed name before any data is connected", () => {
-    show(column("column", "split.by_column"), "", []);
-    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Set" } });
-    expect(onCommit.mock.calls).toEqual([["Set"]]);
-  });
-
-  it("combines group columns where the block takes several", () => {
-    show(column("group_column", "split.by_group"), "Cultivar", ["Cultivar", "Farm"], true);
-    fireEvent.click(screen.getByRole("button", { name: "Farm" }));
-    expect(onCommit.mock.calls).toEqual([["Cultivar, Farm"]]);
-    expect(screen.getByRole("button", { name: "Replicate" })).toBeTruthy();
-  });
-
-  describe("for several columns", () => {
-    const pick = (value: string, columns: string[], allWhenEmpty = true) =>
-      render(
-        <ColumnPickerControl
-          id="c"
-          labelId="l"
-          param={column("columns", "data.transform_columns")}
-          value={value}
-          columns={columns}
-          allWhenEmpty={allWhenEmpty}
-          onCommit={onCommit}
-        />,
-      );
-    const pressed = () =>
-      screen
-        .getAllByRole("button")
-        .filter((b) => b.getAttribute("aria-pressed") === "true")
-        .map((b) => b.textContent);
-
-    it("presses every named column and edits the text they are stored as", () => {
-      pick("c0,c1", ["c0", "c1", "c2"]);
-      expect(pressed()).toEqual(["c0", "c1"]);
-      expect(screen.queryByText(/not in the data/)).toBeNull();
-      expect(screen.queryByText("All Y columns")).toBeNull();
-      expect(screen.getByRole<HTMLInputElement>("textbox").value).toBe("c0,c1");
-      fireEvent.click(screen.getByRole("button", { name: "c2" }));
-      fireEvent.click(screen.getByRole("button", { name: "c0" }));
-      fireEvent.change(screen.getByRole("textbox"), { target: { value: "c2" } });
-      expect(onCommit.mock.calls).toEqual([["c0, c1, c2"], ["c1"], ["c2"]]);
-    });
-
-    it("says what an empty value means", () => {
-      pick("", ["c0"]);
-      expect(pressed()).toEqual([]);
-      const described = screen.getByRole("textbox").getAttribute("aria-describedby") ?? "";
-      expect(document.getElementById(described)?.textContent).toBe("All Y columns");
-      cleanup();
-      pick("", ["Farm"], false);
-      expect(screen.getByText("No column chosen yet.")).toBeTruthy();
-    });
-
-    it("marks a column that is gone, and lets it be taken out", () => {
-      pick("c0, old", ["c0"]);
-      fireEvent.click(screen.getByRole("button", { name: "old (not in the data)" }));
-      expect(onCommit.mock.calls).toEqual([["c0"]]);
-    });
-
-    it("takes typed names before any data is connected", () => {
-      pick("c0", []);
-      expect(screen.queryByRole("button")).toBeNull();
-      expect(screen.getByRole("textbox")).toBeTruthy();
-    });
-  });
-
-  it("swaps the group column where the block takes one", () => {
-    show(column("group_column", "stats.describe"), "Cultivar", ["Cultivar", "Farm"], true);
-    fireEvent.click(screen.getByRole("button", { name: "Farm" }));
-    expect(onCommit.mock.calls).toEqual([["Farm"]]);
-    expect(screen.queryByRole("button", { name: "Replicate" })).toBeNull();
-  });
-});
-
 describe("CuratedField", () => {
   it("names the control, says what is wrong once, and resets", () => {
     const onReset = vi.fn();
     render(
       <CuratedField
+        nodeId={null}
         param={windowParam}
         value={8}
         allValues={{ window: 8 }}
@@ -543,20 +332,53 @@ describe("CuratedField", () => {
         ]}
         engineWarnings={[]}
         spectrum={null}
-        columns={[]}
-        hasReplicates={false}
         onPreview={onPreview}
         onCommit={onCommit}
         onReset={onReset}
       />,
     );
     expect(screen.getAllByRole("alert").map((e) => e.textContent)).toEqual([
-      "Value must be an odd integer.",
+      "Enter an odd number, for example 11.",
     ]);
     const name = screen.getByRole("textbox").getAttribute("aria-labelledby") ?? "";
     const label = document.getElementById(name)?.textContent ?? "";
     expect(label).not.toBe("");
     fireEvent.click(screen.getByRole("button", { name: `Reset ${label} to default` }));
     expect(onReset).toHaveBeenCalledOnce();
+  });
+
+  it("opens the help of a setting with a button: what it does, its default, bounds and rules", () => {
+    const show = (value: number) => (
+      <CuratedField
+        nodeId={null}
+        param={{ ...windowParam, unit: "points" }}
+        value={value}
+        allValues={{ window: value }}
+        engineErrors={[]}
+        engineWarnings={[]}
+        spectrum={null}
+        onPreview={onPreview}
+        onCommit={onCommit}
+        onReset={vi.fn()}
+      />
+    );
+    render(show(15));
+    const help = screen.getByRole("button", { name: "About Smoothing window" });
+    expect(help.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByText(/remove more noise/)).toBeNull();
+    fireEvent.click(help);
+    expect(help.getAttribute("aria-expanded")).toBe("true");
+    const body = document.getElementById(help.getAttribute("aria-controls") ?? "");
+    expect(body?.textContent).toMatch(/remove more noise/);
+    const facts = [...(body?.querySelectorAll("[data-fact]") ?? [])].map((f) => f.textContent);
+    expect(facts).toEqual([
+      "Default:15\u2009points",
+      "Allowed:5 \u2013 101",
+      "Unit:points",
+      "Rule:Odd numbers only.",
+    ]);
+    // Nothing to reset: the hidden button is out of reach, too.
+    const reset = screen.getByRole<HTMLButtonElement>("button", { name: /^Reset/, hidden: true });
+    expect(reset.disabled).toBe(true);
   });
 });

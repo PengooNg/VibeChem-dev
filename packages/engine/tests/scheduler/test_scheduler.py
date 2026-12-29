@@ -12,14 +12,16 @@ import threading
 import time
 from collections import Counter
 from collections.abc import Callable, Iterator
-from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import BrokenExecutor, Future, ThreadPoolExecutor
 from pathlib import Path
+from typing import Any, cast
 
 import cloudpickle
 import numpy as np
 import pytest
 from numpy.typing import NDArray
 
+import vibechem_engine.scheduler as sched
 from vibechem_core.errors import BlockInputError
 from vibechem_engine.executor import MappedArray, ProcessExecutor, task_seeds
 from vibechem_engine.scheduler import Fallback, Job, estimate_memory, run_jobs
@@ -342,3 +344,96 @@ def test_ctrl_c_kills_running_workers_instead_of_waiting(tmp_path: Path) -> None
             run_jobs([Job("s", "nd_s", nap, (60.0,))], executor, root_seed=0, emit=interrupt)
         assert executor.submit(echo, 2).result() == (2, ())  # killed worker replaced
     assert time.monotonic() - started < 30  # R71 (a): no wait for the 60 s job
+
+
+def test_failed_bystander_is_not_retried_after_pool_break(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """R71 (f): a bystander that already failed with its own error is recorded, not retried."""
+    calls: Counter[str] = Counter()
+
+    class _BreakPool:
+        max_workers = 2
+
+        def submit(self, fn: Callable[..., object], /, *args: object) -> Future[object]:
+            name = str(args[1])
+            calls[name] += 1
+            fut: Future[object] = Future()
+            if name == "bad":
+                fut.set_exception(ValueError("bad input"))
+            elif name == "boom" and calls[name] == 1:
+                fut.set_exception(BrokenExecutor("worker died"))
+            else:
+                fut.set_result(fn(*args))
+            return fut
+
+        def share(self, array: Any, *, min_bytes: int = 0) -> Any:
+            _ = min_bytes
+            return array
+
+        def release(self, shared: Any) -> None:
+            pass
+
+        def restart(self) -> None:
+            pass
+
+        def shutdown(self) -> None:
+            pass
+
+    def work(_seed: int, name: str) -> str:
+        return name
+
+    # Force wait() to yield only the broken future first, leaving the already-done failed bystander
+    # in `running` when the pool-break loop runs.
+    real_wait: Any = sched.wait  # pyright: ignore[reportPrivateImportUsage]
+    first = [True]
+
+    def one_at_a_time(fs: Any, **kw: Any) -> tuple[set[Any], set[Any]]:
+        if first[0]:
+            first[0] = False
+            by_exc = [f for f in fs if isinstance(f.exception(), BrokenExecutor)]
+            if by_exc:
+                picked = by_exc[0]
+                return {picked}, set(fs) - {picked}
+        return cast(tuple[set[Any], set[Any]], real_wait(fs, **kw))
+
+    monkeypatch.setattr(sched, "wait", one_at_a_time)
+    run = run_jobs(
+        [Job("a", "nd_a", work, ("bad",)), Job("b", "nd_b", work, ("boom",))],
+        _BreakPool(),  # type: ignore[arg-type]
+        root_seed=0,
+    )
+    assert calls["bad"] == 1
+    assert isinstance(run.errors["a"], ValueError)
+    assert run.results["b"] == "boom"
+
+
+def test_broken_pool_during_submit_after_restart_fails_job_cleanly() -> None:
+    """R58 (c): if submit still raises BrokenExecutor after restart, fail the job instead of raising."""
+
+    class _AlwaysBrokenSubmit:
+        max_workers = 1
+        restarts = 0
+
+        def submit(self, _fn: Callable[..., object], /, *_args: object) -> Future[object]:
+            raise BrokenExecutor("still broken")
+
+        def share(self, array: Any, *, min_bytes: int = 0) -> Any:
+            _ = min_bytes
+            return array
+
+        def release(self, shared: Any) -> None:
+            pass
+
+        def restart(self) -> None:
+            self.restarts += 1
+
+        def shutdown(self) -> None:
+            pass
+
+    pool = _AlwaysBrokenSubmit()
+    run = run_jobs([Job("a", "nd_a", echo)], pool, root_seed=0)  # type: ignore[arg-type]
+    assert pool.restarts == 1
+    assert run.status == "failed"
+    assert run.failed_nodes == ("nd_a",)
+    assert isinstance(run.errors["a"], BrokenExecutor)

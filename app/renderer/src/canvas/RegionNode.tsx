@@ -18,7 +18,7 @@ import type { RegionData } from "./groupView";
 export type RegionNodeType = Node<RegionData, "region">;
 
 const CHIP_BUTTON =
-  "nodrag nopan text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:outline-focus inline-flex size-8 cursor-default items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60";
+  "nodrag nopan text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:outline-focus inline-flex size-8 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60";
 
 export function RegionNode({ data }: NodeProps<RegionNodeType>) {
   const { t } = useTranslation();
@@ -50,7 +50,7 @@ export function RegionNode({ data }: NodeProps<RegionNodeType>) {
           onClick={() => {
             select({ kind: data.kind, id: data.id });
           }}
-          className="nodrag nopan text-foreground focus-visible:outline-focus h-8 min-w-0 cursor-default truncate rounded-md px-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="nodrag nopan text-foreground focus-visible:outline-focus h-8 min-w-0 cursor-pointer truncate rounded-md px-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
         >
           {data.label}
         </button>

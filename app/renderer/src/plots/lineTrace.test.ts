@@ -34,6 +34,16 @@ describe("traceLine", () => {
     ]);
   });
 
+  it("shows a value between two missing ones as a short dash", () => {
+    const { points, sink } = record();
+    const y = [1, Number.NaN, 3, Number.NaN];
+    traceLine(sink, y, tracePlan([0, 1, 2, 3], 0, 3, same), same);
+    expect(points.slice(-2)).toEqual([
+      ["M", 0, 3],
+      ["L", 4, 3],
+    ]);
+  });
+
   it("keeps the lowest and highest value of each pixel column, in their order", () => {
     // 1,000 points on 10 pixels, with one narrow peak and one narrow dip.
     const x = Float32Array.from({ length: 1000 }, (_, i) => i);

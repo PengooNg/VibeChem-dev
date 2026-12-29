@@ -13,6 +13,7 @@ from __future__ import annotations
 from typing import Any, cast
 
 import numpy as np
+import pytest
 from numpy.typing import NDArray
 from scipy.interpolate import CubicSpline  # pyright: ignore[reportMissingTypeStubs]
 
@@ -317,6 +318,7 @@ def test_shift_scale_matches_direct_linear_transform() -> None:
 
 
 # 7. model.simca -----------------------------------------------------------------------
+@pytest.mark.filterwarnings("ignore:BLOCK_SIMCA_REJECTS_OWN")
 def test_simca_logs_published_ddsimca_reference_values() -> None:
     data = olive_dataset()
     ref = load_expected("olive_oil_ftir_simca")

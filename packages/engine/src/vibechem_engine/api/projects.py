@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # packages/engine/src/vibechem_engine/api/projects.py
-"""Project routes: create, open, get, close (DATA_MODEL.md §2.4).
+"""Project routes: create, open, unpack, get, close (DATA_MODEL.md §2.4).
 
 One open project per engine process (§1): create also opens the new project, and
 create or open while a project is open → ``409 PROJECT_ALREADY_OPEN``. A ``project_id``
@@ -10,7 +10,8 @@ imports; cancel the project's runs and wait for them).
 
 Two locks (:class:`Session`): ``lock`` is the engine lock every route takes, held only to
 read or swap what is in memory; ``files`` serialises the small project files and may be
-held during disk access.
+held during disk access. Unpacking an archive takes neither: it makes a new folder that no
+project uses yet.
 """
 
 from __future__ import annotations
@@ -27,13 +28,16 @@ from fastapi import APIRouter, Response
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ConfigDict, Field
 
-from vibechem_engine.api.models import ProjectManifest, documented
+from vibechem_engine.api.models import ProjectManifest, UnpackedProject, documented
 from vibechem_engine.api.routes import Settings, default_settings
 from vibechem_engine.errors import ApiError
 from vibechem_engine.formats import ProjectFile, save_project
+from vibechem_engine.formats.archive import unpack_project
 from vibechem_engine.project import (
     PROJECT_ALREADY_OPEN,
     PROJECT_NOT_FOUND,
+    PROJECT_PATH_NOT_FOUND,
+    SUBFOLDERS,
     create_project,
     not_writable,
     open_project,
@@ -56,6 +60,12 @@ class CreateProject(OpenProject):
     create_subfolder: bool = False
     """If ``path`` holds files, create the project in a new folder in it, named after
     ``name``, instead of refusing it."""
+
+
+class UnpackProject(OpenProject):
+    """``POST /projects/unpack`` body: ``path`` is the folder that gets the new one."""
+
+    archive_path: Annotated[str, Field(min_length=1)]
 
 
 def invalid(location: tuple[str | int, ...], msg: str) -> RequestValidationError:
@@ -201,6 +211,29 @@ def make_projects_router(session: Session) -> APIRouter:
             project = open_project(path)
             session.switch((path, project))
         return _manifest(path, project)
+
+    @router.post("/projects/unpack", status_code=201, **documented(UnpackedProject, 201))
+    def unpack(body: UnpackProject) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
+        archive = absolute(body.archive_path, "archive_path")
+        parent = absolute(body.path, "path")
+        if not archive.is_file():
+            raise invalid(("body", "archive_path"), "Not a file")
+        try:
+            archive.open("rb").close()
+        except OSError as exc:
+            msg = f"Cannot read the file: {exc.strerror or exc}"
+            raise invalid(("body", "archive_path"), msg) from None
+        if not parent.is_dir():
+            raise ApiError(
+                422, PROJECT_PATH_NOT_FOUND, "No such folder", {"path": parent.as_posix()}
+            )
+        folder = parent
+        try:
+            folder = _subfolder(parent, archive.stem)
+            unpack_project(archive, folder, SUBFOLDERS)
+        except OSError as exc:
+            raise not_writable(folder, exc) from exc
+        return {"path": folder.as_posix()}
 
     @router.get("/projects/{project_id}", **documented(ProjectManifest))
     def get(project_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]

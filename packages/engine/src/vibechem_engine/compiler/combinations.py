@@ -35,7 +35,6 @@ __all__ = [
     "expand_combinations",
     "expand_path",
     "first_steps",
-    "sequential_candidates",
     "validation_targets",
 ]
 
@@ -103,13 +102,6 @@ def first_steps(search: SearchGraph, unit: str) -> tuple[Step, ...]:
     """The first way through ``unit``, a node or a group; for one with nothing to choose, the
     only one."""
     return tuple(o.step for o in _ways(search, unit)[0])
-
-
-def sequential_candidates(pipeline: Mapping[str, Any], registry: Registry, target: str) -> int:
-    """How many combinations are left when the groups are chosen one after another: the
-    sum of their sizes, not the product (hint above the limit)."""
-    search = _search(pipeline, registry)
-    return search.sequential_size(_path(search, target))
 
 
 def _search(pipeline: Mapping[str, Any], registry: Registry) -> SearchGraph:

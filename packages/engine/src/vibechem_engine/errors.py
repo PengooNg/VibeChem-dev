@@ -4,17 +4,12 @@
 
 from __future__ import annotations
 
-import threading
 from collections.abc import Mapping
 from typing import Any
 
-from vibechem_core.errors import ErrorParam, VibeChemError
+from vibechem_core.errors import WARNINGS_LOCK, ErrorParam, VibeChemError
 
 __all__ = ["WARNINGS_LOCK", "ApiError"]
-
-WARNINGS_LOCK = threading.RLock()
-"""Held while a block's warnings are recorded: ``warnings.catch_warnings`` swaps process-wide
-state, so two threads (a run, a preview, an export) recording at once would lose warnings."""
 
 
 class ApiError(VibeChemError):

@@ -10,12 +10,19 @@ export interface NumberItem {
   /** `null` = cannot be computed. */
   value: number | string | null;
   unit?: string;
+  /** It answers the question of the user, so it is shown first and large. */
+  lead?: boolean;
 }
 
-export interface NumbersData {
+export interface NumberSet {
   items: readonly NumberItem[];
+  /** What the leading numbers mean, in one plain sentence. */
+  note?: string | undefined;
+}
+
+export interface NumbersData extends NumberSet {
   /** The same numbers per part of the result (e.g. per Y column); the user picks one. */
-  variants?: readonly { label: string; items: readonly NumberItem[] }[];
+  variants?: readonly ({ label: string } & NumberSet)[];
   /** The numbers may not be those of the pipeline as it is now. */
   stale?: boolean;
 }

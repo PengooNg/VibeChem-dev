@@ -23,8 +23,8 @@ const PYTHON = resolve(
   ".venv",
   process.platform === "win32" ? "Scripts/python.exe" : "bin/python",
 );
-const RESTARTING = "The engine stopped. Restarting it…";
-const RESTARTED = /The engine was restarted and your project is open again/;
+const RESTARTING = "Calculations stopped unexpectedly. Starting them again…";
+const RESTARTED = /Calculations work again/;
 
 const env = (extra: Record<string, string>) => ({
   ...(process.env as Record<string, string>),

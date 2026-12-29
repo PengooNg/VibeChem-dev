@@ -65,9 +65,10 @@ const keyNumbers = (tab: Locator) =>
 /** The Results tab's predicted-against-measured plot of a regression result. */
 async function expectPredictions(results: Locator) {
   await expect(keyNumbers(results)).toBeVisible({ timeout: 30_000 });
-  const scatter = results.locator('figure[data-plot="scatter"]');
-  await expect(scatter.getByRole("img", { name: /points\./ })).toBeVisible();
-  await expect(scatter.locator("path[data-group]").first()).toHaveAttribute("d", /^M/);
+  await expect(results.getByRole("img", { name: /^Predicted against measured/ })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(results.getByText(/^60 cross-validated predictions for octane/)).toBeVisible();
 }
 
 /** The chart of one plot block, in the Results tab. */

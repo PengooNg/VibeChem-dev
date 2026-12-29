@@ -7,6 +7,7 @@ import { ChevronDown } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 
 import { Button, type ButtonProps } from "./Button";
+import { MENU, MENU_ITEM, MENU_ITEM_OFF, MENU_SEPARATOR, MENU_SHORTCUT } from "./menuStyles";
 import { cn } from "./utils";
 
 export interface SplitButtonItem {
@@ -54,9 +55,7 @@ export function SplitButton({
               HALF,
               "group w-8 min-w-8 justify-center rounded-l-none px-0",
               variant === "primary" ? "border-primary-foreground/30 border-l" : "border-l-0",
-              main.disabled === true &&
-                !menuDisabled &&
-                "opacity-55 saturate-50 hover:opacity-85 hover:saturate-100",
+              main.disabled === true && !menuDisabled && "opacity-45 saturate-50",
             )}
           >
             <ChevronDown
@@ -72,13 +71,14 @@ export function SplitButton({
             sideOffset={4}
             collisionPadding={8}
             data-layer="float"
-            className="menu-pop bg-surface text-foreground shadow-float z-(--z-popover) max-w-96 min-w-60 rounded-lg border p-1"
+            onKeyDown={(event) => {
+              event.stopPropagation(); // a letter finds an entry here, and runs nothing on the canvas
+            }}
+            className={`menu-pop ${MENU}`}
           >
             {items.map((item) => (
               <Fragment key={item.label}>
-                {item.separator === true && (
-                  <DropdownMenu.Separator className="bg-border my-1 h-px" />
-                )}
+                {item.separator === true && <DropdownMenu.Separator className={MENU_SEPARATOR} />}
                 <DropdownMenu.Item
                   disabled={item.disabled ?? false}
                   textValue={item.label}
@@ -86,9 +86,9 @@ export function SplitButton({
                     item.onSelect();
                   }}
                   className={cn(
-                    "data-[highlighted]:bg-surface-2 focus-visible:outline-focus flex min-h-8 cursor-pointer items-center gap-4 rounded-sm px-2 py-1 text-[13px] outline-none focus-visible:outline-2 focus-visible:-outline-offset-2",
+                    MENU_ITEM,
                     item.destructive === true && "text-state-error",
-                    item.disabled === true && "text-muted-foreground cursor-not-allowed",
+                    item.disabled === true && MENU_ITEM_OFF,
                   )}
                 >
                   {item.icon !== undefined && (
@@ -108,9 +108,7 @@ export function SplitButton({
                     )}
                   </span>
                   {item.shortcut !== undefined && (
-                    <kbd className="text-muted-foreground shrink-0 pl-2 font-mono text-xs">
-                      {item.shortcut}
-                    </kbd>
+                    <kbd className={MENU_SHORTCUT}>{item.shortcut}</kbd>
                   )}
                 </DropdownMenu.Item>
               </Fragment>

@@ -7,12 +7,15 @@ import type { TFunction } from "i18next";
 import { create } from "zustand";
 
 import { EngineRequestError, getEngineConnection, request, type Schemas } from "@/api/client";
-import { errorText } from "@/api/errorText";
+import { errorText, importRefusalText } from "@/api/errorText";
 import { downstreamNodeIds } from "@/inspector/schema";
+import { unitSymbol } from "@/plots/units";
 import { setPredictDatasetId } from "@/predict/predictData";
 import { endBatch, setDataSource, startBatch, usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 import { markStale } from "@/state/run";
+
+import { withPreset } from "./importPresets";
 
 export type ColumnStat = Schemas["ColumnStat"];
 /** One entry of `roles.ranges`: a named run of numeric columns, first and last column by name. */
@@ -63,6 +66,8 @@ export interface Draft {
   touched: boolean;
   /** Read with other files or rules than the window has now: to be read again before the import. */
   stale: boolean;
+  /** Set up as in the last import of the same columns, not as the reader suggests. */
+  remembered?: boolean;
 }
 
 export interface Pending {
@@ -163,18 +168,30 @@ export function columnType(preview: Preview, index: number): ColumnType {
   return cells.length > 0 && numeric ? "number" : "text";
 }
 
-/** What a column that is neither ID, target nor feature becomes: levels are factors, the rest information. */
+/** An axis value from a column header without the zeros of the file: `2000.000` → `2000`. */
+export function axisLabel(name: string): string {
+  const value = Number(name);
+  return name.trim() === "" || !Number.isFinite(value)
+    ? name
+    : String(Number(value.toPrecision(6)));
+}
+
+/** What a column that is neither ID, reference value nor spectrum becomes: levels are factors, the rest information. */
 function otherRole(preview: Preview, index: number): ColumnRole {
   const type = columnType(preview, index);
   return type === "category" || type === "boolean" ? "factor" : "info";
 }
+
+/** The automatic name of a range, from its first and last column. */
+export const rangeName = (from: string, to: string): string =>
+  `${axisLabel(from)}–${axisLabel(to)}`;
 
 /** Names of ranges the user did not name: `900–1700`, with a number when two would be the same. */
 function nameRanges(columns: readonly Column[], ranges: readonly Range[]): Range[] {
   const taken = new Set(ranges.filter((r) => r.named).map((r) => r.name.trim()));
   return ranges.map((range) => {
     if (range.named) return range;
-    const base = `${columns[range.from]?.name ?? ""}–${columns[range.to]?.name ?? ""}`;
+    const base = rangeName(columns[range.from]?.name ?? "", columns[range.to]?.name ?? "");
     let name = base;
     for (let n = 2; taken.has(name); n += 1) name = `${base} (${String(n)})`;
     taken.add(name);
@@ -275,27 +292,23 @@ function carve(ranges: readonly Range[], gone: ReadonlySet<number>): Range[] {
   });
 }
 
+/** Roles that only numbers can have. */
+export const NUMERIC_ROLES: readonly ColumnRole[] = ["features", "y"];
+
 /**
- * Give columns a role. `target` picks reference value or class by what the column holds; text cannot
- * become a feature and keeps its role; a role that only one column can have leaves its old holder.
+ * Give columns a role. A column that holds text cannot become a spectrum or a reference value and
+ * keeps its role; a role that only one column can have leaves its old holder.
  */
-export function setRoles(
-  draft: Draft,
-  indices: readonly number[],
-  role: ColumnRole | "target",
-): Draft {
+export function setRoles(draft: Draft, indices: readonly number[], role: ColumnRole): Draft {
   const { preview } = draft;
   const chosen = new Set(
-    role === "features" ? indices.filter((i) => columnType(preview, i) === "number") : indices,
+    NUMERIC_ROLES.includes(role)
+      ? indices.filter((i) => columnType(preview, i) === "number")
+      : indices,
   );
-  const columns = draft.columns.map((column, i): Column => {
-    if (!chosen.has(i)) return column;
-    if (role !== "target") return { name: column.name, role };
-    return {
-      name: column.name,
-      role: columnType(preview, i) === "number" ? "y" : "class_label",
-    };
-  });
+  const columns = draft.columns.map((column, i): Column =>
+    chosen.has(i) ? { name: column.name, role } : column,
+  );
   for (const single of SINGLE_ROLES) {
     const holders = columns.flatMap((c, i) => (c.role === single ? [i] : []));
     const keep = holders.findLast((i) => chosen.has(i)) ?? holders[0];
@@ -366,37 +379,51 @@ export function countColumns(preview: Preview, from: number, to: number): number
 export interface Summary {
   samples: number;
   variables: number;
-  targets: number;
+  /** First and last position of the spectra and the symbol of their unit, if they are one range. */
+  span: { from: string; to: string; unit: string } | null;
+  ranges: number;
+  /** Names of the reference value columns, and of the class column. */
+  y: readonly string[];
+  classes: readonly string[];
+  /** Missing cells across all columns of the table. */
   missing: number;
-  /** Set when `missing` was counted in the first rows only (no statistics from the engine). */
-  missingRows: number | null;
 }
 
 /** What the import would bring in with the roles as they are now. */
 export function summarize(draft: Draft): Summary {
   const { preview, columns, ranges } = draft;
-  const used = columns.flatMap((_, i) => (effectiveRole(draft, i) === "skip" ? [] : [i]));
   const [only] = ranges;
-  const stats = preview.column_stats ?? [];
-  const known = stats.length === columns.length;
-  const rows = preview.preview_rows;
+  const one = ranges.length === 1 ? only : undefined;
+  const named = (role: ColumnRole) => columns.filter((c) => c.role === role).map((c) => c.name);
   return {
     samples: preview.n_rows,
     variables:
-      ranges.length === 1 && only !== undefined
-        ? countColumns(preview, only.from, only.to)
-        : used.filter((i) => columns[i]?.role === "features").length,
-    targets: columns.filter((c) => c.role === "y" || c.role === "class_label").length,
-    missing: used.reduce(
-      (sum, i) =>
-        sum +
-        (known
-          ? (stats[i]?.n_missing ?? 0)
-          : rows.filter((row) => row[i] !== undefined && isMissing(row[i])).length),
-      0,
-    ),
-    missingRows: known || rows.length >= preview.n_rows ? null : rows.length,
+      one === undefined
+        ? columns.filter((_, i) => effectiveRole(draft, i) === "features").length
+        : countColumns(preview, one.from, one.to),
+    span:
+      one === undefined
+        ? null
+        : {
+            from: axisLabel(columns[one.from]?.name ?? ""),
+            to: axisLabel(columns[one.to]?.name ?? ""),
+            unit: unitSymbol(preview.suggested_roles.spectral_columns?.axis_unit ?? ""),
+          },
+    ranges: ranges.length,
+    y: named("y"),
+    classes: named("class_label"),
+    missing: (preview.column_stats ?? []).reduce((sum, stat) => sum + stat.n_missing, 0),
   };
+}
+
+/** The reference (Y) columns with empty cells, and how many of the rows each leaves without a value. */
+export function targetGaps({ preview, columns }: Draft): { name: string; missing: number }[] {
+  const stats = preview.column_stats ?? [];
+  if (stats.length !== columns.length) return [];
+  return columns.flatMap(({ name, role }, i) => {
+    const missing = stats[i]?.n_missing ?? 0;
+    return role === "y" && missing > 0 ? [{ name, missing }] : [];
+  });
 }
 
 /** Two tables with the same columns in the same order. */
@@ -517,7 +544,8 @@ function accept(p: Pending, asked: string | null, preview: Preview): Partial<Pen
   const sheets = names.length > 1 ? names : [];
   const key = sheets.length > 0 ? (preview.sheet ?? asked ?? sheets[0] ?? "") : "";
   const old = p.drafts[key];
-  const next = suggestDraft(preview);
+  const suggested = suggestDraft(preview);
+  const next = withPreset(suggested) ?? suggested;
   const draft =
     old?.touched === true && sameColumns(old.preview, preview)
       ? {
@@ -662,14 +690,30 @@ export function showSheet(sheet: string): void {
   patch({ active: sheet });
   readInWindow();
 }
-/** Import a sheet or leave it out; one that is added is shown too. */
+/** Import a sheet or leave it out; the sheet on show stays the one being configured. */
 export function tickSheet(sheet: string, on: boolean): void {
   patch((p) => ({
     ticked: p.sheets.filter((s) => (s === sheet ? on : p.ticked.includes(s))),
   }));
-  if (on) patch({ active: sheet });
   readInWindow();
 }
+/** Go back from the remembered setup to what the reader suggests for the table on show. */
+export const dropRemembered = (): void => {
+  editDraft((d) => ({ ...suggestDraft(d.preview), touched: true }));
+};
+/** Sheets to import, beside the one on show, that have its columns. */
+export const twinSheets = ({ active, ticked, drafts }: Pending): string[] => {
+  const from = drafts[active];
+  return ticked.filter((key) => {
+    const other = drafts[key];
+    return (
+      key !== active &&
+      from !== undefined &&
+      other !== undefined &&
+      sameColumns(other.preview, from.preview)
+    );
+  });
+};
 /** Change the roles or ranges of the table on show. */
 export function editDraft(change: (draft: Draft) => Draft): void {
   patch((p) => {
@@ -690,7 +734,10 @@ export function applyToSheets(): number {
     drafts: {
       ...p.drafts,
       ...Object.fromEntries(
-        same.map(([key, draft]) => [key, { ...draft, columns, ranges, touched: true }]),
+        same.map(([key, draft]) => [
+          key,
+          { ...draft, columns, ranges, touched: true, remembered: false },
+        ]),
       ),
     },
   });
@@ -995,15 +1042,11 @@ export function importErrorText(error: Error, t: TFunction): string {
     });
   }
   if (problem?.code === "REQUEST_INVALID") {
-    // `location` names the refused field (§2.5 commit rules). The engine's detail is English only:
-    // a text shows it where it alone says what is wrong (which file, which sample IDs).
+    // `location` names the refused field (§2.5 commit rules).
     const [first] =
       (problem.params["errors"] as { location?: string; detail?: string }[] | undefined) ?? [];
     const field = first?.location?.split(".").findLast((part) => !/^\d+$/.test(part));
-    return t(`errors.import.refused.${String(field)}`, {
-      detail: first?.detail ?? "",
-      defaultValue: errorText(error, t),
-    }).trim();
+    return importRefusalText(String(field), first?.detail ?? "", t) ?? errorText(error, t);
   }
   return errorText(error, t);
 }

@@ -27,6 +27,7 @@ import multiprocessing
 import os
 import socket
 import sys
+import threading
 from pathlib import Path
 
 import uvicorn
@@ -34,6 +35,7 @@ import uvicorn
 from vibechem_engine.api.app import create_app
 from vibechem_engine.api.logs import LOG_DIR_ENV, setup_logging
 from vibechem_engine.api.security import new_session_token
+from vibechem_engine.executor import sweep_spill_folders
 from vibechem_engine.executor.freeze import loky_freeze_support
 
 HOST = "127.0.0.1"
@@ -63,6 +65,8 @@ def main(argv: list[str] | None = None) -> int:
     # Step 3: announce port + token on stdout (one JSON line), then serve.
     sys.stdout.write(json.dumps({"event": "engine.listening", "port": port, "token": token}) + "\n")
     sys.stdout.flush()
+    # Meanwhile: what a killed engine has left in the temporary folder goes (R57 b).
+    threading.Thread(target=sweep_spill_folders, daemon=True).start()
     server = uvicorn.Server(uvicorn.Config(app, access_log=False, ws="wsproto"))
     if file_logging:  # uvicorn's own handler would keep its records out of the file
         uvicorn_log = logging.getLogger("uvicorn")

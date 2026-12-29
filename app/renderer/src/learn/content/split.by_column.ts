@@ -34,25 +34,21 @@ const splitByColumnLearn: LearnContent = {
     {
       paramId: "column",
       labelKey: "blocks.split.by_column.params.column",
-      defaultText: '""',
       effectKey: "blocks.split.by_column.param_column_effect",
     },
     {
       paramId: "train_value",
       labelKey: "blocks.split.by_column.params.train_value",
-      defaultText: "train",
       effectKey: "blocks.split.by_column.param_train_value_effect",
     },
     {
       paramId: "test_value",
       labelKey: "blocks.split.by_column.params.test_value",
-      defaultText: "test",
       effectKey: "blocks.split.by_column.param_test_value_effect",
     },
     {
       paramId: "group_aware",
       labelKey: "blocks.split.by_column.params.group_aware",
-      defaultText: "true",
       effectKey: "blocks.split.by_column.param_group_aware_effect",
     },
   ],

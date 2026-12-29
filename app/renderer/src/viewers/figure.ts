@@ -5,11 +5,19 @@ import type { TFunction } from "i18next";
 
 import type { ChartLine, ExplorationChartSpec, ExtraLine } from "@/plots/explorationCharts";
 import { downsampleMatrix, paddedRange, type XYPoint } from "@/plots/explorationData";
-import { MAX_PANEL_SERIES, type FigurePanel, specToFigurePanel } from "@/plots/figureComposer";
+import {
+  type FigurePanel,
+  MAX_LEGEND_SERIES,
+  MAX_PANEL_SERIES,
+  specToFigurePanel,
+} from "@/plots/figureComposer";
 import type { HeatmapModel } from "@/plots/HeatmapCanvas";
 import { valueRange } from "@/plots/lineTrace";
 import type { BiplotData } from "@/plots/stage8Specs";
+import { barReadout, binReadout, boxReadout, reading } from "@/plots/readout";
 import { axisLabel, columnFormatter, formatValue, signalLabel } from "@/plots/units";
+
+import { plotColumnLabel } from "./columns";
 
 type Cell = number | string | null;
 type Numbers = readonly (number | null)[];
@@ -106,7 +114,11 @@ function axisText(label: AxisText | undefined, t: TFunction): string {
   const { text, key, unit } = label ?? {};
   if (!text && key === "plot.axis.spectral") return axisLabel(unit ?? "index", t);
   if (!text && key === "plot.axis.signal") return signalLabel(unit ?? "arbitrary", t);
-  const name = text ?? (key ? t(key, { defaultValue: AXIS_DEFAULTS[key] ?? key }) : "");
+  const name = text
+    ? plotColumnLabel(text, t)
+    : key
+      ? t(key, { defaultValue: AXIS_DEFAULTS[key] ?? key })
+      : "";
   return unit ? `${name} (${unit})` : name;
 }
 
@@ -142,7 +154,9 @@ function lineSpec(
 ): ExplorationChartSpec {
   const several = new Set(series.map((item) => item.column)).size > 1;
   const nameOf = (item: FigureSeriesData) =>
-    [item.name, several ? item.column : ""].filter(Boolean).join(" · ");
+    [item.name, several && item.column ? plotColumnLabel(item.column, t) : ""]
+      .filter(Boolean)
+      .join(", ");
   const groups = [...new Set(series.map(nameOf))];
   const lines: ChartLine[] = [];
   const bands: ExtraLine[] = [];
@@ -165,8 +179,9 @@ function lineSpec(
       ((item.y ?? []) as readonly Numbers[]).forEach((row, i) => {
         const id = String(item.labels?.[i] ?? item.rows?.[i] ?? i + 1);
         const value = item.color?.[i];
-        const name = [label, id, value == null ? "" : formatValue(value)].filter(Boolean);
-        lines.push({ label: name.join(" · "), colour, ...cut(x, floats(row)) });
+        // The sample first: it is what a user looks for.
+        const name = [id, label, value == null ? "" : formatValue(value)].filter(Boolean);
+        lines.push({ label: name.join(", "), colour, ...cut(x, floats(row)) });
       });
       continue;
     }
@@ -194,15 +209,13 @@ function lineSpec(
     readouts: [],
     lines,
     extraLines: bands,
-    lineReadout: (line, index) => {
-      const at = t("plots.exploration.readout_values", {
-        xLabel: frame.xLabel,
-        x: signed(xText(line.x[index])),
-        yLabel: frame.yLabel,
-        y: signed(yText(line.y[index])),
-      });
-      return line.label === "" ? at : `${line.label} · ${at}`;
-    },
+    lineReadout: (line, index) => ({
+      name: line.label,
+      values: [
+        reading(frame.xLabel, signed(xText(line.x[index]))),
+        reading(frame.yLabel, signed(yText(line.y[index]))),
+      ],
+    }),
     legend: groups.length > 1 ? groups : [],
     xRange: xRange[0] < xRange[1] ? xRange : paddedRange(xRange),
     yRange: paddedRange(yRange, 0.06),
@@ -236,7 +249,8 @@ function scatterSpec(
   const yRange = paddedRange(y);
   const xText = columnFormatter(x, 4);
   const yText = columnFormatter(y, 4);
-  const by = String(encodings["color_by"] ?? "");
+  const rawBy = String(encodings["color_by"] ?? "");
+  const by = rawBy === "" ? "" : plotColumnLabel(rawBy, t);
   const colours = points.flatMap((p) => (p.colour === undefined ? [] : [p.colour]));
   const identity = ranged([x, y]);
   return {
@@ -255,15 +269,13 @@ function scatterSpec(
     x,
     y,
     points,
-    readouts: points.map((p) =>
-      t("plots.exploration.readout_xy", {
-        id: p.sampleId,
-        xLabel: frame.xLabel,
-        x: signed(xText(p.x)),
-        yLabel: frame.yLabel,
-        y: signed(yText(p.y)),
-      }),
-    ),
+    readouts: points.map((p) => ({
+      name: p.sampleId,
+      values: [
+        reading(frame.xLabel, signed(xText(p.x))),
+        reading(frame.yLabel, signed(yText(p.y))),
+      ],
+    })),
     ...(scale
       ? {
           colour: {
@@ -332,28 +344,14 @@ function boxSpec(
     ),
     x: Float64Array.from(boxes, (_, i) => i),
     y: Float64Array.from(boxes, (box) => box.median),
-    readouts: boxes.map((box, i) => {
-      const values = {
-        group: box.label,
-        count: box.count,
-        lower: signed(yText(box.lower)),
-        upper: signed(yText(box.upper)),
-        q1: signed(yText(box.q1)),
-        median: signed(yText(box.median)),
-        q3: signed(yText(box.q3)),
-      };
+    readouts: boxes.map((box, i) =>
       // A violin does not list its outliers, so none are counted for it.
-      return violin
-        ? t("viewers.figure.readout_violin", {
-            ...values,
-            defaultValue:
-              "{{group}} · n={{count}} · whiskers {{lower}} to {{upper}} · Q1={{q1}} · median={{median}} · Q3={{q3}}",
-          })
-        : t("plots.exploration.readout_box", {
-            ...values,
-            outliers: series[i]?.outliers?.length ?? 0,
-          });
-    }),
+      boxReadout(
+        { ...box, outliers: violin ? undefined : (series[i]?.outliers?.length ?? 0) },
+        (value) => signed(yText(value)),
+        t,
+      ),
+    ),
     boxes,
     ...(encodings["show_mean"] === true
       ? {
@@ -376,6 +374,7 @@ function boxSpec(
 function barSpec(
   series: readonly FigureSeriesData[],
   frame: Frame,
+  error: unknown,
   t: TFunction,
 ): ExplorationChartSpec {
   const bars = series.flatMap((item) =>
@@ -386,6 +385,7 @@ function barSpec(
       count: typeof item.n === "object" ? (item.n?.[i] ?? 1) : 1,
     })),
   );
+  const counted = series.some((item) => item.n != null);
   const ends = bars.flatMap((bar) => [bar.mean - bar.sd, bar.mean + bar.sd]);
   const [low, high] = paddedRange(ends, 0.06, true);
   // Bars stand on zero: without a negative value there is nothing below it.
@@ -398,12 +398,15 @@ function barSpec(
     x: Float64Array.from(bars, (_, i) => i),
     y: Float64Array.from(bars, (bar) => bar.mean),
     readouts: bars.map((bar) =>
-      t("plots.exploration.readout_bar", {
-        group: bar.label,
-        mean: signed(yText(bar.mean)),
-        sd: signed(yText(bar.sd)),
-        count: bar.count,
-      }),
+      barReadout(
+        {
+          ...bar,
+          spread: error === "sd" || error === "se" || error === "ci" ? error : undefined,
+          count: counted ? bar.count : undefined,
+        },
+        (value) => signed(yText(value)),
+        t,
+      ),
     ),
     bars,
     categories: bars.map((bar) => bar.label),
@@ -434,12 +437,15 @@ function histogramSpec(
     readouts: Array.from(heights, (height, i) => {
       // The height is a count or a density; a density is a count over n x bin width.
       const area = num(item.n) * (num(edges[i + 1]) - num(edges[i]));
-      return t("plots.exploration.readout_histogram", {
-        from: signed(xText(edges[i] ?? Number.NaN)),
-        to: signed(xText(edges[i + 1] ?? Number.NaN)),
-        count: Math.round(density ? height * area : height),
-        density: formatValue(density ? height : height / area),
-      });
+      return binReadout(
+        {
+          axis: frame.xLabel,
+          from: signed(xText(edges[i] ?? Number.NaN)),
+          to: signed(xText(edges[i + 1] ?? Number.NaN)),
+          count: Math.round(density ? height * area : height),
+        },
+        t,
+      );
     }),
     histogram: { edges, counts: heights, density: heights, centres, kde },
     xRange: [edges[0] ?? 0, edges[edges.length - 1] ?? 1],
@@ -464,7 +470,8 @@ function matrixModel(
   const pick = (labels: readonly unknown[] | undefined, size: number, count: number) =>
     Array.from({ length: count }, (_, i) => {
       const at = Math.floor(((i + 0.5) * size) / count);
-      return String(labels?.[at] ?? at + 1);
+      const raw = labels?.[at];
+      return raw == null ? String(at + 1) : plotColumnLabel(String(raw), t);
     });
   return {
     ...sampled,
@@ -494,6 +501,7 @@ function biplotData(
   series: readonly FigureSeriesData[],
   frame: Frame,
   encodings: Readonly<Record<string, unknown>>,
+  t: TFunction,
 ): BiplotData {
   const ratio = (encodings["explained_variance_ratio"] ?? []) as Numbers;
   const share = (label: string, i: number) => {
@@ -515,11 +523,14 @@ function biplotData(
           group: item.name === "" ? undefined : item.name,
         })),
       ),
-    loadings: (vectors?.loadings ?? []).map((loading, i) => ({
-      label: String(vectors?.names?.[i] ?? i + 1),
-      x: num(loading[0]),
-      y: num(loading[1]),
-    })),
+    loadings: (vectors?.loadings ?? []).map((loading, i) => {
+      const raw = vectors?.names?.[i];
+      return {
+        label: raw == null ? String(i + 1) : plotColumnLabel(String(raw), t),
+        x: num(loading[0]),
+        y: num(loading[1]),
+      };
+    }),
   };
 }
 
@@ -570,7 +581,7 @@ export function figureCharts(figure: FigureData, t: TFunction, limits: Limits = 
   }
 
   if (figure.kind === "linear_projection") {
-    const data = biplotData(series, { title, xLabel, yLabel }, encodings);
+    const data = biplotData(series, { title, xLabel, yLabel }, encodings, t);
     return data.points.length === 0 ? [] : [{ type: "biplot", title, data }];
   }
 
@@ -579,7 +590,7 @@ export function figureCharts(figure: FigureData, t: TFunction, limits: Limits = 
   return panels.flatMap((panel): FigureChart[] => {
     const items = series.filter((item) => (item.panel ?? -1) === panel);
     const name = titles[panel] ?? "";
-    const panelTitle = panels.length > 1 && name !== "" ? `${title} · ${name}` : title;
+    const panelTitle = panels.length > 1 && name !== "" ? `${title}: ${name}` : title;
     const frame = { title: panelTitle, xLabel, yLabel };
     const chart = (spec: ExplorationChartSpec): FigureChart => ({
       type: "chart",
@@ -611,7 +622,7 @@ export function figureCharts(figure: FigureData, t: TFunction, limits: Limits = 
       case "violin":
         return [chart(boxSpec(items, frame, encodings, t))];
       case "bars": {
-        const spec = barSpec(items, frame, t);
+        const spec = barSpec(items, frame, encodings["error"], t);
         const lines = (encodings["reference_lines"] ?? []) as { value: number }[];
         return [
           chart({
@@ -630,7 +641,7 @@ export function figureCharts(figure: FigureData, t: TFunction, limits: Limits = 
           chart(
             histogramSpec(
               item,
-              { ...frame, title: [panelTitle, item.name].filter(Boolean).join(" · ") },
+              { ...frame, title: [panelTitle, item.name].filter(Boolean).join(": ") },
               encodings["stat"] === "density",
               t,
             ),
@@ -642,7 +653,7 @@ export function figureCharts(figure: FigureData, t: TFunction, limits: Limits = 
         const value = correlation
           ? t("plots.exploration.correlation_axis")
           : t("plots.exploration.value_column");
-        const heading = first.type === "image" && name !== "" ? `${title} · ${name}` : panelTitle;
+        const heading = first.type === "image" && name !== "" ? `${title}: ${name}` : panelTitle;
         const model = matrixModel(first, { ...frame, title: heading }, correlation, value, t);
         return [{ type: "heatmap", title: heading, model }];
       }
@@ -666,22 +677,71 @@ export function figureCharts(figure: FigureData, t: TFunction, limits: Limits = 
   });
 }
 
+/** The mean and the mean ± SD (n − 1) of lines on one axis; nothing when their axes differ. */
+function meanSdSeries(lines: readonly ChartLine[], label: string): FigurePanel["series"] {
+  const x = Array.from(lines[0]?.x ?? []);
+  if (lines.some((line) => line.x.length !== x.length || x.some((v, i) => v !== line.x[i]))) {
+    return [];
+  }
+  const points = x.flatMap((at, i) => {
+    const values = lines.map((line) => line.y[i] ?? Number.NaN).filter(Number.isFinite);
+    if (!Number.isFinite(at) || values.length === 0) return [];
+    const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
+    const squares = values.reduce((sum, value) => sum + (value - mean) ** 2, 0);
+    return [{ at, mean, sd: values.length > 1 ? Math.sqrt(squares / (values.length - 1)) : 0 }];
+  });
+  if (points.length === 0) return [];
+  return [0, 1, -1].map((sign) => ({
+    x: points.map((point) => point.at),
+    y: points.map(({ mean, sd }) => mean + sign * sd),
+    label, // one name: one colour and one entry of the legend
+  }));
+}
+
+/**
+ * The lines of a chart as series of a figure. Each keeps its own name while a legend can list them;
+ * more lines go by their group, and more than a file holds as mean ± SD of each group.
+ */
+function lineSeries(
+  { lines = [], legend = [] }: ExplorationChartSpec,
+  t: TFunction,
+): FigurePanel["series"] {
+  const grouped = legend.length > 0 && legend.length <= MAX_LEGEND_SERIES;
+  const groupOf = (line: ChartLine) => (grouped ? (legend[line.colour] ?? "") : "");
+  if (lines.length > MAX_PANEL_SERIES) {
+    return [...new Set(lines.map(groupOf))].flatMap((group) => {
+      const members = lines.filter((line) => groupOf(line) === group);
+      const summary = t("viewers.spectra.mean_sd", { n: members.length });
+      return meanSdSeries(members, [group, summary].filter(Boolean).join(", "));
+    });
+  }
+  const many = lines.length > MAX_LEGEND_SERIES;
+  return lines.flatMap((line) => {
+    const kept = Array.from(line.x, (_, i) => i).filter(
+      (i) => Number.isFinite(line.x[i]) && Number.isFinite(line.y[i]),
+    );
+    if (kept.length === 0) return []; // a file cannot hold an empty line
+    const label = many && grouped ? groupOf(line) : line.label;
+    return [
+      {
+        x: kept.map((i) => line.x[i] as number),
+        y: kept.map((i) => line.y[i] as number),
+        ...(label === "" ? {} : { label }),
+      },
+    ];
+  });
+}
+
 /** The panel "Add to figure" puts into the figure composer, or null for a chart it cannot draw. */
-export function composerPanel(spec: ExplorationChartSpec, id: string): FigurePanel | null {
+export function composerPanel(
+  spec: ExplorationChartSpec,
+  id: string,
+  t: TFunction,
+): FigurePanel | null {
   if (spec.kind === "scatter") return specToFigurePanel(spec, id);
   if (spec.lines === undefined) return null;
-  const series = spec.lines.slice(0, MAX_PANEL_SERIES).map((line) => {
-    const x = Array.from(line.x);
-    const y = Array.from(line.y);
-    const kept = x.flatMap((value, i) =>
-      Number.isFinite(value) && Number.isFinite(y[i]) ? [i] : [],
-    );
-    return {
-      x: kept.map((i) => x[i] as number),
-      y: kept.map((i) => y[i] as number),
-      ...(line.label === "" ? {} : { label: line.label }),
-    };
-  });
+  const series = lineSeries(spec, t);
+  if (series.length === 0) return null;
   return {
     id,
     kind: "line",

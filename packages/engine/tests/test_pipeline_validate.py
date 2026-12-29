@@ -5,6 +5,7 @@ conversions (R71 b) are issues, not exceptions."""
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -86,6 +87,14 @@ def test_block_version_is_compared_with_the_installed_block(
 ) -> None:
     params = {"block_id": "test.source", "found": found, "installed": "1.2.3"}
     assert _issues(found) == [(code, severity, "a", None, params), CONVERSION]
+
+
+def test_a_version_that_changed_no_result_is_no_issue(monkeypatch: pytest.MonkeyPatch) -> None:
+    meta = replace(REGISTRY.meta("test.source"), results_version="1.2.0")
+    monkeypatch.setitem(REGISTRY._blocks, "test.source", (_Source, meta))  # pyright: ignore[reportPrivateUsage]
+    assert _issues("1.2.0") == [CONVERSION]
+    assert [i[0] for i in _issues("1.1.0")] == ["PIPELINE_BLOCK_VERSION_CHANGED", CONVERSION[0]]
+    assert [i[0] for i in _issues("1.3.0")] == ["PIPELINE_BLOCK_VERSION_CHANGED", CONVERSION[0]]
 
 
 def test_an_unknown_block_is_an_issue() -> None:

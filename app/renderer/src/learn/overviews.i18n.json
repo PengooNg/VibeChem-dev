@@ -21,10 +21,10 @@
           "emsc": "Scatter and a curved baseline, corrected in one step.",
           "savgol": "Noise, or baseline offset and slope: smooth, or take a 1st or 2nd derivative.",
           "baseline": "A broad background such as Raman fluorescence, and you want to keep the band shapes.",
-          "mean_centre": "The usual last step before PCA or PLS when all channels share one unit.",
+          "mean_centre": "PCA and PLS centre the spectra by themselves. Add this step only when you want to see the centred data or centre them for another method.",
           "autoscale": "Variables with different units, or weak bands that must count as much as strong ones. It also scales up noise."
         },
-        "rule": "Compare chains with Preprocessing grid search. Report the final error from nested cross-validation or an external test set."
+        "rule": "To compare several options, put them in a “Best of” or “One of” group and connect a Validation block. Report the final error from nested cross-validation or an external test set."
       },
       "baseline": {
         "title": "Which baseline method?",
@@ -33,7 +33,7 @@
           "polynomial": "Simple, gentle curvature. High orders oscillate near the ends of the spectrum.",
           "als": "Flexible curved backgrounds. Tune λ (stiffness) and p (asymmetry).",
           "airpls": "Like AsLS, but the weights adapt on their own, so you tune λ only.",
-          "snip": "Narrow peaks on a broad background. The half-window must be wider than the widest real peak.",
+          "snip": "Narrow peaks on a broad background. The half-window must be wider than half of the widest real peak, but not much wider.",
           "rubberband": "A background that runs under the spectrum like a stretched band. Nothing to tune.",
           "linear": "A plain tilt: one straight line between the two end points.",
           "detrend": "A linear or quadratic trend in NIR spectra, usually right after SNV.",
@@ -43,11 +43,11 @@
       },
       "splits": {
         "title": "Which split?",
-        "intro": "A split sets aside the test rows that judge the final model.",
+        "intro": "A split sets aside the test samples that judge the final model.",
         "text": {
-          "random": "Independent samples, and a quick, reproducible hold-out is enough.",
+          "random": "Independent samples, when a quick and simple split is enough.",
           "by_group": "Replicates or batches: each whole group goes to one side.",
-          "by_column": "A column already says which rows are test rows.",
+          "by_column": "A column of your table already says which samples are for testing.",
           "kennard_stone": "The training set must cover the spectral space.",
           "spxy": "The training set must cover both the spectra and the reference values (regression).",
           "duplex": "Both the training set and the test set should cover the spectral space."
@@ -56,11 +56,11 @@
       },
       "validation": {
         "title": "Which validation?",
-        "intro": "Cross-validation estimates the error from the training rows. A test set checks it.",
+        "intro": "Cross-validation estimates the error from the training samples. A test set checks it.",
         "text": {
           "kfold": "Independent samples: the usual 5 or 10 folds.",
           "group_kfold": "Replicates or batches: a group is never divided between folds.",
-          "venetian_blinds": "Rows in a stable order, with no replicates next to each other.",
+          "venetian_blinds": "Samples in a sorted order, with no replicates next to each other.",
           "contiguous_blocks": "Time or run order: whole blocks are held out.",
           "loo": "Very small datasets. Near-duplicate samples make it optimistic.",
           "repeated_kfold": "To see how much the error depends on the random folds.",
@@ -72,27 +72,27 @@
       },
       "variable_selection": {
         "title": "Which variable selection?",
-        "intro": "Each method keeps a subset of wavelengths.",
+        "intro": "Each method keeps a part of the spectrum and drops the rest.",
         "text": {
-          "vip": "A quick first screen: keeps channels with VIP above the threshold (usually 1). Correlated channels pass together.",
-          "selectivity_ratio": "Keeps channels that explain the target well compared with their residual noise.",
-          "jackknife": "Keeps channels whose PLS coefficient is stable, with a t-like threshold.",
+          "vip": "A quick first screen: keeps wavelengths / wavenumbers with a VIP above the limit (usually 1). Similar wavelengths / wavenumbers stay together.",
+          "selectivity_ratio": "Keeps wavelengths / wavenumbers that follow Y clearly and carry little else.",
+          "jackknife": "Keeps wavelengths / wavenumbers whose PLS coefficient hardly changes when samples are left out.",
           "ipls": "Whole contiguous bands that are easy to interpret.",
-          "spa": "A few non-collinear wavelengths for multiple linear regression.",
-          "cars": "A compact subset from a random search: fix and report the seed."
+          "spa": "A few wavelengths / wavenumbers that differ as much as possible, for multiple linear regression.",
+          "cars": "A small selection found by a random search. Report the random seed with it."
         },
-        "rule": "Every method here is fitted: keep it inside cross-validation, or the error is too optimistic. Compare with the full-spectrum model. Selectivity ratio, Jackknife, SPA and CARS need exactly one reference column."
+        "rule": "Put the selection before the model and connect a Validation block, so that it is repeated in every fold. Compare the result with the model on the whole spectrum. Selectivity ratio, Jackknife, SPA and CARS need exactly one Y column."
       },
       "regression": {
         "title": "Which regression model?",
         "intro": "For predicting a number, such as a concentration.",
         "text": {
-          "pls": "The default for collinear spectra.",
+          "pls": "The usual first choice for spectra.",
           "pcr": "Like PLS, but the components come from the spectra alone, so it can need more of them.",
-          "ridge": "Keeps every channel and shrinks the coefficients.",
-          "lasso": "Sets most coefficients to zero: a short wavelength list.",
-          "elastic_net": "Sparse, but keeps groups of correlated channels together.",
-          "mlr": "A few chosen wavelengths or band areas, fewer variables than samples."
+          "ridge": "Keeps the whole spectrum and makes the coefficients small and steady.",
+          "lasso": "Keeps only a few wavelengths / wavenumbers and sets all other coefficients to zero.",
+          "elastic_net": "Like Lasso, but keeps groups of similar wavelengths / wavenumbers together.",
+          "mlr": "A few chosen wavelengths / wavenumbers or band areas, with more samples than variables."
         },
         "rule": "Start with PLS. Change only if another model is clearly better on the same folds (see Model comparison)."
       },
@@ -100,8 +100,8 @@
         "title": "Which classification model?",
         "intro": "For assigning a spectrum to a class.",
         "text": {
-          "plsda": "The default for collinear spectra, with one score per class.",
-          "pca_lda": "PCA scores first, then a linear boundary.",
+          "plsda": "The usual first choice for spectra.",
+          "pca_lda": "Straight boundaries between classes, calculated from a few principal components.",
           "lda": "Classes with a similar spread, and fewer variables than samples.",
           "qda": "Classes with clearly different spread. It needs more samples per class.",
           "knn": "Boundaries that are not linear. There are no coefficients to interpret.",
@@ -133,10 +133,10 @@
           "emsc": "散乱と曲がったベースラインを一度に補正します。",
           "savgol": "ノイズや、ベースラインのオフセットと傾き。平滑化するか、1 次・2 次微分をとります。",
           "baseline": "ラマンの蛍光のような広いバックグラウンドがあり、バンド形状を残したい場合。",
-          "mean_centre": "全チャンネルの単位が同じなら、PCA や PLS の前の定番の最後の処理です。",
+          "mean_centre": "PCA と PLS は内部で自動的に平均中心化します。中心化したデータを見たいときや、ほかの手法のために中心化するときだけ追加します。",
           "autoscale": "単位の違う変数や、弱いバンドも強いバンドと同じ重みにしたい場合。ノイズも拡大されます。"
         },
-        "rule": "前処理グリッドサーチで組み合わせを比較します。最終的な誤差はネスト交差検証か外部テストセットで報告します。"
+        "rule": "複数の候補を比較するには、「ベスト・オブ」または「いずれか」のグループにまとめ、「検証」ブロックを接続します。最終的な誤差はネスト交差検証か外部テストセットで報告します。"
       },
       "baseline": {
         "title": "どのベースライン法を使う？",
@@ -145,7 +145,7 @@
           "polynomial": "単純でゆるやかな曲がり。次数が高いとスペクトルの端で振動します。",
           "als": "自由に曲がるバックグラウンド。λ（硬さ）と p（非対称性）を調整します。",
           "airpls": "AsLS に似ていますが重みが自動で決まるので、調整するのは λ だけです。",
-          "snip": "広いバックグラウンド上の鋭いピーク。半窓幅は最も広い本物のピークより広くします。",
+          "snip": "広いバックグラウンド上の鋭いピーク。半窓幅は、最も幅の広い本物のピークの半分より広くしますが、広げすぎないようにします。",
           "rubberband": "張ったゴムひものようにスペクトルの下を通るバックグラウンド。調整する値はありません。",
           "linear": "単純な傾き。両端の 2 点を結ぶ直線を引きます。",
           "detrend": "NIR スペクトルの直線または 2 次の傾向。ふつう SNV の直後に使います。",
@@ -155,11 +155,11 @@
       },
       "splits": {
         "title": "どの分割を使う？",
-        "intro": "分割は、最終モデルを評価するテスト行を取り分けます。",
+        "intro": "分割は、最終モデルを評価するテストサンプルを取り分けます。",
         "text": {
-          "random": "サンプルが独立していて、再現できる簡単な取り分けで足りる場合。",
+          "random": "サンプルが独立していて、簡単な分割で足りる場合。",
           "by_group": "繰り返し測定やバッチがある場合。グループ全体を片側に入れます。",
-          "by_column": "どの行がテストかが列で決まっている場合。",
+          "by_column": "どのサンプルがテスト用かが、表の列で決まっている場合。",
           "kennard_stone": "学習セットでスペクトル空間をカバーしたい場合。",
           "spxy": "学習セットでスペクトルと参照値の両方をカバーしたい場合（回帰）。",
           "duplex": "学習セットとテストセットの両方でスペクトル空間をカバーしたい場合。"
@@ -168,11 +168,11 @@
       },
       "validation": {
         "title": "どの検証を使う？",
-        "intro": "交差検証は学習行から誤差を推定し、テストセットで確かめます。",
+        "intro": "交差検証は学習サンプルから誤差を見積もり、テストセットで確かめます。",
         "text": {
           "kfold": "独立したサンプル。ふつうは 5 分割か 10 分割です。",
           "group_kfold": "繰り返し測定やバッチがある場合。グループは分割されません。",
-          "venetian_blinds": "行の順序が安定していて、繰り返しが隣り合わない場合。",
+          "venetian_blinds": "サンプルが並べ替えてあり、反復測定が隣り合わない場合。",
           "contiguous_blocks": "時間順や測定順のデータ。連続するブロックごとに除外します。",
           "loo": "非常に小さいデータセット。よく似たサンプルがあると楽観的になります。",
           "repeated_kfold": "誤差がランダムな分割にどれだけ左右されるかを調べます。",
@@ -184,27 +184,27 @@
       },
       "variable_selection": {
         "title": "どの変数選択を使う？",
-        "intro": "どの方法も波長の一部を残します。",
+        "intro": "どの方法も、スペクトルの一部を残して残りを外します。",
         "text": {
-          "vip": "手早い最初の絞り込み。VIP がしきい値（ふつう 1）を超えるチャンネルを残します。相関の高いチャンネルはまとめて残ります。",
-          "selectivity_ratio": "残差ノイズに比べて目的変数をよく説明するチャンネルを残します。",
-          "jackknife": "PLS 係数が安定したチャンネルを、t 値のようなしきい値で残します。",
+          "vip": "手早い最初の絞り込み。VIP が限界値（ふつう 1）より高い波長 / 波数を残します。似た波長 / 波数はまとめて残ります。",
+          "selectivity_ratio": "Y とはっきり連動し、ほかの情報をあまり含まない波長 / 波数を残します。",
+          "jackknife": "サンプルを除いても PLS の係数がほとんど変わらない波長 / 波数を残します。",
           "ipls": "解釈しやすい連続したバンドがほしい場合。",
-          "spa": "重回帰に使う、共線性の低い少数の波長を選びます。",
-          "cars": "ランダム探索で小さな部分集合を選びます。シードを固定して報告してください。"
+          "spa": "重回帰に使う、互いにできるだけ違う少数の波長 / 波数を選びます。",
+          "cars": "ランダムな探索で見つける少数の選択。乱数シードも一緒に報告してください。"
         },
-        "rule": "ここの方法はすべて学習を伴います。交差検証の中で実行しないと誤差が楽観的になります。全スペクトルのモデルと比較してください。選択比、ジャックナイフ、SPA、CARS は参照列がちょうど 1 つ必要です。"
+        "rule": "変数選択はモデルの前に置き、検証ブロックを接続します。そうすると、フォールドごとに選択がやり直されます。スペクトル全体のモデルとも比べてください。選択比、ジャックナイフ、SPA、CARS には Y 列がちょうど 1 つ必要です。"
       },
       "regression": {
         "title": "どの回帰モデルを使う？",
         "intro": "濃度などの数値を予測します。",
         "text": {
-          "pls": "共線性の高いスペクトルの標準的な選択です。",
+          "pls": "スペクトルで最初に試すモデルです。",
           "pcr": "PLS に似ていますが、成分をスペクトルだけから作るため、多く必要になることがあります。",
-          "ridge": "全チャンネルを残し、係数を小さくします。",
-          "lasso": "ほとんどの係数を 0 にし、短い波長リストになります。",
-          "elastic_net": "疎なモデルですが、相関の高いチャンネル群をまとめて残します。",
-          "mlr": "選んだ少数の波長やバンド面積で、変数がサンプルより少ない場合。"
+          "ridge": "スペクトル全体を残し、係数を小さく安定させます。",
+          "lasso": "少数の波長 / 波数だけを残し、ほかの係数はすべてゼロにします。",
+          "elastic_net": "Lasso に似ていますが、似た波長 / 波数はまとめて残します。",
+          "mlr": "選んだ少数の波長 / 波数やバンド面積を使い、サンプルが変数より多い場合。"
         },
         "rule": "まず PLS から始めます。同じ分割で別のモデルが明らかに良い場合だけ変えてください（モデル比較を参照）。"
       },
@@ -212,8 +212,8 @@
         "title": "どの分類モデルを使う？",
         "intro": "スペクトルをクラスに割り当てます。",
         "text": {
-          "plsda": "共線性の高いスペクトルの標準的な選択で、クラスごとのスコアが出ます。",
-          "pca_lda": "まず PCA スコアにしてから、直線の境界で分けます。",
+          "plsda": "スペクトルで最初に試すモデルです。",
+          "pca_lda": "少数の主成分から計算した直線の境界でクラスを分けます。",
           "lda": "クラスの広がりが似ていて、変数がサンプルより少ない場合。",
           "qda": "クラスの広がりが明らかに違う場合。クラスごとにより多くのサンプルが必要です。",
           "knn": "境界が直線でない場合。解釈できる係数はありません。",
@@ -231,7 +231,7 @@
         "text": {
           "project": "Chọn một thư mục trống cho công việc của bạn.",
           "import": "Chọn tệp phổ và kiểm tra vai trò được gợi ý cho từng cột.",
-          "template": "Trên khung vẽ trống, dựng sẵn một quy trình quanh dữ liệu của bạn."
+          "template": "Trên khung vẽ trống, dựng sẵn một pipeline quanh dữ liệu của bạn."
         },
         "rule": "Bấm “Tìm hiểu thêm” ở một khối, hoặc tìm tại đây, để đọc cách phương pháp hoạt động."
       },
@@ -240,15 +240,15 @@
         "intro": "Chọn theo vấn đề bạn thấy trên phổ thô.",
         "text": {
           "despike": "Spike tia vũ trụ trong phổ Raman. Chạy trước khi làm trơn hoặc lấy đạo hàm.",
-          "snv": "Cỡ hạt hoặc quãng đường quang làm mỗi phổ bị dịch và co giãn, và không có phổ tham chiếu tốt.",
+          "snv": "Cỡ hạt hoặc quang trình làm mỗi phổ bị dịch và co giãn, và không có phổ tham chiếu tốt.",
           "msc": "Cùng vấn đề tán xạ, và phổ trung bình của tập huấn luyện là tham chiếu hợp lý.",
           "emsc": "Hiệu chỉnh tán xạ và đường nền cong trong một bước.",
           "savgol": "Nhiễu, hoặc đường nền lệch và nghiêng: làm trơn, hoặc lấy đạo hàm bậc 1 hay bậc 2.",
           "baseline": "Nền rộng như huỳnh quang Raman, và bạn muốn giữ nguyên hình dạng dải phổ.",
-          "mean_centre": "Bước cuối thường dùng trước PCA hoặc PLS khi mọi kênh cùng một đơn vị.",
+          "mean_centre": "PCA và PLS tự trừ trung bình của phổ. Chỉ thêm bước này khi bạn muốn xem dữ liệu đã trừ trung bình hoặc phương pháp khác cần đến nó.",
           "autoscale": "Các biến khác đơn vị, hoặc dải yếu cần được tính ngang dải mạnh. Nhiễu cũng bị phóng đại."
         },
-        "rule": "So sánh các chuỗi bằng Tìm lưới tiền xử lý. Báo cáo sai số cuối từ kiểm định chéo lồng nhau hoặc tập kiểm tra ngoài."
+        "rule": "Để so sánh nhiều lựa chọn, hãy đặt chúng vào nhóm “Tốt nhất trong” hoặc “Một trong” rồi nối với khối Kiểm định. Báo cáo sai số cuối từ kiểm định chéo lồng nhau hoặc tập kiểm tra ngoài."
       },
       "baseline": {
         "title": "Chọn cách hiệu chỉnh nền nào?",
@@ -257,21 +257,21 @@
           "polynomial": "Độ cong đơn giản, thoải. Bậc cao bị dao động ở hai đầu phổ.",
           "als": "Nền cong linh hoạt. Chỉnh λ (độ cứng) và p (độ bất đối xứng).",
           "airpls": "Giống AsLS, nhưng trọng số tự thích nghi nên chỉ cần chỉnh λ.",
-          "snip": "Đỉnh hẹp trên nền rộng. Nửa cửa sổ phải rộng hơn đỉnh thật rộng nhất.",
+          "snip": "Đỉnh hẹp trên nền rộng. Nửa cửa sổ phải rộng hơn một nửa đỉnh thật rộng nhất, nhưng không nên rộng hơn nhiều.",
           "rubberband": "Nền chạy bên dưới phổ như một sợi dây chun kéo căng. Không có gì để chỉnh.",
           "linear": "Nền chỉ bị nghiêng: một đường thẳng nối hai điểm đầu cuối.",
           "detrend": "Xu hướng bậc 1 hoặc bậc 2 trong phổ NIR, thường ngay sau SNV.",
           "savgol": "Không cần hình dạng dải gốc: đạo hàm khử độ lệch (bậc 1) và độ nghiêng (bậc 2)."
         },
-        "rule": "AsLS, airPLS, SNIP và rubber band giả định đỉnh hướng lên: hãy đổi độ truyền qua sang độ hấp thụ trước."
+        "rule": "AsLS, airPLS, SNIP và dây chun giả định đỉnh hướng lên: hãy đổi độ truyền qua sang độ hấp thụ trước."
       },
       "splits": {
         "title": "Chọn cách chia nào?",
-        "intro": "Phép chia để riêng các hàng kiểm tra dùng đánh giá mô hình cuối.",
+        "intro": "Phép chia để riêng các mẫu kiểm tra dùng để đánh giá mô hình cuối.",
         "text": {
-          "random": "Các mẫu độc lập, và chỉ cần giữ lại nhanh một phần, lặp lại được.",
-          "by_group": "Có lặp lại hoặc theo mẻ: cả nhóm vào cùng một phía.",
-          "by_column": "Đã có cột cho biết hàng nào là hàng kiểm tra.",
+          "random": "Các mẫu độc lập, khi chỉ cần cách chia nhanh và đơn giản.",
+          "by_group": "Có lặp lại hoặc theo lô: cả nhóm vào cùng một phía.",
+          "by_column": "Bảng của bạn đã có cột cho biết mẫu nào dùng để kiểm tra.",
           "kennard_stone": "Tập huấn luyện phải phủ không gian phổ.",
           "spxy": "Tập huấn luyện phải phủ cả phổ lẫn giá trị tham chiếu (hồi quy).",
           "duplex": "Cả tập huấn luyện và tập kiểm tra đều nên phủ không gian phổ."
@@ -280,11 +280,11 @@
       },
       "validation": {
         "title": "Chọn cách kiểm định nào?",
-        "intro": "Kiểm định chéo ước lượng sai số từ các hàng huấn luyện. Tập kiểm tra xác nhận lại.",
+        "intro": "Kiểm định chéo ước lượng sai số từ các mẫu huấn luyện. Tập kiểm tra xác nhận lại.",
         "text": {
-          "kfold": "Mẫu độc lập: thường dùng 5 hoặc 10 phần.",
-          "group_kfold": "Có lặp lại hoặc theo mẻ: một nhóm không bao giờ bị chia ra.",
-          "venetian_blinds": "Các hàng theo thứ tự ổn định, không có lần lặp nằm cạnh nhau.",
+          "kfold": "Mẫu độc lập: thường dùng 5 hoặc 10 fold.",
+          "group_kfold": "Có lặp lại hoặc theo lô: một nhóm không bao giờ bị chia ra.",
+          "venetian_blinds": "Các mẫu đã sắp xếp và không có mẫu lặp nằm cạnh nhau.",
           "contiguous_blocks": "Theo thời gian hoặc thứ tự đo: giữ lại nguyên từng khối.",
           "loo": "Bộ dữ liệu rất nhỏ. Mẫu gần trùng làm kết quả lạc quan.",
           "repeated_kfold": "Để xem sai số phụ thuộc bao nhiêu vào cách chia ngẫu nhiên.",
@@ -296,36 +296,36 @@
       },
       "variable_selection": {
         "title": "Chọn biến bằng cách nào?",
-        "intro": "Mỗi phương pháp giữ lại một phần các bước sóng.",
+        "intro": "Mỗi phương pháp giữ lại một phần của phổ và bỏ phần còn lại.",
         "text": {
-          "vip": "Sàng lọc nhanh ban đầu: giữ kênh có VIP trên ngưỡng (thường là 1). Các kênh tương quan cùng được giữ.",
-          "selectivity_ratio": "Giữ kênh giải thích tốt biến mục tiêu so với nhiễu còn lại.",
-          "jackknife": "Giữ kênh có hệ số PLS ổn định, theo ngưỡng kiểu t.",
+          "vip": "Sàng lọc nhanh ban đầu: giữ các bước sóng / số sóng có VIP trên ngưỡng (thường là 1). Các bước sóng / số sóng giống nhau cùng được giữ.",
+          "selectivity_ratio": "Giữ các bước sóng / số sóng đi theo Y rõ rệt và ít mang thông tin khác.",
+          "jackknife": "Giữ các bước sóng / số sóng có hệ số PLS hầu như không đổi khi để riêng một số mẫu.",
           "ipls": "Các dải liên tục, dễ diễn giải.",
-          "spa": "Vài bước sóng ít đa cộng tuyến cho hồi quy tuyến tính bội.",
-          "cars": "Tập con gọn từ tìm kiếm ngẫu nhiên: cố định và báo cáo seed."
+          "spa": "Vài bước sóng / số sóng khác nhau nhiều nhất có thể, dùng cho hồi quy tuyến tính bội.",
+          "cars": "Một lựa chọn nhỏ tìm được bằng tìm kiếm ngẫu nhiên. Hãy báo cáo kèm số khởi tạo."
         },
-        "rule": "Mọi phương pháp ở đây đều phải huấn luyện: đặt trong kiểm định chéo, nếu không sai số sẽ quá lạc quan. Hãy so với mô hình toàn phổ. Tỉ số chọn lọc, Jackknife, SPA và CARS cần đúng một cột tham chiếu."
+        "rule": "Hãy đặt khối chọn biến trước mô hình và kết nối khối Kiểm định để việc chọn được lặp lại trong từng fold. So kết quả với mô hình trên toàn phổ. Tỷ số chọn lọc, Jackknife, SPA và CARS cần đúng một cột Y."
       },
       "regression": {
         "title": "Chọn mô hình hồi quy nào?",
         "intro": "Để dự đoán một con số, ví dụ nồng độ.",
         "text": {
-          "pls": "Lựa chọn mặc định cho phổ đa cộng tuyến.",
+          "pls": "Lựa chọn đầu tiên thường dùng cho phổ.",
           "pcr": "Giống PLS, nhưng thành phần chỉ lấy từ phổ nên có thể cần nhiều hơn.",
-          "ridge": "Giữ mọi kênh và co nhỏ hệ số.",
-          "lasso": "Đưa phần lớn hệ số về 0: danh sách bước sóng ngắn.",
-          "elastic_net": "Thưa, nhưng giữ các nhóm kênh tương quan cùng nhau.",
-          "mlr": "Vài bước sóng hoặc diện tích dải đã chọn, số biến ít hơn số mẫu."
+          "ridge": "Giữ toàn phổ và làm các hệ số nhỏ, ổn định.",
+          "lasso": "Chỉ giữ vài bước sóng / số sóng và đặt mọi hệ số khác bằng 0.",
+          "elastic_net": "Giống Lasso nhưng giữ các bước sóng / số sóng giống nhau cùng nhau.",
+          "mlr": "Vài bước sóng / số sóng hoặc diện tích dải đã chọn, với số mẫu nhiều hơn số biến."
         },
-        "rule": "Bắt đầu với PLS. Chỉ đổi khi mô hình khác tốt hơn rõ rệt trên cùng các phần chia (xem So sánh mô hình)."
+        "rule": "Bắt đầu với PLS. Chỉ đổi khi mô hình khác tốt hơn rõ rệt trên cùng các fold (xem So sánh mô hình)."
       },
       "classification": {
         "title": "Chọn mô hình phân loại nào?",
         "intro": "Để gán một phổ vào một lớp.",
         "text": {
-          "plsda": "Lựa chọn mặc định cho phổ đa cộng tuyến, mỗi lớp có một điểm số.",
-          "pca_lda": "Lấy điểm PCA trước, rồi phân tách bằng ranh giới tuyến tính.",
+          "plsda": "Lựa chọn đầu tiên thường dùng cho phổ.",
+          "pca_lda": "Ranh giới thẳng giữa các lớp, tính từ vài thành phần chính.",
           "lda": "Các lớp có độ phân tán tương tự, số biến ít hơn số mẫu.",
           "qda": "Các lớp có độ phân tán khác nhau rõ. Cần nhiều mẫu hơn cho mỗi lớp.",
           "knn": "Ranh giới không tuyến tính. Không có hệ số để diễn giải.",

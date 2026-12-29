@@ -11,7 +11,7 @@ import type { Edge } from "@xyflow/react";
 import { useEffect, useRef } from "react";
 import { create } from "zustand";
 
-import type { PopoutKind } from "@/api/client";
+import type { ExampleDatasetId, PopoutKind } from "@/api/client";
 import { type Arrange, arrange } from "@/canvas/arrange";
 import { importFile } from "@/data/importData";
 import { useDrawer } from "@/drawer/drawerState";
@@ -20,11 +20,21 @@ import { useCoresSetting } from "@/jobs/useJobs";
 import { useLearn } from "@/learn/state";
 import { LIBRARY_SEARCH_ID } from "@/library/dragType";
 import { usePanel } from "@/panel/panelState";
-import { closePopOut, popOut } from "@/panel/popoutLink";
+import { closePopOut, openBlockPanel, popOut } from "@/panel/popoutLink";
 import { toggleTheme } from "@/settings/theme";
 import { loadUpdate, openDownloadPage, useUpdate } from "@/settings/update";
 
-import { selectedTargets, useCanvasView } from "./canvasView";
+import {
+  copyNotes,
+  deleteNotes,
+  duplicateNotes,
+  pasteNotes,
+  pickedExecGroup,
+  selectedNotes,
+  selectedTargets,
+  ungroupExecGroup,
+  useCanvasView,
+} from "./canvasView";
 import {
   cancelActiveRun,
   explainRunRefusal,
@@ -34,9 +44,9 @@ import {
   startRun,
   useExecution,
 } from "./execution";
+import { openProjectArchive, useArchive } from "./openAt";
 import { endBatch, type PipelineNode, startBatch, usePipeline } from "./pipeline";
-import { flush, newProject, openProject, useProject } from "./project";
-import { useRun } from "./run";
+import { ensureProject, newProject, openProject, saveProject, useProject } from "./project";
 
 export type MenuId = "file" | "edit" | "view" | "block" | "run" | "window" | "help";
 
@@ -46,6 +56,8 @@ export interface CommandContext {
   how?: Arrange;
   /** `run.cores` */
   cores?: number;
+  /** `help.example_data` */
+  example?: ExampleDatasetId;
 }
 type Handler = (context?: CommandContext) => unknown;
 type TextEdit = "undo" | "redo" | "cut" | "copy" | "paste" | "selectAll" | "delete";
@@ -68,6 +80,18 @@ export function isEditableElement(el: Element | null): boolean {
   return el !== null && el.closest(EDITABLE) !== null;
 }
 
+/** Whether `el` is in the menu bar of the page or in one of its open menus. */
+export const isInMenuBar = (el: Element | null): boolean => el?.closest("[data-menu-bar]") != null;
+
+let behindMenuBar: Element | null = null;
+/** Remember what has, or had, the focus before the menu bar takes it. */
+export function enterMenuBar(from: Element | null = document.activeElement): void {
+  if (!isInMenuBar(from)) behindMenuBar = from;
+}
+/** What has the focus; while the menu bar is in use, what had it: Edit → Paste still means that. */
+export const focusedElement = (): Element | null =>
+  isInMenuBar(document.activeElement) ? behindMenuBar : document.activeElement;
+
 /** The pop-out windows the drawer and Block panel say are open, in Window menu order. */
 const OPEN_POPOUT_KINDS = ["data", "results", "panel"] as const satisfies readonly PopoutKind[];
 const poppedOutKinds = (): PopoutKind[] =>
@@ -81,22 +105,28 @@ const poppedOutKinds = (): PopoutKind[] =>
 export function commandState() {
   const { meta, nodes, edges, groups, frames } = usePipeline.getState();
   const { pastStates, futureStates } = usePipeline.temporal.getState();
-  const { region, focusMode } = useCanvasView.getState();
-  const { autoRun, manualRunId } = useExecution.getState();
+  const { region, focusMode, noteClipboard } = useCanvasView.getState();
+  const { autoRun, manualRunId, autoRunId } = useExecution.getState();
   const project = useProject.getState().project;
   const targets = selectedTargets(nodes, groups, frames, region);
   const now = { nodes, edges };
   return {
-    editing: isEditableElement(document.activeElement),
+    editing: isEditableElement(focusedElement()),
     textSelected: window.getSelection()?.isCollapsed === false,
     projectId: project?.project_id ?? null,
     hasPipeline: project !== null && meta !== null,
     hasBlocks: nodes.length > 0,
     selected: nodes.filter((n) => n.selected === true),
     wireSelected: edges.some((e) => e.selected === true),
+    notesSelected: selectedNotes().length > 0,
+    execGroupSelected: pickedExecGroup() !== null,
     /** What Run to selected runs. */
     targets,
+    /** A manual run is active: no second one starts. */
     running: manualRunId !== null,
+    /** A run of either lane is active: Stop ends it. */
+    stoppable: manualRunId !== null || autoRunId !== null,
+    openingCopy: useArchive.getState().step !== null,
     autoRun,
     focusMode,
     openPopouts: poppedOutKinds(),
@@ -104,7 +134,7 @@ export function commandState() {
     redo: futureStates.length > 0 ? step(now, futureStates.at(-1)) : null,
     canUndo: pastStates.length > 0,
     canRedo: futureStates.length > 0,
-    clipboard: useCommands.getState().clipboard !== null,
+    clipboard: useCommands.getState().clipboard !== null || noteClipboard.length > 0,
   };
 }
 export type CommandState = ReturnType<typeof commandState>;
@@ -162,11 +192,24 @@ function timeTravel(by: "undo" | "redo"): void {
 
 const selectedNodes = () => usePipeline.getState().nodes.filter((n) => n.selected === true);
 
-/** Delete the selected blocks and wires, and the wires of those blocks, as one undo entry. */
+/**
+ * Delete the selected notes, or the selected blocks and wires with the wires of those blocks, as one
+ * undo entry; with none of them selected, the frame of the picked group.
+ */
 function deleteSelection(): void {
+  const notes = selectedNotes();
+  if (notes.length > 0) {
+    deleteNotes(notes);
+    return;
+  }
   const { edges, onNodesChange, onEdgesChange } = usePipeline.getState();
   const gone = new Set(selectedNodes().map((n) => n.id));
   const cut = edges.filter((e) => e.selected === true || gone.has(e.source) || gone.has(e.target));
+  const framed = pickedExecGroup();
+  if (gone.size === 0 && cut.length === 0 && framed !== null) {
+    ungroupExecGroup(framed);
+    return;
+  }
   startBatch();
   onEdgesChange(cut.map(({ id }) => ({ type: "remove", id })));
   onNodesChange([...gone].map((id) => ({ type: "remove", id })));
@@ -174,6 +217,9 @@ function deleteSelection(): void {
 }
 
 function copySelection(): void {
+  const notes = selectedNotes();
+  copyNotes(notes); // none when blocks are copied: Paste then means the blocks
+  if (notes.length > 0) return;
   const nodes = selectedNodes();
   const ids = new Set(nodes.map((n) => n.id));
   const edges = usePipeline.getState().edges.filter((e) => ids.has(e.source) && ids.has(e.target));
@@ -183,7 +229,12 @@ function copySelection(): void {
 /** How far a pasted block lands from the one before, canvas px (as a duplicate does). */
 const PASTE_OFFSET = 24;
 
-/** Add the copied blocks, a little lower right each time; they become the selection. */
+/** Add the copied notes or blocks, a little lower right each time; they become the selection. */
+function paste(): void {
+  if (useCanvasView.getState().noteClipboard.length > 0) pasteNotes();
+  else pasteBlocks();
+}
+
 function pasteBlocks(): void {
   const { clipboard } = useCommands.getState();
   if (clipboard === null) return;
@@ -270,11 +321,19 @@ async function checkForUpdates(): Promise<void> {
   if (useUpdate.getState().status?.newVersion == null) await openDownloadPage();
 }
 
-/** Show an already open pop-out window again; the main process focuses the one of that kind. */
+/** The block the panel's window was opened with, which is in the window's address. */
+let panelAddress: string | undefined;
+usePanel.subscribe((now, before) => {
+  if (now.poppedOut && !before.poppedOut) panelAddress = now.nodeId ?? undefined;
+});
+
+/**
+ * Show an already open pop-out window again; the main process focuses the one of that kind. Another
+ * address would load the page anew: the panel's window follows the chosen block by itself.
+ */
 function focusPopout(kind: PopoutKind): void {
-  const nodeId = kind === "panel" ? (usePanel.getState().nodeId ?? undefined) : undefined;
-  if (kind === "panel" && nodeId === undefined) return;
-  void popOut(kind, nodeId);
+  if (kind !== "panel") void popOut(kind);
+  else if (panelAddress !== undefined) void popOut(kind, panelAddress);
 }
 
 /** Close every pop-out window, so its tab comes back to the main window. */
@@ -284,6 +343,7 @@ function bringPopoutsBack(): void {
 
 const one = (s: CommandState) => s.selected.length === 1;
 const some = (s: CommandState) => s.selected.length > 0;
+const someOrNotes = (s: CommandState) => some(s) || s.notesSelected;
 
 interface Definition {
   menu: MenuId;
@@ -294,8 +354,8 @@ interface Definition {
   shortcut?: { display: string; accelerator: string };
   /** What it does to the text of the focused field instead. */
   text?: TextEdit;
-  /** When it can run; absent: always. */
-  when?: (s: CommandState) => boolean;
+  /** When it can run; absent: always. `context`: the choice, of a command that has several. */
+  when?: (s: CommandState, context?: CommandContext) => boolean;
   checked?: (s: CommandState) => boolean;
   label?: (s: CommandState) => string | null;
   /** Says why it did not run. */
@@ -319,26 +379,34 @@ const DEFINITIONS = {
     shortcut: { display: "Ctrl/⌘+O", accelerator: "CmdOrCtrl+O" },
     execute: () => openProject(i18n.t("project.pick_open")),
   },
-  // Stage 9.3 gives this its handler; the label says so until then.
-  "file.open_recent": {
+  "file.open_archive": {
     menu: "file",
-    labelKey: "app_menu.open_recent",
-    defaultLabel: "Open recent (not available yet)",
+    labelKey: "project.open_archive",
+    defaultLabel: "Open project copy (.vcz)…",
+    when: (s) => !s.openingCopy,
+    execute: () =>
+      openProjectArchive({
+        file: i18n.t("project.pick_archive"),
+        filter: i18n.t("project.pick_archive_filter"),
+        folder: i18n.t("project.pick_archive_folder"),
+      }),
   },
   "file.import_data": {
     menu: "file",
     labelKey: "import.button",
     defaultLabel: "Import data",
     shortcut: { display: "Ctrl/⌘+I", accelerator: "CmdOrCtrl+I" },
-    when: (s) => s.projectId !== null,
-    execute: () =>
-      importFile(
-        commandState().projectId ?? "",
+    when: (s) => s.projectId !== null || window.vibechem?.project?.createScratch !== undefined,
+    execute: async () => {
+      const project = await ensureProject();
+      await importFile(
+        project.project_id,
         i18n.t("import.pick_title"),
         i18n.t("import.pick_filter"),
         "canvas",
         i18n.t("import.pick_all_files"),
-      ),
+      );
+    },
   },
   "file.save": {
     menu: "file",
@@ -346,13 +414,13 @@ const DEFINITIONS = {
     defaultLabel: "Save",
     shortcut: { display: "Ctrl/⌘+S", accelerator: "CmdOrCtrl+S" },
     when: (s) => s.hasPipeline,
-    execute: flush,
+    execute: () => saveProject(i18n.t("project.pick_new")),
   },
   // The app has no "work on in the new file": this writes a `.vcz` copy, and its label says so.
   "file.save_as": {
     menu: "file",
     labelKey: "app_menu.save_copy",
-    defaultLabel: "Save a copy…",
+    defaultLabel: "Save project copy (.vcz)…",
     shortcut: { display: "Ctrl/⌘+Shift+S", accelerator: "CmdOrCtrl+Shift+S" },
     when: (s) => s.projectId !== null,
     execute: () => exportProjectVcz(i18n.t("toolbar.export_project_title")),
@@ -360,47 +428,35 @@ const DEFINITIONS = {
   "file.export_pipeline": {
     menu: "file",
     labelKey: "toolbar.export_pipeline",
-    defaultLabel: "Export pipeline (.vcp.json)",
+    defaultLabel: "Export pipeline (.vcp.json)…",
     when: (s) => s.hasPipeline,
     execute: exportPipelineJson,
-  },
-  "file.export_project": {
-    menu: "file",
-    labelKey: "toolbar.export_project",
-    defaultLabel: "Export project (.vcz)",
-    when: (s) => s.projectId !== null,
-    execute: () => exportProjectVcz(i18n.t("toolbar.export_project_title")),
   },
   "file.export_python": {
     menu: "file",
     labelKey: "toolbar.export_python",
-    defaultLabel: "Python script (.py)",
+    defaultLabel: "Export Python script (.py)…",
     when: (s) => s.hasPipeline && s.hasBlocks,
     execute: () => exportPython(i18n.t("toolbar.export_python_title")),
   },
   "file.export_report_html": {
     menu: "file",
-    labelKey: "toolbar.export_report_html",
-    defaultLabel: "Report (HTML)",
-    when: (s) => s.hasPipeline && s.hasBlocks,
-  },
-  "file.export_report_pdf": {
-    menu: "file",
-    labelKey: "toolbar.export_report_pdf",
-    defaultLabel: "Report (PDF)",
+    labelKey: "toolbar.export_report",
+    defaultLabel: "Export report…",
     when: (s) => s.hasPipeline && s.hasBlocks,
   },
   // App registers the export handlers: a saved model needs a selected model block.
   "file.export_model": {
     menu: "file",
     labelKey: "app_menu.export_model",
-    defaultLabel: "Model (.vcm)…",
+    defaultLabel: "Export model (.vcm)…",
   },
-  // App registers the export handler: it switches the bottom drawer to its Figure tab.
+  // App registers this one: it opens the figure composer with the plot of the selected block.
   "file.export_figure": {
     menu: "file",
     labelKey: "app_menu.export_figure",
-    defaultLabel: "Figures…",
+    defaultLabel: "Export figures…",
+    when: (s) => s.projectId !== null,
   },
   // App registers this one: it opens "All settings" at its Profile section.
   "file.switch_profile": {
@@ -444,7 +500,7 @@ const DEFINITIONS = {
     defaultLabel: "Cut",
     shortcut: { display: "Ctrl/⌘+X", accelerator: "CmdOrCtrl+X" },
     text: "cut",
-    when: some,
+    when: someOrNotes,
     execute: () => {
       copySelection();
       deleteSelection();
@@ -456,7 +512,7 @@ const DEFINITIONS = {
     defaultLabel: "Copy",
     shortcut: { display: "Ctrl/⌘+C", accelerator: "CmdOrCtrl+C" },
     text: "copy",
-    when: some,
+    when: someOrNotes,
     execute: copySelection,
   },
   "edit.paste": {
@@ -466,16 +522,18 @@ const DEFINITIONS = {
     shortcut: { display: "Ctrl/⌘+V", accelerator: "CmdOrCtrl+V" },
     text: "paste",
     when: (s) => s.clipboard,
-    execute: pasteBlocks,
+    execute: paste,
   },
   "edit.duplicate": {
     menu: "edit",
     labelKey: "menu.duplicate",
     defaultLabel: "Duplicate",
     shortcut: { display: "Ctrl/⌘+D", accelerator: "CmdOrCtrl+D" },
-    when: some,
+    when: someOrNotes,
     execute: () => {
-      usePipeline.getState().duplicate(selectedNodes().map((n) => n.id));
+      const notes = selectedNotes();
+      if (notes.length > 0) duplicateNotes(notes);
+      else usePipeline.getState().duplicate(selectedNodes().map((n) => n.id));
     },
   },
   // On the canvas React Flow handles the key itself; this is the same deletion for the menu.
@@ -485,7 +543,7 @@ const DEFINITIONS = {
     defaultLabel: "Delete",
     shortcut: { display: "Del / Backspace", accelerator: "Delete" },
     text: "delete",
-    when: (s) => some(s) || s.wireSelected,
+    when: (s) => someOrNotes(s) || s.wireSelected || s.execGroupSelected,
     execute: deleteSelection,
   },
   "edit.select_all": {
@@ -522,7 +580,7 @@ const DEFINITIONS = {
   "view.toggle_drawer": {
     menu: "view",
     labelKey: "app_menu.toggle_drawer",
-    defaultLabel: "Show or hide the drawer",
+    defaultLabel: "Show or hide data and results",
   },
   "view.toggle_minimap": {
     menu: "view",
@@ -575,8 +633,10 @@ const DEFINITIONS = {
     defaultLabel: "Block settings",
     when: one,
     execute: () => {
+      const [node] = selectedNodes();
+      if (node === undefined) return;
       useCanvasView.getState().setFocusMode(false);
-      useLearn.getState().openInspector();
+      openBlockPanel(node.id);
     },
   },
   "block.change_source": {
@@ -595,7 +655,9 @@ const DEFINITIONS = {
     menu: "block",
     labelKey: "selection.label",
     defaultLabel: "Arrange selected blocks",
-    when: (s) => s.selected.length >= 2,
+    // Distributing two blocks changes nothing: it needs a third between them.
+    when: (s, { how } = {}) =>
+      s.selected.length >= (how?.startsWith("distribute") === true ? 3 : 2),
     execute: ({ how = "align-left" } = {}) => {
       alignSelection(how);
     },
@@ -603,7 +665,7 @@ const DEFINITIONS = {
   "block.wait_for_run": {
     menu: "block",
     labelKey: "menu.auto_run_wait",
-    defaultLabel: "Wait for Run",
+    defaultLabel: "Do not run automatically",
     when: some,
     checked: waits,
     execute: toggleWaitForRun,
@@ -644,13 +706,13 @@ const DEFINITIONS = {
     menu: "run",
     labelKey: "toolbar.stop",
     defaultLabel: "Stop",
-    when: (s) => s.running,
+    when: (s) => s.stoppable,
     execute: () => cancelActiveRun(),
   },
   "run.auto_run": {
     menu: "run",
     labelKey: "app_menu.auto_run",
-    defaultLabel: "Auto-run light blocks",
+    defaultLabel: "Auto-run",
     checked: (s) => s.autoRun,
     execute: () => {
       useExecution.getState().toggleAutoRun();
@@ -690,7 +752,7 @@ const DEFINITIONS = {
   "window.bring_all_back": {
     menu: "window",
     labelKey: "app_menu.bring_all_back",
-    defaultLabel: "Bring all back",
+    defaultLabel: "Bring all windows back",
     when: (s) => s.openPopouts.length > 0,
     execute: bringPopoutsBack,
   },
@@ -733,8 +795,8 @@ const DEFINITIONS = {
   },
   "help.example_data": {
     menu: "help",
-    labelKey: "app_menu.example_data",
-    defaultLabel: "Example data",
+    labelKey: "app_menu.example_datasets",
+    defaultLabel: "Example datasets",
   },
   "help.check_updates": {
     menu: "help",
@@ -753,8 +815,8 @@ export interface Command extends Pick<
   "menu" | "labelKey" | "defaultLabel" | "shortcut" | "text" | "refuse" | "execute"
 > {
   id: CommandId;
-  /** Whether it can run now (`state`: a `commandState()` already at hand). */
-  isEnabled: (state?: CommandState) => boolean;
+  /** Whether it can run now, with this choice (`state`: a `commandState()` already at hand). */
+  isEnabled: (state?: CommandState, context?: CommandContext) => boolean;
   /** Only for commands that show a check mark. */
   isChecked?: (state?: CommandState) => boolean;
   /** Only for commands whose label changes; `null` when the plain label holds. */
@@ -767,10 +829,10 @@ function command(id: CommandId, definition: Definition): Command {
   return {
     ...rest,
     id,
-    isEnabled: (s = commandState()) => {
+    isEnabled: (s = commandState(), context = undefined) => {
       if (text !== undefined && (s.editing || (text === "copy" && s.textSelected))) return true;
       const wired = execute !== undefined || useCommands.getState().handlers[id] !== undefined;
-      return wired && (when?.(s) ?? true);
+      return wired && (when?.(s, context) ?? true);
     },
     ...(checked && { isChecked: (s = commandState()) => checked(s) }),
     // While a text field has the focus the step on the canvas is not what Undo undoes.
@@ -826,7 +888,7 @@ export function dispatchCommand(id: CommandId, context?: CommandContext): boolea
     editText(text).catch(failed);
     return true;
   }
-  if (!isEnabled(state)) {
+  if (!isEnabled(state, context)) {
     refuse?.();
     return false;
   }
@@ -845,7 +907,7 @@ const ARRANGE: readonly unknown[] = ["align-left", "align-top", "distribute-h", 
 export function runMenuCommand(message: unknown): void {
   if (typeof message !== "object" || message === null) return;
   if (document.querySelector('[aria-modal="true"]') !== null) return;
-  const { id, how, cores, keys } = message as Record<string, unknown>;
+  const { id, how, cores, example, keys } = message as Record<string, unknown>;
   if (typeof id !== "string" || !Object.hasOwn(COMMANDS, id)) return;
   const { menu, text } = COMMANDS[id as CommandId];
   // C12: a key typed in a field runs no canvas command; a pick in the menu does.
@@ -854,6 +916,7 @@ export function runMenuCommand(message: unknown): void {
   dispatchCommand(id as CommandId, {
     ...(ARRANGE.includes(how) ? { how: how as Arrange } : {}),
     ...(typeof cores === "number" ? { cores } : {}),
+    ...(typeof example === "string" ? { example: example as ExampleDatasetId } : {}),
   });
 }
 
@@ -896,6 +959,7 @@ export function useMenuCommandBridge(): void {
         undoLabel: commandLabel("edit.undo", s),
         redoLabel: commandLabel("edit.redo", s),
         openPopouts: s.openPopouts,
+        selectedCount: s.selected.length,
         ...(cores && { cores }),
       };
       const text = JSON.stringify(state);
@@ -917,9 +981,9 @@ export function useMenuCommandBridge(): void {
       usePipeline,
       usePipeline.temporal,
       useProject,
+      useArchive,
       useCanvasView,
       useExecution,
-      useRun,
       useCommands,
       useDrawer,
       usePanel,

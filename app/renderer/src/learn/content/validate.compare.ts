@@ -50,28 +50,21 @@ const validateCompareLearn: LearnContent = {
     {
       paramId: "y_column",
       labelKey: "blocks.validate.compare.params.y_column",
-      defaultText: '""',
       effectKey: "blocks.validate.compare.param_y_column_effect",
     },
     {
       paramId: "alpha",
       labelKey: "blocks.validate.compare.params.alpha",
-      defaultText: "0.05",
-      rangeKey: "blocks.validate.compare.param_alpha_range",
       effectKey: "blocks.validate.compare.param_alpha_effect",
     },
     {
       paramId: "n_perm",
       labelKey: "blocks.validate.compare.params.n_perm",
-      defaultText: "9999",
-      rangeKey: "blocks.validate.compare.param_n_perm_range",
       effectKey: "blocks.validate.compare.param_n_perm_effect",
     },
     {
       paramId: "seed",
       labelKey: "blocks.validate.compare.params.seed",
-      defaultText: "0",
-      rangeKey: "blocks.validate.compare.param_seed_range",
       effectKey: "blocks.validate.compare.param_seed_effect",
     },
   ],

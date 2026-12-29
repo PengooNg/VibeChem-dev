@@ -30,8 +30,10 @@ from vibechem_core.block import (
     save_state,
 )
 from vibechem_core.blocks import default_registry
+from vibechem_core.blocks.model.pls import PLS, PLSParams, truncate
+from vibechem_core.blocks.model.plsda import PLSDA, PLSDAParams
 from vibechem_core.data import Axis, SpectralDataset
-from vibechem_core.errors import ParamError, message_key
+from vibechem_core.errors import BlockInputError, ParamError, message_key
 from vibechem_core.testing import (
     DummyCenter,
     DummyOffset,
@@ -390,6 +392,23 @@ def test_load_state_rejects_empty_npy(tmp_path: Path) -> None:
         load_state(tmp_path)
 
 
+@pytest.mark.parametrize(
+    ("good", "bad"),
+    [(b"'descr'", b"'des\x0cr\\"), (b"'<f8'", b"'<f\x00'"), (b"(3,)", b"(3,(")],
+)
+def test_load_state_gives_a_value_error_for_a_damaged_array_header(
+    tmp_path: Path, good: bytes, bad: bytes
+) -> None:
+    """NumPy lets errors of its header parser through (audit F20)."""
+    save_state(State(arrays={"m": np.arange(3.0)}), tmp_path)
+    path = tmp_path / "arrays" / "0.npy"
+    raw = path.read_bytes()
+    assert good in raw
+    path.write_bytes(raw.replace(good, bad))
+    with pytest.raises(ValueError, match=r"arrays/0.npy is damaged"):
+        load_state(tmp_path)
+
+
 def test_save_state_refuses_a_directory_that_holds_a_state(tmp_path: Path) -> None:
     save_state(State(arrays={"a": [1], "b": [2]}), tmp_path / "one")
     with pytest.raises(FileExistsError):
@@ -591,6 +610,7 @@ def test_block_error_codes_match_the_catalogue() -> None:
     assert defined == {
         "BLOCK_INPUT_REQUIREMENT_MISSING",
         "BLOCK_INPUT_ROWS_MISMATCH",
+        "BLOCK_MISSING_VALUES",
         "BLOCK_INPUT_AXIS_MISMATCH",
         "BLOCK_PARAM_INVALID",
     }
@@ -930,3 +950,172 @@ def test_parse_wavelength_ranges_rejects_bad_shapes(value: object) -> None:
         parse_params(_RangesParams, {"ranges": value})
     assert info.value.code == BLOCK_PARAM_INVALID
     assert (info.value.params["param_id"], info.value.params["reason"]) == ("ranges", "type")
+
+
+# ---- R24/R26: shared NaN guard across preprocess/explore/model/select/split blocks --
+
+
+def test_every_preprocess_block_rejects_nan_x_with_block_missing_values() -> None:
+    # R24/R26: preprocessing blocks fed NaN through the Python API must raise
+    # BLOCK_MISSING_VALUES instead of silently propagating NaN or raising uncoded errors.
+    registry = default_registry()
+    rng = np.random.default_rng(0)
+    clean_x = np.abs(rng.normal(loc=2.0, scale=0.5, size=(12, 20))) + 0.1
+    nan_x = clean_x.copy()
+    nan_x[3, 5] = np.nan
+    axis = Axis(np.arange(1000.0, 1020.0), "cm-1")
+    clean = SpectralDataset(
+        clean_x,
+        axis,
+        signal_unit="transmittance",
+        sample_ids=[f"s{i}" for i in range(12)],
+        row_index=np.arange(12),
+        source_id="ds_clean",
+        y=rng.normal(size=(12, 1)),
+        y_columns=["y0"],
+        y_units=["%"],
+    )
+    dirty = SpectralDataset(
+        nan_x,
+        axis,
+        signal_unit="transmittance",
+        sample_ids=[f"s{i}" for i in range(12)],
+        row_index=np.arange(12),
+        source_id="ds_nan",
+        y=rng.normal(size=(12, 1)),
+        y_columns=["y0"],
+        y_units=["%"],
+    )
+    for block_id in sorted(registry.block_ids()):
+        if not block_id.startswith("preprocess."):
+            continue
+        cls = registry.get(block_id)
+        block = cls()
+        params = cast(Any, parse_params(cls.params_type, {}))  # pyright: ignore[reportUnknownVariableType]
+        if block_id == "preprocess.normalise_reference":
+            with pytest.raises(BlockInputError) as err:
+                block.apply(spectra=dirty, reference=clean, params=params)
+            assert err.value.code == "BLOCK_MISSING_VALUES", block_id
+            with pytest.raises(BlockInputError) as ref_err:
+                block.apply(spectra=clean, reference=dirty, params=params)
+            assert ref_err.value.code == "BLOCK_MISSING_VALUES", block_id
+            continue
+        if cls.fitted:
+            with pytest.raises(BlockInputError) as fit_err:
+                block.fit(spectra=dirty, params=params)
+            assert fit_err.value.code == "BLOCK_MISSING_VALUES", f"{block_id} fit"
+            state = block.fit(spectra=clean, params=params)
+            with pytest.raises(BlockInputError) as apply_err:
+                block.apply(spectra=dirty, params=params, state=state)
+            assert apply_err.value.code == "BLOCK_MISSING_VALUES", f"{block_id} apply"
+        else:
+            with pytest.raises(BlockInputError) as err:
+                block.apply(spectra=dirty, params=params)
+            assert err.value.code == "BLOCK_MISSING_VALUES", block_id
+
+
+def test_every_guarded_block_class_refuses_nan_before_it_computes() -> None:
+    X = np.ones((4, 5))
+    X[2, 3] = np.nan
+    dirty = SpectralDataset(
+        X,
+        Axis(np.arange(5.0), "nm"),
+        signal_unit="absorbance",
+        sample_ids=list("abcd"),
+        row_index=np.arange(4),
+        source_id="ds_nan",
+    )
+    registry = default_registry()
+    seen: set[str] = set()
+    for block_id in registry.block_ids():
+        cls = registry.get(block_id)
+        ports = [p.port_id for p in cls.inputs if p.port_type == "Spectra"]
+        kind = block_id.partition(".")[0]
+        if kind not in {"preprocess", "explore", "model", "select", "split"} or not ports:
+            continue
+        for method in ("fit", "apply") if cls.fitted else ("apply",):
+            with pytest.raises(BlockInputError) as err:
+                getattr(cls(), method)(**{ports[0]: dirty}, params=None)
+            assert err.value.code == "BLOCK_MISSING_VALUES", (block_id, method)
+            assert err.value.params["port_id"] == ports[0]
+        seen.add(kind)
+    assert seen == {"preprocess", "explore", "model", "select", "split"}
+
+
+# ---- R35: State carries block_id / block_version and apply refuses mismatched states -
+
+
+def test_fitted_state_stamps_block_id_and_refuses_wrong_block_apply() -> None:
+    rng = np.random.default_rng(1)
+    X = rng.normal(size=(10, 4))
+    y = rng.normal(size=(10, 1))
+    axis = Axis(np.arange(1.0, 5.0), "nm")
+    reg_ds = SpectralDataset(
+        X,
+        axis,
+        signal_unit="absorbance",
+        sample_ids=[f"s{i}" for i in range(10)],
+        row_index=np.arange(10),
+        source_id="ds_r35",
+        y=y,
+        y_columns=["y0"],
+        y_units=["%"],
+    )
+    cls_ds = SpectralDataset(
+        X,
+        axis,
+        signal_unit="absorbance",
+        sample_ids=[f"s{i}" for i in range(10)],
+        row_index=np.arange(10),
+        source_id="ds_r35",
+        classes=["a"] * 5 + ["b"] * 5,
+        class_column="cls",
+    )
+
+    pls_state = PLS().fit(reg_ds, PLSParams(n_components=2))
+    plsda_state = PLSDA().fit(cls_ds, PLSDAParams(n_components=2))
+    assert (pls_state.block_id, pls_state.block_version) == (PLS.block_id, PLS.version)
+    assert (plsda_state.block_id, plsda_state.block_version) == (PLSDA.block_id, PLSDA.version)
+    assert truncate(pls_state, 1).block_id == PLS.block_id
+    assert pickle.loads(pickle.dumps(pls_state)).block_id == PLS.block_id
+
+    # PLS state into PLSDA.apply must raise BlockInputError, never bare KeyError
+    with pytest.raises(BlockInputError) as err1:
+        PLSDA().apply(cls_ds, PLSDAParams(), pls_state)
+    assert err1.value.code == "BLOCK_INPUT_REQUIREMENT_MISSING"
+
+    # PLSDA state into PLS.apply must raise BlockInputError, never silently return y_pred_<class>
+    with pytest.raises(BlockInputError) as err2:
+        PLS().apply(reg_ds, PLSParams(), plsda_state)
+    assert err2.value.code == "BLOCK_INPUT_REQUIREMENT_MISSING"
+
+    # Unstamped states (block_id=None, e.g. loaded from disk) are still checked by PLS/PLSDA
+    unstamped_pls = State(dict(pls_state.values), dict(pls_state.arrays))
+    unstamped_plsda = State(dict(plsda_state.values), dict(plsda_state.arrays))
+    with pytest.raises(BlockInputError) as err3:
+        PLSDA().apply(cls_ds, PLSDAParams(), unstamped_pls)
+    assert err3.value.code == "BLOCK_INPUT_REQUIREMENT_MISSING"
+    with pytest.raises(BlockInputError) as err4:
+        PLS().apply(reg_ds, PLSParams(), unstamped_plsda)
+    assert err4.value.code == "BLOCK_INPUT_REQUIREMENT_MISSING"
+
+
+def test_results_version_is_the_last_one_that_changed_results() -> None:
+    class Step(Block):
+        block_id = "test.step"
+        version = "1.10.0"
+        icon = "x"
+        fitted = False
+        inputs = ()
+        outputs = (port("out", "Table"),)
+
+        def apply(self, **kwargs: Any) -> Any:
+            return kwargs
+
+    assert Step.metadata().results_version == "1.10.0"  # any change may matter, unless said
+    Step.results_version = "1.9.0"
+    assert Step.metadata().results_version == "1.9.0"
+    for wrong in ("1.11.0", "1.9"):
+        Step.results_version = wrong
+        with pytest.raises(ValueError, match="results_version"):
+            Step.metadata()

@@ -12,17 +12,20 @@ import csv
 import json
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast
 
+import numpy as np
 import pytest
 
 from vibechem import Pipeline, results_of
 from vibechem_core.blocks import default_registry
+from vibechem_core.io import read_table
 from vibechem_core.reference_datasets import load_expected
 from vibechem_core.testing import assert_reference
 from vibechem_engine.cli import main
-from vibechem_engine.cli.data import dataset_from_file
+from vibechem_engine.cli.data import dataset_from_file, dataset_from_table
 from vibechem_engine.formats import load_pipeline
 
 CSV = Path(__file__).parents[4] / "testdata" / "datasets" / "gasoline_nir.csv"
@@ -163,6 +166,53 @@ def test_empty_spectral_cells_are_refused(tmp_path: Path) -> None:
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     with pytest.raises(ValueError, match="empty or non-numeric"):
         dataset_from_file(path, "gas")
+
+
+def test_cli_refuses_infinite_y_and_tells_empty_y_groups_and_unknown_units(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """R71 (d): the CLI hides no gap. An empty Y cell stays, as in the import window (N1)."""
+    lines = CSV.read_text(encoding="utf-8").splitlines()[:20]
+    cells = lines[2].split(",")
+    cells[1] = ""  # octane column
+    lines[2] = ",".join(cells)
+    bad_y = tmp_path / "bad_y.csv"
+    bad_y.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    with caplog.at_level("WARNING", logger="vibechem_engine.cli.data"):
+        kept = dataset_from_file(bad_y, "gas")
+    assert kept.y is not None
+    assert np.isnan(kept.y[:, 0]).tolist() == [False, True] + [False] * 17
+    assert "1 of 19 rows" in caplog.text
+
+    table = read_table(CSV)
+    octane = np.array(table.columns["octane"], dtype=float)
+    octane[3] = np.inf
+    endless = replace(table, columns={**table.columns, "octane": octane})
+    with pytest.raises(ValueError, match="infinite"):
+        dataset_from_table(endless, "gas")
+
+    # Empty group cell
+    bad_g = tmp_path / "bad_g.csv"
+    bad_g.write_text(
+        "sample_id,group,1000,1010,1020\ns1,g1,1.0,2.0,3.0\ns2,,1.1,2.1,3.1\n",
+        encoding="utf-8",
+    )
+    with caplog.at_level("WARNING", logger="vibechem_engine.cli.data"):
+        assert dataset_from_file(bad_g, "gas").group_ids == ("g1", "")
+    assert "1 of 2 cells of the group column" in caplog.text
+
+    # Unknown axis unit warns before falling back to index
+    good = tmp_path / "good.csv"
+    good.write_text(
+        "sample_id,1000,1010,1020\ns1,1.0,2.0,3.0\ns2,1.1,2.1,3.1\n",
+        encoding="utf-8",
+    )
+    tbl = read_table(good)
+    tbl.suggested_roles["spectral_columns"]["axis_unit"] = "furlongs"  # type: ignore[index]
+    with caplog.at_level("WARNING", logger="vibechem_engine.cli.data"):
+        ds = dataset_from_table(tbl, "gas")
+    assert ds.axis.unit == "index"
+    assert any("furlongs" in rec.message for rec in caplog.records)
 
 
 def test_bad_arguments_exit_2(capsys: pytest.CaptureFixture[str]) -> None:

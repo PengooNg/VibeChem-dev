@@ -713,3 +713,27 @@ def test_a_non_model_state_has_no_model_spectra_table(project: Project) -> None:
     body = check_error(get(project, f"results/{key}/data", table="model_spectra"), 422,
                        "REQUEST_INVALID")  # fmt: skip
     assert body["params"]["errors"][0]["location"] == "query.table"
+
+
+def test_dataset_result_is_readable_before_any_run(project: Project) -> None:
+    ds = project.import_csv(y=["octane"]).json()
+    key = ds["result_key"]
+    body = read_summary(project, key)
+    assert body["result_key"] == key
+    assert body["port_type"] == "Spectra"
+    assert body["producer"]["block_id"] == "data.dataset"
+    assert body["content"]["shape"] == [60, 401]
+    assert body["content"]["y_columns"] == ["octane"]
+    found = table(project, key)
+    assert "sample_id" in found.column_names
+    assert "octane" in found.column_names
+    assert len(column(found, "sample_id")) == 60
+    # deleted dataset is no longer readable
+    assert (
+        project.client.delete(
+            f"{project.url}/datasets/{ds['dataset_id']}", headers=project.auth
+        ).status_code
+        == 204
+    )
+    check_error(get(project, f"results/{key}"), 404, "RESULT_NOT_FOUND")
+    check_error(get(project, f"results/{key}/data"), 404, "RESULT_NOT_FOUND")

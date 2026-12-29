@@ -39,6 +39,37 @@ afterEach(() => {
   delete window.vibechem;
 });
 
+describe("hydratePrefs", () => {
+  it("takes what settings.json keeps, but not over a change made meanwhile", async () => {
+    let answer: (saved: Record<string, unknown>) => void = () => undefined;
+    const readSettings = () => new Promise((resolve) => (answer = resolve));
+    const saveSettings = () => Promise.resolve();
+    window.vibechem = { readSettings, saveSettings } as never;
+    const { hydratePrefs, setPref, useAppPrefs } = await loadAppSettings();
+    const done = hydratePrefs();
+    setPref("density", "compact");
+    answer({ motion: "reduced", density: "comfortable", sig_figs: 99, default_seed: 7 });
+    await done;
+    expect(useAppPrefs.getState()).toEqual({
+      decimal_sign: "point",
+      sig_figs: 4, // 99 is not one of the choices
+      density: "compact",
+      font_size: "medium",
+      motion: "reduced",
+    });
+    expect(document.documentElement.dataset["motion"]).toBe("reduced");
+    expect(localStorage.getItem("vibechem.prefs")).toContain('"motion":"reduced"');
+  });
+
+  it("keeps the preferences when the file cannot be read", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    window.vibechem = { readSettings: () => Promise.reject(new Error("locked")) } as never;
+    const { hydratePrefs, useAppPrefs } = await loadAppSettings();
+    await hydratePrefs();
+    expect(useAppPrefs.getState().motion).toBe("system");
+  });
+});
+
 describe("appSettings", () => {
   it("keeps the student tips on by default and restores a saved off choice", async () => {
     const first = await loadAppSettings();
@@ -92,7 +123,6 @@ describe("app preferences", () => {
 
     const second = await loadAppSettings();
     expect(second.useAppPrefs.getState()).toEqual({
-      autosave_interval_s: 0,
       decimal_sign: "comma",
       sig_figs: 6,
       density: "comfortable",

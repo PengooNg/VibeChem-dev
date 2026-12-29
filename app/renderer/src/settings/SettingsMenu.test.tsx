@@ -35,4 +35,21 @@ describe("SettingsMenu", () => {
     await vi.waitFor(() => expect(document.activeElement).toBe(button));
     expect(screen.queryByRole("dialog")).toBeNull();
   });
+
+  it("claims the Escape that closes it, before any other listener of the page", () => {
+    const claimed: boolean[] = [];
+    const canvas = (event: KeyboardEvent) => claimed.push(event.defaultPrevented);
+    window.addEventListener("keydown", canvas); // there first, as the canvas is
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SettingsMenu />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(screen.queryByRole("group", { name: "Settings" })).toBeNull();
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    window.removeEventListener("keydown", canvas);
+    expect(claimed).toEqual([true, false]);
+  });
 });

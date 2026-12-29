@@ -10,7 +10,8 @@ Ports:          in  -> spectra   : Spectra (requires y)
                 out -> transform : Transform
 Reference:      Araújo et al. (2001)
 METHODS:        docs/METHODS.md#spa, #subset-scorer, #vip-selection
-Implementation: own NumPy code on the shared SubsetScorer; one QR per chain and segment
+Implementation: own NumPy code on the shared SubsetScorer; the chains of many starts are
+                built together, then one QR per chain and segment
 Fitted:         Yes (selected chain and its order learned in ``fit``)
 Reviewer:       Quan
 
@@ -24,6 +25,7 @@ empty selection is the node error ``BLOCK_SELECTION_EMPTY``.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any, cast
 
@@ -42,6 +44,14 @@ from vibechem_core.blocks.select._base import (
 from vibechem_core.blocks.split import BLOCK_CONSTANT_RESPONSE, BLOCK_MISSING_VALUES
 from vibechem_core.data import SpectralDataset
 from vibechem_core.errors import BlockInputError, ParamError
+
+# Numbers held for the chains that are built together (64 MB), and the most starts per block
+_BLOCK_VALUES = 8_000_000
+_BLOCK_STARTS = 512
+# Rounding margin of an updated squared norm (relative to the largest squared column norm)
+# and of a directly computed norm (relative to the largest column norm)
+_NEAR_SQUARED = 1e-12
+_NEAR = 1e-13
 
 
 @dataclass(frozen=True)
@@ -69,6 +79,74 @@ def projection_chain(Xc: NDArray[np.float64], start: int, length: int) -> NDArra
             break
         chosen.append(nxt)
     return np.asarray(chosen, dtype=np.intp)
+
+
+def projection_chains(
+    Xc: NDArray[np.float64], starts: NDArray[np.intp], length: int
+) -> Iterator[NDArray[np.intp]]:
+    """``projection_chain`` of every start in ``starts``, built in blocks of starts.
+
+    One matrix product per step updates the squared remaining norms of all columns for all
+    starts of a block, so no deflated copy of ``Xc`` is made. A choice that rounding could
+    turn (equal columns, a remainder near the stop limit) is left to ``projection_chain``.
+    """
+    squared = np.asarray((Xc**2).sum(axis=0), dtype=np.float64)
+    top = float(np.sqrt(squared.max(initial=0.0)))
+    n, p = Xc.shape
+    size = min(_BLOCK_STARTS, max(1, _BLOCK_VALUES // (length * n + 4 * p)))
+    for first in range(0, starts.size, size):
+        block = starts[first : first + size]
+        rows = np.arange(block.size)
+        chains = np.zeros((block.size, length), dtype=np.intp)
+        chains[:, 0] = block
+        sizes = np.ones(block.size, dtype=np.intp)
+        unsure = np.zeros(block.size, dtype=bool)
+        basis = np.zeros((block.size, length, n), dtype=np.float64)
+        left = np.tile(squared, (block.size, 1))  # squared norm that remains of each column
+        for step in range(1, length):
+            if rows.size == 0:
+                break
+            # the newest variable of each chain, made orthogonal to the ones before it
+            last = chains[rows, step - 1]
+            q = _remainder(Xc[:, last].T[:, :, None], basis[rows, : step - 1])[:, :, 0]
+            q /= np.linalg.norm(q, axis=1, keepdims=True)
+            basis[rows, step - 1] = q
+            left[rows] -= (q @ Xc) ** 2
+            left[rows, last] = -np.inf
+            now = left[rows]
+            nxt = np.argmax(now, axis=1)
+            near = now >= (now[np.arange(rows.size), nxt] - _NEAR_SQUARED * top**2)[:, None]
+            going = np.ones(rows.size, dtype=bool)
+            for i in np.flatnonzero((near.sum(axis=1) > 1) | (now.max(axis=1) <= 1e-9 * top**2)):
+                # too close for the updated norms: compute those of the near columns directly
+                row = rows[i]
+                columns = np.flatnonzero(near[i])
+                rest = _remainder(Xc[:, columns], basis[row, :step])
+                norms = np.linalg.norm(rest, axis=0)
+                best = int(np.argmax(norms))
+                gap = _NEAR * top
+                limit = 1e-10 * top
+                if norms[best] <= limit - gap:
+                    going[i] = False
+                elif norms[best] <= limit + gap or (norms >= norms[best] - gap).sum() > 1:
+                    going[i], unsure[row] = False, True
+                nxt[i] = columns[best]
+            rows = rows[going]
+            chains[rows, step] = nxt[going]
+            sizes[rows] += 1
+        for row, start in enumerate(block):
+            if unsure[row]:
+                yield projection_chain(Xc, int(start), length)
+            else:
+                yield chains[row, : sizes[row]]
+
+
+def _remainder(columns: NDArray[np.float64], basis: NDArray[np.float64]) -> NDArray[np.float64]:
+    """``columns`` without their part along the orthonormal rows of ``basis`` (removed twice,
+    so that what remains is orthogonal to working precision)."""
+    for _ in range(2):
+        columns = columns - np.swapaxes(basis, -1, -2) @ (basis @ columns)
+    return columns
 
 
 class SPA(Block):
@@ -126,16 +204,15 @@ class SPA(Block):
         # Step 3: cross-validate every prefix by MLR (one QR per chain and segment)
         best_key = (np.inf, 0, 0)
         best_chain: list[int] = []
-        for start in range(p):
-            if norms_x[start] == 0.0:
-                continue
-            chain = projection_chain(Xc, start, M)
+        starts = np.flatnonzero(norms_x)
+        for start, chain in zip(starts.tolist(), projection_chains(Xc, starts, M), strict=True):
             length = int(chain.size)
+            X_chain = X[:, chain]
             squared = np.zeros(length, dtype=np.float64)
             valid_max = length
             for train_pos, val_pos in scorer.segments:
-                A_train = np.column_stack([np.ones(int(train_pos.size)), X[train_pos][:, chain]])
-                A_val = np.column_stack([np.ones(int(val_pos.size)), X[val_pos][:, chain]])
+                A_train = np.column_stack([np.ones(int(train_pos.size)), X_chain[train_pos]])
+                A_val = np.column_stack([np.ones(int(val_pos.size)), X_chain[val_pos]])
                 Q, R = np.linalg.qr(A_train, mode="reduced")
                 diag = np.abs(np.diag(R))
                 top = float(diag.max()) if diag.size else 0.0

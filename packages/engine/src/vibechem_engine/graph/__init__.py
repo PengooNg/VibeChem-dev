@@ -6,9 +6,10 @@
 declarations and returns all problems as :class:`GraphIssue` items, the ``issues`` of
 ``POST …/validate``. Checks that need the data itself (rows, axes) run when a block runs.
 
-Two checks return the run-time code ``BLOCK_INPUT_REQUIREMENT_MISSING`` before the run:
-:func:`unsupervised_model_issues` (PCA or k-means model into a validation block) and
-:func:`target_issues` (dataset without the Y or classes a block ``requires``). They are not
+Three checks return the run-time code ``BLOCK_INPUT_REQUIREMENT_MISSING`` before the run:
+:func:`unsupervised_model_issues` (PCA or k-means model into a validation block),
+:func:`unchosen_lv_issues` (PLS that searches its LV count without a validation block, a
+warning) and :func:`target_issues` (dataset without the Y or classes a block ``requires``). They are not
 part of :func:`validate_graph`: the graph is well formed, so it still compiles and the
 leakage rules still run.
 
@@ -39,9 +40,15 @@ import contextlib
 import graphlib
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import replace
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
-from vibechem_core.block import BLOCK_INPUT_REQUIREMENT_MISSING, BlockMeta, Port, port
+from vibechem_core.block import (
+    BLOCK_INPUT_REQUIREMENT_MISSING,
+    BlockMeta,
+    Port,
+    parse_params,
+    port,
+)
 from vibechem_core.blocks.data.dataset import DATASET_PORT, Dataset, dataset_output_ports
 from vibechem_core.errors import ErrorParam, ParamError
 from vibechem_core.registry import Registry
@@ -86,6 +93,7 @@ __all__ = [
     "node_meta",
     "target_issues",
     "target_wire",
+    "unchosen_lv_issues",
     "unsupervised_model_issues",
     "validate_graph",
 ]
@@ -98,6 +106,8 @@ PIPELINE_BLOCK_UNKNOWN = "PIPELINE_BLOCK_UNKNOWN"
 PIPELINE_PORT_UNKNOWN = "PIPELINE_PORT_UNKNOWN"
 
 _TARGETS = frozenset({"y", "classes"})
+_PLS = "model.pls"
+_TEST_SET = "validate.test_set"
 Y_PORT = "y"  # the input of a model that takes its targets by a wire of their own
 
 
@@ -304,6 +314,50 @@ def unsupervised_model_issues(pipeline: Mapping[str, Any], registry: Registry) -
             metas[e["from_node"]], e["from_port"], metas[e["to_node"]], e["to_port"]
         )
     ]
+
+
+def unchosen_lv_issues(pipeline: Mapping[str, Any], registry: Registry) -> list[GraphIssue]:
+    """A warning for every ``model.pls`` that searches its LV count (``search_max``) while no
+    validation block chooses one (DC-18): its results are those of the largest count.
+
+    A ``validate.test_set`` judges but does not choose. The members of an executable group are
+    left out: a group needs a validation of its own (``PIPELINE_VALIDATION_REQUIRED``).
+    """
+    metas = known_metas(pipeline, registry)
+    chosen = {
+        e["from_node"]
+        for e in pipeline["edges"]
+        if (meta := metas.get(e["to_node"])) is not None
+        and meta.block_class == "validate"
+        and meta.block_id != _TEST_SET
+    }
+    for group in pipeline.get("groups") or ():
+        if group.get("kind", "visual") != "visual":
+            chosen.update(group.get("members", ()))
+    issues: list[GraphIssue] = []
+    for node in pipeline["nodes"]:
+        if node["block_id"] != _PLS or _PLS not in registry or node["node_id"] in chosen:
+            continue
+        params_type: type[object] = registry.get(_PLS).params_type
+        try:
+            params = cast(Any, parse_params(params_type, node.get("params", {})))
+        except ParamError:
+            continue  # an issue of the parameter check
+        if params.n_components_mode == "search_max":
+            why: dict[str, ErrorParam] = {
+                "port_id": "model",
+                "requirement": "validated_n_components",
+                "n_components": params.n_components,
+            }
+            issues.append(
+                GraphIssue(
+                    BLOCK_INPUT_REQUIREMENT_MISSING,
+                    node["node_id"],
+                    params=why,
+                    severity="warning",
+                )
+            )
+    return issues
 
 
 def target_issues(

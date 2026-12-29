@@ -37,7 +37,7 @@ const SCALE = member("scale", { scaling: true });
 
 /** Every chain of a group, written out step by step: slow, and independent of the formula. */
 function chains(g: ExecutableGroup): Set<string> {
-  const { allow_skip = true, scaling_last = true, allow_none = false } = g;
+  const { allow_skip = true, scaling_last = true, allow_none = false, ties = [] } = g;
   const waysOf = (m: GroupMember): string[] =>
     m.group === undefined
       ? Array.from({ length: m.tries ?? 1 }, (_, i) => `${m.id}${String(i)} `)
@@ -47,6 +47,21 @@ function chains(g: ExecutableGroup): Set<string> {
     for (const m of g.members) for (const way of waysOf(m)) found.add(way);
     if (allow_none) found.add("");
     return found;
+  }
+  if (g.kind === "best_of" && ties.length > 0) {
+    // Tied steps are one step: an "All of" in their place, a scaling one when it ends with scaling.
+    const [first = "", second = ""] = ties[0] ?? [];
+    const [a, b] = [first, second].map((id) => g.members.find((m) => m.id === id));
+    if (a === undefined || b === undefined) throw new Error("a tie of a stranger");
+    const both = member(`${first}+${second}`, {
+      group: group("all_of", [a, b]),
+      scaling: b.scaling === true,
+    });
+    const members = g.members.flatMap((m) => (m === a ? [both] : m === b ? [] : [m]));
+    const rename = (id: string) => (id === first || id === second ? both.id : id);
+    const left = ties.slice(1).map(([x, y]) => [rename(x), rename(y)] as const);
+    if (members.length === 1) return new Set(chains(group("all_of", members)));
+    return chains({ ...g, members, ties: left });
   }
   const visit = (rest: readonly GroupMember[], chain: string, scaled: boolean) => {
     if (rest.length === 0 || (g.kind === "best_of" && allow_skip)) found.add(chain);
@@ -73,6 +88,33 @@ describe("countGroupCombinations", () => {
     const best = group("best_of", members, options);
     expect(countGroupCombinations(best)).toBe(expected);
     expect(chains(best).size).toBe(expected);
+  });
+
+  it.each<[string, number, [string, string][], Partial<ExecutableGroup>]>([
+    ["SNV → Savitzky–Golay, scaling free", 20, [["snv", "sg"]], { scaling_last: false }],
+    ["the same with scaling last", 14, [["snv", "sg"]], {}],
+    ["all tied, which is All of", 6, [["snv", "sg"], ["sg", "scale"]], {}],
+    ["Savitzky–Golay → scaling", 14, [["sg", "scale"]], {}],
+    ["nothing left out", 6, [["snv", "sg"]], { allow_skip: false }],
+  ])("Best of with ties, %s: %i", (_name, expected, ties, options) => {
+    const best = group("best_of", [SNV, SG6, SCALE], { ties, ...options });
+    expect(countGroupCombinations(best)).toBe(expected);
+    expect(chains(best).size).toBe(expected);
+  }); // prettier-ignore
+
+  it("leaves out a tie that cannot hold beside those before it, as the engine does", () => {
+    const count = (ties: [string, string][]) =>
+      countGroupCombinations(group("best_of", [SNV, SG6, MSC], { ties }));
+    const one = count([["snv", "sg"]]);
+    expect(count([["snv", "sg"], ["sg", "snv"]])).toBe(one); // prettier-ignore
+    expect(count([["snv", "sg"], ["snv", "msc"]])).toBe(one); // prettier-ignore
+    expect(count([["snv", "sg"], ["msc", "sg"]])).toBe(one); // prettier-ignore
+  });
+
+  it("keeps a group that ends with scaling behind the others", () => {
+    const scaled = member("scaled", { group: group("all_of", [SNV, SCALE]) });
+    // Each alone, both in the one order, none.
+    expect(countGroupCombinations(group("best_of", [scaled, member("sg")]))).toBe(4);
   });
 
   it("All of SNV, Savitzky–Golay × 6, scaling: 6", () => {
@@ -132,6 +174,9 @@ describe("countGroupCombinations", () => {
 
 describe("groupLayout", () => {
   const card = { width: 112, height: 58 };
+  it("makes an empty frame as high as one with a card, to drop one into", () => {
+    expect(groupLayout("best_of", []).height).toBe(groupLayout("best_of", [card]).height);
+  });
   it.each<GroupKind>(["best_of", "one_of", "all_of"])("keeps %s members inside, apart", (kind) => {
     const { width, height, members } = groupLayout(kind, [card, { width: 156, height: 142 }, card]);
     for (const [i, m] of members.entries()) {
@@ -178,19 +223,36 @@ describe("ExecutableGroupFrame", () => {
     expect(links(container)).toBe(6);
   });
 
-  it("wires All of from left to right as one unit", () => {
-    const { container } = show({ group: group("all_of", [SNV, SG6, SCALE]) });
-    expect(screen.getByText("1 unit")).toBeDefined();
-    expect(links(container)).toBe(2);
+  it("wires All of from left to right: one unit, or what is open inside it", () => {
+    const { container } = show({ group: group("all_of", [SNV, SCALE]) });
+    expect(container.querySelector("[data-count]")?.textContent).toBe("1 unit");
+    expect(links(container)).toBe(1);
+    cleanup();
+    show({ group: group("all_of", [SNV, SG6, SCALE]) });
+    expect(screen.getByText("6 combinations")).toBeDefined();
   });
 
-  it("refuses more than 1,000 combinations and says what to do", () => {
+  it("draws an arrow for each tie of a Best of, and counts them", () => {
+    const { container } = show({
+      group: group("best_of", [SNV, SG6, MSC], { ties: [["sg", "snv"], ["x", "snv"]] }), // prettier-ignore
+    });
+    const ties = [...container.querySelectorAll("[data-tie]")];
+    expect(ties.map((tie) => tie.getAttribute("data-tie"))).toEqual(["sg>snv"]);
+    expect(screen.getByText("20 combinations")).toBeDefined();
+  });
+
+  it("refuses more than 1,000 combinations and says what to do, also what to tie", () => {
     const { container } = show({ group: group("best_of", plain(6)) });
     expect(screen.getByText("1,957 combinations")).toBeDefined();
-    expect(container.querySelector('[data-badge="locked"]')).not.toBeNull();
-    expect(screen.getByRole("status").textContent).toBe(
-      "1,957 combinations; the limit is 1,000. Remove a block or some values to try.",
+    const text = "1,957 combinations; the limit is 1,000. Remove a block or some values to try.";
+    const badge = container.querySelector("[data-badge='locked']");
+    expect(badge?.getAttribute("aria-label")).toBe(
+      `${text} Tie related steps with a wire to reduce combinations.`,
     );
+    cleanup();
+    // Nothing is left to tie in a One of.
+    show({ group: group("one_of", [member("a", { tries: 1957 }), SNV]) });
+    expect(screen.queryByRole("button", { name: /Tie related/ })).toBeNull();
   });
 
   it.each<[GroupKind, boolean]>([
@@ -199,7 +261,35 @@ describe("ExecutableGroupFrame", () => {
     ["all_of", false],
   ])("%s with one member asks for another: %s", (kind, locked) => {
     show({ group: group(kind, [SNV]) });
-    expect(screen.queryByRole("button", { name: "Add another block." }) !== null).toBe(locked);
+    const badge = screen.queryByRole("button", { name: "Drag two or more blocks in here." });
+    expect(badge !== null).toBe(locked);
+  });
+
+  it("asks an empty frame for blocks inside it, and a One of with none as an option for one", () => {
+    show({ group: group("all_of", []) });
+    expect(screen.getByRole("button", { name: "Drag blocks in here." })).toBeDefined();
+    expect(screen.getByText("Drag blocks in here.")).toBeDefined();
+    cleanup();
+    const { container } = show({ group: group("one_of", [SNV], { allow_none: true }) });
+    expect(container.querySelector("[data-badge]")).toBeNull();
+  });
+
+  it("has a button for its options, and shows what is held over it", () => {
+    const onSettings = vi.fn();
+    const { container } = show({ onSettings, settingsOpen: true, dropTarget: "joins" });
+    const button = screen.getByRole("button", { name: "Settings of Best of" });
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(button);
+    expect(onSettings).toHaveBeenCalledOnce();
+    const frame = container.querySelector("[data-frame]");
+    expect(frame?.getAttribute("stroke")).toBe("var(--focus)");
+    expect(frame?.getAttribute("stroke-dasharray")).toBeNull();
+  });
+
+  it("says when its pills open and close while folded", () => {
+    const onOpenChange = vi.fn();
+    show({ folded: true, view: "open", onOpenChange });
+    expect(onOpenChange).toHaveBeenLastCalledWith(true);
   });
 
   it("keeps a member's lock visible when folded", () => {
@@ -219,7 +309,9 @@ describe("ExecutableGroupFrame", () => {
     const again = show({ folded: true, view: "open" });
     expect(screen.getByTestId("pill-node").getAttribute("data-open")).toBe("true");
     expect(screen.getByText("×6")).toBeDefined();
-    fireEvent.doubleClick(screen.getByRole("button", { name: /^Best of · 60 combinations/ }));
+    // The name stays the title; the count is the line under it.
+    expect(screen.getByTestId("node-summary").textContent).toBe("60 combinations");
+    fireEvent.doubleClick(screen.getByRole("button", { name: "Best of, 3 items" }));
     expect(again.onFoldedChange).toHaveBeenCalledWith(false);
   });
 

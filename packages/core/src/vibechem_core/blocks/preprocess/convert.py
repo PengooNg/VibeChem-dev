@@ -35,6 +35,7 @@ from numpy.typing import NDArray
 
 from vibechem_core.block import Block, Param, port
 from vibechem_core.blocks.preprocess import BLOCK_VALUES_NOT_POSITIVE
+from vibechem_core.blocks.preprocess.shift_scale import require_finite
 from vibechem_core.data import SpectralDataset
 from vibechem_core.errors import BlockInputError, ErrorParam, VibeChemWarning
 
@@ -96,8 +97,10 @@ class Convert(Block):
                 rows: list[ErrorParam] = [int(r) for r in bad_rows]
                 raise BlockInputError(BLOCK_VALUES_NOT_POSITIVE, {"rows": rows})
 
-        # Step 2: Apply the formula to every point
-        X_new = formula(X)
+        # Step 2: Apply the formula to every point; a result beyond the number range is refused
+        with np.errstate(over="ignore"):
+            X_new = formula(X)
+        require_finite(X_new, "conversion", f"{params.conversion} must give finite numbers")
 
         # Step 3: Name the result's signal unit
         converted = spectra.with_X(X_new, step=f"Convert(conversion={params.conversion})")

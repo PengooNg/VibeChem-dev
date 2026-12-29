@@ -270,6 +270,23 @@ describe("p-values and verdict", () => {
     expect(made.map((r) => r.pValue)).toEqual([0.2, null, 0.01]);
   });
 
+  it("takes no p-value for the best model from a test that points the other way (audit R2)", () => {
+    const pairs = (diff: number[]) =>
+      comparePairs(compare, {
+        model_a: ["model_1", "model_1", "model_2"],
+        model_b: ["model_2", "model_3", "model_3"],
+        voet_p_adj: [0.02, 0.9, 0.01],
+        mean_sq_err_diff: diff, // squared error of model_a minus that of model_b; b is the best row
+      });
+    const p = (diff: number[]) => applyPValues(rows, pairs(diff)).map((r) => r.pValue);
+    expect(p([0.5, 0, -0.5])).toEqual([0.02, null, 0.01]);
+    expect(p([-0.5, 0, -0.5])).toEqual([1, null, 0.01]);
+    expect(p([0.5, 0, 0.5])).toEqual([0.02, null, 1]);
+    expect(computeComparisonVerdict(applyPValues(rows, pairs([-0.5, 0, 0.5])), i18n.t)).toBe(
+      "b has the lowest error, but the others may be just as good.",
+    );
+  });
+
   it("ignores a comparison of another Y column", () => {
     const pairs = table([0.2, 0.9, 0.01]).map((pair) => ({ ...pair, yColumn: "water" }));
     expect(applyPValues(rows, pairs).map((r) => r.pValue)).toEqual([null, null, null]);
@@ -280,13 +297,16 @@ describe("p-values and verdict", () => {
 
   it("says how sure the best model is", () => {
     expect(verdict(table([0.2, 0.9, 0.1]))).toBe(
-      "No model is clearly better than the others (p ≥ 0.10).",
+      "b has the lowest error, but the others may be just as good.",
     );
-    expect(verdict(table([0.02, 0.9, 0.01]))).toBe(
-      "b is clearly better than the others (p < 0.10).",
+    expect(verdict(table([0.07, 0.9, 0.06]))).toBe(
+      "b has the lowest error, but the others may be just as good.", // 0.10 was the limit (audit F18)
     );
-    expect(verdict(table([0.02, 0.9, 0.5]))).toBe("b is not clearly better than c (p ≥ 0.10).");
-    expect(verdict([])).toMatch(/^Not tested: add a Model comparison block to see if b /);
+    expect(verdict(table([0.02, 0.9, 0.01]))).toBe("b is clearly the best.");
+    expect(verdict(table([0.02, 0.9, 0.5]))).toBe(
+      "b has the lowest error, but c may be just as good.",
+    );
+    expect(verdict([])).toMatch(/^b has the lowest error\. To see whether/);
     expect(computeComparisonVerdict([row("a", 2)], i18n.t)).toBeNull();
   });
 
@@ -351,6 +371,18 @@ describe("repeats", () => {
       paramId: "repeats",
       value: 10,
     });
-    expect(repeatChange([cv, node("folds", "validate.kfold")], wired, "cv")).toBeNull();
+    expect(repeatChange([cv, node("folds", "validate.kfold")], wired, "cv")).toEqual({
+      nodeId: "folds",
+      paramId: "repeats",
+      value: 10,
+      blockId: "validate.repeated_kfold",
+      params: { repeats: 10 },
+    });
+    const kept = repeatChange(
+      [cv, node("folds", "validate.kfold", { k: 7, seed: 3, shuffle: true })],
+      wired,
+      "cv",
+    );
+    expect(kept?.params).toEqual({ k: 7, seed: 3, repeats: 10 });
   });
 });

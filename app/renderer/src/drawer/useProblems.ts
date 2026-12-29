@@ -18,6 +18,8 @@ export interface ProblemItem {
   severity: "error" | "warning";
   block: string;
   message: string;
+  /** The block's settings are where it is put right; else it is a connection on the canvas. */
+  inSettings: boolean;
 }
 
 export function useProblems(): ProblemItem[] {
@@ -35,18 +37,29 @@ export function useProblems(): ProblemItem[] {
           nodeId: node.id,
           severity: "error",
           block: blockName(node, t),
-          message: nodeErrorText(run.error, t),
+          message: nodeErrorText(run.error, t, node.data.blockId),
+          inSettings: true,
         },
       ];
     });
     const found = (issues ?? []).map((issue, i): ProblemItem => {
       const node = nodes.find((n) => n.id === issue.node_id);
+      const ids = issue.params["node_ids"];
+      // One note may be about several blocks (blocks changed since the project was saved).
+      const blocks = Array.isArray(ids)
+        ? nodes.filter((n) => ids.includes(n.id)).map((n) => blockName(n, t))
+        : [];
       return {
         id: `issue-${String(i)}`,
         nodeId: node?.id ?? null,
         severity: issue.severity,
         block: node === undefined ? t("hud.pipeline") : blockName(node, t),
-        message: issueText(issue, node?.data.blockId, t),
+        message: issueText(
+          { ...issue, params: { ...issue.params, blocks: [...new Set(blocks)].join(", ") } },
+          node?.data.blockId,
+          t,
+        ),
+        inSettings: issue.port_id === null,
       };
     });
     const all = [...failed, ...found];

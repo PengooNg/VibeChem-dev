@@ -39,6 +39,7 @@ from vibechem_core.blocks.stats._common import (
     finite_or_raise,
     group_indices,
     insufficient,
+    pair_rows,
 )
 from vibechem_core.data import Results, SpectralDataset
 
@@ -106,11 +107,17 @@ class GroupTestsParams:
         visible_if=("test", ("ttest_1samp", "ttest_ind", "ttest_paired")),
         preview=True,
     )
-    ss_type: int = Param(2, choices=(1, 2, 3), visible_if=("test", ("anova_twoway",)), preview=True)
+    ss_type: int = Param(
+        2,
+        choices=(1, 2, 3),
+        visible_if=("test", ("anova_twoway",)),
+        control="segmented",
+        preview=True,
+    )
     tukey_hsd: bool = Param(
         True, visible_if=("test", ("anova_oneway", "anova_twoway")), preview=True
     )
-    alpha: float = Param(0.05, min=0.0001, max=0.5, preview=True)
+    alpha: float = Param(0.05, min=0.0001, max=0.5, control="slider", preview=True)
 
 
 def _deviation_contrast(codes: NDArray[np.intp], n_levels: int) -> NDArray[np.float64]:
@@ -178,7 +185,7 @@ def _levels_codes(
 
 class GroupTests(Block):
     block_id = "stats.group_tests"
-    version = "1.0.0"
+    version = "1.1.1"  # refuses constant data whatever the rounding
     icon = "glyph-stats-group-tests"
     references = ("virtanen2020scipy",)
     fitted = False
@@ -211,7 +218,7 @@ class GroupTests(Block):
         n = int(values.size)
         if n < 2:
             raise insufficient("ttest_1samp", "too_few_samples", minimum=2, found=n)
-        if float(np.std(values, ddof=1)) == 0.0:
+        if float(np.ptp(values)) == 0.0:  # a rounded mean leaves an SD > 0
             raise insufficient("ttest_1samp", "zero_variance")
         result = cast(Any, sp_stats).ttest_1samp(
             values, popmean=params.popmean, alternative=params.alternative
@@ -275,7 +282,7 @@ class GroupTests(Block):
                 raise insufficient(test, "too_few_samples", minimum=2, found=n_b, group=label_b)
             var_a = float(np.var(group_a, ddof=1))
             var_b = float(np.var(group_b, ddof=1))
-            if var_a == 0.0 and var_b == 0.0:
+            if float(np.ptp(group_a)) == 0.0 and float(np.ptp(group_b)) == 0.0:
                 raise insufficient(test, "zero_variance")
             result = cast(Any, sp_stats).ttest_ind(
                 group_a,
@@ -334,8 +341,12 @@ class GroupTests(Block):
             raise insufficient(test, "unequal_pair_lengths", n_a=n_a, n_b=n_b)
         if n_a < 2:
             raise insufficient(test, "too_few_samples", minimum=2, found=n_a)
+        idx_a, idx_b, paired_by = pair_rows(spectra, idx_a, idx_b)
+        group_a, group_b = values[idx_a], values[idx_b]
         differences = group_a - group_b
-        if float(np.ptp(differences)) == 0.0:
+        # Equal differences differ by the rounding of the subtraction.
+        size = float(np.max(np.abs(values[np.concatenate([idx_a, idx_b])])))
+        if float(np.ptp(differences)) <= 4.0 * float(np.finfo(np.float64).eps) * size:
             raise insufficient(test, "zero_variance")
         result = cast(Any, sp_stats).ttest_rel(group_a, group_b, alternative=params.alternative)
         statistic = float(result.statistic)
@@ -367,6 +378,7 @@ class GroupTests(Block):
                 "alternative": params.alternative,
                 "alpha": float(params.alpha),
                 "target": col_name,
+                "paired_by": paired_by,
                 "group_a": label_a,
                 "group_b": label_b,
                 "n_pairs": n_a,
@@ -411,7 +423,7 @@ class GroupTests(Block):
         )
         ss_within = float(sum(float(np.sum((arr - float(np.mean(arr))) ** 2)) for arr in arrays))
         ss_total = float(np.sum((values - grand_mean) ** 2))
-        if ss_within <= 0.0:
+        if ss_within <= 0.0 or all(float(np.ptp(arr)) == 0.0 for arr in arrays):
             raise insufficient(test, "zero_variance")
         df_between = k - 1
         df_within = n_total - k
@@ -510,9 +522,9 @@ class GroupTests(Block):
         X_AB_main = np.hstack([X_0, X_A, X_B])
         ss_resid = _rss(X_full, values)
         ss_total = float(np.sum((values - float(np.mean(values))) ** 2))
-        # Replicated constant cells leave only floating-point rounding in the RSS.
-        tolerance = float(np.finfo(np.float64).eps) * max(ss_total, 1.0) * n_total
-        if ss_resid <= tolerance:
+        # The full model fits every cell mean: constant cells leave only rounding in the RSS.
+        cells = codes_a * b + codes_b
+        if ss_resid <= 0.0 or all(float(np.ptp(values[cells == c])) == 0.0 for c in set(cells)):
             raise insufficient(test, "zero_variance")
 
         # Step 10: Type I, II or III sums of squares (clamped at zero for rounding)

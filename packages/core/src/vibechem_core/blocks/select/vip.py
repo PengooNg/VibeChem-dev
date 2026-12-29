@@ -16,7 +16,9 @@ Fitted:         Yes (scores, selected columns and LV count learned in ``fit``)
 Reviewer:       Quan
 
 Keeps the variables whose VIP score is above ``threshold`` (strict); a PLS2 model is
-allowed and uses the VIP that sums over all Y columns (METHODS.md Q9). ``scores`` has
+allowed and uses the VIP that sums over all Y columns (METHODS.md Q9). ``algorithm`` is that of
+the PLS fit, whose weights make the scores: NIPALS gives the VIP of Wold et al., SIMPLS that of
+MATLAB ``plsregress``. ``scores`` has
 one row per input variable: ``axis``, ``score`` and ``selected``; the state keeps the
 training axis, ``keep``, ``score``, the method name and the LV count. An empty
 selection is the node error ``BLOCK_SELECTION_EMPTY``.
@@ -52,6 +54,9 @@ class VIPParams(SelectionParams):
         control="slider",
     )
     threshold: float = Param(1.0, min=0.0, essential=True, control="slider")
+    algorithm: str = Param(
+        "simpls", choices=("nipals", "simpls"), essential=True, control="segmented"
+    )
 
 
 class VIP(Block):
@@ -76,12 +81,16 @@ class VIP(Block):
         # fit the PLS model on all training rows at that count
         if params.n_components_mode == "search_max":
             scorer = SubsetScorer(
-                spectra, params.n_segments, params.n_components, params.n_components_mode
+                spectra,
+                params.n_segments,
+                params.n_components,
+                params.n_components_mode,
+                algorithm=params.algorithm,
             )
             _, n_lv = scorer.score(np.arange(p, dtype=np.intp))
         else:
             n_lv = params.n_components
-        pls_state = fit_pls(spectra, n_lv)
+        pls_state = fit_pls(spectra, n_lv, params.algorithm)
 
         # Step 2: VIP of every variable from the fitted PLS, selected when above threshold
         scores = vip(pls_state)
@@ -98,7 +107,7 @@ class VIP(Block):
         keep = state.arrays["keep"]
         n_lv = cast(int, state.values["n_lv"])
         step = (
-            f"VIP(threshold={params.threshold:g}, n_lv={n_lv}, "
+            f"VIP(algorithm={params.algorithm}, threshold={params.threshold:g}, n_lv={n_lv}, "
             f"keep={keep.size}/{state.arrays['axis'].size})"
         )
         return apply_selection(spectra, state, step=step)

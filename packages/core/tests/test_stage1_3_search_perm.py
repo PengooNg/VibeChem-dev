@@ -15,6 +15,7 @@ import pytest
 from vibechem_core.block import parse_params
 from vibechem_core.blocks import default_registry
 from vibechem_core.blocks.model.pls import PLS, PLSParams
+from vibechem_core.blocks.model.plsda import PLSDAParams
 from vibechem_core.blocks.select import BLOCK_SELECTION_EMPTY
 from vibechem_core.blocks.select.jackknife import Jackknife
 from vibechem_core.blocks.select.selectivity_ratio import SelectivityRatio
@@ -54,7 +55,7 @@ N_LV = 3
 @pytest.mark.parametrize("n_jobs", [None, 1, -1])
 def test_default_search_starts_on_any_core_count(cores: int, n_jobs: int | None) -> None:
     n = len(candidate_chains(DEFAULT_SEARCH_SPACE, default_registry()))
-    m = PLSParams().n_components
+    m = PLSDAParams().n_components  # the largest default of a model with an LV sweep
     assert (n, m) == (252, 20)
     params = parse_params(GridSearchParams, {} if n_jobs is None else {"n_jobs": n_jobs})
     workers = effective_jobs(params.n_jobs, cores)

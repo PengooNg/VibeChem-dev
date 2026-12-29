@@ -5,12 +5,16 @@
 // Items with a command id run in the page, through the command registry
 // (renderer/src/state/commands.ts), which reports back what is enabled and checked. Roles are used
 // only for what the page cannot do itself: page zoom, the window and the app.
+//
+// Windows, Linux: the page draws this menu under its title bar (renderer/src/ui/shell/MenuBar.tsx)
+// from `pageMenu`; the native menu stays set for its shortcuts.
 import type { MenuItemConstructorOptions } from "electron";
 
 import en from "../renderer/src/i18n/en/common.json";
 import ja from "../renderer/src/i18n/ja/common.json";
 import vi from "../renderer/src/i18n/vi/common.json";
 import zh from "../renderer/src/i18n/zh/common.json";
+import { EXAMPLE_DATASETS, type ExampleDatasetId } from "./exampleData";
 
 const STRINGS = { en, ja, vi, zh };
 export type MenuLanguage = keyof typeof STRINGS;
@@ -59,39 +63,32 @@ export function citeStrings(language: MenuLanguage): CiteStrings {
 /** Third-party credit of the About box (`app.setAboutPanelOptions`); names are not translated. */
 export const ABOUT_CREDITS = "Canvas: React Flow (MIT) © webkid GmbH, reactflow.dev";
 
-/** EN text of the keys the string files do not have yet. */
-const FALLBACK: Readonly<Record<string, string>> = {
-  "app_menu.block": "Block",
-  "app_menu.run": "Run",
-  "app_menu.open_recent": "Open recent (not available yet)",
-  "app_menu.save": "Save",
-  "app_menu.save_copy": "Save a copy…",
-  "app_menu.switch_profile": "Switch profile",
-  "app_menu.toggle_library": "Show or hide the block library",
-  "app_menu.toggle_drawer": "Show or hide the drawer",
-  "app_menu.toggle_minimap": "Show or hide the minimap",
-  "app_menu.toggle_theme": "Switch between day and night",
-  "app_menu.block_settings": "Block settings",
-  "app_menu.change_source": "Change data source…",
-  "app_menu.rename_block": "Rename block",
-  "app_menu.block_docs": "Block documentation",
-  "app_menu.run_all": "Run all",
-  "app_menu.auto_run": "Auto-run light blocks",
-  "app_menu.docs": "Documentation",
-  "app_menu.example_data": "Example data",
-  "app_menu.report_problem": "Report a problem…",
-  "app_menu.check_updates": "Check for updates",
-  "app_menu.popout_panel": "Block panel",
-  "app_menu.bring_all_back": "Bring all back",
-  "app_menu.export_model": "Model (.vcm)…",
-  "app_menu.export_figure": "Figures…",
-};
-
-/** The string at a dotted key such as `app_menu.undo`. */
-function lookup(language: MenuLanguage, key: string): string {
+/** The string at a dotted key such as `app_menu.undo`; `fallback` when there is none. */
+function lookup(language: MenuLanguage, key: string, fallback = key): string {
   let at: unknown = STRINGS[language];
   for (const part of key.split(".")) at = (at as Record<string, unknown> | undefined)?.[part];
-  return typeof at === "string" ? at : (FALLBACK[key] ?? key);
+  return typeof at === "string" ? at : fallback;
+}
+
+/** The box that asks what to do with an unsaved, untitled project: save, discard, cancel. */
+export function unsavedProjectBox(language: MenuLanguage): {
+  message: string;
+  detail: string;
+  buttons: [string, string, string];
+} {
+  return {
+    message: lookup(language, "project.confirm.message", "Save the untitled project?"),
+    detail: lookup(
+      language,
+      "project.confirm.detail",
+      "Its data, pipelines and results are lost if you do not save it.",
+    ),
+    buttons: [
+      lookup(language, "project.confirm.save", "Save project…"),
+      lookup(language, "project.confirm.discard", "Discard"),
+      lookup(language, "project.confirm.cancel", "Cancel"),
+    ],
+  };
 }
 
 /** A window that can be open in a window of its own (main/popout.ts). */
@@ -109,6 +106,8 @@ export interface MenuDynamicState {
   undoLabel?: string;
   redoLabel?: string;
   cores?: { current: number; max: number };
+  /** How many blocks are selected: Distribute needs three. */
+  selectedCount?: number;
   /** The Data, Results and Block panel windows that are open. */
   openPopouts?: readonly PopoutKind[];
 }
@@ -120,6 +119,8 @@ export interface MenuCommand {
   how?: string;
   /** `run.cores` */
   cores?: number;
+  /** `help.example_data` */
+  example?: ExampleDatasetId;
   /** A shortcut ran it, not a pick in the menu: the page ignores most while the user types. */
   keys?: true;
 }
@@ -169,6 +170,7 @@ export function menuState(value: unknown): MenuDynamicState {
   const { current, max } = (from["cores"] ?? {}) as Record<string, unknown>;
   const count = (n: unknown): n is number =>
     typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= MAX_CORES;
+  const selectedCount = from["selectedCount"];
   const rawPopouts = from["openPopouts"];
   const openPopouts = Array.isArray(rawPopouts)
     ? [...new Set(rawPopouts.filter(isPopoutKind))]
@@ -179,6 +181,9 @@ export function menuState(value: unknown): MenuDynamicState {
     ...(undoLabel === undefined ? {} : { undoLabel }),
     ...(redoLabel === undefined ? {} : { redoLabel }),
     ...(count(current) && count(max) ? { cores: { current, max } } : {}),
+    ...(typeof selectedCount === "number" && Number.isInteger(selectedCount) && selectedCount >= 0
+      ? { selectedCount }
+      : {}),
     ...(openPopouts.length === 0 ? {} : { openPopouts }),
   };
 }
@@ -212,7 +217,7 @@ export function menuTemplate(
   actions: MenuActions,
   state: MenuDynamicState = {},
 ): MenuItemConstructorOptions[] {
-  const t = (key: string): string => lookup(language, key);
+  const t = (key: string, fallback?: string): string => lookup(language, key, fallback);
   const separator: MenuItemConstructorOptions = { type: "separator" };
   const mac = platform === "darwin";
   const enabled = (id: string): boolean =>
@@ -265,7 +270,19 @@ export function menuTemplate(
     role: "quit",
     label: t("app_menu.quit"),
   };
-  const close: MenuItemConstructorOptions = { role: "close", label: t("app_menu.close_window") };
+  /** An item Electron runs. Its shortcut is spelled out for the page's menu; macOS has its own. */
+  const role = (
+    id: string,
+    name: NonNullable<MenuItemConstructorOptions["role"]>,
+    labelKey: string,
+    accelerator: string,
+  ): MenuItemConstructorOptions => ({
+    id,
+    role: name,
+    label: t(labelKey),
+    ...(mac ? {} : { accelerator }),
+  });
+  const close = role("window.close", "close", "app_menu.close_window", "CmdOrCtrl+W");
   const appMenu: MenuItemConstructorOptions = {
     label: "VibeChem",
     submenu: [
@@ -281,24 +298,27 @@ export function menuTemplate(
   return [
     ...(mac ? [appMenu] : []),
     {
+      id: "file",
       label: t("app_menu.file"),
       submenu: [
         page("file.new_project", "project.new", { accelerator: "CmdOrCtrl+N" }),
         page("file.open_project", "project.open", { accelerator: "CmdOrCtrl+O" }),
-        page("file.open_recent", "app_menu.open_recent"),
+        page("file.open_archive", "project.open_archive"),
         separator,
         page("file.import_data", "import.button", { accelerator: "CmdOrCtrl+I" }),
         separator,
         page("file.save", "app_menu.save", { accelerator: "CmdOrCtrl+S" }),
         page("file.save_as", "app_menu.save_copy", { accelerator: "CmdOrCtrl+Shift+S" }),
         {
+          id: "file.export",
           label: t("toolbar.export"),
           submenu: [
             page("file.export_pipeline", "toolbar.export_pipeline"),
-            page("file.export_project", "toolbar.export_project"),
             page("file.export_python", "toolbar.export_python"),
-            page("file.export_report_html", "toolbar.export_report_html"),
-            page("file.export_report_pdf", "toolbar.export_report_pdf"),
+            // One entry: its dialog has the file types (PDF, HTML, Markdown, text).
+            page("file.export_report_html", "toolbar.export_report", {
+              label: t("toolbar.export_report", "Export report…"),
+            }),
             page("file.export_model", "app_menu.export_model"),
             page("file.export_figure", "app_menu.export_figure"),
           ],
@@ -310,6 +330,7 @@ export function menuTemplate(
       ],
     },
     {
+      id: "edit",
       label: t("app_menu.edit"),
       submenu: [
         // Not the `undo` role: it only undoes text and did nothing on the canvas (U02).
@@ -332,15 +353,16 @@ export function menuTemplate(
       ],
     },
     {
+      id: "view",
       label: t("app_menu.view"),
       submenu: [
         page("view.toggle_library", "app_menu.toggle_library"),
         page("view.toggle_drawer", "app_menu.toggle_drawer"),
         page("view.toggle_minimap", "app_menu.toggle_minimap"),
         separator,
-        { id: "view.zoom_reset", role: "resetZoom", label: t("app_menu.actual_size") },
-        { id: "view.zoom_in", role: "zoomIn", label: t("app_menu.zoom_in") },
-        { id: "view.zoom_out", role: "zoomOut", label: t("app_menu.zoom_out") },
+        role("view.zoom_reset", "resetZoom", "app_menu.actual_size", "CmdOrCtrl+0"),
+        role("view.zoom_in", "zoomIn", "app_menu.zoom_in", "CmdOrCtrl+Plus"),
+        role("view.zoom_out", "zoomOut", "app_menu.zoom_out", "CmdOrCtrl+-"),
         page("view.fit", "menu.fit", { accelerator: "F", shown: true }),
         separator,
         page("view.focus_mode", "toolbar.focus_mode", {
@@ -348,18 +370,19 @@ export function menuTemplate(
           shown: true,
           checkbox: true,
         }),
-        { id: "view.full_screen", role: "togglefullscreen", label: t("app_menu.full_screen") },
+        role("view.full_screen", "togglefullscreen", "app_menu.full_screen", "F11"),
         page("view.toggle_theme", "app_menu.toggle_theme"),
         ...(development
           ? [
               separator,
-              { role: "reload" as const, label: t("app_menu.reload") },
-              { role: "toggleDevTools" as const, label: t("app_menu.dev_tools") },
+              role("view.reload", "reload", "app_menu.reload", "CmdOrCtrl+R"),
+              role("view.dev_tools", "toggleDevTools", "app_menu.dev_tools", "Ctrl+Shift+I"),
             ]
           : []),
       ],
     },
     {
+      id: "block",
       label: t("app_menu.block"),
       submenu: [
         page("block.open_settings", "app_menu.block_settings"),
@@ -371,7 +394,10 @@ export function menuTemplate(
           enabled: enabled("block.align"),
           submenu: (["align-left", "align-top", "distribute-h", "distribute-v"] as const).map(
             (how) => ({
+              id: `block.align:${how}`,
               label: t(`selection.${how.replace("-", "_")}`),
+              // Between two blocks there is one gap: nothing to make equal.
+              enabled: !how.startsWith("distribute") || (state.selectedCount ?? 3) >= 3,
               click: () => {
                 actions.command({ id: "block.align", how });
               },
@@ -384,6 +410,7 @@ export function menuTemplate(
       ],
     },
     {
+      id: "run",
       label: t("app_menu.run"),
       submenu: [
         page("run.all", "app_menu.run_all", { accelerator: "CmdOrCtrl+Enter", shown: true }),
@@ -399,6 +426,7 @@ export function menuTemplate(
           label: t("jobs.cores_label"),
           enabled: cores !== undefined,
           submenu: (cores === undefined ? [] : coreChoices(cores)).map((n) => ({
+            id: `run.cores:${String(n)}`,
             label: String(n),
             type: "radio" as const,
             checked: n === cores?.current,
@@ -410,9 +438,10 @@ export function menuTemplate(
       ],
     },
     {
+      id: "window",
       label: t("app_menu.window"),
       submenu: [
-        { id: "window.minimize", role: "minimize", label: t("app_menu.minimize") },
+        role("window.minimize", "minimize", "app_menu.minimize", "CmdOrCtrl+M"),
         ...openPopouts.map((kind) =>
           page(
             `window.focus_popout:${kind}`,
@@ -423,10 +452,11 @@ export function menuTemplate(
         page("window.bring_all_back", "app_menu.bring_all_back", {
           enabled: openPopouts.length > 0,
         }),
-        { ...close, id: "window.close" },
+        close,
       ],
     },
     {
+      id: "help",
       role: "help",
       label: t("app_menu.help"),
       submenu: [
@@ -436,11 +466,61 @@ export function menuTemplate(
         separator,
         page("help.docs", "app_menu.docs"),
         page("help.shortcuts", "shortcuts.title", { accelerator: "?", shown: true }),
-        page("help.example_data", "app_menu.example_data"),
+        {
+          ...page("help.example_data", "app_menu.example_datasets", {
+            label: t("app_menu.example_datasets", "Example datasets"),
+          }),
+          submenu: EXAMPLE_DATASETS.map(({ id, title }) => ({
+            id: `help.example_data:${id}`,
+            label: t(`examples.${id}.title`, title),
+            enabled: enabled("help.example_data"),
+            click: () => {
+              actions.command({ id: "help.example_data", example: id });
+            },
+          })),
+        },
         separator,
         page("help.check_updates", "app_menu.check_updates"),
         ...(mac ? [] : [about]),
       ],
     },
   ];
+}
+
+/** One entry of the menu as the page draws it. */
+export interface PageMenuItem {
+  /** What the page sends back when it is picked (`menu:pick`); absent on a separator. */
+  id?: string;
+  type: "normal" | "separator" | "checkbox" | "radio";
+  label: string;
+  /** As shown to the user, e.g. "Ctrl+Shift+S". */
+  shortcut?: string;
+  enabled: boolean;
+  checked: boolean;
+  submenu?: PageMenuItem[];
+}
+
+const KEY_NAMES: Readonly<Record<string, string>> = { CmdOrCtrl: "Ctrl", Plus: "+", Delete: "Del" };
+
+/** The template as plain data for the page's menu bar (Windows, Linux). */
+export function pageMenu(template: readonly MenuItemConstructorOptions[]): PageMenuItem[] {
+  return template.map((item) => {
+    const { id, type, label = "", accelerator, submenu } = item;
+    return {
+      ...(id === undefined ? {} : { id }),
+      type: type === "separator" || type === "checkbox" || type === "radio" ? type : "normal",
+      label: label.replaceAll("&&", "&"),
+      ...(typeof accelerator === "string"
+        ? {
+            shortcut: accelerator
+              .split("+")
+              .map((key) => KEY_NAMES[key] ?? key)
+              .join("+"),
+          }
+        : {}),
+      enabled: item.enabled !== false,
+      checked: item.checked === true,
+      ...(Array.isArray(submenu) ? { submenu: pageMenu(submenu) } : {}),
+    };
+  });
 }

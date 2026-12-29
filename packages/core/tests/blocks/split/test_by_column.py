@@ -11,7 +11,7 @@ from vibechem_core.block import BLOCK_INPUT_REQUIREMENT_MISSING, BLOCK_PARAM_INV
 from vibechem_core.blocks.split import BLOCK_MISSING_VALUES
 from vibechem_core.blocks.split.by_column import ByColumnParams, SplitByColumn
 from vibechem_core.data import Axis, SpectralDataset
-from vibechem_core.errors import BlockInputError, ParamError
+from vibechem_core.errors import BlockInputError, ParamError, VibeChemWarning
 from vibechem_core.testing import assert_reference
 
 
@@ -77,10 +77,11 @@ def test_split_by_column_enforces_group_aware_constraint() -> None:
         )
     assert err.value.code == BLOCK_PARAM_INVALID
 
-    # group_aware = False allows the split and flags groups_respected = False
-    out = SplitByColumn().apply(
-        ds, parse_params(ByColumnParams, {"column": "split", "group_aware": False})
-    )
+    # group_aware = False allows the split, flags groups_respected = False and warns (R25)
+    with pytest.warns(VibeChemWarning, match="VALIDATION_GROUPS_IGNORED"):
+        out = SplitByColumn().apply(
+            ds, parse_params(ByColumnParams, {"column": "split", "group_aware": False})
+        )
     assert out["folds"].groups_respected is False
     assert out["test"].row_index.tolist() == [51, 53]
 

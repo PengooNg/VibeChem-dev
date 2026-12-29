@@ -14,6 +14,15 @@ interface GlyphProps {
   className?: string;
 }
 
+/** The glyph of a block in the tint of its class (UI_GUIDE.md §2.2). */
+export function BlockGlyph({ blockId, size }: { blockId: string; size: number }) {
+  return (
+    <span className="shrink-0" style={{ color: `var(--block-${GLYPHS[blockId]?.cls ?? "data"})` }}>
+      <Glyph name={blockId} size={size} />
+    </span>
+  );
+}
+
 /** Decorative: the block title or a tooltip carries the accessible name (UI_GUIDE.md §4.1). */
 export function Glyph({ name, size = 24, stroke = 1.5, className }: GlyphProps) {
   const known = GLYPHS[name];

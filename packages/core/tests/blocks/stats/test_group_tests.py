@@ -4,10 +4,11 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pytest
+from scipy import stats as sp_stats  # pyright: ignore[reportMissingTypeStubs]
 
 from vibechem_core.block import (
     BLOCK_INPUT_REQUIREMENT_MISSING,
@@ -993,3 +994,75 @@ def test_group_tests_errors_are_typed() -> None:
         )
     assert bad_factor_b.value.code == BLOCK_PARAM_INVALID
     assert bad_factor_b.value.params["param_id"] == "factor_b_column"
+
+
+def test_paired_test_matches_replicate_ids_not_the_row_order() -> None:
+    """Audit F01: sorting the table changed the statistic, with no warning."""
+    y = np.array([1.0, 2.0, 4.0, 7.0, 1.5, 3.5, 4.2, 9.0])
+    group = np.array(["before"] * 4 + ["after"] * 4)
+    ids = [f"r{i}" for i in (0, 1, 2, 3, 0, 1, 2, 3)]
+    expected: Any = cast(Any, sp_stats).ttest_rel(y[:4], y[4:])
+    for order in (np.arange(8), np.array([0, 1, 2, 3, 6, 4, 7, 5])):
+        data = make_dataset(
+            y=y[order], metadata={"when": group[order]}, group_ids=[ids[i] for i in order]
+        )
+        out = GroupTests().apply(
+            data, params(test="ttest_paired", group_by="metadata", group_column="when")
+        )
+        assert out["table"]["statistic"][0] == pytest.approx(expected.statistic, rel=1e-12)
+        assert out["table"]["p_value"][0] == pytest.approx(expected.pvalue, rel=1e-12)
+        assert out["results"].details["paired_by"] == "group_ids"
+
+
+def test_paired_test_without_usable_replicate_ids_pairs_by_row_order() -> None:
+    y = np.array([1.0, 2.0, 4.0, 7.0, 1.5, 3.5, 4.2, 9.0])
+    when = {"when": np.array(["before"] * 4 + ["after"] * 4)}
+    expected: Any = cast(Any, sp_stats).ttest_rel(y[:4], y[4:])
+    chosen = params(test="ttest_paired", group_by="metadata", group_column="when")
+    # none, repeated, not the same set, and an empty label, which names no replicate (audit R8)
+    for ids in (None, list("aabbccdd"), list("abcdabce"), ["a", "b", "c", "", "b", "a", "c", ""]):
+        out = GroupTests().apply(make_dataset(y=y, metadata=when, group_ids=ids), chosen)
+        assert out["table"]["p_value"][0] == pytest.approx(expected.pvalue, rel=1e-12)
+        assert out["results"].details["paired_by"] == "row_order"
+
+
+@pytest.mark.parametrize(
+    ("y", "groups", "extra"),
+    [
+        ([0.1] * 3, None, {"test": "ttest_1samp"}),
+        ([0.1] * 3 + [0.3] * 3, "aaabbb", {"test": "ttest_ind"}),
+        ([0.1] * 3 + [0.3] * 3, "aaabbb", {"test": "ttest_ind", "equal_var": True}),
+        ([0.13, 0.55, 0.97, 0.23, 0.65, 1.07], "aaabbb", {"test": "ttest_paired"}),
+        ([0.1] * 3 + [0.3] * 3 + [0.7] * 3, "aaabbbccc", {"test": "anova_oneway"}),
+    ],
+)
+def test_constant_values_are_refused_whatever_the_rounding(
+    y: list[float], groups: str | None, extra: dict[str, Any]
+) -> None:
+    """The mean of three 0.1 is not 0.1, so their SD is 1e-17, not 0: t was 1e16, p 1e-32."""
+    ds = make_dataset(
+        y=y,
+        metadata=None if groups is None else {"g": np.array(list(groups))},
+    )
+    by = {} if groups is None else {"group_by": "metadata", "group_column": "g"}
+    with pytest.raises(BlockInputError) as info:
+        GroupTests().apply(ds, params(target="y", **by, **extra))
+    assert info.value.code == BLOCK_STATS_INSUFFICIENT_SAMPLES
+    assert info.value.params["reason"] == "zero_variance"
+
+
+@pytest.mark.parametrize("scale", [1e-10, 1e-8, 1e6])
+def test_two_way_anova_does_not_depend_on_the_unit(scale: float) -> None:
+    """Band areas around 1e-8 were refused as constant."""
+    y = np.random.default_rng(0).normal(size=24)
+    metadata = {"a": np.repeat(["a", "b"], 12), "b": np.tile(np.repeat(["x", "y", "z"], 4), 2)}
+    p = params(
+        target="y", test="anova_twoway", group_by="metadata", group_column="a",
+        factor_b_by="metadata", factor_b_column="b",
+    )  # fmt: skip
+    plain, scaled = (
+        GroupTests().apply(make_dataset(y=y * s, metadata=metadata), p) for s in (1.0, scale)
+    )
+    for name, value in plain["results"].metrics.items():
+        if name.startswith(("f_", "p_")):
+            assert scaled["results"].metrics[name] == pytest.approx(value, rel=1e-9), name

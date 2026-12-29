@@ -8,6 +8,7 @@ import { tableToIPC, tableFromArrays } from "apache-arrow";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { usePipeline } from "@/state/pipeline";
+import { useExecution } from "@/state/execution";
 import { useProject } from "@/state/project";
 import { EMPTY_HUD, useRun } from "@/state/run";
 
@@ -106,6 +107,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  delete window.vibechem;
   usePipeline.setState({ meta: null, nodes: [], edges: [], groups: [], next: 1 });
   useProject.setState({ project: null, checked: null });
   useRun.setState({ nodes: {}, hud: EMPTY_HUD });
@@ -140,13 +142,15 @@ describe("Compare models, live", () => {
     twoCv();
     show();
     expect(
-      await screen.findByText("No model is clearly better than the others (p ≥ 0.10)."),
+      await screen.findByText(
+        "PLS regression has the lowest error, but the others may be just as good.",
+      ),
     ).toBeTruthy();
     const [, best, other] = screen.getAllByRole("row");
     expect(within(best as HTMLElement).getByText("1.250")).toBeTruthy();
     expect(within(other as HTMLElement).getByText("1.500")).toBeTruthy();
     expect(within(other as HTMLElement).getByText("0.400")).toBeTruthy();
-    expect(screen.queryByText("Different folds, not comparable")).toBeNull();
+    expect(screen.queryByText(/different folds/)).toBeNull();
     // Both folds of each model, and its total.
     expect(screen.getAllByRole("img", { name: /^2 fold errors/ })).toHaveLength(2);
   });
@@ -154,24 +158,46 @@ describe("Compare models, live", () => {
   it("shows the plot, more columns, hiding a row and the repeat guard", async () => {
     twoCv();
     show();
-    await screen.findByText("No model is clearly better than the others (p ≥ 0.10).");
+    await screen.findByText(
+      "PLS regression has the lowest error, but the others may be just as good.",
+    );
     fireEvent.click(screen.getByRole("checkbox", { name: "Plot PLS regression" }));
     expect(screen.getByText("Predicted against measured")).toBeTruthy();
-    fireEvent.click(screen.getByRole("checkbox", { name: "Components" }));
-    expect(screen.getByRole("button", { name: "Components" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: "LVs or components" }));
+    expect(screen.getByRole("button", { name: "LVs or components" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Hide Principal component regression" }));
     expect(screen.getAllByRole("row")).toHaveLength(2);
     fireEvent.click(screen.getByRole("button", { name: "Show hidden (1)" }));
     expect(screen.getAllByRole("row")).toHaveLength(3);
-    // Plain k-fold blocks cannot be repeated from here.
-    const repeat = screen.getByRole("button", { name: "Repeat 10 times" });
-    expect((repeat as HTMLButtonElement).disabled).toBe(true);
+    // k-fold blocks are converted to Repeated k-fold so the folds can be repeated from here.
+    const repeatBtn = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Repeat the folds 10 times",
+    });
+    expect(repeatBtn.disabled).toBe(false);
+    expect(repeatBtn.title).toContain("more reliable");
+  });
+
+  it("converts a k-fold block behind CV to Repeated k-fold when repeating", async () => {
+    twoCv();
+    useExecution.setState({ autoRun: false });
+    show();
+    await screen.findByText(
+      "PLS regression has the lowest error, but the others may be just as good.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Repeat the folds 10 times" }));
+    const folds = usePipeline.getState().nodes.find((n) => n.id === "folds");
+    expect(folds?.data.blockId).toBe("validate.repeated_kfold");
+    expect(folds?.data.params).toMatchObject({ repeats: 10 });
+    expect(folds?.data.blockVersion).toBeUndefined();
+    useExecution.setState({ autoRun: true });
   });
 
   it("copies and exports the rows on screen with the same trailing zeros", async () => {
     twoCv();
     show();
-    await screen.findByText("No model is clearly better than the others (p ≥ 0.10).");
+    await screen.findByText(
+      "PLS regression has the lowest error, but the others may be just as good.",
+    );
     let copied = "";
     Object.defineProperty(document, "execCommand", {
       configurable: true,
@@ -184,16 +210,34 @@ describe("Compare models, live", () => {
         return true;
       },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Copy TSV" }));
+    fireEvent.click(screen.getByRole("button", { name: "Copy table" }));
     expect(copied.split("\n")).toHaveLength(3);
     expect(copied).toContain("\t1.250\t");
     expect(copied).toContain("\t1.500\t0.400");
     const url = vi.fn(() => "blob:x");
     Object.assign(URL, { createObjectURL: url, revokeObjectURL: vi.fn() });
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-    fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save as CSV" }));
     expect(click).toHaveBeenCalled();
     expect(url).toHaveBeenCalled();
+  });
+
+  it("uses the Electron save dialog for CSV when it is available", async () => {
+    twoCv();
+    show();
+    await screen.findByText(
+      "PLS regression has the lowest error, but the others may be just as good.",
+    );
+    const saveFile = vi.fn().mockResolvedValue("C:/out/model_comparison.csv");
+    window.vibechem = { saveFile } as never;
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => undefined);
+    fireEvent.click(screen.getByRole("button", { name: "Save as CSV" }));
+    await waitFor(() => {
+      expect(saveFile).toHaveBeenCalledWith("Save as CSV", "model_comparison.csv", "csv");
+    });
+    expect(click).not.toHaveBeenCalled();
   });
 
   it("does not rank across Validation blocks, and wires the models into one", async () => {
@@ -210,11 +254,19 @@ describe("Compare models, live", () => {
     });
     useRun.setState({ nodes: done("val1", "val2") as never });
     show();
-    expect(screen.getByText("Different folds, not comparable")).toBeTruthy();
+    expect(screen.getByText(/different folds/)).toBeTruthy();
+    const first = await screen.findByRole("button", { name: "Validation 1" });
+    expect(screen.getByRole("button", { name: "Validation 2" })).toBeTruthy();
     await waitFor(() => {
-      expect(screen.getAllByRole("table")).toHaveLength(2);
+      expect(screen.getAllByRole("table")).toHaveLength(1);
     });
-    fireEvent.click(screen.getByRole("button", { name: "Wire into one Validation" }));
+    expect(screen.getByRole("button", { name: "PLS regression" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Validation 2" }));
+    await waitFor(() => {
+      expect(first.getAttribute("aria-pressed")).toBe("false");
+      expect(screen.getByRole("button", { name: "Principal component regression" })).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Connect all to one Validation block" }));
     const into = usePipeline.getState().edges.filter((e) => e.target === "val1");
     expect(into.map((e) => e.source)).toEqual(["pls", "pcr"]);
   });
@@ -231,12 +283,12 @@ describe("Compare models, live", () => {
     });
     useRun.setState({ nodes: done("val") as never });
     show();
-    const shown = await screen.findByRole("button", { name: "First model that passed" });
-    expect(screen.getByText(/numbers of only one model/)).toBeTruthy();
+    const shown = await screen.findByRole("button", { name: "First model that ran" });
+    expect(screen.getByText(/one model only/)).toBeTruthy();
     expect(within(shown.closest("tr") as HTMLElement).getByText("1.500")).toBeTruthy();
     const pls = screen.getByRole("button", { name: "PLS regression" }).closest("tr") as HTMLElement;
     expect(within(pls).queryByText("1.500")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Repeat 10 times" }));
+    fireEvent.click(screen.getByRole("button", { name: "Repeat the folds 10 times" }));
     const tests = usePipeline.getState().nodes.find((n) => n.id === "val")?.data.params?.["tests"];
     expect(tests).toContain("repeated_kfold");
   });
@@ -269,13 +321,11 @@ describe("Compare models, live", () => {
     });
     useRun.setState({ nodes: done("val") as never });
     show();
-    expect(
-      await screen.findByText("PLS regression is clearly better than the others (p < 0.10)."),
-    ).toBeTruthy();
+    expect(await screen.findByText("PLS regression is clearly the best.")).toBeTruthy();
     const pcr = screen.getByRole("button", { name: "Principal component regression" });
     expect(within(pcr.closest("tr") as HTMLElement).getByText("1.500")).toBeTruthy();
     expect(within(pcr.closest("tr") as HTMLElement).getByText("0.030")).toBeTruthy();
-    expect(screen.queryByText(/numbers of only one model/)).toBeNull();
+    expect(screen.queryByText(/one model only/)).toBeNull();
   });
 
   it("duplicates a lone model onto the same inputs", () => {
@@ -301,7 +351,9 @@ describe("Compare models, live", () => {
 
   it("says what to do on a canvas with nothing to compare", () => {
     show();
-    expect(screen.getByText("Wire models into a Validation block to compare them.")).toBeTruthy();
+    expect(
+      screen.getByText("Connect two or more models to one Validation block to compare them."),
+    ).toBeTruthy();
   });
 });
 
@@ -338,7 +390,7 @@ describe("CompareModelsView", () => {
     );
     return onSelectNode;
   };
-  const confirm = "Confirm the winner on a test set.";
+  const confirm = /Check it on a test set/;
 
   it("asks for a test set above five models without one", () => {
     view({ groups: [{ id: "g", rows: rows(6) }] });
@@ -355,6 +407,13 @@ describe("CompareModelsView", () => {
     expect(screen.getByRole("button", { name: /^Accuracy \(CV\)/ })).toBeTruthy();
     fireEvent.click(screen.getAllByRole("row")[2] as HTMLElement);
     expect(onSelectNode).toHaveBeenCalledWith("m1");
+  });
+
+  it("lists the ten best models first, and the others on request", () => {
+    view({ groups: [{ id: "g", rows: rows(13) }] });
+    expect(screen.getAllByRole("row")).toHaveLength(11);
+    fireEvent.click(screen.getByRole("button", { name: "Show 3 more" }));
+    expect(screen.getAllByRole("row")).toHaveLength(14);
   });
 
   it("sorts by a column header", () => {

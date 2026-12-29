@@ -56,12 +56,14 @@ describe("figureCharts", () => {
     expect(spec.categories).toEqual(["a"]);
     expect(Array.from(spec.extraLines?.[0]?.y ?? [])).toEqual([3.2, 3.2]);
     expect(spec.yLabel).toBe("protein (%)");
-    expect(spec.readouts[0]).toContain("outliers=1");
+    expect(spec.readouts[0]?.values).toContainEqual(["Outliers", "1"]);
   });
 
   it("counts no outliers for a violin, which does not list them", () => {
     const violin = { type: "violin", panel: 0, name: "a", ...stats, grid: [0, 1], density: [1, 2] };
-    expect(only(figure("violin", [violin])).readouts[0]).not.toContain("outliers");
+    const names = only(figure("violin", [violin])).readouts[0]?.values.map(([name]) => name);
+    expect(names).toContain("Median");
+    expect(names).not.toContain("Outliers");
   });
 
   it("gives each group of spectra one colour and breaks a line between two ranges", () => {
@@ -80,16 +82,16 @@ describe("figureCharts", () => {
       }),
     );
     expect(spec.lines?.map((line) => line.colour)).toEqual([0, 1]);
-    expect(spec.lines?.[0]?.label).toBe("a · s1");
+    expect(spec.lines?.[0]?.label).toBe("s1, a");
     expect(spec.lines?.[0]?.y[2]).toBeNaN();
     expect(spec.legend).toEqual(["a", "b"]);
     expect(spec.extraLines).toHaveLength(2);
     expect(spec.xDirection).toBe(-1);
     expect(spec.xLabel).toBe(t("plots.axis_nm"));
-    expect(composerPanel(spec, "p")?.series[0]).toMatchObject({
+    expect(composerPanel(spec, "p", t)?.series[0]).toMatchObject({
       x: [1100, 1110, 1500],
       y: [1, 2, 3],
-      label: "a · s1",
+      label: "s1, a",
     });
   });
 
@@ -112,9 +114,25 @@ describe("figureCharts", () => {
       { type: "points", panel: 0, name: "a", x: [1, 2], y: [1, 3], rows: [0, 1], labels: ["s1", "s2"] }, // prettier-ignore
     ];
     const spec = only(figure("scatter", series, { encodings: { identity_line: true } }));
-    expect(spec.readouts[1]).toContain("s2");
+    expect(spec.readouts[1]?.name).toBe("s2");
     expect(spec.extraLines).toHaveLength(1);
-    expect(composerPanel(spec, "p")).toMatchObject({ kind: "scatter" });
+    expect(composerPanel(spec, "p", t)).toMatchObject({ kind: "scatter" });
+  });
+
+  it("formats engine-generated column names on plot axes and legends", () => {
+    const series = [{ type: "points", panel: 0, name: "", x: [1], y: [2], rows: [0] }];
+    const spec = only(
+      figure("scatter", series, {
+        axis_labels: {
+          x: { text: "pc_1" },
+          y: { text: "y_pred_conc", unit: "%" },
+        },
+        encodings: { color_by: "area_baseline_-1e+09_1e+09", color_scale: true },
+      }),
+    );
+    expect(spec.xLabel).toBe("PC 1");
+    expect(spec.yLabel).toBe("conc, predicted (%)");
+    expect(spec.colour?.name).toBe("Area above baseline");
   });
 
   it("stands bars on zero", () => {
@@ -122,7 +140,15 @@ describe("figureCharts", () => {
     const spec = only(figure("bar", [bars]));
     expect(spec.yRange[0]).toBe(0);
     expect(spec.categories).toEqual(["a", "b"]);
-    expect(composerPanel(spec, "p")).toBeNull();
+    expect(composerPanel(spec, "p", t)).toBeNull();
+  });
+
+  it("names the error bar by what it is, and leaves out what a single bar has not", () => {
+    const bars = { type: "bars", panel: 0, name: "", x: ["a"], y: [5], error: [1], n: [3] };
+    const read = (error: string, more = {}) =>
+      only(figure("bar", [{ ...bars, ...more }], { encodings: { error } })).readouts[0]?.values;
+    expect(read("se")?.[1]?.[0]).toBe("Standard error");
+    expect(read("none", { error: null, n: null })).toEqual([["Value", "5.000"]]);
   });
 
   it("reads a density histogram back as counts", () => {
@@ -130,7 +156,7 @@ describe("figureCharts", () => {
       { type: "histogram", panel: 0, name: "", edges: [0, 2, 4], heights: [0.25, 0.25], n: 8 },
     ];
     const spec = only(figure("distribution", series, { encodings: { stat: "density" } }));
-    expect(spec.readouts[0]).toContain("n=4");
+    expect(spec.readouts[0]?.values).toContainEqual(["Samples", "4"]);
     expect(spec.yRange[0]).toBe(0);
   });
 
@@ -190,7 +216,7 @@ describe("a Figure output in the result viewer", () => {
     expect(summaryPayloads(data as never, t)).toEqual([{ kind: "figure", data }]);
     render(<ResultViewer payload={{ kind: "figure", data }} />);
     expect(await screen.findByRole("img")).toBeDefined();
-    expect(screen.getByText(/missing values/)).toBeDefined();
+    expect(screen.getByText(/value is missing/)).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: /Add to figure/ }));
     expect(useFigureComposer.getState().panels).toHaveLength(1);
   });
@@ -202,5 +228,72 @@ describe("a scatter of very many points", () => {
     const series = [{ type: "points", panel: 0, x, y: x, color: x }];
     const spec = only(figure("scatter", series, { encodings: { color_scale: true } }));
     expect(spec.colour).toMatchObject({ kind: "continuous", min: 0, max: 199_999 });
+  });
+});
+
+describe("composerPanel with many spectra", () => {
+  it("keeps all 60 spectra instead of silently truncating at 12", () => {
+    const x = [1100, 1200, 1300];
+    const y = Array.from({ length: 60 }, (_, i) => [i, i + 1, i + 2]);
+    const labels = Array.from({ length: 60 }, (_, i) => `s${String(i + 1)}`);
+    const spec = only(figure("spectra", [{ type: "lines", panel: 0, name: "", x, y, labels }]));
+    const panel = composerPanel(spec, "p60", t);
+    expect(panel?.series).toHaveLength(60);
+    expect(panel?.series[59]?.label).toBe("s60");
+  });
+
+  it("summarises spectra above the file limit as mean ± SD and says n", () => {
+    const x = [1100, 1200];
+    const y = Array.from({ length: 505 }, (_, i) => [i % 2 === 0 ? 1 : 3, i % 2 === 0 ? 2 : 4]);
+    const spec = only(figure("spectra", [{ type: "lines", panel: 0, name: "", x, y }]));
+    const panel = composerPanel(spec, "p505", t);
+    expect(panel?.series).toHaveLength(3);
+    // One name, so one colour and one line in the legend.
+    expect(panel?.series.map((item) => item.label)).toEqual(
+      Array.from({ length: 3 }, () => "Mean ± SD of 505 spectra"),
+    );
+    const [mean, upper, lower] = panel?.series.map((item) => item.y[0] ?? 0) ?? [];
+    expect(mean).toBeCloseTo(1009 / 505, 10);
+    // The SD of the sample (n − 1), as everywhere in the app.
+    expect((upper ?? 0) - (mean ?? 0)).toBeCloseTo(Math.sqrt((253 * 252 * 4) / 505 / 504), 10);
+    expect((mean ?? 0) - (lower ?? 0)).toBeCloseTo((upper ?? 0) - (mean ?? 0), 10);
+  });
+
+  const inGroups = (each: number) => {
+    const y = Array.from({ length: each }, () => [1, 2]);
+    const series = ["A", "B"].map((name) => ({
+      type: "lines",
+      panel: 0,
+      name,
+      x: [1100, 1200],
+      y,
+      labels: y.map((_, i) => `${name}${String(i)}`),
+    }));
+    return only(figure("spectra", series));
+  };
+
+  it("names many spectra by their group, and few by their sample", () => {
+    const names = (each: number) => [
+      ...new Set(composerPanel(inGroups(each), "p", t)?.series.map((item) => item.label)),
+    ];
+    expect(names(10)).toEqual(["A", "B"]);
+    expect(names(2)).toEqual(["A0, A", "A1, A", "B0, B", "B1, B"]);
+  });
+
+  it("summarises each group by itself", () => {
+    const panel = composerPanel(inGroups(300), "p", t);
+    expect(panel?.series.map((item) => item.label)).toEqual([
+      ...Array.from({ length: 3 }, () => "A, Mean ± SD of 300 spectra"),
+      ...Array.from({ length: 3 }, () => "B, Mean ± SD of 300 spectra"),
+    ]);
+  });
+
+  it("leaves out a spectrum without any value, which no file can hold", () => {
+    const y = [
+      [1, 2],
+      [null, null],
+    ];
+    const spec = only(figure("spectra", [{ type: "lines", panel: 0, name: "", x: [1, 2], y }]));
+    expect(composerPanel(spec, "p", t)?.series).toHaveLength(1);
   });
 });

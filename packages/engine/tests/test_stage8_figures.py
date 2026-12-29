@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import io
 import re
+import warnings
 import xml.etree.ElementTree as ET
 from typing import Any
 
@@ -19,7 +20,6 @@ from vibechem_engine.figures import (
     TEMPLATE_WIDTHS,
     FigureSpec,
     journal_presets,
-    recommended_formats,
     render_figure,
 )
 
@@ -169,11 +169,6 @@ def test_height_above_the_journal_maximum_warns() -> None:
     assert render_figure(fits, "svg")[1].warnings == []
 
 
-def test_recommended_formats() -> None:
-    assert recommended_formats("vector") == ("pdf", "svg")
-    assert recommended_formats("raster") == ("tiff", "png")
-
-
 def test_grid_rows_and_columns() -> None:
     panels = [_panel() for _ in range(3)]
     resolved = _spec(panels=panels, rows=3, columns=2).resolved()
@@ -240,8 +235,81 @@ def test_shared_legend_lists_each_label_once_in_one_colour(
     assert second[1].get_color() not in {line.get_color() for line in first}
 
 
+def test_a_line_without_a_name_is_not_drawn_like_a_named_group(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fig = _drawn(monkeypatch, _spec(panels=[_panel(None, "A", "A", "B")]))
+    unnamed, first, second, other = (line.get_color() for line in fig.axes[0].get_lines())
+    assert first == second
+    assert len({unnamed, first, other}) == 3
+
+
+def test_names_that_do_not_repeat_leave_every_line_its_own_colour(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fig = _drawn(monkeypatch, _spec(panels=[_panel(None, "A", None)]))
+    assert len({line.get_color() for line in fig.axes[0].get_lines()}) == 3
+
+
+def test_too_many_names_for_one_legend_keep_the_legend_of_each_panel(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    names = [f"s{i}" for i in range(14)]
+    fig = _drawn(
+        monkeypatch,
+        _spec(
+            panels=[_panel(*names[:7]), _panel(*names[7:])], template="double", shared_legend=True
+        ),
+    )
+    assert fig.legends == []
+    legends = [ax.get_legend() for ax in fig.axes]
+    assert [[t.get_text() for t in x.get_texts()] for x in legends if x] == [names[:7], names[7:]]
+
+
+@pytest.mark.parametrize(("panels", "entries"), [(1, 12), (4, 6)])
+def test_a_legend_with_long_names_stays_on_the_page(
+    monkeypatch: pytest.MonkeyPatch, panels: int, entries: int
+) -> None:
+    names = [f"Sample lot 2026, Acacia honey from the north, {i}" for i in range(12)]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")  # matplotlib warns when nothing is left for the plot
+        fig = _drawn(monkeypatch, _spec(panels=[_panel(*names)] * panels))
+    page = fig.bbox
+    for ax in fig.axes:
+        legend = ax.get_legend()
+        assert legend is not None
+        shown = [text.get_text() for text in legend.get_texts()]
+        assert len(set(shown)) == entries  # cut in the middle: the ends tell them apart
+        assert (shown[-1] == "…") == (entries < 12)  # small panels have no room for all
+        for box in (legend.get_window_extent(), ax.xaxis.label.get_window_extent()):
+            assert box.x1 <= page.x1 + 1
+            assert box.y0 >= page.y0 - 1
+        assert ax.get_window_extent().width > 0.25 * page.width / min(panels, 2)
+
+
 def test_combined_figure_renders_in_every_format() -> None:
     panels = [_panel("a"), _panel("b", kind="scatter"), _panel("a")]
     spec = _spec(panels=panels, share_x=True, share_y=True, shared_legend=True, dpi=72)
     for fmt in ("svg", "pdf", "eps", "png", "tiff"):
         assert render_figure(spec, fmt)[0]
+
+
+def test_colours_are_used_in_order_and_checked() -> None:
+    series = [{"x": [0.0, 1.0], "y": [0.0, float(i)]} for i in range(3)]
+    options = {"panels": [{"kind": "line", "series": series}], "colours": ["#123456", "#abcdef"]}
+    data = render_figure(FigureSpec.model_validate(options), "svg")[0].decode()
+    assert data.count("stroke: #123456") == 2  # the third series starts again
+    assert data.count("stroke: #abcdef") == 1
+    for bad in ([], ["red"], ["#12345"], ["#123456"] * 13):
+        with pytest.raises(ValidationError):
+            FigureSpec.model_validate({**options, "colours": bad})
+
+
+def test_text_the_main_font_lacks_is_drawn_with_an_installed_font() -> None:
+    if not figures._cjk_fonts():  # pyright: ignore[reportPrivateUsage]
+        pytest.skip("no Japanese or Chinese font on this computer")
+    panel = {"kind": "line", "title": "水分", "series": [{"x": [0.0, 1.0], "y": [0.0, 1.0]}]}
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")  # matplotlib warns about a missing glyph
+        for fmt in ("svg", "pdf", "png"):
+            assert render_figure(FigureSpec.model_validate({"panels": [panel]}), fmt)[0]

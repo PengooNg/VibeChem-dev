@@ -121,7 +121,15 @@ def sample_system_usage() -> dict[str, Any]:
 
 
 def _put(queue: asyncio.Queue[dict[str, Any]], envelope: dict[str, Any]) -> None:
-    with contextlib.suppress(asyncio.QueueFull):  # at-most-once: the client sees the seq gap
+    if queue.full():
+        with contextlib.suppress(asyncio.QueueEmpty):
+            dropped = queue.get_nowait()
+            logger.warning(
+                "event queue full; dropped seq %s (%s)",
+                dropped.get("seq"),
+                dropped.get("type"),
+            )
+    with contextlib.suppress(asyncio.QueueFull):
         queue.put_nowait(envelope)
 
 

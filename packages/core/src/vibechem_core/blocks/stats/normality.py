@@ -82,7 +82,7 @@ class NormalityParams:
 
 class NormalityTest(Block):
     block_id = "stats.normality"
-    version = "1.0.0"
+    version = "1.0.1"
     icon = "glyph-stats-normality"
     references = ("virtanen2020scipy",)
     fitted = False

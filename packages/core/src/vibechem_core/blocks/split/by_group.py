@@ -90,6 +90,7 @@ class _GroupSize:
 class SplitByGroup(Block):
     block_id = "split.by_group"
     version = "1.1.0"
+    results_version = "1.0.0"  # 1.1.0 added combined groups
     icon = "glyph-split-group"
     references = ("esbensen2010validation",)
     fitted = False

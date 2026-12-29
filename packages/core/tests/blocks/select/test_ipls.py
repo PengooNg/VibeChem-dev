@@ -183,3 +183,31 @@ def test_block_metadata() -> None:
         "n_intervals",
         "direction",
     ]
+
+
+@pytest.mark.parametrize("direction", ["forward", "backward"])
+def test_a_flat_interval_is_scored_but_never_chosen(direction: str) -> None:
+    """Audit F32: one interval of zeros stopped the block with a message on n_components."""
+    rng = np.random.default_rng(0)
+    X = rng.normal(size=(30, 40))
+    X[:, 8:16] = 0.0
+    noise = rng.normal(size=30)  # nothing to find: the mean alone may be the best model
+    for y in (X[:, 20:24].sum(axis=1), noise):
+        ds = SpectralDataset(
+            X, Axis(np.arange(40.0), "nm"), signal_unit="absorbance",
+            sample_ids=[f"s{i}" for i in range(30)], row_index=np.arange(30), source_id="t",
+            y=y[:, None], y_columns=["c"], y_units=["u"],
+        )  # fmt: skip
+        params = parse_params(IPLSParams, {"n_intervals": 5, "direction": direction})
+        state = IPLS().fit(ds, params)
+        keep = state.arrays["keep"]
+        assert keep.size
+        assert not set(keep.tolist()) & set(range(8, 16))
+        assert np.isfinite(state.arrays["score"]).all()
+    flat = SpectralDataset(
+        np.ones((30, 40)), ds.axis, signal_unit="absorbance", sample_ids=ds.sample_ids,
+        row_index=ds.row_index, source_id="t", y=ds.y, y_columns=["c"], y_units=["u"],
+    )  # fmt: skip
+    with pytest.raises(ParamError) as info:
+        IPLS().fit(flat, params)
+    assert info.value.params["constraint"] == "rank(X) >= 1"

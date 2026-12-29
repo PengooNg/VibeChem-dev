@@ -15,6 +15,7 @@ from typing import Any
 
 import matplotlib as mpl
 import pytest
+from matplotlib.figure import Figure
 from PIL import Image
 from pydantic import ValidationError
 
@@ -291,7 +292,7 @@ def test_rendering_leaves_global_rc_params_unchanged() -> None:
         ({"panels": [_panel() for _ in range(13)]}, "at most 12 items"),
         ({"bogus": 1}, "Extra inputs are not permitted"),
         ({"panels": [_panel(series=[])]}, "at least 1 item"),
-        ({"panels": [_panel(series=[{"x": [0.0], "y": [0.0]}] * 13)]}, "at most 12 items"),
+        ({"panels": [_panel(series=[{"x": [0.0], "y": [0.0]}] * 501)]}, "at most 500 items"),
     ],
 )
 def test_figure_spec_validation_errors(changes: dict[str, Any], match: str) -> None:
@@ -391,3 +392,45 @@ def test_write_figure_removes_the_temp_file_when_the_replace_fails(tmp_path: Pat
     with pytest.raises((IsADirectoryError, PermissionError)):
         write_figure(_spec(), "png", out)
     assert [p.name for p in tmp_path.iterdir()] == ["target.png"]
+
+
+def test_many_spectra_all_draw_and_legend_is_only_up_to_12_outside_data(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """U7 item 4(a): >12 spectra all render; legend only up to 12 distinct names, placed outside."""
+    captured: list[tuple[int, list[str] | None, float | None]] = []
+
+    real_savefig: Any = Figure.savefig  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+
+    def spy(self: Any, *args: Any, **kwargs: Any) -> Any:
+        ax = self.axes[0]
+        legend = ax.get_legend()
+        texts = None if legend is None else [t.get_text() for t in legend.get_texts()]
+        x0 = (
+            None
+            if legend is None
+            else float(legend.get_bbox_to_anchor().transformed(ax.transAxes.inverted()).x0)
+        )
+        captured.append((len(ax.get_lines()), texts, x0))
+        return real_savefig(self, *args, **kwargs)
+
+    monkeypatch.setattr(Figure, "savefig", spy)
+
+    # 60 individually named spectra: all 60 lines drawn, legend omitted (>12 distinct labels)
+    sixty = [{"x": [0.0, 1.0], "y": [float(i), float(i + 1)], "label": f"s{i}"} for i in range(60)]
+    spec60 = _spec(panels=[_panel(series=sixty)], dpi=72)
+    data, _ = render_figure(spec60, "svg")
+    assert data
+    assert captured[-1] == (60, None, None)
+
+    # 30 spectra in 3 groups: all 30 lines drawn, legend has 3 deduplicated entries outside data
+    grouped = [
+        {"x": [0.0, 1.0], "y": [float(i), float(i + 1)], "label": f"G{i % 3}"} for i in range(30)
+    ]
+    spec30 = _spec(panels=[_panel(series=grouped)], dpi=72)
+    render_figure(spec30, "svg")
+    n_lines, texts, x0 = captured[-1]
+    assert n_lines == 30
+    assert texts == ["G0", "G1", "G2"]
+    assert x0 is not None
+    assert x0 >= 1.0

@@ -9,7 +9,8 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { BlockWidget, type BlockWidgetProps, type Zoom } from "@/canvas/BlockWidget";
+import { BlockWidget, type BlockWidgetProps } from "@/canvas/BlockWidget";
+import type { Zoom } from "@/canvas/cardLook";
 import { PortShape, type PortType } from "@/canvas/PortShape";
 import { LANGUAGES, type Language, setLanguage } from "@/i18n";
 import { THEMES } from "@/settings/theme";

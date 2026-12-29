@@ -32,13 +32,11 @@ const shiftScaleLearn: LearnContent = {
     {
       paramId: "offset",
       labelKey: "blocks.preprocess.shift_scale.params.offset",
-      defaultText: "0",
       effectKey: "blocks.preprocess.shift_scale.param_offset_effect",
     },
     {
       paramId: "scale",
       labelKey: "blocks.preprocess.shift_scale.params.scale",
-      defaultText: "1",
       effectKey: "blocks.preprocess.shift_scale.param_scale_effect",
     },
   ],

@@ -1,23 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// app/renderer/src/plots/PlotsTab.tsx — bottom-drawer exploration plots for the one selected node.
-// Every view reads stored engine results; no example or renderer-generated scientific data is used.
+// app/renderer/src/plots/PlotsTab.tsx — the charts of one block's stored results: a button per chart, the
+// chart that says most open. Charts of any table are the plot blocks' work.
 import { useQuery } from "@tanstack/react-query";
-import { useId, useState, type ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
   decodeArrowTable,
+  type DecodedTable,
   decodePredictions,
   decodeRocCurves,
   getEngineConnection,
+  type Predictions,
   request,
   requestArrow,
-  type DecodedTable,
-  type Predictions,
   type RocCurves,
 } from "@/api/client";
+import { errorText } from "@/api/errorText";
 import { useNodeOutputs } from "@/inspector/useNodeOutputs";
-import { usePipeline } from "@/state/pipeline";
+import { popoutTarget, requestAddFigurePanel, requestOpenFigureComposer } from "@/panel/popoutLink";
+import { dispatchCommand } from "@/state/commands";
+import type { PipelineNode } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 import { Button } from "@/ui/Button";
 
@@ -34,11 +37,10 @@ import {
 } from "./diagnosticSpec";
 import { ExplorationChart } from "./ExplorationChart";
 import type { ExplorationChartSpec } from "./explorationCharts";
-import { groupingColumns, numericColumns, type PlotKind } from "./explorationData";
+import { numericColumns, type PlotKind } from "./explorationData";
 import {
+  correlationMatrix,
   correlationSpectrumSpec,
-  generalChartSpec,
-  generalHeatmap,
   hierarchicalDendrogram,
   pcaBiplotSpec,
   pcaLoadingsSpec,
@@ -50,10 +52,12 @@ import { MAX_FIGURE_PANELS, specToFigurePanel, useFigureComposer } from "./figur
 import { HeatmapCanvas } from "./HeatmapCanvas";
 import {
   availablePlotKinds,
+  type ExplorationOutput,
   isTableOutput,
   outputPort,
-  type ExplorationOutput,
 } from "./plotAvailability";
+import { ChartToggle } from "./PlotButtons";
+import { OptionSelect } from "./PlotOptions";
 
 const RESULT = "/api/v1/projects/{project_id}/results/{result_key}" as const;
 const DATA = "/api/v1/projects/{project_id}/results/{result_key}/data" as const;
@@ -65,168 +69,125 @@ let panelSerial = 0;
 type InfluenceMode = "leverage_residual" | "t2_q";
 type SpectraSeries = "coefficients" | "vip" | "loadings";
 
-/** Views that read their own diagnostic summaries or tables, not the general output table (T6.10b). */
-function isDiagnosticKind(kind: PlotKind | undefined): boolean {
-  return (
-    kind === "cv_curve" ||
-    kind === "influence" ||
-    kind === "model_spectra" ||
-    kind === "confusion_matrix" ||
-    kind === "roc_curve" ||
-    kind === "permutation" ||
-    kind === "selection_stability"
-  );
-}
-
 /** The spectral axis unit of an upstream output, for selection-stability labels; `""` when unknown. */
 function upstreamAxisUnit(outputs: readonly ExplorationOutput[]): string {
-  for (const output of outputs) {
-    const summary = output.summary;
-    if ("axis" in summary) return summary.axis.unit;
-  }
+  for (const { summary } of outputs) if ("axis" in summary) return summary.axis.unit;
   return "";
 }
 
-function Hint({ text }: { text: string }) {
-  return (
-    <p className="text-muted-foreground flex min-h-36 items-center justify-center p-4 text-center text-xs">
-      {text}
-    </p>
-  );
-}
+const upTo = (count: number) => Array.from({ length: count }, (_, i) => i + 1);
 
-function SelectField({
-  label,
-  value,
-  onChange,
-  children,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  children: ReactNode;
-}) {
-  const id = useId();
+function AddToFigure({ spec }: { spec: ExplorationChartSpec }) {
+  const { t } = useTranslation();
+  const count = useFigureComposer((state) => state.panels.length);
   return (
-    <label
-      htmlFor={id}
-      className="text-muted-foreground flex min-w-32 flex-1 items-center gap-1.5 text-xs"
-    >
-      <span className="shrink-0">{label}</span>
-      <select
-        id={id}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className="bg-surface-2 text-foreground focus-visible:outline-focus min-h-8 min-w-0 flex-1 cursor-default rounded-md border px-2 text-xs focus-visible:outline-2 focus-visible:outline-offset-2"
+    <div className="flex flex-wrap items-center gap-2">
+      <Button
+        className="self-start text-xs"
+        disabled={count >= MAX_FIGURE_PANELS}
+        onClick={() => {
+          const panel = specToFigurePanel(spec, `panel-${String(panelSerial++)}`);
+          if (panel !== null) requestAddFigurePanel(panel);
+        }}
       >
-        {children}
-      </select>
-    </label>
+        {t("plots.exploration.add_to_figure")}
+        {count > 0 && (
+          <span
+            aria-hidden
+            className="bg-primary text-primary-foreground rounded-full px-1.5 text-[0.6875rem] leading-4 tabular-nums"
+          >
+            {count}
+          </span>
+        )}
+      </Button>
+      {count >= 1 && (
+        <Button
+          className="self-start text-xs"
+          onClick={() => {
+            if (popoutTarget(window.location.search) !== null) requestOpenFigureComposer();
+            else dispatchCommand("file.export_figure");
+          }}
+        >
+          {t("plots.figure.open", { defaultValue: "Open figure composer" })}
+        </Button>
+      )}
+    </div>
   );
 }
 
-function Workspace({
-  nodeId,
-  blockId,
+/** One chart with the choices it has for these data; `mode` is the setting of a Correlation block. */
+function Chart({
+  kind,
   mode,
-  onlyKinds,
+  outputs,
 }: {
-  nodeId: string;
-  blockId: string;
+  kind: PlotKind;
   mode: unknown;
-  onlyKinds?: ReadonlySet<PlotKind>;
+  outputs: readonly ExplorationOutput[];
 }) {
   const { t } = useTranslation();
   const projectId = useProject((state) => state.project?.project_id);
-  const { list: outputs } = useNodeOutputs(nodeId);
-  const allAvailable = availablePlotKinds(blockId, mode, outputs);
-  const available =
-    onlyKinds !== undefined ? allAvailable.filter((k) => onlyKinds.has(k)) : allAvailable;
-  const [kindChoice, setKindChoice] = useState<PlotKind | null>(null);
-  const kind = kindChoice !== null && available.includes(kindChoice) ? kindChoice : available[0];
-  const [xChoice, setXChoice] = useState<string | null>(null);
-  const [yChoice, setYChoice] = useState<string | null>(null);
-  const [groupChoice, setGroupChoice] = useState<string | null | undefined>(undefined);
-  const [colourChoice, setColourChoice] = useState<string | null>(null);
-  const [pcXChoice, setPcXChoice] = useState<number | null>(null);
-  const [pcYChoice, setPcYChoice] = useState<number | null>(null);
-  const [influenceModeChoice, setInfluenceModeChoice] = useState<InfluenceMode | null>(null);
-  const [influenceYChoice, setInfluenceYChoice] = useState<string | null>(null);
-  const [spectraSeriesChoice, setSpectraSeriesChoice] = useState<SpectraSeries | null>(null);
-  const [seriesChoice, setSeriesChoice] = useState<string | null>(null);
+  const [pcXChoice, setPcX] = useState(1);
+  const [pcYChoice, setPcY] = useState(2);
+  const [modeChoice, setMode] = useState<InfluenceMode | null>(null);
+  const [yChoice, setY] = useState<string | null>(null);
+  const [seriesChoice, setSeries] = useState<SpectraSeries | null>(null);
+  const [componentChoice, setComponent] = useState(1);
 
-  const tables = outputs.filter(isTableOutput);
-  const scores = outputPort(outputs, "scores") ?? tables[0];
+  const scores = outputPort(outputs, "scores") ?? outputs.find(isTableOutput);
   const model =
     outputPort(outputs, "model") ?? outputs.find((output) => output.port_type === "Model");
   const clusters = outputPort(outputs, "clusters");
-  const dendrogram = outputPort(outputs, "dendrogram");
-  const general =
-    blockId === "explore.pca" ? scores : blockId === "explore.hierarchical" ? clusters : tables[0];
-  const resultsOut = outputs.find((output) => output.port_type === "Results");
-  const resultsSummary =
-    resultsOut !== undefined && "metrics" in resultsOut.summary ? resultsOut.summary : null;
-  const spectraMeta =
-    model !== undefined && "model_spectra" in model.summary
-      ? (model.summary.model_spectra ?? null)
-      : null;
-  const mainOutput =
-    kind === "dendrogram"
-      ? dendrogram
-      : kind === "pca_loadings" || kind === "pca_variance"
-        ? undefined
-        : isDiagnosticKind(kind)
-          ? undefined
-          : kind === "correlation_spectrum" || kind === "correlation_matrix"
-            ? tables[0]
-            : blockId === "explore.pca" && (kind === "pca_scores" || kind === "pca_biplot")
-              ? scores
-              : general;
-  const needsLoadings = kind === "pca_loadings" || kind === "pca_biplot";
-  const needsProjection =
+  const results = outputs.find((output) => output.port_type === "Results");
+  const summary =
+    results !== undefined && "metrics" in results.summary ? results.summary : undefined;
+  const state = model !== undefined && "producer" in model.summary ? model.summary : undefined;
+  const spectra = state?.model_spectra ?? undefined;
+
+  const pca =
     kind === "pca_scores" ||
     kind === "pca_loadings" ||
     kind === "pca_biplot" ||
     kind === "pca_variance";
-  const needsClusters = kind === "dendrogram";
-  const needsInfluence = kind === "influence" && resultsOut !== undefined;
-  const needsRoc = kind === "roc_curve" && resultsOut !== undefined;
-  const needsModelSpectra = kind === "model_spectra" && spectraMeta != null;
+  const main =
+    kind === "dendrogram"
+      ? outputPort(outputs, "dendrogram")
+      : kind === "pca_scores" || kind === "pca_biplot"
+        ? scores
+        : kind === "correlation_spectrum" || kind === "correlation_matrix"
+          ? outputs.find(isTableOutput)
+          : undefined;
 
-  const main = useQuery({
-    queryKey: ["exploration-table", projectId, mainOutput?.result_key],
-    enabled: projectId !== undefined && mainOutput !== undefined,
+  /** A table of a stored result; asked for only by the chart that draws it. */
+  const tableOf = (
+    output: ExplorationOutput | undefined,
+    wanted: boolean,
+    table?: "loadings" | "model_spectra",
+  ) => ({
+    queryKey: ["exploration-table", projectId, output?.result_key, table],
+    enabled: wanted && projectId !== undefined && output !== undefined,
     queryFn: async (): Promise<DecodedTable> =>
       decodeArrowTable(
         await requestArrow(await getEngineConnection(), "get", DATA, {
-          path: { project_id: projectId ?? "", result_key: mainOutput?.result_key ?? "" },
+          path: { project_id: projectId ?? "", result_key: output?.result_key ?? "" },
+          ...(table === undefined ? {} : { query: { table } }),
         }),
       ),
   });
-  const loadings = useQuery({
-    queryKey: ["exploration-loadings", projectId, model?.result_key],
-    enabled: needsLoadings && projectId !== undefined && model !== undefined,
-    queryFn: async (): Promise<DecodedTable> =>
-      decodeArrowTable(
-        await requestArrow(await getEngineConnection(), "get", DATA, {
-          path: { project_id: projectId ?? "", result_key: model?.result_key ?? "" },
-          query: { table: "loadings" },
-        }),
-      ),
-  });
-  const clusterTable = useQuery({
-    queryKey: ["exploration-clusters", projectId, clusters?.result_key],
-    enabled: needsClusters && projectId !== undefined && clusters !== undefined,
-    queryFn: async (): Promise<DecodedTable> =>
-      decodeArrowTable(
-        await requestArrow(await getEngineConnection(), "get", DATA, {
-          path: { project_id: projectId ?? "", result_key: clusters?.result_key ?? "" },
-        }),
-      ),
-  });
-  const projectionResult = useQuery({
+  const previewOf = async (view: "scatter" | "curve") =>
+    requestArrow(await getEngineConnection(), "get", PREVIEW, {
+      path: { project_id: projectId ?? "", result_key: results?.result_key ?? "" },
+      query: { view },
+    });
+  const table = useQuery(tableOf(main, true));
+  const loadings = useQuery(
+    tableOf(model, kind === "pca_loadings" || kind === "pca_biplot", "loadings"),
+  );
+  const clusterTable = useQuery(tableOf(clusters, kind === "dendrogram"));
+  const modelTable = useQuery(tableOf(model, kind === "model_spectra", "model_spectra"));
+  const projection = useQuery({
     queryKey: ["exploration-projection", projectId, model?.result_key],
-    enabled: needsProjection && projectId !== undefined && model !== undefined,
+    enabled: pca && projectId !== undefined && model !== undefined,
     queryFn: async (): Promise<Projection | null> => {
       const result = await request(await getEngineConnection(), "get", RESULT, {
         path: { project_id: projectId ?? "", result_key: model?.result_key ?? "" },
@@ -234,487 +195,195 @@ function Workspace({
       return "projection" in result.content ? (result.content.projection ?? null) : null;
     },
   });
-  // T6.10b diagnostics: the scatter preview shares the Inspector's cache; the rest are cheap reads.
-  const influencePredictions = useQuery({
-    queryKey: ["preview-scatter", projectId, resultsOut?.result_key],
-    enabled: needsInfluence && projectId !== undefined,
-    queryFn: async (): Promise<Predictions> =>
-      decodePredictions(
-        await requestArrow(await getEngineConnection(), "get", PREVIEW, {
-          path: { project_id: projectId ?? "", result_key: resultsOut?.result_key ?? "" },
-          query: { view: "scatter" },
-        }),
-      ),
+  // The scatter preview shares its cache with the predicted-against-measured plot.
+  const predictions = useQuery({
+    queryKey: ["preview-scatter", projectId, results?.result_key],
+    enabled: kind === "influence" && projectId !== undefined,
+    queryFn: async (): Promise<Predictions> => decodePredictions(await previewOf("scatter")),
   });
-  const rocCurves = useQuery({
-    queryKey: ["preview-curve", projectId, resultsOut?.result_key],
-    enabled: needsRoc && projectId !== undefined,
-    queryFn: async (): Promise<RocCurves> =>
-      decodeRocCurves(
-        await requestArrow(await getEngineConnection(), "get", PREVIEW, {
-          path: { project_id: projectId ?? "", result_key: resultsOut?.result_key ?? "" },
-          query: { view: "curve" },
-        }),
-      ),
+  const roc = useQuery({
+    queryKey: ["preview-curve", projectId, results?.result_key],
+    enabled: kind === "roc_curve" && projectId !== undefined,
+    queryFn: async (): Promise<RocCurves> => decodeRocCurves(await previewOf("curve")),
   });
-  const modelSpectra = useQuery({
-    queryKey: ["exploration-model-spectra", projectId, model?.result_key],
-    enabled: needsModelSpectra && projectId !== undefined && model !== undefined,
-    queryFn: async (): Promise<DecodedTable> =>
-      decodeArrowTable(
-        await requestArrow(await getEngineConnection(), "get", DATA, {
-          path: { project_id: projectId ?? "", result_key: model?.result_key ?? "" },
-          query: { table: "model_spectra" },
-        }),
-      ),
-  });
-  const figurePanels = useFigureComposer((state) => state.panels.length);
 
-  if (available.length === 0 || kind === undefined)
-    return onlyKinds !== undefined ? null : <Hint text={t("plots.exploration.no_outputs")} />;
-
-  const table = main.data;
-  const numeric = table === undefined ? [] : numericColumns(table);
-  const groups = table === undefined ? [] : groupingColumns(table);
-  const x =
-    xChoice !== null && numeric.some((col) => col.name === xChoice)
-      ? xChoice
-      : (numeric[0]?.name ?? "");
-  const y =
-    kind === "bar" && yChoice === ""
-      ? ""
-      : yChoice !== null && numeric.some((col) => col.name === yChoice)
-        ? yChoice
-        : (numeric[1]?.name ?? numeric[0]?.name ?? "");
-  const group = groupChoice === undefined ? (groups[0]?.name ?? null) : groupChoice;
-  const pcCount = Math.max(
-    projectionResult.data?.n_components ?? 0,
-    numeric.filter((col) => /^pc_\d+$/.test(col.name)).length,
-  );
-  const pcX = pcXChoice !== null && pcXChoice < pcCount ? pcXChoice : 0;
-  const pcY =
-    pcYChoice !== null && pcYChoice < pcCount ? pcYChoice : Math.min(1, Math.max(0, pcCount - 1));
-  const unitFor = (name: string): string => {
-    const summary = general?.summary;
-    if (summary !== undefined && "columns" in summary) {
-      return summary.columns.find((col) => col.name === name)?.unit ?? "";
-    }
-    return "";
-  };
-
-  // T6.10b diagnostic controls (all validated against the fetched data before use).
-  const axisUnit = upstreamAxisUnit(outputs);
-  const predColumns = influencePredictions.data?.columns ?? [];
-  const influenceMode: InfluenceMode = influenceModeChoice ?? "leverage_residual";
-  const influenceY =
-    influenceYChoice !== null && predColumns.some((col) => col.name === influenceYChoice)
-      ? influenceYChoice
-      : (predColumns[0]?.name ?? "");
-  const seriesOptions: SpectraSeries[] = [];
-  if (spectraMeta?.has_coefficients === true) seriesOptions.push("coefficients");
-  if (spectraMeta?.has_vip === true) seriesOptions.push("vip");
-  if (spectraMeta?.has_loadings === true) seriesOptions.push("loadings");
-  const spectraSeries: SpectraSeries =
-    spectraSeriesChoice !== null && seriesOptions.includes(spectraSeriesChoice)
-      ? spectraSeriesChoice
-      : (seriesOptions[0] ?? "coefficients");
-  const yColumns = spectraMeta?.y_columns ?? [];
-  const coefY =
-    seriesChoice !== null && yColumns.includes(seriesChoice) ? seriesChoice : (yColumns[0] ?? "");
-  const nComponents = spectraMeta?.n_components ?? 0;
-  const chosenComponent = seriesChoice === null ? Number.NaN : Number(seriesChoice);
-  const loadingComponent =
-    Number.isInteger(chosenComponent) && chosenComponent >= 1 && chosenComponent <= nComponents
-      ? chosenComponent
-      : 1;
-
-  const loading =
-    (mainOutput !== undefined && main.isPending) ||
-    (needsLoadings && loadings.isPending) ||
-    (needsClusters && clusterTable.isPending) ||
-    (needsProjection && projectionResult.isPending) ||
-    (needsInfluence && influencePredictions.isPending) ||
-    (needsRoc && rocCurves.isPending) ||
-    (needsModelSpectra && modelSpectra.isPending);
-  const failed =
-    (mainOutput !== undefined && main.isError) ||
-    (needsLoadings && loadings.isError) ||
-    (needsClusters && clusterTable.isError) ||
-    (needsProjection && projectionResult.isError) ||
-    (needsInfluence && influencePredictions.isError) ||
-    (needsRoc && rocCurves.isError) ||
-    (needsModelSpectra && modelSpectra.isError);
-  const projection = projectionResult.data;
-
-  // The one rendered convertible spec (T6.12b): "Add to figure" hands it to the composer store.
-  let currentSpec: ExplorationChartSpec | null = null;
-  const chart = (spec: ExplorationChartSpec): ReactNode => {
-    currentSpec = spec;
-    return <ExplorationChart spec={spec} />;
-  };
-
-  let plot: ReactNode = null;
-  if (!loading && !failed) {
-    if ((kind === "heatmap" || kind === "correlation_matrix") && table !== undefined) {
-      plot =
-        table.numRows === 0 || numeric.length === 0 ? (
-          <Hint text={t("plots.exploration.empty")} />
-        ) : (
-          <HeatmapCanvas model={generalHeatmap(table, kind === "correlation_matrix", t)} />
-        );
-    } else if (kind === "dendrogram" && table !== undefined && clusterTable.data !== undefined) {
-      plot =
-        clusterTable.data.numRows === 0 ? (
-          <Hint text={t("plots.exploration.empty")} />
-        ) : (
-          <DendrogramCanvas model={hierarchicalDendrogram(table, clusterTable.data, t)} />
-        );
-    } else if (kind === "correlation_spectrum" && table !== undefined) {
-      plot =
-        numeric.length < 2 ? (
-          <Hint text={t("plots.exploration.empty")} />
-        ) : (
-          chart(correlationSpectrumSpec(table, t))
-        );
-    } else if (kind === "pca_variance" && projection != null) {
-      plot =
-        projection.n_components === 0 ? (
-          <Hint text={t("plots.exploration.empty")} />
-        ) : (
-          chart(pcaVarianceSpec(projection, t))
-        );
-    } else if (kind === "pca_loadings" && loadings.data !== undefined && projection != null) {
-      plot =
-        loadings.data.numRows === 0 ? (
-          <Hint text={t("plots.exploration.empty")} />
-        ) : (
-          chart(pcaLoadingsSpec(loadings.data, projection, pcX, t))
-        );
-    } else if (
-      kind === "pca_biplot" &&
-      table !== undefined &&
-      loadings.data !== undefined &&
-      projection != null
-    ) {
-      plot =
-        table.numRows === 0 ? (
-          <Hint text={t("plots.exploration.empty")} />
-        ) : (
-          chart(pcaBiplotSpec(table, loadings.data, projection, pcX, pcY, t))
-        );
-    } else if (kind === "pca_scores" && table !== undefined && projection != null) {
-      plot =
-        table.numRows === 0 ? (
-          <Hint text={t("plots.exploration.empty")} />
-        ) : (
-          chart(pcaScoresSpec(table, projection, pcX, pcY, t))
-        );
-    } else if (kind === "cv_curve") {
-      const cv = resultsSummary?.cv_curve ?? null;
-      const outer = resultsSummary?.outer ?? null;
-      const yUnit = resultsSummary?.y_unit ?? null;
-      plot =
-        cv != null ? (
-          chart(cvCurveSpec(cv, yUnit, t))
-        ) : outer != null && outer.length > 0 ? (
-          chart(outerFoldSpec(outer, yUnit, t))
-        ) : (
-          <Hint text={t("plots.exploration.empty")} />
-        );
-    } else if (kind === "confusion_matrix") {
-      const confusion = resultsSummary?.confusion ?? null;
-      plot =
-        confusion != null ? (
-          <HeatmapCanvas model={confusionHeatmap(confusion, t)} />
-        ) : (
-          <Hint text={t("plots.exploration.empty")} />
-        );
-    } else if (kind === "roc_curve") {
-      const roc = rocCurves.data;
-      plot =
-        roc !== undefined && roc.curves.length > 0 ? (
-          chart(rocCurveSpec(roc, t))
-        ) : (
-          <Hint text={t("plots.exploration.empty")} />
-        );
-    } else if (kind === "permutation") {
-      const permutation = resultsSummary?.permutation ?? null;
-      plot =
-        permutation != null ? (
-          chart(permutationSpec(permutation, t))
-        ) : (
-          <Hint text={t("plots.exploration.empty")} />
-        );
-    } else if (kind === "selection_stability") {
-      const selections = resultsSummary?.selections ?? null;
-      plot =
-        selections != null && selections.length > 0 ? (
-          chart(selectionStabilitySpec(selections, axisUnit, t))
-        ) : (
-          <Hint text={t("plots.exploration.empty")} />
-        );
-    } else if (kind === "influence" && influencePredictions.data !== undefined) {
-      const predictions = influencePredictions.data;
-      // A model without leverage/T²/Q diagnostics gets the empty hint, never a broken chart.
-      const noDiagnostics =
-        (influenceMode === "leverage_residual" && predictions.leverage === undefined) ||
-        (influenceMode === "t2_q" && (predictions.t2 === undefined || predictions.q === undefined));
-      plot = noDiagnostics ? (
-        <Hint text={t("plots.exploration.empty")} />
-      ) : (
-        chart(
-          influenceSpec(predictions, influenceMode, influenceY, resultsSummary?.y_unit ?? null, t),
-        )
-      );
-    } else if (kind === "model_spectra" && modelSpectra.data !== undefined) {
-      const spectraTable = modelSpectra.data;
-      const meta = spectraMeta;
-      plot =
-        meta == null || spectraTable.numRows === 0 ? (
-          <Hint text={t("plots.exploration.empty")} />
-        ) : (
-          chart(
-            modelSpectraSpec(
-              spectraTable,
-              meta,
-              spectraSeries,
-              spectraSeries === "coefficients"
-                ? coefY
-                : spectraSeries === "loadings"
-                  ? String(loadingComponent)
-                  : "",
-              t,
-            ),
-          )
-        );
-    } else if (
-      table !== undefined &&
-      (kind === "scatter" ||
-        kind === "line" ||
-        kind === "box_violin" ||
-        kind === "histogram_kde" ||
-        kind === "bar")
-    ) {
-      plot =
-        numeric.length === 0 || table.numRows === 0 ? (
-          <Hint text={t("plots.exploration.empty")} />
-        ) : (
-          chart(generalChartSpec(kind, table, { x, y, group, colour: colourChoice }, unitFor, t))
-        );
-    }
+  const asked = [table, loadings, clusterTable, modelTable, projection, predictions, roc];
+  const failed = asked.find((query) => query.isError);
+  if (failed !== undefined) {
+    return (
+      <p role="alert" className="text-state-error text-xs">
+        {errorText(failed.error, t)}
+      </p>
+    );
+  }
+  if (asked.some((query) => query.isLoading)) {
+    return (
+      <p role="status" className="text-muted-foreground text-xs">
+        {t("plots.exploration.loading")}
+      </p>
+    );
   }
 
+  const options: ReactNode[] = [];
+  const select = (
+    key: string,
+    label: string,
+    value: string,
+    choices: readonly { value: string; label: string }[],
+    onChange: (value: string) => void,
+  ) => {
+    // A choice of one is no choice.
+    if (choices.length < 2) return;
+    options.push(
+      <OptionSelect key={key} label={label} value={value} options={choices} onChange={onChange} />,
+    );
+  };
+  const same = (names: readonly (string | number)[]) =>
+    names.map((name) => ({ value: String(name), label: String(name) }));
+  let spec: ExplorationChartSpec | null = null;
+  let drawn: ReactNode = null;
+
+  const found = projection.data;
+  const count = found?.n_components ?? 0;
+  const [pcX, pcY] = [Math.min(pcXChoice, count) - 1, Math.min(pcYChoice, count) - 1];
+  if (pca && found != null && count > 0) {
+    const pcs = upTo(count).map((n) => ({
+      value: String(n),
+      label: t("plots.exploration.pc_short", { component: n }),
+    }));
+    const one = kind === "pca_loadings";
+    if (kind !== "pca_variance") {
+      const xName = t(one ? "plots.exploration.pc" : "plots.exploration.pc_x");
+      select("x", xName, String(pcX + 1), pcs, (n) => setPcX(Number(n)));
+      if (!one) {
+        select("y", t("plots.exploration.pc_y"), String(pcY + 1), pcs, (n) => {
+          setPcY(Number(n));
+        });
+      }
+    }
+    if (kind === "pca_variance") spec = pcaVarianceSpec(found, t);
+    if (one && loadings.data !== undefined) spec = pcaLoadingsSpec(loadings.data, found, pcX, t);
+    if (kind === "pca_scores" && table.data !== undefined) {
+      spec = pcaScoresSpec(table.data, found, pcX, pcY, t);
+    }
+    if (kind === "pca_biplot" && table.data !== undefined && loadings.data !== undefined) {
+      spec = pcaBiplotSpec(table.data, loadings.data, found, pcX, pcY, t);
+    }
+  } else if (kind === "correlation_matrix" && table.data !== undefined) {
+    if (numericColumns(table.data).length > 0 && table.data.numRows > 0) {
+      drawn = <HeatmapCanvas model={correlationMatrix(table.data, mode === "samples", t)} />;
+    }
+  } else if (kind === "correlation_spectrum" && table.data !== undefined) {
+    if (numericColumns(table.data).length > 1) spec = correlationSpectrumSpec(table.data, t);
+  } else if (kind === "dendrogram" && table.data !== undefined && clusterTable.data !== undefined) {
+    if (clusterTable.data.numRows > 0) {
+      drawn = <DendrogramCanvas model={hierarchicalDendrogram(table.data, clusterTable.data, t)} />;
+    }
+  } else if (kind === "cv_curve" && summary !== undefined) {
+    if (summary.cv_curve != null) spec = cvCurveSpec(summary.cv_curve, summary.y_unit, t);
+    else if (summary.outer != null) spec = outerFoldSpec(summary.outer, summary.y_unit, t);
+  } else if (kind === "confusion_matrix" && summary?.confusion != null) {
+    drawn = <HeatmapCanvas model={confusionHeatmap(summary.confusion, t)} />;
+  } else if (kind === "roc_curve" && roc.data !== undefined && roc.data.curves.length > 0) {
+    spec = rocCurveSpec(roc.data, t);
+  } else if (kind === "permutation" && summary?.permutation != null) {
+    spec = permutationSpec(summary.permutation, t);
+  } else if (kind === "selection_stability" && summary?.selections != null) {
+    spec = selectionStabilitySpec(summary.selections, upstreamAxisUnit(outputs), t);
+  } else if (kind === "influence" && predictions.data !== undefined) {
+    const { data } = predictions;
+    // Only the views the model has numbers for.
+    const modes: InfluenceMode[] = [
+      ...(data.leverage === undefined ? [] : ["leverage_residual" as const]),
+      ...(data.t2 === undefined || data.q === undefined ? [] : ["t2_q" as const]),
+    ];
+    const view = modes.find((m) => m === modeChoice) ?? modes[0];
+    const names = data.columns.map((column) => column.name);
+    const y = names.find((name) => name === yChoice) ?? names[0] ?? "";
+    if (view !== undefined) {
+      const labels = modes.map((m) => ({ value: m, label: t(`plots.diagnostics.${m}`) }));
+      select("mode", t("plots.diagnostics.show"), view, labels, (m) => {
+        setMode(m as InfluenceMode);
+      });
+      if (view === "leverage_residual") {
+        select("column", t("plots.validation.y_column"), y, same(names), setY);
+      }
+      spec = influenceSpec(data, view, y, summary?.y_unit, t);
+    }
+  } else if (kind === "model_spectra" && spectra !== undefined && modelTable.data !== undefined) {
+    const shown: SpectraSeries[] = [
+      ...(spectra.has_coefficients ? ["coefficients" as const] : []),
+      ...(spectra.has_vip ? ["vip" as const] : []),
+      ...(spectra.has_loadings ? ["loadings" as const] : []),
+    ];
+    const series = shown.find((s) => s === seriesChoice) ?? shown[0] ?? "coefficients";
+    const names = spectra.y_columns;
+    const y = names.find((name) => name === yChoice) ?? names[0] ?? "";
+    const component = Math.min(componentChoice, spectra.n_components);
+    const labels = shown.map((s) => ({ value: s, label: t(`plots.diagnostics.series_${s}`) }));
+    select("series", t("plots.diagnostics.show"), series, labels, (s) => {
+      setSeries(s as SpectraSeries);
+    });
+    if (series === "coefficients") {
+      select("column", t("plots.validation.y_column"), y, same(names), setY);
+    }
+    if (series === "loadings") {
+      const pls = state?.producer.block_id.startsWith("model.pls") === true;
+      const name = t(pls ? "plots.diagnostics.latent_variable" : "plots.diagnostics.component");
+      const all = same(upTo(spectra.n_components));
+      select("component", name, String(component), all, (n) => setComponent(Number(n)));
+    }
+    if (modelTable.data.numRows > 0) {
+      const which = { coefficients: y, vip: "", loadings: String(component) }[series];
+      spec = modelSpectraSpec(modelTable.data, spectra, series, which, t);
+    }
+  }
+  if (spec !== null && spec.lines === undefined && spec.x.length === 0) spec = null;
+
   return (
-    <div className="flex min-w-0 flex-col gap-2 p-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <SelectField
-          label={t("plots.exploration.plot_type")}
-          value={kind}
-          onChange={(value) => setKindChoice(value as PlotKind)}
-        >
-          {available.map((plotKind) => (
-            <option key={plotKind} value={plotKind}>
-              {t(`plots.exploration.kind.${plotKind}`)}
-            </option>
-          ))}
-        </SelectField>
-        {(kind === "scatter" || kind === "line") && (
-          <SelectField label={t("plots.exploration.x_column")} value={x} onChange={setXChoice}>
-            {numeric.map((col) => (
-              <option key={col.name} value={col.name}>
-                {col.name}
-              </option>
-            ))}
-          </SelectField>
-        )}
-        {(kind === "scatter" ||
-          kind === "line" ||
-          kind === "box_violin" ||
-          kind === "histogram_kde" ||
-          kind === "bar") && (
-          <SelectField
-            label={t(
-              kind === "scatter" || kind === "line"
-                ? "plots.exploration.y_column"
-                : "plots.exploration.value_column",
-            )}
-            value={y}
-            onChange={setYChoice}
-          >
-            {kind === "bar" && <option value="">{t("plots.exploration.counts")}</option>}
-            {numeric.map((col) => (
-              <option key={col.name} value={col.name}>
-                {col.name}
-              </option>
-            ))}
-          </SelectField>
-        )}
-        {(kind === "box_violin" || kind === "bar") && (
-          <SelectField
-            label={t("plots.exploration.group_column")}
-            value={group ?? ""}
-            onChange={(value) => setGroupChoice(value === "" ? null : value)}
-          >
-            <option value="">{t("plots.exploration.no_group")}</option>
-            {groups.map((col) => (
-              <option key={col.name} value={col.name}>
-                {col.name}
-              </option>
-            ))}
-          </SelectField>
-        )}
-        {kind === "scatter" && (
-          <SelectField
-            label={t("plots.exploration.colour_column")}
-            value={colourChoice ?? ""}
-            onChange={(value) => setColourChoice(value === "" ? null : value)}
-          >
-            <option value="">{t("plots.exploration.no_colour")}</option>
-            {table?.columns.map((col) => (
-              <option key={col.name} value={col.name}>
-                {col.name}
-              </option>
-            ))}
-          </SelectField>
-        )}
-        {(kind === "pca_scores" || kind === "pca_loadings" || kind === "pca_biplot") && (
-          <SelectField
-            label={t(kind === "pca_loadings" ? "plots.exploration.pc" : "plots.exploration.pc_x")}
-            value={String(pcX)}
-            onChange={(value) => setPcXChoice(Number(value))}
-          >
-            {Array.from({ length: pcCount }, (_, index) => (
-              <option key={index} value={index}>
-                {t("plots.exploration.pc_short", { component: index + 1 })}
-              </option>
-            ))}
-          </SelectField>
-        )}
-        {(kind === "pca_scores" || kind === "pca_biplot") && (
-          <SelectField
-            label={t("plots.exploration.pc_y")}
-            value={String(pcY)}
-            onChange={(value) => setPcYChoice(Number(value))}
-          >
-            {Array.from({ length: pcCount }, (_, index) => (
-              <option key={index} value={index}>
-                {t("plots.exploration.pc_short", { component: index + 1 })}
-              </option>
-            ))}
-          </SelectField>
-        )}
-        {kind === "influence" && (
-          <SelectField
-            label={t("plots.diagnostics.influence_mode")}
-            value={influenceMode}
-            onChange={(value) => setInfluenceModeChoice(value as InfluenceMode)}
-          >
-            <option value="leverage_residual">{t("plots.diagnostics.leverage_residual")}</option>
-            <option value="t2_q">{t("plots.diagnostics.t2_q")}</option>
-          </SelectField>
-        )}
-        {kind === "influence" &&
-          influenceMode === "leverage_residual" &&
-          predColumns.length > 1 && (
-            <SelectField
-              label={t("plots.exploration.y_column")}
-              value={influenceY}
-              onChange={setInfluenceYChoice}
-            >
-              {predColumns.map((col) => (
-                <option key={col.name} value={col.name}>
-                  {col.name}
-                </option>
-              ))}
-            </SelectField>
-          )}
-        {kind === "model_spectra" && seriesOptions.length > 1 && (
-          <SelectField
-            label={t("plots.diagnostics.colour_series")}
-            value={spectraSeries}
-            onChange={(value) => setSpectraSeriesChoice(value as SpectraSeries)}
-          >
-            {seriesOptions.map((option) => (
-              <option key={option} value={option}>
-                {t(`plots.diagnostics.series_${option}`)}
-              </option>
-            ))}
-          </SelectField>
-        )}
-        {kind === "model_spectra" && spectraSeries === "coefficients" && yColumns.length > 1 && (
-          <SelectField
-            label={t("plots.exploration.y_column")}
-            value={coefY}
-            onChange={setSeriesChoice}
-          >
-            {yColumns.map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-          </SelectField>
-        )}
-        {kind === "model_spectra" && spectraSeries === "loadings" && nComponents > 1 && (
-          <SelectField
-            label={t("plots.diagnostics.component")}
-            value={String(loadingComponent)}
-            onChange={setSeriesChoice}
-          >
-            {Array.from({ length: nComponents }, (_, index) => (
-              <option key={index} value={String(index + 1)}>
-                {index + 1}
-              </option>
-            ))}
-          </SelectField>
-        )}
-        {currentSpec !== null && (
-          <Button
-            className="min-h-8 px-2 text-xs"
-            disabled={figurePanels >= MAX_FIGURE_PANELS}
-            onClick={() => {
-              const spec = currentSpec;
-              if (spec === null) return;
-              const panel = specToFigurePanel(spec, `panel-${String(panelSerial++)}`);
-              if (panel !== null) useFigureComposer.getState().addPanel(panel);
-            }}
-          >
-            {t("plots.exploration.add_to_figure")}
-            {figurePanels > 0 && (
-              <span
-                aria-hidden
-                className="bg-primary text-primary-foreground rounded-full px-1.5 text-[11px] leading-4 tabular-nums"
-              >
-                {figurePanels}
-              </span>
-            )}
-          </Button>
-        )}
-      </div>
-      {loading && <Hint text={t("plots.exploration.loading")} />}
-      {failed && (
-        <p role="alert" className="text-state-error text-xs">
-          {t("plots.exploration.failed")}
-        </p>
+    <div className="flex min-w-0 flex-col gap-2">
+      {options.length > 0 && <div className="flex flex-wrap items-center gap-3">{options}</div>}
+      {spec === null ? (
+        (drawn ?? <p className="text-muted-foreground text-xs">{t("plots.exploration.empty")}</p>)
+      ) : (
+        <>
+          <ExplorationChart spec={spec} />
+          <AddToFigure spec={spec} />
+        </>
       )}
-      {plot}
     </div>
   );
 }
 
-export function PlotsTab({ onlyKinds }: { onlyKinds?: ReadonlySet<PlotKind> } = {}) {
+export function PlotsTab({ node }: { node: PipelineNode }) {
   const { t } = useTranslation();
-  const nodes = usePipeline((state) => state.nodes);
-  const selected = nodes.filter((node) => node.selected === true);
-  const node = selected.length === 1 ? selected[0] : undefined;
-  if (node === undefined)
-    return onlyKinds !== undefined ? null : <Hint text={t("plots.exploration.no_selection")} />;
+  const { list: outputs } = useNodeOutputs(node.id);
+  const mode = node.data.params?.["mode"];
+  const kinds = availablePlotKinds(node.data.blockId, mode, outputs);
+  // `undefined`: the user has not chosen. Predictions have a chart of their own above, open already.
+  const [choice, setChoice] = useState<PlotKind | null | undefined>(undefined);
+  const first = kinds.includes("influence") ? null : (kinds[0] ?? null);
+  const open = choice === undefined ? first : (kinds.find((kind) => kind === choice) ?? null);
+  if (kinds.length === 0) return null;
   return (
-    <Workspace
-      key={node.id}
-      nodeId={node.id}
-      blockId={node.data.blockId}
-      mode={node.data.params?.["mode"]}
-      onlyKinds={onlyKinds}
-    />
+    <div className="flex min-w-0 flex-col gap-2">
+      <div className="flex flex-wrap gap-1.5">
+        {kinds.map((kind) => (
+          <ChartToggle
+            key={kind}
+            pressed={kind === open}
+            onClick={() => {
+              setChoice(kind === open ? null : kind);
+            }}
+          >
+            {t(`plots.exploration.kind.${kind}`, {
+              defaultValue:
+                kind === "pca_variance" ? "PCA explained variance" : kind.replaceAll("_", " "),
+            })}
+          </ChartToggle>
+        ))}
+      </div>
+      {open !== null && <Chart key={open} kind={open} mode={mode} outputs={outputs} />}
+    </div>
   );
 }

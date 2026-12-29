@@ -26,8 +26,6 @@ const paretoLearn: LearnContent = {
     {
       paramId: "target",
       labelKey: "blocks.preprocess.pareto.params.target",
-      defaultText: "X",
-      rangeKey: "blocks.preprocess.pareto.param_target_range",
       effectKey: "blocks.preprocess.pareto.param_target_effect",
     },
   ],

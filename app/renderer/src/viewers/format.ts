@@ -1,18 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/viewers/format.ts — numbers and copied text of the result viewers (UI_GUIDE.md §0 C3, C15).
-import { formatValue } from "@/plots/units";
+import { formatValue, withComma } from "@/plots/units";
 
 import type { TableCell, TableColumnData } from "./types";
 
-/** `text` with a decimal comma, and points between the thousands. */
-export const withComma = (text: string): string =>
-  text.replace(/[.,]/g, (mark) => (mark === "." ? "," : "."));
+export { withComma };
 
 /** Counts stay exact with thousands separators; other values get `digits` significant figures. */
 export function formatNumber(value: number, digits = 3, comma = false): string {
   const text = Number.isSafeInteger(value)
     ? value.toLocaleString("en-US")
     : formatValue(value, digits);
+  return (comma ? withComma(text) : text).replaceAll("-", "−");
+}
+
+/**
+ * The same for a number read beside others, such as a metric: it keeps its trailing zeros, so all
+ * show the same precision (`0.200` beside `0.202`).
+ */
+export function formatMetric(value: number, digits = 3, comma = false): string {
+  const text = Number.isInteger(value) ? "" : value.toPrecision(digits);
+  if (!/^-?[\d.]+$/.test(text)) return formatNumber(value, digits, comma);
   return (comma ? withComma(text) : text).replaceAll("-", "−");
 }
 

@@ -38,7 +38,7 @@ from numpy.typing import NDArray
 from vibechem_core.block import BLOCK_INPUT_REQUIREMENT_MISSING, Block, Param, State, port
 from vibechem_core.blocks.model._classify import predict_classifier_table
 from vibechem_core.blocks.model._external_y import Table, attach_external_y
-from vibechem_core.blocks.model.pls import PLS, PLSParams
+from vibechem_core.blocks.model.pls import PLS, PLSParams, predict_linear
 from vibechem_core.data import SpectralDataset
 from vibechem_core.errors import BlockInputError
 
@@ -74,7 +74,7 @@ class PLSDA(Block):
         y: SpectralDataset | Table | None = None,
     ) -> State:
         spectra = attach_external_y(spectra, y, target="classes")
-        if spectra.classes is None:
+        if spectra.classes is None or any(not c.strip() for c in spectra.classes):
             raise BlockInputError(
                 BLOCK_INPUT_REQUIREMENT_MISSING, {"port_id": "spectra", "requirement": "classes"}
             )
@@ -114,10 +114,15 @@ class PLSDA(Block):
     ) -> dict[str, NDArray[Any]]:
         if "model_type" in state.values:  # a CV fold that trained on one class (N29)
             return predict_classifier_table(state, spectra)
+        if "classes" not in state.values:
+            raise BlockInputError(
+                BLOCK_INPUT_REQUIREMENT_MISSING,
+                {"port_id": "state", "requirement": self.block_id},
+            )
         classes = cast(list[str], state.values["classes"])
 
         # Step 4: Predicted indicator values y = y_mean + (x - x_mean) B (PLS block)
-        table = PLS().apply(spectra, PLSParams(), state)
+        table = predict_linear(spectra, state)
         scores = np.column_stack([table[f"y_pred_{c}"] for c in classes])
 
         # Step 5: Max rule; argmax returns the first maximum, so ties -> lowest class index

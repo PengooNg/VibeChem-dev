@@ -4,14 +4,16 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pytest
+from scipy.linalg import solve_triangular  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 
 from vibechem_core.block import BLOCK_INPUT_REQUIREMENT_MISSING, BLOCK_PARAM_INVALID, parse_params
 from vibechem_core.blocks.select import BLOCK_SELECTION_EMPTY
-from vibechem_core.blocks.select.spa import SPA, SPAParams, projection_chain
+from vibechem_core.blocks.select import spa as spa_module
+from vibechem_core.blocks.select.spa import SPA, SPAParams, projection_chain, projection_chains
 from vibechem_core.blocks.split import BLOCK_CONSTANT_RESPONSE, BLOCK_MISSING_VALUES
 from vibechem_core.data import Axis, SpectralDataset
 from vibechem_core.errors import BlockInputError, ParamError
@@ -286,3 +288,136 @@ def test_block_metadata() -> None:
         ("transform", "Transform"),
     ]
     assert [name for name, _ in meta.params] == ["n_segments", "max_variables"]
+
+
+# ---- the fast chains give exactly the results of one deflation loop per start (audit F22) ----
+
+
+def one_chain(Xc: np.ndarray[Any, Any], start: int, length: int) -> list[int]:
+    """The chain of version 1.1.0, frozen: a deflated copy of ``Xc`` at every step."""
+    limit = 1e-10 * float(np.linalg.norm(Xc, axis=0).max())
+    deflated = Xc.copy()
+    chosen = [start]
+    while len(chosen) < length:
+        vk = deflated[:, chosen[-1]]
+        deflated = deflated - np.outer(vk, (vk @ deflated) / float(vk @ vk))
+        remaining = np.linalg.norm(deflated, axis=0)
+        remaining[chosen] = -1.0
+        nxt = int(np.argmax(remaining))
+        if remaining[nxt] <= limit:
+            break
+        chosen.append(nxt)
+    return chosen
+
+
+def one_start_at_a_time(
+    X: np.ndarray[Any, Any], y: np.ndarray[Any, Any], n_segments: int, max_variables: int
+) -> tuple[np.ndarray[Any, Any], np.ndarray[Any, Any]]:
+    """``order`` and ``score`` of version 1.1.0, frozen: chain, then QR, start by start."""
+    n, p = X.shape
+    y1 = y[:, 0]
+    Xc = X - X.mean(axis=0)
+    segments = fixed_segments(n, n_segments)
+    M = min(max_variables, p, min(train.size for train, _ in segments) - 1)
+    best_key, best = (np.inf, 0, 0), [0]
+    for start in np.flatnonzero(np.linalg.norm(Xc, axis=0)).tolist():
+        chain = one_chain(Xc, start, M)
+        squared, valid = np.zeros(len(chain)), len(chain)
+        for train, val in segments:
+            Q, R = np.linalg.qr(np.column_stack([np.ones(train.size), X[train][:, chain]]))
+            A_val = np.column_stack([np.ones(val.size), X[val][:, chain]])
+            diag = np.abs(np.diag(R))
+            good = diag > 1e-10 * diag.max()
+            r = diag.size if good.all() else int(np.argmin(good))
+            if r <= 1:
+                valid = 0
+                break
+            Z = np.asarray(cast(Any, solve_triangular)(R[:r, :r], A_val[:, :r].T, trans="T")).T
+            preds = np.cumsum(Z * (Q.T @ y1[train])[:r], axis=1)
+            squared[: r - 1] += ((preds[:, 1:r] - y1[val][:, None]) ** 2).sum(axis=0)
+            valid = min(valid, r - 1)
+        for m in range(1, valid + 1):
+            key = (float(np.sqrt(squared[m - 1] / n)), m, start)
+            if key < best_key:
+                best_key, best = key, chain[:m]
+    order = np.zeros(p, dtype=np.int64)
+    order[best] = np.arange(1, len(best) + 1)
+    coefficients = np.linalg.lstsq(np.column_stack([np.ones(n), X[:, best]]), y1, rcond=None)[0]
+    score = np.zeros(p)
+    score[best] = np.abs(coefficients[1:]) * X[:, best].std(axis=0, ddof=1)
+    return order, score
+
+
+def awkward_data(kind: str, seed: int) -> tuple[np.ndarray[Any, Any], np.ndarray[Any, Any]]:
+    rng = np.random.default_rng(seed)
+    x, y, _ = synthetic_spectra(n=30, p=44, seed=seed)
+    noise = rng.normal(size=(30, 44))
+    if kind == "random":
+        x = noise
+    elif kind == "small_noise":
+        x = x[:, :1] * np.linspace(1.0, 2.0, 44) + 1e-6 * noise
+    elif kind == "equal_columns":
+        x = np.repeat(x[:, ::2], 2, axis=1)
+    elif kind == "opposite_columns":
+        x = np.hstack([noise[:, :22], -noise[:, :22]])
+    elif kind == "rank_4":
+        x = noise[:, :4] @ rng.normal(size=(4, 44))
+    elif kind == "whole_numbers":
+        x = rng.integers(0, 3, size=(30, 44)).astype(np.float64)
+    elif kind == "constant_columns":
+        x[:, ::3] = 1.0
+    elif kind == "mixed_scales":
+        x = noise * 10.0 ** rng.uniform(-12.0, 3.0, 44)
+    return x, y
+
+
+@pytest.mark.parametrize("seed", [1, 2])
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "spectra",
+        "random",
+        "small_noise",
+        "equal_columns",
+        "opposite_columns",
+        "rank_4",
+        "whole_numbers",
+        "constant_columns",
+        "mixed_scales",
+    ],
+)
+def test_selection_equals_the_one_start_at_a_time_loop(kind: str, seed: int) -> None:
+    X, y = awkward_data(kind, seed)
+    Xc = X - X.mean(axis=0)
+    starts = np.flatnonzero(np.linalg.norm(Xc, axis=0))
+    chains = [chain.tolist() for chain in projection_chains(Xc, starts, 12)]
+    assert chains == [one_chain(Xc, start, 12) for start in starts.tolist()]
+
+    state = SPA().fit(make_dataset(X, y), params(n_segments=5, max_variables=12))
+    order, score = one_start_at_a_time(X, y, 5, 12)
+    np.testing.assert_array_equal(state.arrays["order"], order)
+    np.testing.assert_array_equal(state.arrays["keep"], np.flatnonzero(order))
+    np.testing.assert_array_equal(state.arrays["score"], score)
+
+
+def test_small_blocks_of_starts_give_the_same_chains(monkeypatch: pytest.MonkeyPatch) -> None:
+    X, _ = awkward_data("spectra", 5)
+    Xc = X - X.mean(axis=0)
+    whole = [c.tolist() for c in projection_chains(Xc, np.arange(44), 10)]
+    monkeypatch.setattr(spa_module, "_BLOCK_VALUES", 1)  # one start per block
+    assert [c.tolist() for c in projection_chains(Xc, np.arange(44), 10)] == whole
+
+
+@pytest.mark.parametrize("kind", ["spectra", "random", "rank_4"])
+def test_ordinary_data_needs_no_deflation_loop(kind: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    # The loop per start made 300 x 1,000 take 56 s; a count is a steadier check than a time.
+    calls: list[int] = []
+
+    def counted(Xc: Any, start: int, length: int) -> Any:
+        calls.append(start)
+        return projection_chain(Xc, start, length)
+
+    monkeypatch.setattr(spa_module, "projection_chain", counted)
+    X, y = awkward_data(kind, 3)
+    SPA().fit(make_dataset(X, y), params(n_segments=5, max_variables=12))
+    assert calls == []

@@ -18,7 +18,7 @@ test("cancelling a long run: the app answers within 1 s and the run ends cancell
     await window.getByRole("button", { name: "Stop", exact: true }).click();
     // While the engine winds the run down, a click is answered at once.
     await window.getByRole("button", { name: "Settings" }).click({ timeout: 1000 });
-    await expect(window.getByRole("group", { name: "Settings" })).toBeVisible({ timeout: 1000 });
+    await expect(window.getByRole("dialog", { name: "Settings" })).toBeVisible({ timeout: 1000 });
 
     await expect
       .poll(async () => (await events()).find((e) => e.type === "run.finished")?.data["status"], {
