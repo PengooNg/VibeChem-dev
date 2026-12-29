@@ -142,6 +142,35 @@ describe("theme tokens", () => {
     },
   );
 
+  it.each(THEMES)(
+    "%s keeps UI states and focus rings at >= 3:1, and white banners at >= 3:1",
+    (theme) => {
+      const selector = `[data-theme="${theme}"]`;
+      // Day's surfaces are white; Night's are charcoal, so UI states must stand out from both.
+      for (const state of [
+        "--focus",
+        "--primary",
+        "--node-border-selected",
+        "--state-error",
+        "--state-warning",
+        "--state-done",
+      ]) {
+        for (const background of ["--surface", "--bg"]) {
+          expect(
+            contrast(token(selector, state), token(selector, background)),
+            `${theme}: ${state} on ${background}`,
+          ).toBeGreaterThanOrEqual(3);
+        }
+      }
+      for (const banner of day.filter((n) => n.startsWith("--banner-"))) {
+        expect(
+          contrast("#ffffff", token(selector, banner)),
+          `${theme}: white on ${banner}`,
+        ).toBeGreaterThanOrEqual(3);
+      }
+    },
+  );
+
   it.each(THEMES)("%s keeps the marks of the role chips and the block menu readable", (theme) => {
     const selector = `[data-theme="${theme}"]`;
     const of = (name: string) => token(selector, name);

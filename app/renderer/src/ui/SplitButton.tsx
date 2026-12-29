@@ -4,7 +4,7 @@
 // Radix DropdownMenu and the app's Button. Non-modal (UI_GUIDE.md §0 C11), on the menu layer (C10).
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { ChevronDown } from "lucide-react";
-import { Fragment, type ReactNode } from "react";
+import { Fragment, type ReactNode, useState } from "react";
 
 import { Button, type ButtonProps } from "./Button";
 import { MENU, MENU_ITEM, MENU_ITEM_OFF, MENU_SEPARATOR, MENU_SHORTCUT } from "./menuStyles";
@@ -46,15 +46,32 @@ export function SplitButton({
   menuLabel,
   menuDisabled = false,
   variant = "outline",
+  brutal = false,
   ...main
 }: SplitButtonProps) {
+  /** The keyboard opened or closed the menu: it is there, or gone, at once (UI_GUIDE.md §1.3). */
+  const [byKey, setByKey] = useState(false);
   return (
-    <span className="inline-flex transition-[scale] duration-[140ms] ease-(--ease-out) has-[button:enabled:active]:scale-[0.97] motion-reduce:transition-none">
-      <Button variant={variant} className={cn(HALF, "rounded-r-none")} {...main} />
+    <span
+      className={cn(
+        "inline-flex",
+        brutal
+          ? "brutal-split rounded-md"
+          : "transition-[scale] duration-[140ms] ease-(--ease-out) has-[button:enabled:active]:scale-[0.97] motion-reduce:transition-none",
+      )}
+    >
+      <Button variant={variant} brutal={brutal} className={cn(HALF, "rounded-r-none")} {...main} />
       <DropdownMenu.Root modal={false}>
         <DropdownMenu.Trigger asChild disabled={menuDisabled}>
           <Button
             variant={variant}
+            brutal={brutal}
+            onPointerDown={() => {
+              setByKey(false);
+            }}
+            onKeyDown={() => {
+              setByKey(true);
+            }}
             aria-label={menuLabel}
             title={menuLabel}
             className={cn(
@@ -79,7 +96,12 @@ export function SplitButton({
             sideOffset={4}
             collisionPadding={8}
             data-layer="float"
+            data-instant={byKey ? "" : undefined}
+            onEscapeKeyDown={() => {
+              setByKey(true);
+            }}
             onKeyDown={(event) => {
+              setByKey(true);
               event.stopPropagation(); // a letter finds an entry here, and runs nothing on the canvas
             }}
             className={`menu-pop ${MENU}`}

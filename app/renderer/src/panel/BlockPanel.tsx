@@ -229,7 +229,7 @@ function Surface({
         "nokey bg-surface @container pointer-events-auto flex flex-col overflow-hidden outline-none",
         windowed
           ? "h-full"
-          : "shadow-float absolute inset-x-0 bottom-(--clear) z-(--z-panel) mx-auto rounded-lg border [--clear:3.5rem] @max-md/canvas:[--clear:6rem]",
+          : "shadow-float transition-[opacity,translate] duration-(--dur-2) ease-(--ease-out) motion-reduce:transition-none in-data-[motion=reduced]:transition-none starting:translate-y-2 starting:opacity-0 absolute inset-x-0 bottom-(--clear) z-(--z-panel) mx-auto rounded-lg border [--clear:3.5rem] @max-md/canvas:[--clear:6rem]",
         !windowed &&
           (expanded
             ? "h-[calc(100%-var(--clear)-0.75rem)] w-[min(100%-1.5rem,96rem)]"
@@ -912,7 +912,6 @@ function TestSettings({
   columns: readonly string[];
   changed: () => void;
 }) {
-  const { t } = useTranslation();
   const tests = testsOf(node.data);
   const edited = useEditedTest(node);
   const chooses = usePipeline((s) => {
@@ -929,48 +928,16 @@ function TestSettings({
     usePipeline.getState().setTests(node.id, withTest(tests, edited.id, test));
     changed();
   };
-  const nameOf = (test: ValidationTest) => {
-    const block = TEST_BLOCKS[test.type];
-    return block === undefined
-      ? t("panel.validation.from_column", { defaultValue: "From a column" })
-      : t(`blocks.${block}.title`);
-  };
-  const all = flatTests(tests);
   return (
     <>
-      {all.length > 1 && (
-        <div
-          role="group"
-          aria-label={t("panel.validation.tests", { defaultValue: "Tests" })}
-          className="flex flex-wrap gap-1"
-        >
-          {all.map((test) => (
-            <button
-              key={test.id}
-              type="button"
-              aria-pressed={test === edited}
-              onClick={() => {
-                usePills.setState({ focus: { nodeId: node.id, pillId: test.id } });
-              }}
-              className={cn(
-                "text-muted-foreground hover:text-foreground aria-pressed:bg-selected aria-pressed:text-foreground min-h-8 cursor-pointer rounded-md border px-2 text-xs",
-                FOCUS,
-              )}
-            >
-              {tests.includes(test)
-                ? nameOf(test)
-                : t("panel.validation.inner", {
-                    name: nameOf(test),
-                    defaultValue: "{{name}} (inner)",
-                  })}
-            </button>
-          ))}
-        </div>
-      )}
       <TestTools
         tests={tests}
         edited={edited}
+        testShare={planOf(tests).testShare}
         chooses={chooses}
+        onSelect={(id) => {
+          usePills.setState({ focus: { nodeId: node.id, pillId: id } });
+        }}
         onChange={(next, shown) => {
           usePipeline.getState().setTests(node.id, next);
           usePills.setState({ focus: { nodeId: node.id, pillId: shown } });

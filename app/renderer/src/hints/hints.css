@@ -27,13 +27,21 @@
   stroke: var(--hint);
   stroke-width: 2px;
   stroke-dasharray: 100;
-  animation: hint-outline-countdown linear forwards;
 }
 
-/* Reduced motion: a plain bar that shortens in eight steps. */
+/* Reduced motion: a plain static bar, with no step animation. */
 .hint-bar {
   height: 2px;
   background: var(--hint);
   transform-origin: left;
-  animation: hint-bar-countdown steps(8, end) forwards;
+}
+
+/* Animate only when neither the OS nor the app's Motion: reduced setting asks for stillness. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="reduced"]) .hint-outline {
+    animation: hint-outline-countdown linear forwards;
+  }
+  :root:not([data-motion="reduced"]) .hint-bar {
+    animation: hint-bar-countdown steps(8, end) forwards;
+  }
 }

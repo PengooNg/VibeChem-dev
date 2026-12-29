@@ -183,6 +183,8 @@ function PillRow(props: {
         }}
         className={cn(
           "hover:bg-hover aria-[current=true]:bg-selected absolute inset-x-0.5 inset-y-[3px] flex cursor-pointer items-center gap-1.5 rounded-md pr-2 text-left text-[11.5px] focus-visible:-outline-offset-1",
+          // The hit area fills the row: rows touch, so it cannot be taller without overlap (C1).
+          "after:absolute after:inset-x-0 after:-inset-y-[3px] after:content-['']",
           FOCUS_RING,
           props.editable && "nodrag nopan touch-none",
           props.dragged && "cursor-grabbing",
@@ -221,11 +223,11 @@ function PillRow(props: {
             event.stopPropagation();
           }}
           className={cn(
-            "nodrag nopan bg-surface-2 text-muted-foreground hover:text-foreground pointer-events-none absolute grid size-4 cursor-pointer place-items-center rounded-sm opacity-0 after:absolute after:inset-x-0 after:-inset-y-1.5 after:content-['']",
+            "nodrag nopan bg-surface-2 text-muted-foreground hover:text-foreground pointer-events-none absolute grid size-4 cursor-pointer place-items-center rounded-sm opacity-0 after:absolute after:top-1/2 after:left-1/2 after:size-8 after:-translate-x-1/2 after:-translate-y-1/2 after:content-['']",
             "transition-opacity duration-(--dur-1) group-hover/pill:pointer-events-auto group-hover/pill:opacity-100 motion-reduce:transition-none",
             // Clear of the badge and of the knob, whose hit areas reach into the pill (C1b).
             pill.status !== undefined
-              ? "right-9"
+              ? "right-10"
               : props.onAddInner === undefined
                 ? "right-2"
                 : "right-6",
@@ -639,7 +641,7 @@ export function PillNodeShell(props: PillNodeShellProps) {
                   openPanel();
                 }}
                 className={cn(
-                  "text-muted-foreground hover:bg-hover mx-0.5 h-[22px] flex-1 cursor-pointer rounded-md font-mono text-[11px] tabular-nums focus-visible:-outline-offset-1",
+                  "text-muted-foreground hover:bg-hover relative mx-0.5 h-[22px] flex-1 cursor-pointer rounded-md font-mono text-[11px] tabular-nums after:absolute after:inset-x-0 after:-inset-y-[3px] after:content-[''] focus-visible:-outline-offset-1",
                   FOCUS_RING,
                 )}
               >

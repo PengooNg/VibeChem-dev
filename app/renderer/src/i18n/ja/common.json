@@ -32,7 +32,8 @@
       "no_selection": "先にブロック、グループ、フレームを選択してください。"
     },
     "stopped_notice": "停止しました。自動実行はオフになりました。",
-    "turn_back_on": "オンに戻す"
+    "turn_back_on": "オンに戻す",
+    "stopped_pill": "停止済み · 自動実行オフ"
   },
   "hud": {
     "pipeline": "パイプライン",
@@ -164,7 +165,13 @@
     },
     "drop_files": "ここにファイルをドロップして読み込む",
     "test_set_twice": "検証ブロックに置けるテストセットは 1 つだけです。",
-    "test_refused": "テストは検証ブロックまたはモデルにドロップしてください。"
+    "test_refused": "テストは検証ブロックまたはモデルにドロップしてください。",
+    "tag": {
+      "target_y": "Y · {{name}}",
+      "target_class": "クラス · {{name}}",
+      "test_part": "テスト部分",
+      "test_part_tip": "このブロックは分割のテスト部分を読み込みます。"
+    }
   },
   "state": {
     "part_failed": "VibeChem の不具合のため、この部分を表示できません。作業内容は失われていません。「ヘルプ」→「問題を報告」からお知らせください。",
@@ -2162,7 +2169,8 @@
         "roc_curve": "ROC 曲線",
         "permutation": "置換検定",
         "selection_stability": "選ばれた変数",
-        "pca_variance": "PCA 説明分散"
+        "pca_variance": "PCA 説明分散",
+        "heatmap": "ヒートマップ"
       },
       "summary_variance": "{{title}}: {{components}} 成分。累積説明分散は {{cumulative}}。"
     },
@@ -3206,7 +3214,7 @@
       "y": "目的変数",
       "sample_id": "サンプル ID",
       "group_id": "反復測定",
-      "factor": "因子（グループ）",
+      "factor": "因子",
       "info": "メタデータ",
       "skip": "使わない"
     },
@@ -3488,7 +3496,8 @@
       "sort": {
         "name": "名前",
         "type": "種類",
-        "size": "サイズ"
+        "size": "サイズ",
+        "missing": "欠損値"
       },
       "descending": "降順",
       "datasets": "データセット",
@@ -3833,7 +3842,8 @@
       "add": "範囲を追加",
       "draw": "スペクトル上をドラッグしても選べます",
       "remove": "範囲 {{n}} を削除",
-      "overlap": "範囲 {{a}} と {{b}} が重なっています。重なった部分は 1 回だけ使われます。"
+      "overlap": "範囲 {{a}} と {{b}} が重なっています。重なった部分は 1 回だけ使われます。",
+      "move": "範囲 {{n}} を移動"
     },
     "column": {
       "none": "列を選択",
@@ -3928,7 +3938,9 @@
       "plan_test_column": "列からテストセットを決めます。",
       "plan_test": "{{share, number}}% をテスト用に確保します。",
       "plan_sketch": "プレビュー（実行後に更新）",
-      "test_set_chooses": "テストセットでは選択できません。内側分割を追加してください。"
+      "test_set_chooses": "テストセットでは選択できません。内側分割を追加してください。",
+      "fold_count_one": "{{count, number}} 分割",
+      "fold_count_other": "{{count, number}} 分割"
     },
     "try_several": "複数の値を試す",
     "previewing": "プレビュー中",

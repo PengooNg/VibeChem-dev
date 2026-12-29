@@ -4,8 +4,8 @@
 
 A committed dataset is written once in the ``save_state`` layout (ADR-007: ``state.json``
 + ``arrays/<j>.npy``, no pickle) and never changed. ``state.json`` values hold the §2.5
-dataset object plus ``class_column`` and ``y_units``; :func:`dataset_info` reads only
-that file, :func:`load_dataset` rebuilds the ``SpectralDataset``. Both raise
+dataset object plus ``class_column``, ``y_units`` and ``column_types``; :func:`dataset_info`
+reads only that file, :func:`load_dataset` rebuilds the ``SpectralDataset``. Both raise
 :class:`DatasetDamaged` when the files are missing, unreadable or do not fit together.
 
 A dataset with several named ranges (§2.5 ``ranges``) stores the first one as ``X`` and
@@ -131,7 +131,11 @@ def save_dataset(
         a = np.ascontiguousarray(array)
         digest.update(f"{name} {a.dtype.str} {a.shape}\n".encode())
         digest.update(a.tobytes())
-    info = {**info, "result_key": "res_" + digest.hexdigest()}
+    info = {
+        **info,
+        "column_types": dict(data.column_types),
+        "result_key": "res_" + digest.hexdigest(),
+    }
     values = {**info, "class_column": data.class_column, "y_units": list(data.y_units),
               "range_units": units}  # fmt: skip
     shutil.rmtree(staging, ignore_errors=True)
@@ -181,9 +185,10 @@ def dataset_info(project: Path, dataset_id: str) -> dict[str, Any]:
     except (FileNotFoundError, *_BAD_CONTENT) as exc:
         raise damaged(project, dataset_id, exc) from exc
     info = {k: v for k, v in values.items() if k not in _STORED_ONLY}
-    # datasets written before Stage 5 have one unnamed range
+    # datasets written before Stage 5 have one unnamed range; older ones no column_types
     info.setdefault("factor_columns", [])
     info.setdefault("info_columns", [])
+    info.setdefault("column_types", {})
     if "outputs" not in info:
         info["outputs"] = [{"port_id": DATASET_PORT, "name": DATASET_PORT,
                             "n_variables": info.get("n_variables"), "axis": info.get("axis")}]  # fmt: skip
@@ -268,6 +273,7 @@ def _outputs(state: State, dataset_id: str) -> dict[str, SpectralDataset]:
         classes=text("classes"),
         class_column=values["class_column"],
         metadata=metadata or None,
+        column_types=values.get("column_types") or {},
     )
     outputs = {values["outputs"][0]["port_id"] if values.get("outputs") else DATASET_PORT: first}
     for port_id, unit in values.get("range_units", {}).items():

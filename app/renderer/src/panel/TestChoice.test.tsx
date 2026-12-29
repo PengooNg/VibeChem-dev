@@ -112,9 +112,12 @@ describe("settings", () => {
   it("steps the share with minus and plus by one percent, stopping at the slider ends", () => {
     const onChange = vi.fn();
     render(<TestSetSettings choice={TEST_SET} columns={[]} onChange={onChange} />);
-    const decrease = () => screen.getByRole<HTMLButtonElement>("button", { name: "Decrease" });
-    const increase = () => screen.getByRole<HTMLButtonElement>("button", { name: "Increase" });
-    expect([decrease().disabled, increase().disabled]).toEqual([false, false]);
+    const decrease = () =>
+      screen.getByRole<HTMLButtonElement>("button", { name: "Decrease Test share" });
+    const increase = () =>
+      screen.getByRole<HTMLButtonElement>("button", { name: "Increase Test share" });
+    const ended = () => [decrease(), increase()].map((b) => b.getAttribute("aria-disabled"));
+    expect(ended()).toEqual(["false", "false"]);
     fireEvent.click(increase());
     expect(onChange).toHaveBeenLastCalledWith({ ...TEST_SET, share: 0.26 });
     fireEvent.click(decrease());
@@ -123,12 +126,15 @@ describe("settings", () => {
     render(
       <TestSetSettings choice={{ ...TEST_SET, share: 0.05 }} columns={[]} onChange={onChange} />,
     );
-    expect(decrease().disabled).toBe(true);
+    expect(ended()).toEqual(["true", "false"]);
     cleanup();
     render(
       <TestSetSettings choice={{ ...TEST_SET, share: 0.8 }} columns={[]} onChange={onChange} />,
     );
-    expect(increase().disabled).toBe(true);
+    expect(ended()).toEqual(["false", "true"]);
+    onChange.mockClear();
+    fireEvent.click(increase());
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it("asks which column names the groups, beside the share", () => {

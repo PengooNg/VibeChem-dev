@@ -30,6 +30,7 @@ from vibechem_core.data.axis import Axis, Spatial
 
 _METADATA_KINDS = "biufU"  # bool, int, unsigned, float, str: the Table dtypes of DATA_MODEL §4.2
 _VIEW_COLUMNS = ("sample_id", "group_id")  # fixed columns of the Spectra -> Table view (§4.4)
+_COLUMN_TYPES = frozenset({"numerical", "ordinal", "categorical", "text", "datetime"})
 
 
 def _check_length(name: str, size: int, n: int) -> None:
@@ -77,6 +78,9 @@ class SpectralDataset:
         Name of the class column; set exactly when ``classes`` is set.
     metadata : mapping of str to 1-D array_like (length n), optional
         Other columns kept from import.
+    column_types : mapping of str to str, optional
+        Data type overrides kept from import, by column name: ``numerical``, ``ordinal``,
+        ``categorical``, ``text`` or ``datetime``. Empty when none were given.
     spatial : Spatial, optional
         Pixel positions when the rows were unfolded from an ``ImageCube``.
     history : iterable of str
@@ -96,6 +100,7 @@ class SpectralDataset:
     classes: tuple[str, ...] | None
     class_column: str | None
     metadata: Mapping[str, NDArray[Any]] | None
+    column_types: Mapping[str, str]
     spatial: Spatial | None
     history: tuple[str, ...]
 
@@ -115,6 +120,7 @@ class SpectralDataset:
         classes: Iterable[str] | None = None,
         class_column: str | None = None,
         metadata: Mapping[str, ArrayLike] | None = None,
+        column_types: Mapping[str, str] | None = None,
         spatial: Spatial | None = None,
         history: Iterable[str] = (),
     ) -> None:
@@ -203,6 +209,21 @@ class SpectralDataset:
                 columns[name] = column
             meta = MappingProxyType(columns)
 
+        types: dict[str, str] = {}
+        if column_types is not None:
+            if not isinstance(column_types, Mapping):  # pyright: ignore[reportUnnecessaryIsInstance]
+                raise TypeError("column_types must be a mapping of column name to data type")
+            for name, kind in column_types.items():
+                if not isinstance(name, str):  # pyright: ignore[reportUnnecessaryIsInstance]
+                    raise TypeError("column_types column names must be strings")
+                if not name:
+                    raise ValueError("column_types column names must be non-empty")
+                if not isinstance(kind, str) or kind not in _COLUMN_TYPES:  # pyright: ignore[reportUnnecessaryIsInstance]
+                    allowed = ", ".join(sorted(_COLUMN_TYPES))
+                    raise ValueError(f"column_types[{name!r}] must be one of {allowed}")
+                types[name] = kind
+        column_types_map = MappingProxyType(types)
+
         if spatial is not None:
             _check_length("spatial pixel", spatial.pixel.size, n)
 
@@ -222,9 +243,29 @@ class SpectralDataset:
             ("classes", labels),
             ("class_column", class_column),
             ("metadata", meta),
+            ("column_types", column_types_map),
             ("spatial", spatial),
             ("history", steps),
         ):
+            object.__setattr__(self, field, value)
+
+    def __getstate__(self) -> dict[str, Any]:
+        """Support in-memory multiprocessing IPC (`MappingProxyType` is not directly serializable)."""
+        return {
+            **self.__dict__,
+            "metadata": None if self.metadata is None else dict(self.metadata),
+            "column_types": dict(self.column_types),
+        }
+
+    def __setstate__(self, state: dict[str, Any]) -> None:
+        meta: dict[str, NDArray[Any]] | None = state.get("metadata")
+        types: dict[str, str] = dict(cast("Mapping[str, str]", state.get("column_types") or {}))
+        restored: dict[str, Any] = {
+            **state,
+            "metadata": None if meta is None else MappingProxyType(dict(meta)),
+            "column_types": MappingProxyType(types),
+        }
+        for field, value in restored.items():
             object.__setattr__(self, field, value)
 
     @property

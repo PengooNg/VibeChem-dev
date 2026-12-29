@@ -7,7 +7,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { useShowTips } from "@/settings/appSettings";
+import { useAppPrefs, useShowTips } from "@/settings/appSettings";
 import {
   COLLAPSED_KEY,
   FAVORITES_KEY,
@@ -77,6 +77,7 @@ afterEach(() => {
   cleanup();
   motionSpy.reduced = false;
   request.mockReset();
+  useAppPrefs.setState({ motion: "system" });
   useShowTips.setState({ showStudentTips: true });
   resetLibraryPrefs(); // favourites/recent recorded by an entry would show in the next test
 });
@@ -434,6 +435,22 @@ describe("BlockLibrary", () => {
     expect(screen.queryByRole("region", { name: "Recent" })).toBeNull();
   });
 
+  it("moves ArrowDown from the search box to the first section heading when every section is folded", async () => {
+    request.mockResolvedValue({ blocks: BLOCKS });
+    renderLibrary();
+    await screen.findByRole("button", { name: "SNV" });
+    fireEvent.click(screen.getByRole("button", { name: "Collapse all" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "SNV" })).toBeNull();
+    });
+    const search = screen.getByRole("searchbox");
+    act(() => {
+      search.focus();
+    });
+    fireEvent.keyDown(search, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Preprocess" }));
+  });
+
   it("collapses all visible sections with one toggle and expands them all again", async () => {
     request.mockResolvedValue({ blocks: BLOCKS });
     useLibraryPrefs.setState({ favorites: ["preprocess.snv"] });
@@ -462,6 +479,26 @@ describe("BlockLibrary", () => {
     expect(useLibraryPrefs.getState().collapsedSections).toEqual([]);
     expect(JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? "null")).toEqual([]);
     expect(screen.getByRole("button", { name: "Collapse all" })).toBeDefined();
+  });
+
+  it("keeps the fold state of hidden sections across Collapse all and Expand all", async () => {
+    request.mockResolvedValue({ blocks: BLOCKS });
+    // Favourites has a saved folded state but is not shown while empty.
+    useLibraryPrefs.setState({ collapsedSections: ["favorites"] });
+    renderLibrary();
+    await screen.findByRole("button", { name: "SNV" });
+    expect(screen.queryByRole("region", { name: "Favourites" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Collapse all" }));
+    expect(useLibraryPrefs.getState().collapsedSections).toEqual([
+      "preprocess",
+      "model",
+      "groups",
+      "favorites",
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Expand all" }));
+    expect(useLibraryPrefs.getState().collapsedSections).toEqual(["favorites"]);
+    expect(JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? "null")).toEqual(["favorites"]);
   });
 
   it("disables the collapse toggle while searching", async () => {
@@ -556,6 +593,20 @@ describe("BlockLibrary", () => {
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "" } });
     motionSpy.reduced = true;
     fireEvent.click(screen.getByRole("button", { name: "Model" }), { detail: 1 });
+    expect(motionSpy.transition).toBe(INSTANT_TRANSITION);
+  });
+
+  it("glides nothing when the app's Motion setting is reduced, even if the OS setting is not", async () => {
+    request.mockResolvedValue({ blocks: BLOCKS });
+    renderLibrary();
+    const banner = await screen.findByRole("button", { name: "Model" });
+    fireEvent.click(banner, { detail: 1 });
+    expect(motionSpy.transition).toBe(SPRING_PANEL);
+    act(() => {
+      useAppPrefs.setState({ motion: "reduced" });
+    });
+    expect(document.documentElement.dataset.motion).toBe("reduced");
+    fireEvent.click(banner, { detail: 1 });
     expect(motionSpy.transition).toBe(INSTANT_TRANSITION);
   });
 

@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/panel/FieldRow.tsx — the row every setting has: its name, a short control (a
-// number, a switch) on one line, a wide control below, what is wrong with it, and what it does
-// behind a "?" popover beside the name that works by mouse, touch and keyboard.
-import * as Popover from "@radix-ui/react-popover";
+// number, a switch) on one line, a wide control below, what is wrong with it, and what it does: a "?"
+// beside the name opens that in place, below the line of the name, so it covers nothing.
 import { CircleHelp } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -78,39 +77,42 @@ export function FieldRow({
             {label}
           </label>
           {(tip !== "" || facts.length > 0) && (
-            <Popover.Root open={helpOpen} onOpenChange={setHelpOpen} modal={false}>
-              <Popover.Trigger asChild>
-                <button
-                  type="button"
-                  aria-label={help}
-                  title={help}
-                  aria-controls={helpId}
-                  className={cn(ICON_BUTTON, "size-7", helpOpen && "bg-hover text-foreground")}
-                >
-                  <CircleHelp aria-hidden size={14} />
-                </button>
-              </Popover.Trigger>
-              <Popover.Portal>
-                <Popover.Content
-                  id={helpId}
-                  side="top"
-                  align="start"
-                  sideOffset={6}
-                  collisionPadding={8}
-                  onOpenAutoFocus={(event) => {
-                    event.preventDefault();
-                  }}
-                  className="popover-pop bg-surface text-foreground shadow-float z-(--z-popover) max-w-xs rounded-lg border p-2.5 text-xs outline-none"
-                >
-                  {tip !== "" && <p className="m-0 leading-relaxed">{tip}</p>}
-                  <SchemaFacts facts={facts} />
-                </Popover.Content>
-              </Popover.Portal>
-            </Popover.Root>
+            <button
+              type="button"
+              aria-label={help}
+              title={help}
+              aria-expanded={helpOpen}
+              aria-controls={helpOpen ? helpId : undefined}
+              onClick={() => {
+                setHelpOpen(!helpOpen);
+              }}
+              onKeyDown={(event) => {
+                if (event.key !== "Escape" || !helpOpen) return;
+                event.preventDefault(); // this Esc is for the hint, not for the panel
+                setHelpOpen(false);
+              }}
+              className={cn(ICON_BUTTON, helpOpen && "bg-hover text-foreground")}
+            >
+              <CircleHelp aria-hidden size={14} />
+            </button>
           )}
         </div>
         {aside}
       </div>
+      {helpOpen && (
+        <div
+          id={helpId}
+          // Opens to its height, so what is below moves once and evenly.
+          className="grid grid-rows-[1fr] transition-[grid-template-rows,opacity] duration-(--dur-2) ease-(--ease-out) motion-reduce:transition-none in-data-[motion=reduced]:transition-none starting:grid-rows-[0fr] starting:opacity-0"
+        >
+          <div className="min-h-0 overflow-hidden">
+            <div className="text-foreground bg-surface-2 mb-2 flex flex-col gap-1 rounded-md px-2.5 py-2 text-xs">
+              {tip !== "" && <p className="m-0 leading-relaxed">{tip}</p>}
+              <SchemaFacts facts={facts} />
+            </div>
+          </div>
+        </div>
+      )}
       {children}
       {errors.map((message) => (
         <p key={message} role="alert" className="text-state-error pt-1 text-xs">

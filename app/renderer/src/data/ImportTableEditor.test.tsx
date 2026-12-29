@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { create } from "zustand";
 
-import "@/i18n";
+import i18n from "@/i18n";
 
 import {
   addRange,
@@ -143,7 +143,7 @@ describe("import table", () => {
     ).toEqual([
       "Feature",
       "Target",
-      "Factor (group)",
+      i18n.t("import.column_role.factor"),
       "Replicate",
       "Sample ID",
       "Metadata",
@@ -183,7 +183,11 @@ describe("import table", () => {
     expect(role("Octane").value).toBe("y"); // an ordered scale is still a number
     chooseType("Octane", "categorical");
     expect(role("Octane").value).toBe("factor");
-    expect([can("Target"), can("Feature"), can("Factor (group)")]).toEqual([false, false, true]);
+    expect([can("Target"), can("Feature"), can(i18n.t("import.column_role.factor"))]).toEqual([
+      false,
+      false,
+      true,
+    ]);
     chooseType("Octane", "text");
     choose("Octane", "sample_id");
     expect(role("Octane").value).toBe("sample_id");

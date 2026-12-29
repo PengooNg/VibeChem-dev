@@ -975,6 +975,10 @@ export interface components {
          * @description ``POST …/imports/{import_id}/commit`` body.
          */
         Commit: {
+            /** Column Types */
+            column_types?: {
+                [key: string]: "numerical" | "ordinal" | "categorical" | "text" | "datetime";
+            };
             /** Interpolate To */
             interpolate_to?: null;
             /** Name */
@@ -1062,6 +1066,10 @@ export interface components {
             axis: components["schemas"]["DatasetAxis"];
             /** Class Columns */
             class_columns: string[];
+            /** Column Types */
+            column_types?: {
+                [key: string]: "numerical" | "ordinal" | "categorical" | "text" | "datetime";
+            };
             /** Created At */
             created_at: string;
             /** Dataset Id */
@@ -1765,6 +1773,10 @@ export interface components {
             axis: components["schemas"]["DatasetAxis"];
             /** Class Columns */
             class_columns: string[];
+            /** Column Types */
+            column_types?: {
+                [key: string]: "numerical" | "ordinal" | "categorical" | "text" | "datetime";
+            };
             /** Created At */
             created_at: string;
             /** Dataset Id */

@@ -126,7 +126,16 @@ _EXCEL_EXTENSIONS = {".xlsx", ".xlsm"}
 
 # Normalised header names (lower case, without spaces, "_" and "-") per role.
 _SAMPLE_ID_NAMES = {"sample", "sampleid", "samplename", "id", "name", "specimen"}
-_GROUP_NAMES = {"group", "groupid", "batch", "subject"}
+_GROUP_NAMES = {
+    "group",
+    "groupid",
+    "batch",
+    "subject",
+    "replicate",
+    "replicates",
+    "replicateid",
+    "rep",
+}
 _CLASS_NAMES = {"class", "classlabel", "label", "category"}
 
 _KNOWN_NAMES = _SAMPLE_ID_NAMES | _GROUP_NAMES | _CLASS_NAMES

@@ -86,13 +86,21 @@ export function formatSeconds(seconds: number | null | undefined): string {
   return parts.filter(Boolean).join(" ");
 }
 
-/** Elapsed time of a run: "4.2 s", from a minute on "1 min 2 s". The caller keeps its room (C16). */
+/** Elapsed time of a run: "4.2 s", from a minute on "1:02", from an hour on "1:01:05". Never wider
+    than the 9ch the pill keeps for it, so it moves nothing (C16). */
 export function formatClock(seconds: number | null | undefined): string {
   if (seconds === null || seconds === undefined || !Number.isFinite(seconds) || seconds < 0) {
     return "0.0 s";
   }
   const tenths = Math.floor(seconds * 10 + 1e-6);
-  if (tenths >= 600) return formatSeconds(Math.floor(tenths / 10));
+  if (tenths >= 600) {
+    const whole = Math.floor(tenths / 10);
+    const two = (n: number) => String(n).padStart(2, "0");
+    const [hours, mins, secs] = [Math.floor(whole / 3600), Math.floor(whole / 60) % 60, whole % 60];
+    return hours > 0
+      ? `${String(hours)}:${two(mins)}:${two(secs)}`
+      : `${String(mins)}:${two(secs)}`;
+  }
   return `${String(Math.floor(tenths / 10))}.${String(tenths % 10)} s`;
 }
 

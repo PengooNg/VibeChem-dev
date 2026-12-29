@@ -32,7 +32,8 @@
       "no_selection": "请先选择模块、组或框。"
     },
     "stopped_notice": "已停止。自动运行现已关闭。",
-    "turn_back_on": "重新开启"
+    "turn_back_on": "重新开启",
+    "stopped_pill": "已停止 · 自动运行已关"
   },
   "hud": {
     "pipeline": "流程",
@@ -164,7 +165,13 @@
     },
     "drop_files": "将文件拖放到此处以导入",
     "test_set_twice": "验证只能包含一个测试集。",
-    "test_refused": "请将检验拖到验证模块或模型上。"
+    "test_refused": "请将检验拖到验证模块或模型上。",
+    "tag": {
+      "target_y": "Y · {{name}}",
+      "target_class": "类别 · {{name}}",
+      "test_part": "测试部分",
+      "test_part_tip": "此模块读取划分出的测试部分。"
+    }
   },
   "state": {
     "part_failed": "由于 VibeChem 的故障，无法显示此部分。您的工作内容没有丢失。请通过“帮助”→“报告问题”告诉我们。",
@@ -2162,7 +2169,8 @@
         "roc_curve": "ROC 曲线",
         "permutation": "置换检验",
         "selection_stability": "选中的变量",
-        "pca_variance": "PCA 解释方差"
+        "pca_variance": "PCA 解释方差",
+        "heatmap": "热图"
       },
       "summary_variance": "{{title}}：{{components}} 个成分。累积解释方差为 {{cumulative}}。"
     },
@@ -3206,7 +3214,7 @@
       "y": "目标",
       "sample_id": "样品 ID",
       "group_id": "重复测定",
-      "factor": "因子（分组）",
+      "factor": "因子",
       "info": "元数据",
       "skip": "跳过"
     },
@@ -3488,7 +3496,8 @@
       "sort": {
         "name": "名称",
         "type": "类型",
-        "size": "大小"
+        "size": "大小",
+        "missing": "缺失值"
       },
       "descending": "降序",
       "datasets": "数据集",
@@ -3833,7 +3842,8 @@
       "add": "添加区间",
       "draw": "也可以在光谱上拖动选取",
       "remove": "移除区间 {{n}}",
-      "overlap": "区间 {{a}} 与 {{b}} 重叠，重叠部分只计一次。"
+      "overlap": "区间 {{a}} 与 {{b}} 重叠，重叠部分只计一次。",
+      "move": "移动区间 {{n}}"
     },
     "column": {
       "none": "选择一列",
@@ -3928,7 +3938,9 @@
       "plan_test_column": "按列划分测试集。",
       "plan_test": "留出 {{share, number}}% 作为测试集。",
       "plan_sketch": "预览 — 运行后更新。",
-      "test_set_chooses": "测试集不能用于调参，请添加内层折。"
+      "test_set_chooses": "测试集不能用于调参，请添加内层折。",
+      "fold_count_one": "{{count, number}} 折",
+      "fold_count_other": "{{count, number}} 折"
     },
     "try_several": "尝试多个值",
     "previewing": "预览中",

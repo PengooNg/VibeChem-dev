@@ -12,17 +12,20 @@ import { useProject } from "@/state/project";
 
 import {
   autoDataType,
+  classFactor,
   closeImport,
   commitImport,
   type Draft,
   importErrorText,
   openImportModal,
+  parseRangeValue,
   type Pending,
   type Preview,
   readAgain,
   removePath,
   type Settings,
   settingsOf,
+  setDataType,
   setReadOptions,
   setRoles,
   snapRangeIndex,
@@ -34,7 +37,7 @@ interface Call {
   method: string;
   route: string;
   importId: string | undefined;
-  body?: { roles?: object } | undefined;
+  body?: { roles?: object; column_types?: object } | undefined;
 }
 /** The engine: answers a call, or throws. Tests replace it. */
 const engine = vi.hoisted(() => ({
@@ -226,12 +229,13 @@ describe("data types and the factor role", () => {
   });
 
   it("sends the first factor as the class and the others as factors, no column twice", async () => {
-    const sent = async (draft: Draft) => {
+    const sentBody = async (draft: Draft) => {
       engine.calls.length = 0;
       const pending = { ...PENDING, drafts: { "": draft } };
       await commitImport(pending, settingsOf(pending));
-      return engine.calls.find((c) => c.route.endsWith("/commit"))?.body?.roles;
+      return engine.calls.find((c) => c.route.endsWith("/commit"))?.body;
     };
+    const sent = async (draft: Draft) => (await sentBody(draft))?.roles;
     const draft = suggestDraft(preview());
     expect(await sent(draft)).toMatchObject({
       class_label: "Class",
@@ -243,6 +247,50 @@ describe("data types and the factor role", () => {
     expect(one).toMatchObject({ class_label: "Farm", metadata: ["Grade"] });
     expect(one).not.toHaveProperty("factors");
     expect(await sent(setRoles(draft, [2, 4], "skip"))).toMatchObject({ class_label: null });
+
+    const typed = setDataType(draft, [4], "text");
+    expect((await sentBody(typed))?.column_types).toEqual({ Farm: "text" });
+    expect((await sentBody(draft))?.column_types).toBeUndefined();
+  });
+
+  it("prefers the reader's class column, then a class-like name, over the first Factor", async () => {
+    const body = {
+      ...preview(),
+      columns: ["Id", "Farm", "Class", "Dose"],
+      n_columns: 4,
+      preview_rows: [["a", "N", "x", "0.5"]],
+      suggested_roles: {
+        sample_id: "Id",
+        group_id: null,
+        y: ["Dose"],
+        class_label: "Class",
+        metadata: ["Farm"],
+        spectral_columns: null,
+      },
+      column_stats: ["Id", "Farm", "Class", "Dose"].map((name) => ({
+        name,
+        inferred_type: name === "Id" ? "text" : name === "Dose" ? "number" : "category",
+        n_missing: 0,
+        n_unique: 3,
+        min: null,
+        max: null,
+        duplicate_count: 0,
+        problems: [],
+      })),
+    } as unknown as Preview;
+    const draft = suggestDraft(body);
+    expect(draft.columns.map((c) => c.role)).toEqual(["sample_id", "factor", "factor", "y"]);
+    expect(
+      await (async () => {
+        engine.calls.length = 0;
+        const pending = { ...PENDING, drafts: { "": draft } };
+        await commitImport(pending, settingsOf(pending));
+        return engine.calls.find((c) => c.route.endsWith("/commit"))?.body?.roles;
+      })(),
+    ).toMatchObject({ class_label: "Class", factors: ["Farm"] });
+    expect(classFactor(["Farm", "Origin"], null)).toBe("Origin");
+    expect(classFactor(["Farm", "Variety"], "Farm")).toBe("Farm");
+    expect(classFactor(["Farm", "Crop"], null)).toBe("Farm");
   });
 });
 
@@ -276,6 +324,19 @@ describe("snapRangeIndex", () => {
     expect(snapRangeIndex(columns, 2, 4, "  ")).toBeNull();
     expect(snapRangeIndex(columns, 4, 2, "902")).toBeNull();
     expect(snapRangeIndex(columns, 5, 6, "902")).toBeNull();
+  });
+
+  it("accepts decimal commas and keeps a thousands comma safe unless comma mode is on", () => {
+    expect(parseRangeValue("1301,5")).toBe(1301.5);
+    expect(parseRangeValue("0,987")).toBe(0.987);
+    expect(parseRangeValue("1,300")).toBe(1300);
+    expect(parseRangeValue("1,300", ",")).toBe(1.3);
+    expect(parseRangeValue("1.300,5", ",")).toBe(1300.5);
+    expect(snapRangeIndex(columns, 2, 4, "901,9")).toBe(3);
+    expect(snapRangeIndex(columns, 2, 4, "903,1")).toBe(4);
+    const small = [{ name: "1" }, { name: "2" }, { name: "902" }];
+    expect(snapRangeIndex(small, 0, 2, "1,300")).toBe(2);
+    expect(snapRangeIndex(small, 0, 2, "1,300", ",")).toBe(0);
   });
 });
 

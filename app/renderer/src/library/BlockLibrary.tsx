@@ -30,7 +30,7 @@ import {
   SlidersHorizontal,
   Star,
 } from "lucide-react";
-import { AnimatePresence, motion, type Transition, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, type Transition } from "motion/react";
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -54,6 +54,7 @@ import { useShowTips } from "@/settings/appSettings";
 import { useLibraryPrefs } from "@/state/libraryPrefs";
 import { TEST_BLOCKS, VALIDATION_BLOCK } from "@/state/pipeline";
 import { INSTANT_TRANSITION, SPRING_PANEL } from "@/ui/motion";
+import { useEffectiveReducedMotion } from "@/ui/useEffectiveReducedMotion";
 import { useOutsidePointerDown } from "@/ui/useOutsidePointerDown";
 
 import { BLOCK_DRAG_TYPE, LIBRARY_SEARCH_ID } from "./dragType";
@@ -405,8 +406,8 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
   });
   // Sections glide only after a pointer click on a heading; the keyboard and searching are instant.
   const [glide, setGlide] = useState(false);
-  const reducedMotion = useReducedMotion();
-  const transition = glide && reducedMotion !== true ? SPRING_PANEL : INSTANT_TRANSITION;
+  const reducedMotion = useEffectiveReducedMotion();
+  const transition = glide && !reducedMotion ? SPRING_PANEL : INSTANT_TRANSITION;
   const { listed, byId } = useMemo(() => {
     const filtered = listedBlocks(blocks.data ?? []).map((block): LibraryItem => ({
       blockId: block.block_id,
@@ -514,7 +515,10 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
       addFromLibrary(firstMatch.blockId);
     } else if (event.key === "ArrowDown") {
       const from = recentItems.length > 0 ? searchBox : list;
-      from.current?.querySelector<HTMLElement>("li button")?.focus();
+      (
+        from.current?.querySelector<HTMLElement>("li button") ??
+        list.current?.querySelector<HTMLElement>("h2 > button")
+      )?.focus();
     } else if (event.key === "Escape" && query !== "") {
       setQuery("");
       event.stopPropagation(); // the next Esc closes Recent
@@ -604,9 +608,12 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
               disabled={searching || visibleSectionIds.length === 0}
               onClick={() => {
                 setGlide(false);
+                // Hidden sections (for example Favourites while empty) keep their own fold state.
+                const collapsed = useLibraryPrefs.getState().collapsedSections;
+                const hidden = collapsed.filter((id) => !visibleSectionIds.includes(id));
                 useLibraryPrefs
                   .getState()
-                  .setCollapsedSections(allCollapsed ? [] : visibleSectionIds);
+                  .setCollapsedSections(allCollapsed ? hidden : [...visibleSectionIds, ...hidden]);
               }}
               className="brutal-control enabled:hover:bg-hover! focus-visible:outline-focus inline-flex size-8 shrink-0 cursor-pointer items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45"
             >

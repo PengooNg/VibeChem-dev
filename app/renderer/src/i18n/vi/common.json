@@ -32,7 +32,8 @@
       "no_selection": "Hãy chọn một khối, nhóm hoặc khung trước."
     },
     "stopped_notice": "Đã dừng. Tự động chạy hiện đã tắt.",
-    "turn_back_on": "Bật lại"
+    "turn_back_on": "Bật lại",
+    "stopped_pill": "Đã dừng · Tự chạy tắt"
   },
   "hud": {
     "pipeline": "Pipeline",
@@ -164,7 +165,13 @@
     },
     "drop_files": "Thả tệp vào đây để nhập",
     "test_set_twice": "Kiểm định chỉ nhận một tập kiểm tra.",
-    "test_refused": "Hãy thả một phép kiểm định lên khối Kiểm định hoặc lên mô hình."
+    "test_refused": "Hãy thả một phép kiểm định lên khối Kiểm định hoặc lên mô hình.",
+    "tag": {
+      "target_y": "Y · {{name}}",
+      "target_class": "Lớp · {{name}}",
+      "test_part": "Phần kiểm tra",
+      "test_part_tip": "Khối này đọc phần kiểm tra của phép chia."
+    }
   },
   "state": {
     "part_failed": "Không hiển thị được phần này do lỗi của VibeChem. Công việc của bạn vẫn an toàn. Hãy dùng Trợ giúp → Báo cáo sự cố để báo cho chúng tôi.",
@@ -2162,7 +2169,8 @@
         "roc_curve": "Đường cong ROC",
         "permutation": "Kiểm định hoán vị",
         "selection_stability": "Biến được chọn",
-        "pca_variance": "Phương sai giải thích PCA"
+        "pca_variance": "Phương sai giải thích PCA",
+        "heatmap": "Bản đồ nhiệt"
       },
       "summary_variance": "{{title}}: {{components}} thành phần. Phương sai giải thích tích luỹ là {{cumulative}}."
     },
@@ -3206,7 +3214,7 @@
       "y": "Mục tiêu",
       "sample_id": "Mã mẫu",
       "group_id": "Mẫu lặp",
-      "factor": "Yếu tố (nhóm)",
+      "factor": "Yếu tố",
       "info": "Thông tin mẫu",
       "skip": "Bỏ qua"
     },
@@ -3488,7 +3496,8 @@
       "sort": {
         "name": "Tên",
         "type": "Loại",
-        "size": "Kích thước"
+        "size": "Kích thước",
+        "missing": "Giá trị thiếu"
       },
       "descending": "Thứ tự giảm dần",
       "datasets": "Bộ dữ liệu",
@@ -3833,7 +3842,8 @@
       "add": "Thêm vùng",
       "draw": "Cũng có thể kéo chuột trên phổ",
       "remove": "Xóa vùng {{n}}",
-      "overlap": "Vùng {{a}} và {{b}} chồng lên nhau. Phần chung chỉ tính một lần."
+      "overlap": "Vùng {{a}} và {{b}} chồng lên nhau. Phần chung chỉ tính một lần.",
+      "move": "Di chuyển khoảng {{n}}"
     },
     "column": {
       "none": "Chọn một cột",
@@ -3928,7 +3938,9 @@
       "plan_test_column": "Tập kiểm tra lấy từ cột.",
       "plan_test": "Giữ {{share, number}}% làm tập kiểm tra.",
       "plan_sketch": "Xem trước — cập nhật sau khi chạy.",
-      "test_set_chooses": "Tập kiểm tra không dùng để chọn — hãy thêm lớp trong."
+      "test_set_chooses": "Tập kiểm tra không dùng để chọn — hãy thêm lớp trong.",
+      "fold_count_one": "{{count, number}} phần",
+      "fold_count_other": "{{count, number}} phần"
     },
     "try_several": "Thử nhiều giá trị",
     "previewing": "Đang xem trước",

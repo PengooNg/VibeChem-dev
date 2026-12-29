@@ -194,6 +194,7 @@ function ShareSlider({ share, onChange }: { share: number; onChange: (share: num
         )}
       </div>
       <StepperRow
+        label={label}
         ends={[`${String(SHARE_MIN)}%`, `${String(SHARE_MAX)}%`]}
         atMin={percent <= SHARE_MIN}
         atMax={percent >= SHARE_MAX}
@@ -213,6 +214,7 @@ function ShareSlider({ share, onChange }: { share: number; onChange: (share: num
           }}
           onPointerUp={commit}
           onPointerCancel={commit}
+          onLostPointerCapture={commit}
           onKeyUp={commit}
           onBlur={commit}
         />

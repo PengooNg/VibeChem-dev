@@ -64,8 +64,14 @@ describe("jobs/format", () => {
     expect(formatClock(-1)).toBe("0.0 s");
     expect(formatClock(0)).toBe("0.0 s");
     expect(formatClock(4.2)).toBe("4.2 s");
-    expect(formatClock(62.3)).toBe("1 min 2 s");
-    expect(formatClock(3665)).toBe("1 h 1 min");
+    expect(formatClock(59.99)).toBe("59.9 s");
+    expect(formatClock(60)).toBe("1:00");
+    expect(formatClock(62.3)).toBe("1:02");
+    expect(formatClock(3665)).toBe("1:01:05");
+    // The pill keeps 9ch for it, so no time may be longer (C16).
+    for (const s of [9.9, 59.9, 102, 3599, 36_000, 359_999]) {
+      expect(formatClock(s).length).toBeLessThanOrEqual(9);
+    }
   });
 
   it("shows the ETA in the running pill text too", () => {

@@ -13,6 +13,7 @@ import { useTranslation } from "react-i18next";
 
 import { Glyph } from "@/canvas/glyphs/Glyph";
 import { GLYPHS } from "@/canvas/glyphs/glyphs";
+import { useEffectiveReducedMotion } from "@/ui/useEffectiveReducedMotion";
 
 import { AnimationSlot } from "./AnimationSlot";
 import { findLearnAnimation, loadLearnContent } from "./registry";
@@ -42,9 +43,11 @@ export function LearnPopover({
 }: LearnPopoverProps) {
   const { t } = useTranslation("learn");
   const [open, setOpen] = useState(false);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [content, setContent] = useState<LearnContent | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const pointerDownRef = useRef(false);
+  const reducedMotion = useEffectiveReducedMotion();
   const effectiveOpen = suppressed ? false : open;
 
   useEffect(() => {
@@ -66,6 +69,7 @@ export function LearnPopover({
       open={effectiveOpen}
       onOpenChange={(next) => {
         if (suppressed && next) return;
+        if (!next) setKeyboardOpen(false);
         setOpen(next);
       }}
       openDelay={LEARN_OPEN_DELAY_MS}
@@ -79,6 +83,7 @@ export function LearnPopover({
           // A click or drag start focuses the button; suppress immediate focus-open and close any
           // open card so it never intercepts the drop on the canvas (UI_GUIDE.md §0 C8).
           pointerDownRef.current = true;
+          setKeyboardOpen(false);
           setOpen(false);
         }}
         onPointerUp={() => {
@@ -89,7 +94,10 @@ export function LearnPopover({
             pointerDownRef.current = false;
             return;
           }
-          if (!suppressed) setOpen(true);
+          if (!suppressed) {
+            setKeyboardOpen(true);
+            setOpen(true);
+          }
         }}
         onBlur={(event) => {
           pointerDownRef.current = false;
@@ -102,6 +110,8 @@ export function LearnPopover({
         {children}
       </HoverCard.Trigger>
       <HoverCard.Portal>
+        {/* 2A: `.popover-pop` scales and fades from the trigger origin (--ease-out, 180 ms);
+            keyboard-opened and reduced-motion cards appear and leave without animation. */}
         <HoverCard.Content
           ref={contentRef}
           side="right"
@@ -111,7 +121,8 @@ export function LearnPopover({
           data-layer="float"
           data-learn-popover={blockId}
           aria-label={title}
-          className="popover-pop bg-surface text-foreground z-(--z-popover) w-[304px] max-w-[320px] rounded-lg border p-3 text-xs shadow-float focus-visible:outline-focus focus-visible:outline-2 focus-visible:outline-offset-2"
+          style={keyboardOpen || reducedMotion ? { animation: "none" } : undefined}
+          className="popover-pop bg-surface text-foreground z-(--z-popover) w-[min(20rem,calc(100vw-1rem))] rounded-lg border p-3 text-xs shadow-float focus-visible:outline-focus focus-visible:outline-2 focus-visible:outline-offset-2"
         >
           <div className="flex items-center gap-2 border-b pb-2">
             <span className="shrink-0" style={{ color: `var(--block-${glyphClass})` }}>

@@ -421,7 +421,7 @@ function Choices({
               title={previewTitle}
               aria-busy={refreshing ? true : undefined}
               className={cn(
-                "h-full w-full rounded-md bg-white transition-opacity",
+                "h-full w-full rounded-md bg-white transition-opacity motion-reduce:transition-none",
                 refreshing && "opacity-60",
               )}
             />

@@ -2,7 +2,7 @@
 // The range slider: keyboard, pointer, reversed axis and lock (Stage 8.1).
 import "@/i18n";
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { type ComponentProps, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -77,6 +77,35 @@ describe("PlotRangeSlider", () => {
     const strip = part(/^Move/).parentElement as HTMLElement;
     fireEvent.pointerDown(strip, { clientX: 20, button: 0 });
     expect(last()).toEqual([0, 60]);
+  });
+
+  it("goes on from a press beside the window, and lets go when the pointer is lost", () => {
+    render(<Slider />);
+    const strip = part(/^Move/).parentElement as HTMLElement;
+    fireEvent.pointerDown(strip, { clientX: 160, button: 0 });
+    expect(last()).toEqual([60, 100]);
+    fireEvent.pointerMove(strip, { clientX: 140 });
+    expect(last()).toEqual([50, 90]);
+    fireEvent.lostPointerCapture(strip);
+    onChange.mockReset();
+    fireEvent.pointerMove(strip, { clientX: 20 });
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("glides after a press beside the window, and follows a drag and the plot at once", async () => {
+    render(<Slider />);
+    const strip = part(/^Move/).parentElement as HTMLElement;
+    const low = () => Number(strip.style.getPropertyValue("--low"));
+    fireEvent.pointerDown(strip, { clientX: 160, button: 0 });
+    expect(low()).toBeLessThan(0.6);
+    await waitFor(() => {
+      expect(low()).toBe(0.6);
+    });
+    fireEvent.pointerMove(strip, { clientX: 140 });
+    expect(low()).toBeCloseTo(0.5);
+    fireEvent.pointerUp(strip);
+    fireEvent.keyDown(part(/^Move/), { key: "Home" });
+    expect(low()).toBe(0);
   });
 
   it("moves with the picture on a reversed axis", () => {

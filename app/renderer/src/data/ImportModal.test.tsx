@@ -571,6 +571,16 @@ describe("ranges", () => {
     expect(fromInput().value).toBe("1700");
   });
 
+  it("snaps a decimal comma in a comma-decimal file", async () => {
+    engine = (c) => (isCommit(c) ? { dataset_id: "ds_1" } : preview({ decimal: "," }));
+    await open();
+    const toInput = screen.getByRole<HTMLInputElement>("textbox", { name: "To" });
+    fireEvent.change(toInput, { target: { value: "1.301,5" } });
+    fireEvent.keyDown(toInput, { key: "Enter" });
+    expect(toInput.value).toBe("1302");
+    expect(screen.getByRole("slider", { name: "To" }).getAttribute("aria-valuenow")).toBe("203");
+  });
+
   it("moves the nearest thumb on a track click and drags a thumb", async () => {
     await open();
     const fromThumb = () => screen.getByRole("slider", { name: "From" });
@@ -625,6 +635,7 @@ describe("saved column setup", () => {
     });
     // A factor of numbers is the class: the engine writes its labels.
     expect(calls.find(isCommit)?.body.roles).toMatchObject({ class_label: "Octane", y: [] });
+    expect(calls.find(isCommit)?.body.column_types).toEqual({ Octane: "categorical" });
     const key = "vibechem-import-presets";
     const saved = localStorage.getItem(key) ?? "";
     expect(saved).toContain('"types":{"Octane":"categorical"}');

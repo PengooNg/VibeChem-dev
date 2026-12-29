@@ -1,6 +1,7 @@
 # VibeChem — Data Model & Engine API
 
-> Status: DRAFT v0.13 · Last updated: 2026-12-09 · Reviewer: Quan (API, formats, scientific fields)
+> Status: DRAFT v0.14 · Last updated: 2026-12-30 · Reviewer: Quan (API, formats, scientific fields)
+> v0.14: optional import `column_types` overrides persisted on datasets (§1, §2.5, §4.2, §6.2), `Factor` role name, class priority among `Factor` columns, and the `Replicate` name heuristic (§9.2).
 > v0.13: §2.12 temporary skeleton endpoint and the `--testdata-dir` start-up option removed (T4.08b).
 > v0.12: §8 proposals from revise 261206 (Quan, 2026-12-06): block `search_key` and `cost`, validate `est_s`, run `mode` (auto-run lane), node `auto_run` pin, pipeline format v2 (groups, frames, notes), `system.usage` event. All *proposed* until their steps land.
 > v0.11: §6 file formats frozen as pipeline format v1 (Quan, Phase 2 gate, 2026-11-29). Any later change to a §6 format is format 2 with a migration (§6 migration framework); new parameter types inside `params` stay v1, as before. §4 and §5 stay DRAFT.
@@ -40,6 +41,7 @@
 | Diagnostics *(proposed T5.04)* | "Help → Copy diagnostics" puts one JSON object on the clipboard (below). It holds no file paths, file names or data values: it is built from an allow-list, and log message text is never copied |
 | Origin check | Production: requests must come from the app origin `app://vibechem` (Electron main serves the built renderer from this custom scheme, T0.11) or have no Origin. Dev mode only (`VIBECHEM_DEV=1`): the Vite dev server origin (`http://localhost:<vite-port>`) is also allowed. All others → `403` |
 | Field naming | `snake_case` everywhere (JSON, files, Python). Generated TypeScript types keep `snake_case` — no renaming layer |
+| Column data types | Import data types are `numerical`, `ordinal`, `categorical`, `text` and `datetime`. Optional user overrides travel as `column_types` on commit (§2.5) and are kept on the dataset (`SpectralDataset.column_types`, §4.2) |
 | IDs | Prefixed ULIDs: `prj_…` project, `ds_…` dataset, `imp_…` import, `ppl_…` pipeline, `nd_…` node, `run_…` run, `exp_…` export, `prd_…` prediction |
 | Result keys | `res_` + 64-hex SHA-256 content hash (cache key) |
 | Timestamps | ISO 8601 UTC strings, e.g. `"2026-11-17T05:40:12Z"` |
@@ -372,10 +374,12 @@ Response (`ImportPreview`):
     "axis_unit": "nm",
     "signal_unit": "absorbance"
   },
+  "column_types": { "Origin": "categorical" },
   "interpolate_to": null
 }
 ```
 *(Updated Stage 5, `plan_phase7.md` §7.2–§7.4):* `axis_unit` defaults to `"index"` and `signal_unit` defaults to `"arbitrary"` (the import window does not ask for units or signal type). `factors` and `info` are optional subsets stored inside `metadata` and exposed as `factor_columns` and `info_columns` on `DatasetInfo`. When `ranges` is given (one or more named numeric runs), overlapping spectral ranges are allowed (lifting the one-role-per-column rule across `ranges`). One range creates one output; multiple named ranges store extra named `Spectra` outputs on the same dataset sharing `source_id`, `row_index`, targets, and groups so leakage checks still hold.
+*(Updated T7.12 wave A3):* `column_types` is optional (default `{}`): a mapping of column name to `numerical` | `ordinal` | `categorical` | `text` | `datetime`, recording the user's data-type overrides. It is kept as dataset metadata, returned on `DatasetInfo` and `SpectralDataset.column_types`, and does not change the values, roles or `result_key`; saved datasets without it read it as `{}`.
 Dataset object (also `GET …/datasets/{dataset_id}`):
 ```json
 {
@@ -390,6 +394,7 @@ Dataset object (also `GET …/datasets/{dataset_id}`):
   "metadata_columns": ["Origin"],
   "factor_columns": ["Origin"],
   "info_columns": [],
+  "column_types": { "Origin": "categorical" },
   "outputs": [
     { "port_id": "spectra", "name": "NIR 1100-2498", "n_variables": 1557, "axis": { "unit": "nm", "min": 1100.0, "max": 2498.0, "step": 0.9 } }
   ],
@@ -404,7 +409,7 @@ Dataset object (also `GET …/datasets/{dataset_id}`):
 **`GET …/datasets`** → `200` `{ "datasets": [ <dataset object> ], "damaged": [ { "dataset_id": "ds_…", "name": "Honey NIR 2026" } ] }`, both in project order. A dataset whose `state.json` is missing or damaged is listed in `damaged` instead of `datasets` (and logged), so the others stay usable and the window can say which one is broken; `name` is its id when the name cannot be read *(2026-12-25)*.
 A dataset whose stored files (§6.2) are missing or damaged → `422 DATASET_DAMAGED` from every route that reads it; a run that reads it fails with that code (§2.7), an export too (§2.9). It can still be deleted.
 
-*(Proposed T4.01b.)* Commit rules: the import (held in engine memory until commit or project close; the files are not read again, `source_files[].sha256` is taken at inspect) becomes `data/<dataset_id>/` (§6.2). `roles` must name existing columns, each column in at most one role; `spectral_columns.from`/`to` are the first and last column of a run of numeric columns in file order; `axis_unit` ∈ `nm`, `cm-1`, `um`, `index` (the `Axis` units); otherwise `422 REQUEST_INVALID` with `location` `body.roles.<field>`. Every Y column must be numeric. *(Updated 2026-12-14, D4 / METHODS.md N1):* `NaN` (empty/non-numeric) cells in spectral `X` are allowed at commit so `data.impute` and `data.interpolate` can process them; so are empty cells in `y` (Quan 2026-12-25): the import window counts them, and a block that uses Y refuses them until `data.select` leaves the rows out (`drop_missing_y`). `±inf` in `X` or `y` → `422 DATASET_VALUES_NOT_FINITE` (R74; nothing is written). `interpolate_to` must be `null` until interpolation exists. Samples without a `sample_id` role get `s1`, `s2`, …; `y_units` are empty. `result_key` = `res_` + SHA-256 over a header line (sorted-key JSON of `axis_unit`, `signal_unit`, `y_columns`, `y_units`, `class_column`, then a newline) and the stored arrays in §6.2 order (for each: `"<name> <dtype> <shape>\n"` then its C-order bytes), so the same data gives the same key. `has_groups`/`n_groups` count distinct group labels as written (R47 open).
+*(Proposed T4.01b.)* Commit rules: the import (held in engine memory until commit or project close; the files are not read again, `source_files[].sha256` is taken at inspect) becomes `data/<dataset_id>/` (§6.2). `roles` must name existing columns, each column in at most one role; `spectral_columns.from`/`to` are the first and last column of a run of numeric columns in file order; `axis_unit` ∈ `nm`, `cm-1`, `um`, `index` (the `Axis` units); otherwise `422 REQUEST_INVALID` with `location` `body.roles.<field>`. Every Y column must be numeric. *(Updated 2026-12-14, D4 / METHODS.md N1):* `NaN` (empty/non-numeric) cells in spectral `X` are allowed at commit so `data.impute` and `data.interpolate` can process them; so are empty cells in `y` (Quan 2026-12-25): the import window counts them, and a block that uses Y refuses them until `data.select` leaves the rows out (`drop_missing_y`). `±inf` in `X` or `y` → `422 DATASET_VALUES_NOT_FINITE` (R74; nothing is written). `interpolate_to` must be `null` until interpolation exists. `column_types` keys must be columns of the imported table (else `422 REQUEST_INVALID` at `body.column_types.<name>`); omitted or empty is `{}`. Samples without a `sample_id` role get `s1`, `s2`, …; `y_units` are empty. `result_key` = `res_` + SHA-256 over a header line (sorted-key JSON of `axis_unit`, `signal_unit`, `y_columns`, `y_units`, `class_column`, then a newline) and the stored arrays in §6.2 order (for each: `"<name> <dtype> <shape>\n"` then its C-order bytes), so the same data gives the same key. `has_groups`/`n_groups` count distinct group labels as written (R47 open).
 
 **Metadata merge** *(proposed T6.03b)* — `POST /projects/{project_id}/datasets/{dataset_id}/metadata` → `201` dataset
 ```json
@@ -854,6 +859,7 @@ Fields are the logical content; storage in the cache is `.npy` for arrays and Ar
 | `y` | float64 array (n, k) \| null | With `y_columns: str[k]`, `y_units: str[k]` |
 | `classes` | str[n] \| null | With `class_column: str` |
 | `metadata` | Table (n rows) \| null | Other columns kept from import |
+| `column_types` | mapping of column name → str | Data type overrides kept from import (`numerical` \| `ordinal` \| `categorical` \| `text` \| `datetime`); empty `{}` when none |
 | `spatial` | `{ "height": int, "width": int, "pixel": int64[n], "cube_id": str }` \| null | Set only when the rows were unfolded from an `ImageCube` (§4.4); `pixel` = row-major pixel index |
 | `history` | str[] | Applied steps, e.g. `"SNV(ddof=1)"` |
 
@@ -1114,7 +1120,7 @@ Folder layout (ARCHITECTURE.md §2.3): `project.json` · `data/<dataset_id>/` (d
 | `created_at`, `updated_at` | timestamp | |
 | `datasets` | `ds_…`[] | Unique; order = display order; each is `data/<dataset_id>/` |
 | `pipelines` | `ppl_…`[] | Unique; order = display order; each is `pipelines/<pipeline_id>.vcp.json` |
-**Dataset folder `data/<dataset_id>/`** *(proposed T4.01b)*: the `save_state` layout (§6.4, ADR-007): `state.json` + `arrays/<j>.npy`, written once at commit (into `data/tmp-<dataset_id>/`, then renamed) and never changed. `values` = the §2.5 dataset object plus `class_column` (str or null) and `y_units` (str[]). Arrays: `X` (n × p float64), `axis` (p float64), `sample_ids` (str), and when present `y` (n × k float64), `group_ids` (str), `classes` (str), `metadata.<column>` (float64 or str, in role order). Read back with `allow_pickle=False` as a `SpectralDataset` with `source_id` = `dataset_id` and `row_index` 0 … n − 1.
+**Dataset folder `data/<dataset_id>/`** *(proposed T4.01b)*: the `save_state` layout (§6.4, ADR-007): `state.json` + `arrays/<j>.npy`, written once at commit (into `data/tmp-<dataset_id>/`, then renamed) and never changed. `values` = the §2.5 dataset object plus `class_column` (str or null), `y_units` (str[]), `range_units` and `column_types` (mapping column name → data type; `{}` when none). Arrays: `X` (n × p float64), `axis` (p float64), `sample_ids` (str), and when present `y` (n × k float64), `group_ids` (str), `classes` (str), `metadata.<column>` (float64 or str, in role order). Read back with `allow_pickle=False` as a `SpectralDataset` with `source_id` = `dataset_id` and `row_index` 0 … n − 1.
 
 No absolute `path`: the API manifest's `path` (§2.4) is where the engine opened the folder. Loading migrates in memory; writing the upgraded file back after the `project.json.bak-{timestamp}` backup (§2.4) is done by project open. Invalid → `PROJECT_FILE_INVALID`.
 
@@ -1368,7 +1374,7 @@ Each contract below lands in its named Phase 7 stage and supersedes the matching
 - Default cores (§2.2 / A10): `clamp(physical_cores // 3, 1, 8)`, capped further when machine/free RAM is low.
 
 ### 9.2 Import roles, multi-sheet Excel, and multi-output Data nodes (Stages 1.4, 2.2, 5.1)
-- Table roles as the import window names them (Quan, 2026-12-30): `Feature` (`spectral_columns`, `ranges`), `Target` (`y`), `Factor (group)`, `Sample ID` (`sample_id`), `Replicate` (`group_id`), `Metadata` (`info`), `Skip`. The first `Factor (group)` column in file order is sent as `class_label`, the others as `factors`; no column is sent twice. Blocks that take a metadata column to group by (`group_column`, `split.by_column`, folds from a column) also find the class column by its own name (`SpectralDataset.label_columns`). The data type a user sets in the window decides which roles a column can have; it is not part of the commit body.
+- Table roles as the import window names them (Quan, 2026-12-30): `Feature` (`spectral_columns`, `ranges`), `Target` (`y`), `Factor`, `Sample ID` (`sample_id`), `Replicate` (`group_id`), `Metadata` (`info`), `Skip`. Among the `Factor` columns, the class (`class_label`) is the column the reader suggested as `class_label`, else a column named `class` / `label` / `target_class` / `variety` / `origin`, else the first in file order; the others are sent as `factors`, and no column is sent twice. A text column named `Replicate` / `rep` / `replicate_id` is suggested as `group_id` (Replicate), not as a Factor. Blocks that take a metadata column to group by (`group_column`, `split.by_column`, folds from a column) also find the class column by its own name (`SpectralDataset.label_columns`). The data type a user sets in the window decides which roles a column can have; the user's overridden types are sent as `column_types` (§2.5) and stored on the dataset.
 - `IMPORT_FILE_INVALID` adds reasons `axis` (`column` or `row`, shuffled/headerless axes; also emitted as a warning for two-run axes), `no_spectra` (`column`, `count`), and `duplicate_column` (metadata merge clash); `read_table` exposes `sheet` and `sheets`.
 - Overlapping spectral ranges become multiple named outputs on one `data.dataset` node sharing `source_id`, `row_index`, targets, and groups so leakage rules still hold. Import executes as a cancellable background job outside the global engine lock (ADR-015).
 

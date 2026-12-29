@@ -32,7 +32,8 @@
       "no_selection": "Select a block, group or frame first."
     },
     "stopped_notice": "Stopped. Auto-run is now off.",
-    "turn_back_on": "Turn back on"
+    "turn_back_on": "Turn back on",
+    "stopped_pill": "Stopped · Auto-run off"
   },
   "hud": {
     "pipeline": "Pipeline",
@@ -164,7 +165,13 @@
     },
     "drop_files": "Drop files here to import them",
     "test_set_twice": "Validation takes only one test set.",
-    "test_refused": "Drop a test on Validation or on a model."
+    "test_refused": "Drop a test on Validation or on a model.",
+    "tag": {
+      "target_y": "Y · {{name}}",
+      "target_class": "Class · {{name}}",
+      "test_part": "Test part",
+      "test_part_tip": "This block reads the test part of a split."
+    }
   },
   "state": {
     "part_failed": "This part cannot be shown because of a fault in VibeChem. Your work is safe. Use Help → Report a problem to tell us.",
@@ -2162,7 +2169,8 @@
         "roc_curve": "ROC curve",
         "permutation": "Permutation test",
         "selection_stability": "Selected variables",
-        "pca_variance": "PCA explained variance"
+        "pca_variance": "PCA explained variance",
+        "heatmap": "Heatmap"
       },
       "summary_variance": "{{title}}: {{components}} components. Cumulative explained variance is {{cumulative}}."
     },
@@ -3206,7 +3214,7 @@
       "y": "Target",
       "sample_id": "Sample ID",
       "group_id": "Replicate",
-      "factor": "Factor (group)",
+      "factor": "Factor",
       "info": "Metadata",
       "skip": "Skip"
     },
@@ -3488,7 +3496,8 @@
       "sort": {
         "name": "Name",
         "type": "Type",
-        "size": "Size"
+        "size": "Size",
+        "missing": "Missing values"
       },
       "descending": "Descending order",
       "datasets": "Datasets",
@@ -3833,7 +3842,8 @@
       "add": "Add range",
       "draw": "You can also drag over the spectrum",
       "remove": "Remove range {{n}}",
-      "overlap": "Ranges {{a}} and {{b}} overlap. The shared part counts once."
+      "overlap": "Ranges {{a}} and {{b}} overlap. The shared part counts once.",
+      "move": "Move range {{n}}"
     },
     "column": {
       "none": "Choose a column",
@@ -3928,7 +3938,9 @@
       "plan_test_column": "Test set from column.",
       "plan_test": "{{share, number}}% held out as test.",
       "plan_sketch": "Preview — updates after run.",
-      "test_set_chooses": "Test set cannot tune — add inner folds."
+      "test_set_chooses": "Test set cannot tune — add inner folds.",
+      "fold_count_one": "{{count, number}} fold",
+      "fold_count_other": "{{count, number}} folds"
     },
     "try_several": "Try several",
     "previewing": "Previewing",

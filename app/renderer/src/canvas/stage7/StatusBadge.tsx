@@ -31,7 +31,7 @@ export function StatusBadge({ status, className }: { status: NodeStatus; classNa
               status.onTrigger?.();
             }}
             className={cn(
-              "nodrag bg-surface focus-visible:outline-focus relative grid size-5 shrink-0 place-items-center rounded-full border-[1.5px] after:absolute after:-inset-1.5 after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2",
+              "nodrag bg-surface focus-visible:outline-focus relative grid size-5 shrink-0 place-items-center rounded-full border-[1.5px] after:absolute after:top-1/2 after:left-1/2 after:size-8 after:-translate-x-1/2 after:-translate-y-1/2 after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2",
               look,
               status.onTrigger === undefined ? "cursor-help" : "cursor-pointer",
               className,

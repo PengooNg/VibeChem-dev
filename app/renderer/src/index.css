@@ -351,61 +351,6 @@
   }
 }
 
-/* Sliders (ui/Slider.tsx): a 4 px track filled up to the thumb, a 12 px thumb cut out of it by a ring
-   of the surface, and 32 px to hit. `--at` is the value as a share of the track, 0 to 1. The native
-   input keeps the keyboard, the pointer and the screen reader; only its look is drawn here. */
-.slider {
-  --thumb: 12px;
-  --end: calc(var(--thumb) / 2 + var(--at, 0) * (100% - var(--thumb)));
-  appearance: none;
-  display: block;
-  min-width: 0;
-  height: 32px;
-  margin: 0;
-  background: transparent;
-  cursor: pointer;
-}
-.slider::-webkit-slider-runnable-track {
-  height: 4px;
-  border-radius: 2px;
-  background: linear-gradient(to right, var(--primary) var(--end), var(--slider-track) var(--end));
-}
-.slider::-webkit-slider-thumb {
-  appearance: none;
-  margin-top: -4px;
-}
-.slider::-webkit-slider-thumb,
-.slider-thumb {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--primary);
-  box-shadow:
-    0 0 0 2px var(--surface),
-    0 1px 3px 2px rgb(24 24 27 / 0.22);
-  transition: scale var(--dur-1) var(--ease-out);
-}
-@media (hover: hover) and (pointer: fine) {
-  .slider:enabled:hover::-webkit-slider-thumb,
-  [role="slider"]:hover > .slider-thumb {
-    scale: 1.12;
-  }
-}
-.slider:enabled:active::-webkit-slider-thumb,
-[data-dragging] > .slider-thumb {
-  scale: 1.2;
-}
-.slider:disabled {
-  cursor: not-allowed;
-  opacity: 0.45;
-}
-@media (prefers-reduced-motion: reduce) {
-  .slider::-webkit-slider-thumb,
-  .slider-thumb {
-    transition: none;
-  }
-}
-
 /* The block menu (library/BlockLibrary.tsx, UI_GUIDE.md §1.3): ink lines, hard shadows, no blur. */
 .brutal-tray {
   background: var(--brutal-tray);
@@ -465,12 +410,66 @@ button.brutal-control:enabled:active {
   box-shadow: 0 0 0 var(--brutal-ink);
 }
 
+/* The bars above it (ui/shell/TopBar.tsx) are the other arm of the same frame: one tray for the menu
+   names and the ribbon, one ink line under both. Only the buttons stand up from it. */
+.brutal-bar {
+  background: var(--brutal-tray);
+  border-bottom: var(--brutal-line) solid var(--brutal-ink);
+}
+.brutal-btn {
+  border: var(--brutal-line) solid var(--brutal-ink);
+}
+.brutal-btn,
+.brutal-split {
+  box-shadow: 2px 2px 0 var(--brutal-ink);
+}
+/* The two halves of a split button share one shadow, and the line between them. */
+.brutal-split > .brutal-btn {
+  box-shadow: none;
+}
+.brutal-split > .brutal-btn + .brutal-btn {
+  border-left: 0;
+}
+/* Pressed down onto its shadow; a button that is off lies flat. */
+.brutal-btn:is(:active, :disabled),
+.brutal-split:has(> button:enabled:active),
+.brutal-split:has(> button:first-child:disabled) {
+  box-shadow: 0 0 0 var(--brutal-ink);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="reduced"]) :is(.brutal-btn, .brutal-split) {
+    transition:
+      translate 90ms var(--ease-out),
+      box-shadow 90ms var(--ease-out),
+      background-color 90ms var(--ease-out);
+  }
+  :root:not([data-motion="reduced"]) .brutal-btn:enabled:active,
+  :root:not([data-motion="reduced"]) .brutal-split:has(> button:enabled:active) {
+    translate: 2px 2px;
+  }
+  /* The halves move with the whole. */
+  :root:not([data-motion="reduced"]) .brutal-split > .brutal-btn:enabled:active {
+    translate: none;
+  }
+}
+/* Menu names, CPU and RAM: flat on the tray until the pointer or their menu picks them out. In a
+   layer, so that a warning can colour the line. */
+@layer components {
+  .brutal-quiet {
+    border: var(--brutal-line) solid transparent;
+  }
+  .brutal-quiet:is(:hover, [data-state="open"]) {
+    border-color: var(--brutal-ink);
+  }
+}
+
 /* The entry under the pointer is marked by its tint alone; the ring is for the keyboard (C13). */
 [role^="menuitem"][data-highlighted]:hover {
   outline: none;
 }
 
-/* What floats grows from its trigger (Radix gives the origin, and waits for the exit to end). */
+/* What floats grows from its trigger (Radix gives the origin, and waits for the exit to end). The
+   exit takes 0.7 of the entrance (C7). `data-instant`: the keyboard did it, so nothing moves. */
 .menu-pop {
   transform-origin: var(--radix-dropdown-menu-content-transform-origin);
 }
@@ -481,13 +480,13 @@ button.brutal-control:enabled:active {
   );
 }
 @media (prefers-reduced-motion: no-preference) {
-  .menu-pop[data-state="open"],
-  .popover-pop[data-state="open"] {
+  :root:not([data-motion="reduced"])
+    :is(.menu-pop, .popover-pop)[data-state="open"]:not([data-instant]) {
     animation: menu-pop-in var(--dur-2) var(--ease-out);
   }
-  .menu-pop[data-state="closed"],
-  .popover-pop[data-state="closed"] {
-    animation: menu-pop-out var(--dur-1) var(--ease-out) forwards;
+  :root:not([data-motion="reduced"])
+    :is(.menu-pop, .popover-pop)[data-state="closed"]:not([data-instant]) {
+    animation: menu-pop-out calc(var(--dur-2) * 0.7) var(--ease-out) forwards;
   }
 }
 @keyframes menu-pop-in {

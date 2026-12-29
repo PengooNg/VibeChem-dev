@@ -328,6 +328,10 @@ export function ImportTableEditor({
     onChange((d) => setRoles(d, indices, role as ColumnRole));
   };
   const typeName = (type: DataType): string => t(`import.type.${type}`);
+  const roleName = (role: ColumnRole): string =>
+    role === "factor"
+      ? t("import.column_role.factor", { defaultValue: "Factor" })
+      : t(`import.column_role.${role}`);
 
   /** The options that fit one column, or several at once. */
   const roleOptions = (count: number, numeric: boolean) =>
@@ -340,7 +344,7 @@ export function ImportTableEditor({
           (count > 1 && SINGLE_ROLES.includes(role)) || (NUMERIC_ROLES.includes(role) && !numeric)
         }
       >
-        {t(`import.column_role.${role}`)}
+        {roleName(role)}
       </option>
     ));
 

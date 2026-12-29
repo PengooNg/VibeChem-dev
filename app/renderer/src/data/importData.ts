@@ -29,7 +29,7 @@ type Dataset = Schemas["DatasetInfo"];
 
 export type ImportPurpose = "canvas" | "predict";
 
-/** `factor` is "Factor (group)": the first such column is also the class (`commitBody`). */
+/** `factor` is "Factor": one such column is also the class (`classFactor`). */
 export const COLUMN_ROLES = [
   "sample_id",
   "group_id",
@@ -235,9 +235,62 @@ export function holdsNumbers(draft: Draft, index: number): boolean {
 /** What a column that is neither ID, target nor spectrum becomes: levels are factors, the rest information. */
 const otherRole = (type: DataType): ColumnRole => (type === "categorical" ? "factor" : "info");
 
+/** Column names that make a Factor the class when the reader did not name one, in priority. */
+const CLASS_FACTOR_NAMES = [
+  "class",
+  "classlabel",
+  "label",
+  "targetclass",
+  "category",
+  "variety",
+  "origin",
+] as const;
+
+const normalisedName = (name: string): string => name.toLowerCase().replace(/[\s_-]+/g, "");
+
+/**
+ * The Factor imported as `class_label`: the reader's own class column, else a column named
+ * like a class, else the first Factor in file order.
+ */
+export function classFactor(
+  factors: readonly string[],
+  preferred?: string | null,
+): string | undefined {
+  if (preferred != null && factors.includes(preferred)) return preferred;
+  for (const wanted of CLASS_FACTOR_NAMES) {
+    const match = factors.find((name) => normalisedName(name) === wanted);
+    if (match !== undefined) return match;
+  }
+  return factors[0];
+}
+
 /** The automatic name of a range, from its first and last column. */
 export const rangeName = (from: string, to: string): string =>
   `${axisLabel(from)}–${axisLabel(to)}`;
+
+/** A typed range value; a comma is a decimal mark only when unambiguous or the file uses one. */
+export function parseRangeValue(text: string, decimal: "." | "," | null = null): number | null {
+  const value = text.trim();
+  if (value === "") return null;
+  if (!value.includes(",")) {
+    const plain = Number(value);
+    return Number.isFinite(plain) ? plain : null;
+  }
+  if (decimal === ",") {
+    // Comma-decimal mode: dots, when present, group thousands ("1.300,5").
+    if (/^[+-]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d+$/.test(value)) {
+      return Number(value.replaceAll(".", "").replace(",", "."));
+    }
+    return null;
+  }
+  // Groups of exactly three digits after a comma are thousands ("1,300", "1,234,567").
+  if (/^[+-]?[1-9]\d{0,2}(?:,\d{3})+$/.test(value)) return Number(value.replaceAll(",", ""));
+  // Any other comma is an unambiguous decimal comma ("1301,5", "0,987").
+  if (/^[+-]?(?:\d+|\d{1,3}(?:\.\d{3})+),\d+$/.test(value)) {
+    return Number(value.replaceAll(".", "").replace(",", "."));
+  }
+  return null;
+}
 
 /**
  * The column index in `[lo, hi]` nearest a typed value: numeric headers snap to the closest
@@ -248,6 +301,7 @@ export function snapRangeIndex(
   lo: number,
   hi: number,
   inputText: string,
+  decimal: "." | "," | null = null,
 ): number | null {
   if (lo < 0 || hi < lo) return null;
   const text = inputText.trim();
@@ -262,8 +316,8 @@ export function snapRangeIndex(
     const value = Number(name);
     if (name.trim() !== "" && Number.isFinite(value)) numeric.push({ index: i, value });
   }
-  const typed = Number(text);
-  if (numeric.length > 0 && Number.isFinite(typed)) {
+  const typed = parseRangeValue(text, decimal);
+  if (numeric.length > 0 && typed !== null) {
     let best = -1;
     let distance = Infinity;
     for (const { index, value } of numeric) {
@@ -516,6 +570,7 @@ export function summarize(draft: Draft): Summary {
   const [only] = ranges;
   const one = ranges.length === 1 ? only : undefined;
   const named = (role: ColumnRole) => columns.filter((c) => c.role === role).map((c) => c.name);
+  const classColumn = classFactor(named("factor"), preview.suggested_roles.class_label);
   return {
     samples: preview.n_rows,
     variables:
@@ -532,7 +587,7 @@ export function summarize(draft: Draft): Summary {
           },
     ranges: ranges.length,
     y: named("y"),
-    classes: named("factor").slice(0, 1),
+    classes: classColumn === undefined ? [] : [classColumn],
     missing: (preview.column_stats ?? []).reduce((sum, stat) => sum + stat.n_missing, 0),
   };
 }
@@ -998,6 +1053,8 @@ export interface Settings {
   /** The one range kept its automatic name, which the engine need not be told. */
   plainRange?: boolean;
   axisUnit: Schemas["Roles"]["axis_unit"];
+  /** The reader's own class suggestion; preferred when several columns are Factor. */
+  preferredClassLabel?: string | null;
 }
 
 const AXIS_UNITS: readonly Settings["axisUnit"][] = ["nm", "cm-1", "um", "index"];
@@ -1022,15 +1079,24 @@ export function settingsOf({ name, sheets, ticked, drafts }: Pending): Settings[
         })),
         plainRange: ranges.length === 1 && ranges[0]?.named === false,
         axisUnit: AXIS_UNITS.find((unit) => unit === guess) ?? "index",
+        preferredClassLabel: preview.suggested_roles.class_label ?? null,
       },
     ];
   });
 }
 
-function commitBody(s: Settings): Schemas["Commit"] {
+type CommitBody = Schemas["Commit"] & { column_types?: Record<string, DataType> };
+
+function commitBody(s: Settings): CommitBody {
   const of = (role: ColumnRole) => s.columns.filter((c) => c.role === role).map((c) => c.name);
   // One class for the blocks that classify; the engine takes no column twice.
-  const [[classLabel, ...factors], info] = [of("factor"), of("info")];
+  const factorColumns = of("factor");
+  const classLabel = classFactor(factorColumns, s.preferredClassLabel);
+  const factors = factorColumns.filter((name) => name !== classLabel);
+  const info = of("info");
+  const columnTypes: Record<string, DataType> = Object.fromEntries(
+    s.columns.flatMap(({ name, dataType }) => (dataType === undefined ? [] : [[name, dataType]])),
+  );
   const [first] = s.ranges;
   return {
     name: s.name,
@@ -1047,6 +1113,7 @@ function commitBody(s: Settings): Schemas["Commit"] {
       axis_unit: s.axisUnit,
       signal_unit: "arbitrary",
     },
+    ...(Object.keys(columnTypes).length > 0 ? { column_types: columnTypes } : {}),
     interpolate_to: null,
   };
 }

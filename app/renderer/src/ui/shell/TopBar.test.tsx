@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Component tests for the window frame: TitleBar, TopBar, the "Auto-run is off" banner, Settings.
+// Component tests for the window frame: TitleBar, TopBar, the "Auto-run off" pill, Settings.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -484,14 +484,18 @@ describe("Save & Export", () => {
   });
 });
 
-describe("Stop and the Auto-run banner", () => {
+describe("Stop and the Auto-run notice in the pill", () => {
   it("Stop says that Auto-run is off, until it is turned back on", () => {
     openPipeline();
     useExecution.setState({ manualRunId: "run_1" });
     renderBar();
     expect(screen.queryByText("Stopped. Auto-run is now off.")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
-    expect(screen.getByRole("status").textContent).toContain("Stopped. Auto-run is now off.");
+    const notice = screen.getByRole("status");
+    expect(notice.textContent).toContain("Stopped. Auto-run is now off.");
+    expect(within(notice).getByText("Stopped · Auto-run off")).toBeDefined();
+    // In the ribbon, not over the canvas.
+    expect(notice.closest(".brutal-bar")).not.toBeNull();
     const auto = screen.getByRole("switch", { name: "Auto-run" });
     expect(auto.getAttribute("aria-checked")).toBe("false");
     fireEvent.click(screen.getByRole("button", { name: "Turn back on" }));
@@ -509,6 +513,16 @@ describe("Stop and the Auto-run banner", () => {
 });
 
 describe("the rest of the bar", () => {
+  it("draws its buttons, and only those, with the ink line and hard shadow of the block menu", () => {
+    openPipeline();
+    renderBar();
+    for (const name of ["Import data", "Open project", "Save & Export", "Run", "Settings"])
+      expect(screen.getByRole("button", { name }).classList, name).toContain("brutal-btn");
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    const all = screen.getByRole("button", { name: "All settings…" });
+    expect(all.classList).not.toContain("brutal-btn");
+  });
+
   it("shows why a run failed when no block did, and opens the runs (R124)", () => {
     useRun.setState({
       hud: {

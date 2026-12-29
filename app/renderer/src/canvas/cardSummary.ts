@@ -14,8 +14,8 @@ const SYMBOLS: Readonly<Partial<Record<string, string>>> = {
   k: "k",
   alpha: "α",
 };
-/** Which data a Dataset block holds is told by its name, not by ids. */
-const NOT_SHOWN = new Set(["dataset_id", "output_ports"]);
+/** Which data a Dataset block holds is told by its name; a chosen Y column, by the tag under the card. */
+const NOT_SHOWN = new Set(["dataset_id", "output_ports", "y_column"]);
 const MOST = 3;
 /** A longer value, such as a list of sample ids, says nothing on a card. */
 const LONGEST = 12;

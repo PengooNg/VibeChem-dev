@@ -20,6 +20,7 @@ import {
   type EnumParam,
   type NumberParam,
   optionText,
+  paramLabel,
   parseNumber,
   plainNumber,
   sliderTrack,
@@ -172,6 +173,7 @@ export function SliderTrack({
   };
   return (
     <StepperRow
+      label={paramLabel(param, t)}
       ends={[endText(track.ends[0]), endText(track.ends[1])]}
       atMin={atMin}
       atMax={atMax}
@@ -189,6 +191,7 @@ export function SliderTrack({
         }}
         onPointerUp={release}
         onPointerCancel={release}
+        onLostPointerCapture={release}
         onKeyUp={release}
         onBlur={release}
       />
@@ -381,10 +384,7 @@ export function SegmentedControl({
       role="radiogroup"
       aria-labelledby={labelId}
       aria-invalid={hasError}
-      className={cn(
-        "bg-surface-2 flex w-fit max-w-full flex-wrap gap-0.5 rounded-lg border p-0.5",
-        hasError && "border-state-error",
-      )}
+      className={cn("flex w-fit max-w-full flex-wrap border-b", hasError && "border-state-error")}
     >
       {choices.map((choice, index) => {
         const on = index === chosen;
@@ -402,11 +402,12 @@ export function SegmentedControl({
               onKeyDown(event, index);
             }}
             className={cn(
-              "min-h-8 min-w-8 grow cursor-pointer rounded-md px-3 text-xs transition-colors duration-(--dur-1) motion-reduce:transition-none",
+              // Flat tabs: the line of the chosen one lies on that of the row.
+              "-mb-px min-h-8 min-w-8 grow cursor-pointer rounded-t-md border-b-2 px-3 text-xs transition-colors duration-(--dur-1) motion-reduce:transition-none in-data-[motion=reduced]:transition-none",
               FOCUS,
               on
-                ? "bg-primary text-primary-foreground"
-                : "text-muted-foreground hover:text-foreground",
+                ? "border-primary bg-selected text-foreground font-medium"
+                : "text-muted-foreground hover:text-foreground hover:bg-hover border-transparent",
             )}
           >
             {optionText(param, choice, t)}

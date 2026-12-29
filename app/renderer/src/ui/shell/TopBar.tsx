@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/ui/shell/TopBar.tsx — the bar under the title bar (DC-14, plan_phase7.md §2.2):
-// the menu bar, then Import data, Open, Save & Export; the progress pill; Auto-run, Run/Stop,
-// CPU and RAM, Settings (which has Day and Night). Import data is always filled in its own colour, as
-// on the start screen; Run is filled once the blocks have data.
+// the menu bar, then Import data, Open, Save & Export; the progress pill, which also says that Stop
+// has switched Auto-run off; Auto-run, Run/Stop, CPU and RAM, Settings (which has Day and Night).
+// Import data is always filled in its own colour, as on the start screen; Run is filled once the
+// blocks have data.
 // It also autosaves the canvas and shows what went wrong with a project or import action.
 import { useMutation } from "@tanstack/react-query";
 import { FileUp, FolderOpen, Save } from "lucide-react";
@@ -45,33 +46,6 @@ import { MenuBar } from "./MenuBar";
 /** Whether this window draws the app's own menu bar (not macOS, with its system menu). */
 function hasMenuBar(): boolean {
   return window.vibechem?.onAppMenu !== undefined && !navigator.userAgent.includes("Mac");
-}
-
-/** "Stopped. Auto-run is now off.", until it is dismissed or Auto-run is on again. */
-export function AutoRunStoppedBanner() {
-  const { t } = useTranslation();
-  const shown = useExecution((s) => s.stoppedAutoRunNotice);
-  if (!shown) return null;
-  const { setAutoRunEnabled, dismissStoppedNotice } = useExecution.getState();
-  return (
-    <div
-      role="status"
-      // Over the canvas, under the tabs: it comes with every Stop, so it must not push the page down.
-      className="bg-surface shadow-float absolute top-full left-1/2 z-(--z-panel) mt-13 flex w-max max-w-[calc(100%-2rem)] -translate-x-1/2 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border py-1.5 pr-1.5 pl-3 text-xs transition-opacity duration-(--dur-2) ease-(--ease-out) motion-reduce:transition-none starting:opacity-0"
-    >
-      <span className="mr-2">
-        {t("execution.stopped_notice", { defaultValue: "Stopped. Auto-run is now off." })}
-      </span>
-      <Button
-        onClick={() => {
-          setAutoRunEnabled(true);
-        }}
-      >
-        {t("execution.turn_back_on", { defaultValue: "Turn back on" })}
-      </Button>
-      <Button onClick={dismissStoppedNotice}>{t("engine.dismiss")}</Button>
-    </div>
-  );
 }
 
 export interface TopBarProps {
@@ -191,7 +165,8 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
 
   return (
     <>
-      <div className="bg-surface shrink-0 border-b">
+      {/* One frame with the block menu below it: the same tray, ink lines and hard shadows. */}
+      <div className="brutal-bar shrink-0">
         {/* The light has the room the menus leave, so it never crosses a word or a button. */}
         {hasMenuBar() && (
           <div className="flex">
@@ -201,8 +176,9 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
         )}
         {/* The bar wraps to a second row rather than clip a button (R101 (i), R127 (c)). */}
         <div className="flex min-h-11 flex-wrap items-center gap-1.5 px-2 pt-2 pb-1.5">
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-2">
             <SplitButton
+              brutal
               ref={importButton}
               variant="data"
               title={importBlocked ? t("import.button_disabled") : undefined}
@@ -273,6 +249,7 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
               {t("import.button")}
             </SplitButton>
             <SplitButton
+              brutal
               aria-label={t("project.open")}
               title={t("project.open")}
               disabled={pick.isPending}
@@ -316,6 +293,7 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
               {t("topbar.open", { defaultValue: "Open" })}
             </SplitButton>
             <SplitButton
+              brutal
               title={noPipeline ?? undefined}
               disabled={noPipeline !== null || write.isPending}
               onClick={savePipeline}
@@ -368,7 +346,7 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
             </SplitButton>
           </div>
           {/* The slot keeps its room, so a run that starts never moves the buttons (C16). */}
-          <div className="flex min-w-28 flex-1 basis-0 justify-center">
+          <div className="flex min-w-28 flex-1 basis-0">
             <ProgressPill onFocusNode={requestFocusNode} onOpenJobs={onOpenJobs} />
           </div>
           <div ref={runTools} className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
@@ -395,7 +373,6 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
           )}
         </div>
       )}
-      <AutoRunStoppedBanner />
     </>
   );
 }

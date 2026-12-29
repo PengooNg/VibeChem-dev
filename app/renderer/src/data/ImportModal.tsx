@@ -871,7 +871,7 @@ function Ranges({ draft }: { draft: Draft }) {
               editDraft((d) => moveRange(d, range.id, end, index));
             };
             const snap = (end: RangeEndName, text: string) => {
-              const index = snapRangeIndex(columns, lo, hi, text);
+              const index = snapRangeIndex(columns, lo, hi, text, preview.decimal ?? null);
               if (index !== null) moveEnd(end, index); // `moveRange` keeps the ends in order
             };
             return (
@@ -907,6 +907,12 @@ function Ranges({ draft }: { draft: Draft }) {
                     onSnap={(text) => snap("from", text)}
                   />
                   <RangeSlider
+                    variant="ruler"
+                    descending={
+                      Number.isFinite(Number(columns[lo]?.name)) &&
+                      Number.isFinite(Number(columns[hi]?.name)) &&
+                      Number(columns[lo]?.name) > Number(columns[hi]?.name)
+                    }
                     min={lo}
                     max={hi}
                     from={range.from}

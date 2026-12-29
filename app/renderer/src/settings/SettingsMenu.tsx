@@ -20,6 +20,8 @@ import { TipsToggle } from "./TipsToggle";
 export function SettingsMenu() {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
+  /** The keyboard opened or closed it: no animation then (UI_GUIDE.md §1.3). */
+  const [byKey, setByKey] = useState(false);
   const all = useAllSettings((s) => s.open !== false);
   const button = useRef<HTMLButtonElement>(null);
   const content = useRef<HTMLDivElement>(null);
@@ -32,6 +34,7 @@ export function SettingsMenu() {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault(); // claimed: the canvas behind keeps its selection
+        setByKey(true);
         setOpen(false);
         button.current?.focus(); // R127 (b): keyboard focus lands back on the settings button
       }
@@ -46,22 +49,26 @@ export function SettingsMenu() {
     <div className="relative">
       <Popover.Root open={open} onOpenChange={setOpen} modal={false}>
         <Popover.Trigger asChild>
-          <button
+          <Button
             ref={button}
-            type="button"
+            brutal
             aria-label={t("settings.title")}
             title={t("settings.title")}
             aria-expanded={open}
-            className="text-muted-foreground hover:text-foreground hover:bg-hover focus-visible:outline-focus inline-flex size-8 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
+            onClick={(event) => {
+              setByKey(event.detail === 0); // Enter and Space click without a pointer
+            }}
+            className="w-8 justify-center px-0"
           >
             <Settings aria-hidden size={16} />
-          </button>
+          </Button>
         </Popover.Trigger>
         <Popover.Portal>
           <Popover.Content
             ref={content}
             aria-label={t("settings.title")}
             data-layer="float"
+            data-instant={byKey ? "" : undefined}
             side="bottom"
             align="end"
             sideOffset={6}

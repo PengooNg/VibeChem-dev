@@ -215,6 +215,43 @@ describe("tabs", () => {
     expect(tab("Data").getAttribute("aria-selected")).toBe("true");
   });
 
+  it("has one indicator, on the chosen tab", () => {
+    show();
+    openTab("data");
+    const indicators = () => document.querySelectorAll("[data-tab-indicator]");
+    expect(indicators()).toHaveLength(1);
+    expect(tab("Data").contains(indicators()[0] ?? null)).toBe(true);
+    fireEvent.click(tab("Results"), { detail: 1 });
+    expect(indicators()).toHaveLength(1);
+    expect(tab("Results").contains(indicators()[0] ?? null)).toBe(true);
+  });
+
+  it("closes at once from the keyboard, and after it has left from the mouse", async () => {
+    show();
+    openTab("problems");
+    fireEvent.click(button("Close the panel"), { detail: 1 });
+    expect(useDrawer.getState().open).toBe(true);
+    await waitFor(() => {
+      expect(useDrawer.getState().open).toBe(false);
+    });
+    openTab("problems");
+    fireEvent.click(button("Close the panel"));
+    expect(useDrawer.getState().open).toBe(false);
+  });
+
+  it("stays open when it is reopened after another close cut the leaving short", async () => {
+    show();
+    openTab("problems");
+    fireEvent.click(button("Close the panel"), { detail: 1 });
+    act(() => {
+      useDrawer.getState().close();
+    });
+    openTab("problems");
+    await new Promise((done) => setTimeout(done, 300));
+    expect(useDrawer.getState().open).toBe(true);
+    expect(drawer().hasAttribute("inert")).toBe(false);
+  });
+
   it("Results follows the selected block", () => {
     usePipeline.setState({ nodes: [node("nd_1", "preprocess.snv", true)] });
     show();

@@ -47,6 +47,22 @@ describe("SettingsMenu", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("grows from its button for the pointer, and is there at once for the keyboard", () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SettingsMenu />
+      </QueryClientProvider>,
+    );
+    const button = screen.getByRole("button", { name: "Settings" });
+    const panel = () => screen.getByRole("dialog", { name: "Settings" });
+    fireEvent.click(button, { detail: 1 });
+    expect(panel().classList).toContain("popover-pop");
+    expect(panel().hasAttribute("data-instant")).toBe(false);
+    fireEvent.click(button, { detail: 1 });
+    fireEvent.click(button, { detail: 0 }); // Enter or Space
+    expect(panel().hasAttribute("data-instant")).toBe(true);
+  });
+
   it("claims the Escape that closes it, before any other listener of the page", () => {
     const claimed: boolean[] = [];
     const canvas = (event: KeyboardEvent) => claimed.push(event.defaultPrevented);

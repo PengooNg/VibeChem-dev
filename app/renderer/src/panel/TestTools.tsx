@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// app/renderer/src/panel/TestTools.tsx — adds, removes, moves and nests the tests of a Validation block
-// from the Block panel, as its pills do on the canvas (plan_phase7.md §6.3).
+// app/renderer/src/panel/TestTools.tsx — the tests of a Validation block as a stack of chips, the inner
+// one under its outer test, each with how many folds it makes; and below them what adds, removes,
+// moves and nests them, as the pills do on the canvas (plan_phase7.md §6.3).
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -8,21 +9,29 @@ import { AddMenu } from "@/canvas/stage7/AddMenu";
 import { flattenPills, removePill, reorderPill, takesInner } from "@/canvas/stage7/pillLayout";
 import { type ValidationTest, withInnerFolds } from "@/state/pipeline";
 import { Button } from "@/ui/Button";
+import { cn } from "@/ui/utils";
 
-import { ICON_BUTTON } from "./FieldRow";
+import { FOCUS, ICON_BUTTON } from "./FieldRow";
 import { addTest, testItems } from "./testKinds";
+import { foldCount } from "./useJobSize";
 
 export function TestTools({
   tests,
   edited,
+  testShare = null,
   chooses,
+  onSelect,
   onChange,
 }: {
   tests: readonly ValidationTest[];
   /** The test the panel shows. */
   edited: ValidationTest;
+  /** Share of the samples in the test set; `null` where a column says it. */
+  testShare?: number | null;
   /** Something before the block is still open: a new test set gets folds inside. */
   chooses: boolean;
+  /** Another test to show. */
+  onSelect: (id: string) => void;
   /** The tests after a change, and the test to show then. */
   onChange: (tests: readonly ValidationTest[], shown: string) => void;
 }) {
@@ -40,12 +49,51 @@ export function TestTools({
   };
   const up = t("panel.validation.move_up", { defaultValue: "Move up" });
   const down = t("panel.validation.move_down", { defaultValue: "Move down" });
-  return (
-    <div
-      role="group"
-      aria-label={t("panel.validation.edit_tests", { defaultValue: "Change the tests" })}
-      className="flex flex-wrap items-center gap-1.5"
-    >
+  /** "5 folds" or "25%"; nothing where the data decide it. */
+  const summaryOf = (test: ValidationTest): string => {
+    if (test.type === "test_set") {
+      return testShare === null
+        ? ""
+        : t("panel.preview.percent", {
+            n: Number((testShare * 100).toPrecision(3)),
+            defaultValue: "{{n, number}}%",
+          });
+    }
+    const count = foldCount(test);
+    return count === null
+      ? ""
+      : t("panel.validation.fold_count", {
+          count,
+          defaultValue_one: "{{count, number}} fold",
+          defaultValue_other: "{{count, number}} folds",
+        });
+  };
+  const chip = (test: ValidationTest, inner: boolean) => {
+    const name = t(`panel.validation.kind.${test.type}`, { defaultValue: test.type });
+    const summary = summaryOf(test);
+    return (
+      <button
+        type="button"
+        aria-pressed={test.id === edited.id}
+        onClick={() => {
+          onSelect(test.id);
+        }}
+        className={cn(
+          "text-muted-foreground hover:text-foreground hover:bg-hover flex min-h-8 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md border px-2 text-left text-xs",
+          "aria-pressed:border-primary aria-pressed:bg-selected aria-pressed:text-foreground",
+          "transition-colors duration-(--dur-1) motion-reduce:transition-none in-data-[motion=reduced]:transition-none",
+          FOCUS,
+        )}
+      >
+        <span className="min-w-0 flex-1 font-medium break-words">
+          {inner ? t("panel.validation.inner", { name, defaultValue: "{{name}} (inner)" }) : name}
+        </span>{" "}
+        {summary !== "" && <span className="shrink-0 tabular-nums">{summary}</span>}
+      </button>
+    );
+  };
+  const tools = (
+    <div className="flex flex-wrap items-center gap-1.5">
       <AddMenu
         items={testItems(tests, t)}
         onAdd={(type) => {
@@ -75,6 +123,7 @@ export function TestTools({
             onChange(withInnerFolds(tests, edited.id), edited.id);
           }}
         >
+          <Plus aria-hidden size={14} />
           {t("panel.validation.nest_inner", { defaultValue: "Add inner" })}
         </Button>
       )}
@@ -116,6 +165,28 @@ export function TestTools({
         <Trash2 aria-hidden size={14} />
         {t("panel.validation.remove_test", { defaultValue: "Remove" })}
       </Button>
+    </div>
+  );
+  return (
+    <div
+      role="group"
+      aria-label={t("panel.validation.edit_tests", { defaultValue: "Change the tests" })}
+      className="flex flex-col gap-2"
+    >
+      <ul
+        aria-label={t("panel.validation.tests", { defaultValue: "Tests" })}
+        className="m-0 flex list-none flex-col gap-1 p-0"
+      >
+        {tests.map((test) => (
+          <li key={test.id} className="flex flex-col gap-1">
+            <span className="flex">{chip(test, false)}</span>
+            {test.inner !== undefined && (
+              <span className="ml-3 flex border-l pl-2">{chip(test.inner, true)}</span>
+            )}
+          </li>
+        ))}
+      </ul>
+      {tools}
     </div>
   );
 }

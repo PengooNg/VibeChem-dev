@@ -84,6 +84,13 @@ import {
   hitZones,
   portSlots,
 } from "./nodeGeometry";
+import {
+  feedingDatasetIds,
+  modelTask,
+  type ModelTask,
+  readsTestPart,
+  targetNames,
+} from "./modelTarget";
 import { NodeMarkers } from "./NodeMarkers";
 import { NodeSummary } from "./NodeSummary";
 import { PortDots } from "./PortDots";
@@ -188,6 +195,80 @@ function limitText(limits: NodeLimits | undefined, t: TFunction): string | null 
     default:
       return null;
   }
+}
+
+// ---- Tags under the card ----
+
+const TAG =
+  "bg-surface text-muted-foreground border-node-border max-w-40 truncate rounded-full border px-2 py-0.5 text-xs";
+
+/** "Y · octane" or "Class · Variety"; only a model with data upstream asks the datasets query. */
+function TargetTag(props: {
+  task: ModelTask;
+  params: PipelineNode["data"]["params"];
+  /** The upstream dataset ids, as JSON: a stable value for the store selector. */
+  feeding: string;
+}) {
+  const { t } = useTranslation();
+  const { data } = useDatasets();
+  const ids = JSON.parse(props.feeding) as string[];
+  const names = targetNames(
+    props.task,
+    props.params,
+    (data ?? []).filter((dataset) => ids.includes(dataset.dataset_id)),
+  );
+  const [first] = names;
+  if (first === undefined) return null;
+  const text = (name: string) =>
+    props.task === "classification"
+      ? t("canvas.tag.target_class", { name, defaultValue: "Class · {{name}}" })
+      : t("canvas.tag.target_y", { name, defaultValue: "Y · {{name}}" });
+  return (
+    <span data-testid="target-tag" title={text(names.join(", "))} className={TAG}>
+      {text(first)}
+    </span>
+  );
+}
+
+/** What a model predicts, and whether a block reads the test part of a split. */
+function CardTags(props: {
+  id: string;
+  data: PipelineNode["data"];
+  block: BlockSummary;
+  /** The "Leakage-safe" badge holds the first line under the card. */
+  lower: boolean;
+}) {
+  const { t } = useTranslation();
+  const { id } = props;
+  const task = modelTask(props.block);
+  const feeding = usePipeline((s) =>
+    task === null ? "[]" : JSON.stringify(feedingDatasetIds(id, s.nodes, s.edges, s.execGroups)),
+  );
+  const testPart = usePipeline((s) => readsTestPart(id, s.nodes, s.edges));
+  if (feeding === "[]" && !testPart) return null;
+  return (
+    <div
+      className={cn(
+        "absolute top-full left-1/2 flex w-max -translate-x-1/2 flex-col items-center gap-1",
+        props.lower ? "mt-9" : "mt-2",
+      )}
+    >
+      {task !== null && feeding !== "[]" && (
+        <TargetTag task={task} params={props.data.params} feeding={feeding} />
+      )}
+      {testPart && (
+        <span
+          data-testid="test-part-tag"
+          title={t("canvas.tag.test_part_tip", {
+            defaultValue: "This block reads the test part of a split.",
+          })}
+          className={TAG}
+        >
+          {t("canvas.tag.test_part", { defaultValue: "Test part" })}
+        </span>
+      )}
+    </div>
+  );
 }
 
 // ---- Pills (§6.3) ----
@@ -530,6 +611,7 @@ const BlockCardView = memo(function BlockCardView({
     runsByItself(data.autoRun, s.checked?.limits?.[id], block?.cost),
   );
   const limitSays = useProject((s) => limitText(s.checked?.limits?.[id], t));
+  const leakageSafe = useProject((s) => s.checked?.leakageSafe === true);
   const from = useWireStart((s) => s.from);
   // One result for all blocks each; the selectors below only read this block's share of it.
   const wiredIn = usePipeline(
@@ -719,14 +801,20 @@ const BlockCardView = memo(function BlockCardView({
   const detail = dimensions !== "" ? dimensions : settings;
   const summary =
     zoom === "near" && hasResults ? <NodeSummary id={id} fallback={detail} /> : detail;
+  const validates =
+    block.block_class === "validate" && block.outputs.some((p) => p.port_type === "Results");
+  // Drawn before the "+", so that its hit area stays on top of a tag.
+  const tags = (
+    <CardTags
+      id={id}
+      data={data}
+      block={block}
+      lower={validates && leakageSafe && locked.length === 0}
+    />
+  );
   const markers = (
     <>
-      <NodeMarkers
-        validates={
-          block.block_class === "validate" && block.outputs.some((p) => p.port_type === "Results")
-        }
-        locked={locked.length > 0}
-      />
+      <NodeMarkers validates={validates} locked={locked.length > 0} />
       {waits && limit !== null && <WaitingBlockHint nodeId={id} />}
     </>
   );
@@ -767,6 +855,7 @@ const BlockCardView = memo(function BlockCardView({
         onPointerEnter={comeNear}
         onFocus={comeNear}
       >
+        {tags}
         <PillNodeShell
           title={name}
           glyph={block.block_id}
@@ -877,6 +966,7 @@ const BlockCardView = memo(function BlockCardView({
         runControl={runControl}
         portSlot={handle}
       />
+      {tags}
       {knob}
       {markers}
     </div>

@@ -174,7 +174,7 @@ function Bubble({ id, anchor }: { id: HintId; anchor: Element }) {
         </button>
       </div>
       {reduced ? (
-        <div aria-hidden className="hint-bar" style={countdown} />
+        <div aria-hidden className="hint-bar" />
       ) : (
         <svg aria-hidden className="pointer-events-none absolute inset-0 size-full">
           <rect className="hint-outline" pathLength={100} style={countdown} />

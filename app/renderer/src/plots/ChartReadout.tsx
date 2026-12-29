@@ -36,7 +36,8 @@ export function ChartReadout({ readout, values = 2, hint }: ChartReadoutProps) {
               {readout.name}
             </p>
           )}
-          <dl className="flex flex-wrap gap-x-4 gap-y-0.5">
+          {/* Two fixed columns: a value that grows moves nothing, and the rows fit the room above. */}
+          <dl className="grid grid-cols-[repeat(2,minmax(0,14rem))] gap-x-4 gap-y-0.5">
             {readout.values.map(([name, value], i) => (
               <div key={i} className="flex min-w-0 items-baseline gap-1.5">
                 <dt title={name} className="truncate">

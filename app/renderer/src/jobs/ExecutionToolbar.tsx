@@ -75,6 +75,7 @@ function RunStopButton({ filled }: { filled: boolean }) {
       <Button
         // Stop is an ordinary action: red is for errors, and Auto-run shows it after every edit (C6).
         variant={filled && !running ? "primary" : "outline"}
+        brutal
         aria-label={label}
         disabled={disabled}
         onClick={(event) => {

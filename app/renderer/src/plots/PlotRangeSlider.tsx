@@ -1,8 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/plots/PlotRangeSlider.tsx — thin overview strip under a plot: drag its window to move
-// along the x axis, drag its edges to resize it, or use the arrow keys on either edge or the window.
-import { type ComponentProps, type KeyboardEvent, type PointerEvent, useMemo, useRef } from "react";
+// along the x axis, drag its edges to resize it, or use the arrow keys on either edge or the window. A
+// press beside the window brings it there, and a drag goes on from that.
+import {
+  type ComponentProps,
+  type CSSProperties,
+  type KeyboardEvent,
+  type PointerEvent,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
+
+import { SliderThumb } from "@/ui/Slider";
+import { useGlide } from "@/ui/useGlide";
+import { cn } from "@/ui/utils";
 
 import type { PlotArea } from "./chartView";
 import { linear, traceLine, tracePlan, valueRange } from "./lineTrace";
@@ -20,26 +33,23 @@ type Part = "low" | "high" | "window";
 interface RangePartProps extends ComponentProps<"div"> {
   part: Part;
   disabled: boolean;
+  dragging: boolean;
   onGrab: (event: PointerEvent<HTMLElement>, part: Part) => void;
-  onSlide: (event: PointerEvent<HTMLElement>) => void;
-  onRelease: () => void;
   onKey: (event: KeyboardEvent<HTMLElement>, part: Part) => void;
 }
 
 /** The window or one of its edges: a slider for the pointer and the keyboard. */
-function RangePart({ part, disabled, onGrab, onSlide, onRelease, onKey, ...rest }: RangePartProps) {
+function RangePart({ part, disabled, dragging, onGrab, onKey, ...rest }: RangePartProps) {
   return (
     <div
       role="slider"
       tabIndex={disabled ? -1 : 0}
       aria-disabled={disabled}
       data-range={part}
+      data-dragging={dragging ? "" : undefined}
       onPointerDown={(event) => {
         onGrab(event, part);
       }}
-      onPointerMove={onSlide}
-      onPointerUp={onRelease}
-      onPointerCancel={onRelease}
       onKeyDown={(event) => {
         onKey(event, part);
       }}
@@ -83,6 +93,9 @@ export function PlotRangeSlider({
   const { t } = useTranslation();
   const strip = useRef<HTMLDivElement>(null);
   const drag = useRef<{ part: Part; from: number; range: RangeWindow } | null>(null);
+  const [dragging, setDragging] = useState<Part | null>(null);
+  /** The window follows the plot, a drag and a key at once; only a press beside it lets it glide. */
+  const direct = useRef(true);
   const span = max - min;
   const track: RangeTrack = { min, max, minSpan: span * MIN_SHARE };
   const range = fitWindow(track, value);
@@ -104,10 +117,14 @@ export function PlotRangeSlider({
     return path;
   }, [overview, min, max, inverted]);
 
+  /** Position on the strip, 0 to 1 from the left. */
+  const at = (x: number): number => (span > 0 ? (inverted ? max - x : x - min) / span : 0);
+  const [lowAt, highAt] = [at(range[0]), at(range[1])];
+  useGlide(strip, "--low", lowAt, direct);
+  useGlide(strip, "--high", highAt, direct);
+
   if (!(span > 0)) return null;
 
-  /** Position on the strip in percent. */
-  const at = (x: number): number => ((inverted ? max - x : x - min) / span) * 100;
   /** The change in x of a move to the right by `share` of the strip. */
   const right = (share: number): number => (inverted ? -1 : 1) * share * span;
 
@@ -123,24 +140,34 @@ export function PlotRangeSlider({
     event.stopPropagation();
     if (disabled || event.button !== 0) return;
     drag.current = { part, from: event.clientX, range };
+    setDragging(part);
     event.currentTarget.setPointerCapture(event.pointerId);
   };
   const onSlide = (event: PointerEvent<HTMLElement>): void => {
     const width = strip.current?.getBoundingClientRect().width ?? 0;
     if (drag.current === null || disabled || width <= 0) return;
     const { part, from, range: start } = drag.current;
+    direct.current = true;
     move(part, start, right((event.clientX - from) / width));
   };
+  /** Also when the pointer is lost without a release. */
   const onRelease = (): void => {
     drag.current = null;
+    direct.current = true;
+    setDragging(null);
   };
-  /** A press beside the window brings its centre there. */
+  /** A press beside the window brings its centre there, and holds it. */
   const onStripDown = (event: PointerEvent<HTMLElement>): void => {
     const box = strip.current?.getBoundingClientRect();
     if (disabled || event.button !== 0 || box === undefined || box.width <= 0) return;
     const share = (event.clientX - box.left) / box.width;
     const centre = inverted ? max - share * span : min + share * span;
-    onChange(panWindow(track, range, centre - (range[1] - range[0]) / 2));
+    const next = panWindow(track, range, centre - (range[1] - range[0]) / 2);
+    direct.current = false;
+    drag.current = { part: "window", from: event.clientX, range: next };
+    setDragging("window");
+    event.currentTarget.setPointerCapture(event.pointerId);
+    onChange(next);
   };
 
   const onKey = (event: KeyboardEvent<HTMLElement>, part: Part): void => {
@@ -163,7 +190,7 @@ export function PlotRangeSlider({
     move(part, range, by);
   };
 
-  const actions = { disabled, onGrab, onSlide, onRelease, onKey };
+  const actions = { disabled, onGrab, onKey };
   const edge = (part: "low" | "high") => {
     const x = part === "low" ? range[0] : range[1];
     // The hit area reaches outwards, so the two edges of a narrow window stay apart.
@@ -171,6 +198,7 @@ export function PlotRangeSlider({
     return (
       <RangePart
         part={part}
+        dragging={dragging === part}
         {...actions}
         aria-label={
           part === "low"
@@ -187,12 +215,15 @@ export function PlotRangeSlider({
         aria-valuemax={part === "low" ? range[1] : max}
         aria-valuenow={x}
         aria-valuetext={valueText(x)}
-        style={{ left: `${String(at(x))}%` }}
-        className={`focus-visible:outline-focus absolute inset-y-0 flex w-8 touch-none items-center rounded-sm focus-visible:outline-2 ${
-          onLeft ? "-translate-x-6 justify-end pr-1" : "-translate-x-2 justify-start pl-1"
-        } ${disabled ? "cursor-not-allowed" : "cursor-ew-resize"}`}
+        style={{ left: `calc(var(--${part}) * 100%)` }}
+        className={cn(
+          "group/thumb focus-visible:outline-focus absolute inset-y-0 flex w-8 touch-none items-center rounded-sm focus-visible:outline-2",
+          // The two capsules bracket the window from outside and never touch.
+          onLeft ? "-translate-x-6 justify-end pr-2" : "-translate-x-2 justify-start pl-2",
+          disabled ? "cursor-not-allowed" : "cursor-ew-resize",
+        )}
       >
-        <span aria-hidden className="bg-primary h-5 w-1.5 rounded-sm" />
+        <SliderThumb />
       </RangePart>
     );
   };
@@ -205,7 +236,17 @@ export function PlotRangeSlider({
       style={area === undefined ? undefined : { marginLeft: area.left, width: area.width }}
       className={`h-8 min-w-0 select-none ${disabled ? "opacity-45" : ""}`}
     >
-      <div ref={strip} onPointerDown={onStripDown} className="relative flex h-8 items-center">
+      {/* The parts capture the pointer; what they get rises to here. */}
+      <div
+        ref={strip}
+        onPointerDown={onStripDown}
+        onPointerMove={onSlide}
+        onPointerUp={onRelease}
+        onPointerCancel={onRelease}
+        onLostPointerCapture={onRelease}
+        style={{ "--low": lowAt, "--high": highAt } as CSSProperties}
+        className="relative flex h-8 touch-none items-center"
+      >
         <svg
           aria-hidden
           viewBox={`0 0 ${String(WIDTH)} ${String(HEIGHT)}`}
@@ -222,6 +263,7 @@ export function PlotRangeSlider({
         </svg>
         <RangePart
           part="window"
+          dragging={dragging === "window"}
           {...actions}
           aria-label={t("plots.view.range_window", {
             defaultValue: "Move the visible range: {{axis}}",
@@ -232,16 +274,17 @@ export function PlotRangeSlider({
           aria-valuenow={range[0]}
           aria-valuetext={`${valueText(range[0])} – ${valueText(range[1])}`}
           style={{
-            left: `${String(Math.min(at(range[0]), at(range[1])))}%`,
-            width: `${String(Math.abs(at(range[1]) - at(range[0])))}%`,
+            left: `calc(var(--${inverted ? "high" : "low"}) * 100%)`,
+            right: `calc((1 - var(--${inverted ? "low" : "high"})) * 100%)`,
           }}
-          className={`focus-visible:outline-focus absolute inset-y-0 touch-none focus-visible:outline-2 ${
-            disabled ? "cursor-not-allowed" : "cursor-grab active:cursor-grabbing"
-          }`}
+          className={cn(
+            "group focus-visible:outline-focus absolute inset-y-0 touch-none focus-visible:outline-2",
+            disabled ? "cursor-not-allowed" : "cursor-grab data-dragging:cursor-grabbing",
+          )}
         >
           <span
             aria-hidden
-            className="border-primary bg-primary/15 absolute inset-x-0 inset-y-1 rounded-sm border"
+            className="border-primary bg-primary/15 group-data-dragging:bg-primary/25 absolute inset-x-0 inset-y-1 border-y transition-colors duration-(--dur-1) motion-reduce:transition-none in-data-[motion=reduced]:transition-none"
           />
         </RangePart>
         {edge("low")}

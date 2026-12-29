@@ -4,7 +4,8 @@
 // (plan_phase7.md §6.3, §6.7).
 //
 // Presentational. Folds, fit counts, limits and errors are the engine's (UI_GUIDE.md §0 C16).
-import { TriangleAlert, Trophy } from "lucide-react";
+import { Plus, TriangleAlert, Trophy } from "lucide-react";
+import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/ui/Button";
@@ -74,6 +75,9 @@ export interface ValidationFoldMapProps {
 /** More folds than this are counted below the map, more samples are drawn one in several. */
 const MAX_FOLDS = 20;
 const MAX_COLUMNS = 1000;
+
+/** One fact of a summary, in a short frame of its own. */
+const CHIP = "bg-surface-2 text-foreground rounded-md px-2 py-0.5 text-xs tabular-nums";
 
 type Role = "train" | "validation" | "test";
 /** Colour and, for those who cannot tell colours apart, bands: [top, height] within a row of 1. */
@@ -275,7 +279,13 @@ function Plan({ plan }: { plan: FoldPlan }) {
   ];
   return (
     <div data-testid="fold-plan" className="flex flex-col gap-2">
-      <p className="m-0 text-xs tabular-nums">{lines.join(" ")}</p>
+      <p className="m-0 flex flex-wrap gap-1">
+        {lines.map((line) => (
+          <Fragment key={line}>
+            <span className={CHIP}>{line}</span>{" "}
+          </Fragment>
+        ))}
+      </p>
       <FoldMatrix
         map={sketchOf(plan)}
         sketch={t("panel.validation.plan_sketch", {
@@ -404,22 +414,19 @@ function Results(
   );
 }
 
-/** How much there is to calculate, on one quiet line. */
+/** How much there is to calculate, as quiet chips. */
 export function JobSummary({ job }: { job: JobSize }) {
   const { t } = useTranslation();
   return (
-    <p
-      data-testid="job-size"
-      className="text-muted-foreground m-0 flex flex-wrap gap-x-3 text-xs tabular-nums"
-    >
-      <span>
+    <p data-testid="job-size" className="m-0 flex flex-wrap gap-1">
+      <span className={CHIP}>
         {t("panel.validation.fits", {
           count: job.fits,
           defaultValue_one: "{{count, number}} fit in total",
           defaultValue_other: "{{count, number}} fits in total",
         })}
       </span>
-      <span>
+      <span className={CHIP}>
         {t("panel.validation.values", {
           count: Math.round(job.values),
           defaultValue_one: "{{count, number}} value to calculate",
@@ -427,7 +434,7 @@ export function JobSummary({ job }: { job: JobSize }) {
         })}
       </span>
       {job.rounds !== null && (
-        <span>
+        <span className={CHIP}>
           {t("panel.validation.runs_itself", {
             count: job.rounds,
             defaultValue_one: "Runs by itself up to {{count, number}} round with this data",
@@ -447,11 +454,11 @@ export function ValidationFoldMap(props: ValidationFoldMapProps) {
   const isEmpty = map === null && plan === undefined && results.length === 0;
   if (isEmpty && job === null && !waits && onAddInner === undefined) return null;
   return (
-    <div className="flex min-w-0 flex-col gap-4 text-sm">
+    <div className="flex min-w-0 flex-col gap-3 text-sm">
       {onAddInner !== undefined && (
         <div
           role="status"
-          className="border-state-warning flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-xs"
+          className="border-state-warning flex flex-wrap items-center gap-2 rounded-md border py-1 pr-1 pl-2 text-xs"
         >
           <TriangleAlert aria-hidden size={16} className="text-state-warning shrink-0" />
           <p className="m-0 min-w-0 flex-1 basis-48">
@@ -461,7 +468,8 @@ export function ValidationFoldMap(props: ValidationFoldMapProps) {
                 })
               : t("panel.validation.same_folds")}
           </p>
-          <Button onClick={onAddInner}>
+          <Button className="px-2 text-xs" onClick={onAddInner}>
+            <Plus aria-hidden size={14} />
             {t("panel.validation.add_inner", { defaultValue: "Add inner" })}
           </Button>
         </div>

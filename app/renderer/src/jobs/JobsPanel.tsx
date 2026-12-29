@@ -114,11 +114,14 @@ function JobRow({ job, pipelineName, onCancel, cancellingId }: JobRowProps) {
               {pipelineName}
             </span>
             {cores !== null && (
-              <span className="text-muted-foreground shrink-0 tabular-nums">{cores}</span>
+              <span className="text-muted-foreground min-w-[7ch] shrink-0 tabular-nums">
+                {cores}
+              </span>
             )}
           </span>
           <span
-            className={`shrink-0 tabular-nums ${job.status === "failed" ? "text-state-error" : active ? "" : "text-muted-foreground"}`}
+            // "Done in 2 min 15 s" fits: a new time never moves the name beside it (C16).
+            className={`min-w-[18ch] shrink-0 text-right tabular-nums ${job.status === "failed" ? "text-state-error" : active ? "" : "text-muted-foreground"}`}
           >
             {state}
           </span>

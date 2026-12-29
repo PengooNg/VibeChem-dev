@@ -88,6 +88,15 @@ const BLOCKS = vi.hoisted(() => {
       ],
     ),
     block(
+      "model.plsda",
+      "heavy",
+      [input("spectra", "Spectra", true, ["classes"])],
+      [
+        ["predictions", "Table"],
+        ["model", "Model"],
+      ],
+    ),
+    block(
       "validate.cv",
       "heavy",
       [input("model", "Model"), input("folds", "Folds")],
@@ -107,7 +116,14 @@ const BLOCKS = vi.hoisted(() => {
 
 vi.mock("@/library/useBlocks", () => ({ useBlocks: () => ({ data: BLOCKS }) }));
 const DATASETS = vi.hoisted(() => [
-  { dataset_id: "ds_1", name: "Gasoline NIR", n_samples: 60, n_variables: 401 },
+  {
+    dataset_id: "ds_1",
+    name: "Gasoline NIR",
+    n_samples: 60,
+    n_variables: 401,
+    y_columns: ["octane", "protein"],
+    class_columns: ["Variety"],
+  },
 ]);
 vi.mock("@/drawer/useDatasets", () => ({ useDatasets: () => ({ data: DATASETS }) }));
 vi.mock("./usePortTypes", () => ({ usePortTypes: () => ({ data: { compatibility: [] } }) }));
@@ -530,6 +546,55 @@ describe("LibraryNode states", () => {
     usePipeline.setState((s) => ({ edges: s.edges.filter((e) => e.id !== "e4") }));
     show("cv");
     expect(screen.queryByText("Leakage-safe")).toBeNull();
+  });
+});
+
+describe("LibraryNode tags", () => {
+  const tag = () => screen.queryByTestId("target-tag");
+  const testPart = () => screen.queryByTestId("test-part-tag");
+
+  it("says at every zoom which Y column a model predicts, with all of them in the tooltip", () => {
+    xyflow.scale = 0.4;
+    show("pls");
+    expect(tag()?.textContent).toBe("Y · octane");
+    expect(tag()?.title).toBe("Y · octane, protein");
+    expect(tag()?.className).toContain("truncate");
+  });
+
+  it("shows the class column a classifier predicts", () => {
+    usePipeline.setState({
+      nodes: [
+        node("data", "data.dataset", { params: { dataset_id: "ds_1" } }),
+        node("plsda", "model.plsda"),
+      ],
+      edges: [wire("data", "spectra", "plsda", "spectra")],
+    });
+    show("plsda");
+    expect(tag()?.textContent).toBe("Class · Variety");
+  });
+
+  it("has no tag on an unconnected model or a preprocessing block", () => {
+    usePipeline.setState({ nodes: [node("pls", "model.pls")], edges: [] });
+    show("pls");
+    expect(tag()).toBeNull();
+    cleanup();
+    usePipeline.setState({ nodes: CHAIN, edges: WIRES });
+    show("snv");
+    expect(tag()).toBeNull();
+    expect(testPart()).toBeNull();
+  });
+
+  it("marks a block that reads the test part of a split", () => {
+    usePipeline.setState({
+      nodes: [node("split", "split.kennard_stone"), node("snv", "preprocess.snv")],
+      edges: [wire("split", "test", "snv", "spectra")],
+    });
+    show("snv");
+    expect(testPart()?.textContent).toBe("Test part");
+    cleanup();
+    usePipeline.setState({ edges: [wire("split", "train", "snv", "spectra")] });
+    show("snv");
+    expect(testPart()).toBeNull();
   });
 });
 
