@@ -336,7 +336,7 @@ export function SpectraViewer({
   const shownRows = listedRows.slice(0, ROW_LIST_LIMIT);
   const toggleClass = (on: boolean): string =>
     `focus-visible:outline-focus h-8 min-w-8 cursor-default rounded-md border px-2 text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40 ${
-      on ? "bg-surface-2 text-foreground" : "text-muted-foreground hover:text-foreground"
+      on ? "bg-selected text-foreground" : "text-muted-foreground hover:text-foreground"
     }`;
 
   return (
@@ -354,7 +354,7 @@ export function SpectraViewer({
                 }}
                 className={`focus-visible:outline-focus h-8 cursor-default px-2.5 text-xs font-medium first:rounded-l-md last:rounded-r-md focus-visible:outline-2 disabled:opacity-40 ${
                   preview.mode === mode
-                    ? "bg-surface-2 text-foreground"
+                    ? "bg-selected text-foreground"
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
@@ -507,7 +507,7 @@ export function SpectraViewer({
                       }}
                       className={`focus-visible:outline-focus inline-flex h-8 min-w-8 cursor-default items-center gap-1 rounded-sm border px-1.5 text-xs focus-visible:outline-2 focus-visible:outline-offset-2 ${
                         selectedSet.has(row)
-                          ? "bg-surface-2 text-foreground"
+                          ? "bg-selected text-foreground"
                           : "text-muted-foreground hover:text-foreground"
                       }`}
                     >

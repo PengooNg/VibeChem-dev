@@ -207,7 +207,7 @@ function DamagedRow({ projectId, dataset }: { projectId: string; dataset: Damage
               onClick={() => {
                 void remove();
               }}
-              className="bg-state-error hover:bg-state-error dark:text-background border-transparent text-white hover:opacity-90"
+              className="bg-state-error hover:bg-state-error dark:text-background border-transparent text-white hover:border-transparent hover:opacity-90"
             >
               {t("right_drawer.data.delete_dataset")}
             </Button>
@@ -321,7 +321,7 @@ export function DataTab() {
           onClick={() => {
             setOpened(open ? null : item.id);
           }}
-          className="hover:bg-surface-2 focus-visible:outline-focus flex min-h-8 w-full cursor-pointer items-start gap-1.5 rounded-md px-1 py-1.5 text-left text-xs focus-visible:outline-2 focus-visible:-outline-offset-2"
+          className="hover:bg-hover focus-visible:outline-focus flex min-h-8 w-full cursor-pointer items-start gap-1.5 rounded-md px-1 py-1.5 text-left text-xs focus-visible:outline-2 focus-visible:-outline-offset-2"
         >
           <ChevronRight
             aria-hidden
@@ -396,7 +396,7 @@ export function DataTab() {
               onClick={() => {
                 setDescending((d) => !d);
               }}
-              className="text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:outline-focus inline-flex size-8 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
+              className="text-muted-foreground hover:text-foreground hover:bg-hover focus-visible:outline-focus inline-flex size-8 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
             >
               {descending ? <ArrowDown aria-hidden size={16} /> : <ArrowUp aria-hidden size={16} />}
             </button>

@@ -275,7 +275,7 @@ export function TableViewer({ data }: { data: TableData }) {
           </thead>
           <tbody>
             {rows.slice(0, limit).map((row, at) => (
-              <tr key={at} className="hover:bg-surface-2">
+              <tr key={at} className="hover:bg-hover">
                 {columns.map((column, index) => {
                   const cell = row[index];
                   return (

@@ -57,6 +57,8 @@
   --color-ring: var(--ring);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
+  --color-hover: var(--hover);
+  --color-selected: var(--selected);
   --color-titlebar: var(--titlebar);
   --color-titlebar-foreground: var(--titlebar-fg);
   --color-focus: var(--focus);
@@ -274,36 +276,43 @@
   app-region: no-drag;
 }
 
-/* The light of the bars (ui/shell/BarArt.tsx). The beam runs in the gap under the menus. The prism
-   stands above CPU and RAM, whose distance from the right edge never changes. Only transforms move,
-   so the graphics card does the work and nothing is laid out or painted again. */
+/* The light of the bars (ui/shell/BarArt.tsx). It fills what the menus leave of their row; a row too
+   full for it has none. The prism keeps its distance from the right edge. Only transforms move, so
+   the graphics card does the work and nothing is laid out or painted again. */
 .prism-art {
-  --beam-y: 16px;
-  --prism-x: calc(100% - 148px);
-  position: absolute;
-  inset: 0 0 auto;
-  height: 76px;
+  --beam-y: 50%;
+  --prism-x: calc(100% - 124px);
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 32px;
   overflow: hidden;
   pointer-events: none;
+  container-type: inline-size;
+}
+@container (width < 200px) {
+  .prism-art > * {
+    display: none;
+  }
 }
 .prism-beam {
   position: absolute;
-  top: calc(var(--beam-y) - 2px);
-  left: 0;
-  width: var(--prism-x);
-  height: 4px;
-  background: var(--beam);
-  box-shadow: 0 0 4px var(--beam-glow);
+  top: calc(var(--beam-y) - 0.75px);
+  left: 16px;
+  width: calc(var(--prism-x) - 24px);
+  height: 1.5px;
+  background: linear-gradient(to right, transparent, var(--beam) 160px);
+  filter: drop-shadow(0 0 3px var(--beam-glow));
 }
 .prism-ray {
   position: absolute;
   top: calc(var(--beam-y) - 0.75px);
   left: var(--prism-x);
-  width: 140px;
+  width: 116px;
   height: 1.5px;
   overflow: hidden;
   transform-origin: 0 50%;
-  opacity: 0.7;
+  opacity: 0.75;
 }
 /* Light that has just left the prism: it draws out, stays a while, and its end follows. */
 .prism-ray::before {
@@ -314,10 +323,10 @@
 }
 .prism-glass {
   position: absolute;
-  top: 2px;
-  left: calc(var(--prism-x) - 16px);
-  width: 32px;
-  height: 28px;
+  top: calc(var(--beam-y) - 14px);
+  left: calc(var(--prism-x) - 14px);
+  width: 28px;
+  height: 24px;
   fill: var(--prism-fill);
   stroke: var(--prism-edge);
   stroke-width: 1.25;
@@ -342,16 +351,84 @@
   }
 }
 
-/* Menus grow from their trigger (ui/SplitButton.tsx); Radix waits for the exit to end. */
+/* Sliders (ui/Slider.tsx): a 4 px track filled up to the thumb, a 12 px thumb cut out of it by a ring
+   of the surface, and 32 px to hit. `--at` is the value as a share of the track, 0 to 1. The native
+   input keeps the keyboard, the pointer and the screen reader; only its look is drawn here. */
+.slider {
+  --thumb: 12px;
+  --end: calc(var(--thumb) / 2 + var(--at, 0) * (100% - var(--thumb)));
+  appearance: none;
+  display: block;
+  min-width: 0;
+  height: 32px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.slider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--primary) var(--end), var(--slider-track) var(--end));
+}
+.slider::-webkit-slider-thumb {
+  appearance: none;
+  margin-top: -4px;
+}
+.slider::-webkit-slider-thumb,
+.slider-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--primary);
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 1px 3px 2px rgb(24 24 27 / 0.22);
+  transition: scale var(--dur-1) var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .slider:enabled:hover::-webkit-slider-thumb,
+  [role="slider"]:hover > .slider-thumb {
+    scale: 1.12;
+  }
+}
+.slider:enabled:active::-webkit-slider-thumb,
+[data-dragging] > .slider-thumb {
+  scale: 1.2;
+}
+.slider:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+@media (prefers-reduced-motion: reduce) {
+  .slider::-webkit-slider-thumb,
+  .slider-thumb {
+    transition: none;
+  }
+}
+
+/* The entry under the pointer is marked by its tint alone; the ring is for the keyboard (C13). */
+[role^="menuitem"][data-highlighted]:hover {
+  outline: none;
+}
+
+/* What floats grows from its trigger (Radix gives the origin, and waits for the exit to end). */
 .menu-pop {
   transform-origin: var(--radix-dropdown-menu-content-transform-origin);
 }
+.popover-pop {
+  transform-origin: var(
+    --radix-popover-content-transform-origin,
+    var(--radix-hover-card-content-transform-origin)
+  );
+}
 @media (prefers-reduced-motion: no-preference) {
-  .menu-pop[data-state="open"] {
+  .menu-pop[data-state="open"],
+  .popover-pop[data-state="open"] {
     animation: menu-pop-in var(--dur-2) var(--ease-out);
   }
-  .menu-pop[data-state="closed"] {
-    animation: menu-pop-out var(--dur-2) var(--ease-out) forwards;
+  .menu-pop[data-state="closed"],
+  .popover-pop[data-state="closed"] {
+    animation: menu-pop-out var(--dur-1) var(--ease-out) forwards;
   }
 }
 @keyframes menu-pop-in {

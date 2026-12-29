@@ -75,7 +75,7 @@ export function ProfileMenu() {
         onClick={() => {
           useAllSettings.setState({ open: "profile" });
         }}
-        className="text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:outline-focus flex h-8 max-w-72 cursor-pointer items-center self-center rounded-full border px-3 text-xs focus-visible:outline-2 focus-visible:outline-offset-2"
+        className="text-muted-foreground hover:text-foreground hover:bg-hover focus-visible:outline-focus flex h-8 max-w-72 cursor-pointer items-center self-center rounded-full border px-3 text-xs focus-visible:outline-2 focus-visible:outline-offset-2"
       >
         <span className="min-w-0 truncate">{current}</span>
         <span className="shrink-0 whitespace-pre">{` · ${switchTo}`}</span>

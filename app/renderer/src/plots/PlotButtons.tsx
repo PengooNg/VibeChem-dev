@@ -22,7 +22,7 @@ export function ChartToggle({
       aria-pressed={pressed}
       onClick={onClick}
       className={`focus-visible:outline-focus inline-flex min-h-8 cursor-default items-center rounded-md border px-2.5 text-xs font-medium active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 ${
-        pressed ? "border-primary bg-surface-2" : "bg-surface hover:bg-surface-2"
+        pressed ? "border-primary bg-selected" : "bg-surface hover:bg-hover"
       }`}
     >
       {children}
@@ -55,8 +55,8 @@ function PlotIconButton({
       onClick={onClick}
       className={`focus-visible:outline-focus inline-flex size-8 shrink-0 cursor-default items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40 ${
         pressed === true
-          ? "bg-surface-2 text-foreground"
-          : "text-muted-foreground hover:text-foreground hover:bg-surface-2"
+          ? "bg-selected text-foreground"
+          : "text-muted-foreground hover:text-foreground hover:bg-hover"
       }`}
     >
       {children}

@@ -112,7 +112,7 @@ function tieArrows({ ties = [], members }: ExecutableGroup, { members: places }:
 }
 
 const HEADER_BUTTON =
-  "nodrag text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:outline-focus inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:-outline-offset-2";
+  "nodrag text-muted-foreground hover:text-foreground hover:bg-hover focus-visible:outline-focus inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:-outline-offset-2";
 
 export function ExecutableGroupFrame(props: ExecutableGroupFrameProps) {
   const { t } = useTranslation();
@@ -317,7 +317,7 @@ export function ExecutableGroupFrame(props: ExecutableGroupFrameProps) {
             event.stopPropagation();
             props.onFoldedChange(true);
           }}
-          className="text-foreground hover:bg-surface-2 focus-visible:outline-focus h-8 cursor-pointer rounded-md px-2.5 text-xs font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2"
+          className="text-foreground hover:bg-hover focus-visible:outline-focus h-8 cursor-pointer rounded-md px-2.5 text-xs font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2"
         >
           {name}
         </button>
@@ -343,10 +343,7 @@ export function ExecutableGroupFrame(props: ExecutableGroupFrameProps) {
               event.stopPropagation();
               props.onSettings?.();
             }}
-            className={cn(
-              HEADER_BUTTON,
-              "aria-expanded:bg-surface-2 aria-expanded:text-foreground",
-            )}
+            className={cn(HEADER_BUTTON, "aria-expanded:bg-selected aria-expanded:text-foreground")}
           >
             <SlidersHorizontal aria-hidden size={14} />
           </button>

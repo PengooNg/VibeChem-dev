@@ -2,7 +2,23 @@
 // app/renderer/src/data/ImportTableEditor.tsx — the first rows of the file as the editor of its
 // column roles: a role per column (by colour and word), what the column holds, and the spectral
 // columns folded into one with a line per row.
-import { Calendar, Hash, Tag, ToggleLeft, Trash2, Type, type LucideIcon } from "lucide-react";
+import {
+  Calendar,
+  ChartSpline,
+  EyeOff,
+  Hash,
+  IdCard,
+  Info,
+  Layers,
+  type LucideIcon,
+  Shapes,
+  SlidersHorizontal,
+  Tag,
+  Target,
+  ToggleLeft,
+  Trash2,
+  Type,
+} from "lucide-react";
 import { type CSSProperties, memo, type MouseEvent, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -47,6 +63,20 @@ const ROLE_COLOUR: Readonly<Record<ColumnRole, string>> = {
   skip: "var(--border)",
 };
 
+/** What tells the roles apart besides their colour. */
+const ROLE_ICON: Readonly<Record<ColumnRole, LucideIcon>> = {
+  sample_id: IdCard,
+  group_id: Layers,
+  factor: SlidersHorizontal,
+  features: ChartSpline,
+  y: Target,
+  class_label: Shapes,
+  info: Info,
+  skip: EyeOff,
+};
+const roleIconColour = (role: ColumnRole) =>
+  role === "skip" ? "var(--text-muted)" : ROLE_COLOUR[role];
+
 /** What a column holds, with an icon beside the word as an extra cue. */
 const TYPE_ICON: Readonly<Record<ColumnType, LucideIcon>> = {
   number: Hash,
@@ -56,7 +86,7 @@ const TYPE_ICON: Readonly<Record<ColumnType, LucideIcon>> = {
   date: Calendar,
 };
 
-/** One colour per data type, for its pill badge. */
+/** One colour per data type, for its icon. */
 const TYPE_COLOUR: Readonly<Record<ColumnType, string>> = {
   number: "var(--block-data)",
   category: "var(--block-explore)",
@@ -64,15 +94,6 @@ const TYPE_COLOUR: Readonly<Record<ColumnType, string>> = {
   boolean: "var(--block-split)",
   date: "var(--block-transfer)",
 };
-
-/** A tinted pill in the colour of a token: `--role` or `--dtype`. */
-const tinted = (token: string, variable = "--role"): CSSProperties =>
-  ({
-    [variable]: token,
-    color: `var(${variable})`,
-    borderColor: `color-mix(in oklab, var(${variable}) 35%, var(--surface))`,
-    backgroundColor: `color-mix(in oklab, var(${variable}) 12%, var(--surface))`,
-  }) as CSSProperties;
 
 /** Neighbouring columns of one role that fold: any run of features, else a long run of axis values. */
 const FOLD_FEATURES = 2;
@@ -325,23 +346,26 @@ export function ImportTableEditor({
   const roleSelect = (cell: Cell) => {
     const indices = span(cell.from, cell.to);
     const role = roleOf(cell);
+    const RoleIcon = ROLE_ICON[role];
     return (
-      <span className="inline-flex items-center gap-1.5">
-        <span
+      <span
+        className="relative inline-flex"
+        style={{ "--role": ROLE_COLOUR[role] } as CSSProperties}
+      >
+        <RoleIcon
           aria-hidden
-          data-role-dot
-          className="size-2 shrink-0 rounded-full"
-          style={{ backgroundColor: ROLE_COLOUR[role] }}
+          data-role-icon={role}
+          size={14}
+          className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2"
+          style={{ color: roleIconColour(role) }}
         />
         <select
           aria-label={label(cell)}
           title={t(`import.role_tip.${role}`)}
           value={role}
-          style={{ "--role": ROLE_COLOUR[role] } as CSSProperties}
           className={cn(
-            "text-foreground focus-visible:outline-focus h-8 cursor-pointer rounded-md border px-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2",
-            "border-(--role) bg-[color-mix(in_oklab,var(--role)_14%,var(--surface))]",
-            role === "skip" && "bg-surface-2 text-muted-foreground",
+            "bg-surface text-foreground hover:bg-hover focus-visible:outline-focus h-8 cursor-pointer rounded-md border border-[color-mix(in_oklab,var(--role)_40%,var(--surface))] pr-1 pl-7 text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-2",
+            role === "skip" && "text-muted-foreground",
           )}
           onChange={(event) => {
             assign(indices, event.target.value);
@@ -387,10 +411,14 @@ export function ImportTableEditor({
       <div className="flex flex-col gap-0.5 font-normal whitespace-nowrap tabular-nums">
         <span
           data-type-badge={type}
-          className="inline-flex w-fit items-center gap-1 rounded-full border px-1.5 py-0.5 text-[0.6875rem] leading-none font-medium"
-          style={tinted(TYPE_COLOUR[type], "--dtype")}
+          className="text-muted-foreground inline-flex min-h-4 items-center gap-1"
         >
-          <TypeIcon aria-hidden size={11} className="shrink-0" />
+          <TypeIcon
+            aria-hidden
+            size={12}
+            className="shrink-0"
+            style={{ color: TYPE_COLOUR[type] }}
+          />
           <span>{typeName(type)}</span>
         </span>
         <span className="text-muted-foreground min-h-4">
@@ -416,7 +444,7 @@ export function ImportTableEditor({
   };
 
   const button =
-    "text-foreground hover:bg-surface-2 focus-visible:outline-focus min-h-8 w-fit cursor-pointer rounded-md border px-2 text-xs font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2";
+    "bg-surface text-foreground hover:bg-hover hover:border-node-border focus-visible:outline-focus min-h-8 w-fit cursor-pointer rounded-md border px-2 text-xs font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2";
 
   return (
     <section aria-label={t("import.columns")} className="flex min-h-64 flex-col gap-1.5">
@@ -483,7 +511,7 @@ export function ImportTableEditor({
                     title={cell.folded ? name : columns[cell.from]?.name}
                     style={{ borderTopColor: ROLE_COLOUR[role] }}
                     className={cn(
-                      "border-t-[3px] border-b border-l px-2 py-1 text-left align-top",
+                      "border-t-2 border-b border-l px-2 py-1 text-left align-top",
                       selected.has(cell.from)
                         ? "bg-[color-mix(in_oklab,var(--focus)_15%,var(--surface))]"
                         : "bg-surface-2",
@@ -515,12 +543,8 @@ export function ImportTableEditor({
                         {name}
                       </span>
                     </label>
-                    {showsPrimary && primary !== undefined && (
-                      <span
-                        data-primary-range
-                        className="mt-1 inline-flex w-fit items-center rounded-full border px-1.5 py-0.5 text-[0.6875rem] leading-none font-medium"
-                        style={tinted(ROLE_COLOUR.features)}
-                      >
+                    {showsPrimary && primary?.named === true && (
+                      <span data-primary-range className="block pb-1 font-medium">
                         {primary.name}
                       </span>
                     )}
@@ -572,7 +596,7 @@ export function ImportTableEditor({
                   scope="col"
                   data-range-preview={range.id}
                   style={{ borderTopColor: ROLE_COLOUR.features }}
-                  className="bg-surface-2 border-t-[3px] border-b border-l px-2 py-1 text-left align-top"
+                  className="bg-surface-2 border-t-2 border-b border-l px-2 py-1 text-left align-top"
                 >
                   <div className="flex min-h-8 items-center gap-2">
                     <span className="max-w-28 truncate font-semibold">{range.name}</span>
@@ -580,7 +604,7 @@ export function ImportTableEditor({
                       type="button"
                       aria-label={t("import.ranges.remove", { name: range.name })}
                       title={t("import.ranges.remove", { name: range.name })}
-                      className="text-foreground hover:bg-surface-2 focus-visible:outline-focus inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md border focus-visible:outline-2 focus-visible:outline-offset-2"
+                      className="text-muted-foreground hover:text-foreground hover:bg-hover focus-visible:outline-focus inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
                       onClick={() => {
                         onChange((d) => removeRange(d, range.id));
                       }}
@@ -588,22 +612,21 @@ export function ImportTableEditor({
                       <Trash2 aria-hidden size={14} />
                     </button>
                   </div>
-                  <div className="mt-1 flex flex-col items-start gap-0.5">
-                    <span
-                      className="inline-flex w-fit items-center gap-1 rounded-full border px-1.5 py-0.5 text-[0.6875rem] leading-none font-medium"
-                      style={tinted(ROLE_COLOUR.features)}
-                    >
-                      {t("import.column_role.features", { defaultValue: "Variables (X)" })}
-                    </span>
-                    <span className="text-muted-foreground tabular-nums">
+                  <span className="text-muted-foreground flex min-h-8 items-center gap-1.5 font-normal whitespace-nowrap">
+                    <ChartSpline
+                      aria-hidden
+                      size={14}
+                      className="shrink-0"
+                      style={{ color: ROLE_COLOUR.features }}
+                    />
+                    {t("import.column_role.features", { defaultValue: "Variables (X)" })}
+                  </span>
+                  {/* An automatic name already says them; the count is beside the range's slider. */}
+                  {range.named && (
+                    <span className="text-muted-foreground font-normal tabular-nums">
                       {nameAt(range.from)} … {nameAt(range.to)}
                     </span>
-                    <span className="text-muted-foreground tabular-nums">
-                      {t("import.ranges.variables", {
-                        count: countColumns(preview, range.from, range.to),
-                      })}
-                    </span>
-                  </div>
+                  )}
                 </th>
               ))}
             </tr>

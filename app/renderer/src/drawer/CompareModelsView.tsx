@@ -279,7 +279,7 @@ function ModelTable({
                     onSelectNode(row.nodeId);
                   }
                 }}
-                className="hover:bg-surface-2 cursor-pointer"
+                className="hover:bg-hover cursor-pointer"
               >
                 <th scope="row" className="border-b px-1.5 py-1 text-left font-normal">
                   <div className="flex items-center gap-1">

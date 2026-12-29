@@ -15,6 +15,7 @@ import { PortShape, type PortType } from "@/canvas/PortShape";
 import { LANGUAGES, type Language, setLanguage } from "@/i18n";
 import { THEMES } from "@/settings/theme";
 import { Button } from "@/ui/Button";
+import { Slider } from "@/ui/Slider";
 
 import { Glyph } from "./Glyph";
 import { BLOCK_CLASSES, GLYPHS, S3_GLYPHS } from "./glyphs";
@@ -266,8 +267,7 @@ export function StressSheet() {
         </div>
         <label className="flex items-center gap-2 text-xs">
           <span className="text-muted-foreground font-medium">Width</span>
-          <input
-            type="range"
+          <Slider
             min={220}
             max={640}
             step={10}
@@ -278,8 +278,7 @@ export function StressSheet() {
         </label>
         <label className="flex items-center gap-2 text-xs">
           <span className="text-muted-foreground font-medium">Font scale</span>
-          <input
-            type="range"
+          <Slider
             min={12}
             max={24}
             step={1}

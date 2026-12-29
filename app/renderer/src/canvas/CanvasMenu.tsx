@@ -84,7 +84,7 @@ interface CanvasMenuProps {
 }
 
 const ITEM =
-  "flex min-h-8 cursor-pointer items-center rounded-sm px-2 text-[13px] break-words data-[disabled]:cursor-not-allowed data-[disabled]:opacity-45 data-[highlighted]:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
+  "flex min-h-8 cursor-pointer items-center rounded-sm px-2 text-[13px] break-words data-[disabled]:cursor-not-allowed data-[disabled]:opacity-45 data-[highlighted]:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 
 export function CanvasMenu({
   children,

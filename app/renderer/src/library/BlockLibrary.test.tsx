@@ -285,28 +285,18 @@ describe("BlockLibrary", () => {
     expect(color("Validate")).toBe("var(--block-explore, var(--block-data))");
     expect(color("Plot")).toBe("var(--block-select, var(--block-data))");
     expect(color("Groups")).toBe("var(--block-split, var(--block-data))");
-    expect(banner.style.getPropertyValue("--sec")).toBe("var(--block-model, var(--block-data))");
-    for (const name of [
-      "border-l-[3px]",
-      "border-l-(--sec)",
-      "bg-[color-mix(in_oklab,var(--sec)_10%,var(--surface))]",
-      "hover:bg-[color-mix(in_oklab,var(--sec)_16%,var(--surface))]",
-      "text-foreground",
-      "min-h-8",
-      "w-full",
-      "border-y",
-    ])
+    // The icon alone carries the colour: no bar at the edge, no tinted strip.
+    expect(banner.getAttribute("style")).toBeNull();
+    expect(banner.className).not.toMatch(/\bborder|color-mix|--sec/);
+    for (const name of ["text-foreground", "hover:bg-hover", "min-h-8", "w-full"])
       expect(banner.classList).toContain(name);
-    expect(banner.classList).not.toContain("bg-surface-2");
-    expect(banner.querySelector("svg")?.getAttribute("width")).toBe("14");
+    expect(banner.querySelector("svg")?.getAttribute("width")).toBe("16");
     const counts = (name: string) =>
       screen.getByRole("button", { name }).querySelector(".tabular-nums")?.textContent;
     expect(counts("Model")).toBe("2");
     expect(counts("Preprocess")).toBe("1");
     // The favourites, validation, groups and plot sections have distinct hues.
-    const sec = (name: string) =>
-      screen.getByRole("button", { name }).style.getPropertyValue("--sec");
-    expect(new Set(["Favourites", "Validate", "Groups", "Plot"].map(sec)).size).toBe(4);
+    expect(new Set(["Favourites", "Validate", "Groups", "Plot"].map(color)).size).toBe(4);
     // One icon per section, each its own, before the label.
     const icons = ["Preprocess", "Validate", "Model", "Groups", "Plot"].map(
       (name) => screen.getByRole("button", { name }).querySelector("svg")?.innerHTML,

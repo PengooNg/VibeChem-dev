@@ -117,7 +117,7 @@ export function ProgressPill({ onFocusNode, onOpenJobs }: ProgressPillProps) {
               onOpenJobs();
             }
           }}
-          className={`bg-surface-2 hover:bg-surface focus-visible:outline-focus relative flex h-8 max-w-full cursor-pointer items-center gap-1.5 overflow-hidden rounded-full border px-2.5 text-xs tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 ${
+          className={`bg-surface hover:bg-hover focus-visible:outline-focus relative flex h-8 max-w-full cursor-pointer items-center gap-1.5 overflow-hidden rounded-full border px-2.5 text-xs tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 ${
             hud.kind === "error"
               ? "border-state-error text-state-error"
               : "border-border text-foreground"

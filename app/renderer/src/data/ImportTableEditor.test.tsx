@@ -7,7 +7,14 @@ import { create } from "zustand";
 
 import "@/i18n";
 
-import { addRange, type ColumnStat, type Draft, type Preview, suggestDraft } from "./importData";
+import {
+  addRange,
+  renameRange,
+  type ColumnStat,
+  type Draft,
+  type Preview,
+  suggestDraft,
+} from "./importData";
 import { ImportTableEditor } from "./ImportTableEditor";
 
 const AXIS = Array.from({ length: 401 }, (_, i) => String(900 + 2 * i));
@@ -86,7 +93,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("import table", () => {
-  it("colours every role, accents its header, and badges the column type", () => {
+  it("gives every role its colour and icon, and says the type of the column", () => {
     render(<Host />);
     const expected = [
       ["Sample", "sample_id", "var(--block-data)"],
@@ -97,40 +104,45 @@ describe("import table", () => {
     for (const [name, roleName, colour] of expected) {
       const select = role(name);
       expect(select.value).toBe(roleName);
-      expect(select.style.getPropertyValue("--role")).toBe(colour);
+      expect(select.parentElement?.style.getPropertyValue("--role")).toBe(colour);
       const header = screen.getByTitle(name);
-      expect(header.className).toContain("border-t-[3px]");
+      expect(header.className).toContain("border-t-2");
       expect(header.style.borderTopColor).toBe(colour);
-      const dot = header.querySelector<HTMLElement>("[data-role-dot]");
-      expect(dot?.style.backgroundColor).toBe(colour);
+      // An icon in the field, not a dot beside it.
+      const icon = header.querySelector<SVGElement>("[data-role-icon]");
+      expect(icon?.style.color).toBe(colour);
+      expect(header.querySelector(".rounded-full")).toBeNull();
     }
     // Class and reference value columns have different colours.
     choose("Farm", "class_label");
-    expect(role("Farm").style.getPropertyValue("--role")).toBe("var(--block-explore)");
+    expect(role("Farm").parentElement?.style.getPropertyValue("--role")).toBe(
+      "var(--block-explore)",
+    );
     expect(screen.getByTitle("Farm").style.borderTopColor).toBe("var(--block-explore)");
-    // Every data type has its own pill with a matching colour.
-    const badge = (name: string) =>
+    // Every data type has its own icon and colour, beside its word.
+    const type = (name: string) =>
       screen.getByTitle(name).querySelector<HTMLElement>("[data-type-badge]");
-    expect(badge("Octane")?.style.getPropertyValue("--dtype")).toBe("var(--block-data)");
-    expect(badge("Farm")?.style.getPropertyValue("--dtype")).toBe("var(--block-explore)");
-    expect(badge("Note")?.style.getPropertyValue("--dtype")).toBe("var(--block-deploy)");
-    expect(badge("Octane")?.className).toContain("rounded-full");
-    expect(badge("Octane")?.querySelector("svg")).toBeTruthy();
+    const typeColour = (name: string) => type(name)?.querySelector("svg")?.style.color;
+    expect(typeColour("Octane")).toBe("var(--block-data)");
+    expect(typeColour("Farm")).toBe("var(--block-explore)");
+    expect(typeColour("Note")).toBe("var(--block-deploy)");
+    expect(type("Octane")?.textContent).toBe("number");
   });
 
-  it("shows added ranges as folded preview columns on the right, and names the primary run", () => {
+  it("shows added ranges as folded preview columns on the right, and says nothing twice", () => {
     store.setState({ draft: addRange(suggestDraft(PREVIEW)) });
     render(<Host />);
     expect(store.getState().draft.ranges.map((r) => r.name)).toEqual(["900–1700", "1300–1700"]);
-    expect(within(screen.getByTitle("900 … 1700")).getByText("900–1700")).toBeTruthy();
+    // An automatic name repeats the heading, so only a name of the user's own is added to it.
+    expect(document.querySelector("[data-primary-range]")).toBeNull();
     const extraHeader = document.querySelector<HTMLElement>("[data-range-preview]");
     if (extraHeader === null) throw new Error("no extra range column");
     expect(extraHeader.style.borderTopColor).toBe("var(--block-preprocess)");
-    expect(extraHeader.className).toContain("border-t-[3px]");
+    expect(extraHeader.className).toContain("border-t-2");
     expect(within(extraHeader).getByText("1300–1700")).toBeTruthy();
     expect(within(extraHeader).getByText(/\(X\)$/)).toBeTruthy();
-    expect(within(extraHeader).getByText("1300 … 1700")).toBeTruthy();
-    expect(within(extraHeader).getByText("201 variables")).toBeTruthy();
+    expect(within(extraHeader).queryByText("1300 … 1700")).toBeNull();
+    expect(within(extraHeader).queryByText("201 variables")).toBeNull();
     const images = screen.getAllByRole("img");
     expect(images).toHaveLength(4);
     const extraLines = images.filter((img) =>
@@ -143,6 +155,19 @@ describe("import table", () => {
     expect(document.querySelector("[data-range-preview]")).toBeNull();
     expect(document.querySelector("[data-primary-range]")).toBeNull();
     expect(screen.getAllByRole("img")).toHaveLength(2);
+  });
+
+  it("adds the names the user gives to ranges, with the ends of an added one", () => {
+    let draft = addRange(suggestDraft(PREVIEW));
+    draft.ranges.forEach(({ id }, i) => {
+      draft = renameRange(draft, id, `Part ${String(i + 1)}`);
+    });
+    store.setState({ draft });
+    render(<Host />);
+    expect(document.querySelector("[data-primary-range]")?.textContent).toBe("Part 1");
+    const extraHeader = document.querySelector<HTMLElement>("[data-range-preview]");
+    expect(extraHeader?.textContent).toContain("Part 2");
+    expect(extraHeader?.textContent).toContain("1300 … 1700");
   });
 
   it("shows the role and what each column holds, and only real gaps", () => {

@@ -67,6 +67,8 @@ describe("theme tokens", () => {
       "--bg",
       "--surface",
       "--surface-2",
+      "--hover",
+      "--selected",
       "--border",
       "--node-border",
       "--node-border-done",
@@ -139,6 +141,18 @@ describe("theme tokens", () => {
       }
     },
   );
+
+  it.each(THEMES)("%s keeps text readable on --hover and --selected", (theme) => {
+    const selector = `[data-theme="${theme}"]`;
+    for (const background of ["--hover", "--selected"]) {
+      for (const text of ["--text", "--text-muted", "--primary", "--state-error"]) {
+        expect(
+          contrast(token(selector, text), token(selector, background)),
+          `${theme}: ${text} on ${background}`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
 
   it("moonlight sets color-scheme: dark", () => {
     expect(block('[data-theme="moonlight"]')).toMatch(/^\s*color-scheme:\s*dark;/m);

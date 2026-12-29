@@ -209,8 +209,8 @@ function DatasetRow({
       aria-current={current ? "true" : undefined}
       onClick={onPick}
       className={cn(
-        "hover:bg-surface-2 focus-visible:outline-focus flex w-full cursor-pointer flex-col gap-1.5 rounded-md border px-3 py-2 text-left text-xs transition-colors duration-(--dur-1) focus-visible:outline-2 focus-visible:outline-offset-2",
-        current && "border-primary bg-surface-2",
+        "hover:bg-hover focus-visible:outline-focus flex w-full cursor-pointer flex-col gap-1.5 rounded-md border px-3 py-2 text-left text-xs transition-colors duration-(--dur-1) focus-visible:outline-2 focus-visible:outline-offset-2",
+        current && "border-primary bg-selected",
       )}
     >
       <span className="flex w-full items-baseline gap-3">

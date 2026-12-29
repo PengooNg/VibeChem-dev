@@ -64,7 +64,7 @@ export function PortPickerPopover({ at, pairs, current, onPick, onClose }: PortP
                 onSelect={() => {
                   onPick(pair);
                 }}
-                className="data-[highlighted]:bg-surface-2 focus-visible:outline-focus flex min-h-8 cursor-pointer items-center gap-1.5 rounded-sm px-2 py-1 text-[13px] focus-visible:outline-2 focus-visible:-outline-offset-2"
+                className="data-[highlighted]:bg-hover focus-visible:outline-focus flex min-h-8 cursor-pointer items-center gap-1.5 rounded-sm px-2 py-1 text-[13px] focus-visible:outline-2 focus-visible:-outline-offset-2"
               >
                 <span>{portLabel(pair.sourcePort, sources, t)}</span>
                 <ArrowRight aria-hidden size={14} className="text-muted-foreground shrink-0" />

@@ -52,7 +52,7 @@ export function SettingsMenu() {
             aria-label={t("settings.title")}
             title={t("settings.title")}
             aria-expanded={open}
-            className="text-muted-foreground hover:text-foreground hover:bg-foreground/[0.08] focus-visible:outline-focus inline-flex size-8 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
+            className="text-muted-foreground hover:text-foreground hover:bg-hover focus-visible:outline-focus inline-flex size-8 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
           >
             <Settings aria-hidden size={16} />
           </button>
@@ -66,7 +66,7 @@ export function SettingsMenu() {
             align="end"
             sideOffset={6}
             collisionPadding={8}
-            className="bg-surface text-foreground shadow-float z-(--z-popover) flex max-h-[80vh] w-72 max-w-[calc(100vw-1rem)] flex-col gap-2 overflow-y-auto rounded-lg border p-2 text-xs outline-none"
+            className="popover-pop bg-surface text-foreground shadow-float z-(--z-popover) flex max-h-[80vh] w-72 max-w-[calc(100vw-1rem)] flex-col gap-2 overflow-y-auto rounded-lg border p-2 text-xs outline-none"
           >
             <AutoRunToggle />
             <CoresControl />

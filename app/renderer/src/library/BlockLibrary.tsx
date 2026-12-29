@@ -3,7 +3,7 @@
 //
 // Entries come from `GET /blocks`, grouped by class and searchable. An entry is dragged onto the
 // canvas, or added with a click or Enter. Hover or focus shows its student tooltip. Each class is a
-// collapsible section under a plain heading with an icon in the colour of the class, and so are the
+// collapsible section under a plain heading, whose icon alone has the colour of the class, and so are the
 // groups that try blocks out (`groupEntries.ts`) and the favourites above them. The tests of a
 // Validation block are listed with it (`hiddenBlocks.ts`). Recently used blocks drop down from the
 // search box while it has the focus. In the box Enter adds the first match, ↓ goes to the matches and
@@ -32,7 +32,6 @@ import {
 } from "lucide-react";
 import { AnimatePresence, motion, type Transition, useReducedMotion } from "motion/react";
 import {
-  type CSSProperties,
   type KeyboardEvent,
   memo,
   type RefObject,
@@ -265,7 +264,7 @@ const Entry = memo(function Entry({
   );
 
   return (
-    <div className="group hover:bg-surface-2 flex items-center rounded-md">
+    <div className="group hover:bg-hover flex items-center rounded-md">
       {entry}
       {star}
     </div>
@@ -335,7 +334,7 @@ const ClassSection = memo(function ClassSection({
   const Icon = SECTION_ICONS[group.blockClass];
   const sec = sectionColor(group.blockClass);
   return (
-    <section aria-label={group.classLabel} className="mb-1.5">
+    <section aria-label={group.classLabel} className="border-t py-1 first:border-t-0 first:pt-0">
       <h2>
         <button
           type="button"
@@ -345,11 +344,10 @@ const ClassSection = memo(function ClassSection({
             // `detail` counts pointer clicks; Enter and Space give 0.
             if (!searching) onToggle(group.blockClass, event.detail > 0);
           }}
-          style={{ "--sec": sec } as CSSProperties}
-          className="border-l-(--sec) bg-[color-mix(in_oklab,var(--sec)_10%,var(--surface))] hover:bg-[color-mix(in_oklab,var(--sec)_16%,var(--surface))] text-foreground focus-visible:outline-focus flex min-h-8 w-full cursor-pointer items-center gap-2 border-y border-l-[3px] px-2 py-1 text-left text-xs font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 aria-disabled:cursor-default"
+          className="text-foreground hover:bg-hover focus-visible:outline-focus flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-left text-xs font-semibold transition-colors duration-(--dur-1) focus-visible:outline-2 focus-visible:-outline-offset-2 aria-disabled:cursor-default motion-reduce:transition-none"
         >
           <span aria-hidden className={ICON_BOX} style={{ color: sec }}>
-            {Icon !== undefined && <Icon size={14} />}
+            {Icon !== undefined && <Icon size={16} />}
           </span>
           <span className="min-w-0 flex-1 break-words">{group.classLabel}</span>
           <span
@@ -611,7 +609,7 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
                   .getState()
                   .setCollapsedSections(allCollapsed ? [] : visibleSectionIds);
               }}
-              className="text-muted-foreground hover:text-foreground hover:bg-foreground/[0.08] focus-visible:outline-focus inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md border focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45"
+              className="text-muted-foreground hover:text-foreground hover:bg-hover focus-visible:outline-focus inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md border focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45"
             >
               <ToggleIcon aria-hidden size={16} />
             </button>
@@ -649,7 +647,7 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
                 onClick={() => {
                   void blocks.refetch();
                 }}
-                className="hover:bg-surface-2 focus-visible:ring-ring h-8 rounded-md border px-3 focus-visible:ring-2 focus-visible:outline-none"
+                className="hover:bg-hover focus-visible:ring-ring h-8 rounded-md border px-3 focus-visible:ring-2 focus-visible:outline-none"
               >
                 {t("library.retry")}
               </button>

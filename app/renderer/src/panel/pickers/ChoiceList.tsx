@@ -46,7 +46,7 @@ export function ToggleChips({ labelId, choices, selected, onChange }: ToggleChip
             onClick={() => {
               onChange(on ? selected.filter((v) => v !== value) : [...selected, value]);
             }}
-            className={cn(CHIP, on && "border-primary bg-surface-2 text-primary")}
+            className={cn(CHIP, on && "border-primary bg-selected text-primary")}
           >
             {on && <Check aria-hidden size={12} className="shrink-0" />}
             <span className="min-w-0 break-words">{label}</span>
@@ -133,7 +133,7 @@ export function ChoiceList({
             setOpen(!open);
           }}
           className={cn(
-            "hover:bg-surface-2 inline-flex h-8 cursor-pointer items-center gap-1 rounded-md border pr-3 pl-2 text-xs font-medium",
+            "hover:bg-hover inline-flex h-8 cursor-pointer items-center gap-1 rounded-md border pr-3 pl-2 text-xs font-medium",
             FOCUS,
           )}
         >
@@ -287,7 +287,7 @@ function CheckRow({
     <label
       title={disabledWhy}
       className={cn(
-        "hover:bg-surface-2 flex min-h-8 cursor-pointer items-center gap-2 rounded-sm px-2 text-xs",
+        "hover:bg-hover flex min-h-8 cursor-pointer items-center gap-2 rounded-sm px-2 text-xs",
         disabledWhy !== undefined && "cursor-not-allowed opacity-45",
         className,
       )}

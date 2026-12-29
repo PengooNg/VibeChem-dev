@@ -64,7 +64,7 @@ const tabId = (tab: DrawerTab) => `right-drawer-tab-${tab}`;
 const KEY_STEP = 5;
 const TIP_DELAY_MS = 400;
 const ICON_BUTTON =
-  "text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:outline-focus relative inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2";
+  "text-muted-foreground hover:text-foreground hover:bg-hover focus-visible:outline-focus relative inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2";
 
 /** Data lists some result or dataset, or Results shows the selected block's: worth a window. */
 function useHasResult(tab: DrawerTab): boolean {

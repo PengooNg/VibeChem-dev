@@ -62,7 +62,7 @@ export function ResourceMeter() {
             title={
               warn ? `${t("meter.group_label")}: ${t("meter.high_suffix")}` : t("meter.group_label")
             }
-            className={`hover:bg-foreground/[0.08] focus-visible:outline-focus h-8 cursor-pointer space-x-2 rounded-md border px-2 text-xs whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 ${
+            className={`hover:bg-hover focus-visible:outline-focus h-8 cursor-pointer space-x-2 rounded-md border px-2 text-xs whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 ${
               warn ? "border-state-warning" : "border-transparent"
             }`}
           >
@@ -96,7 +96,7 @@ export function ResourceMeter() {
             align="end"
             sideOffset={6}
             collisionPadding={8}
-            className="bg-surface text-foreground shadow-float z-(--z-popover) max-h-(--radix-popover-content-available-height) w-[min(24rem,calc(100vw-1rem))] overflow-y-auto rounded-lg border p-1 outline-none"
+            className="popover-pop bg-surface text-foreground shadow-float z-(--z-popover) max-h-(--radix-popover-content-available-height) w-[min(24rem,calc(100vw-1rem))] overflow-y-auto rounded-lg border p-1 outline-none"
           >
             <div className="flex flex-col gap-2 p-2 text-xs">
               <h3 id={titleId} className="font-semibold">

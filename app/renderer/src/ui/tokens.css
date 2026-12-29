@@ -40,16 +40,20 @@
     "Noto Sans CJK SC", "Noto Sans SC", serif;
 }
 
-/* Day: Neutral paper/stone surfaces with one restrained teal accent. Default when no data-theme. */
+/* Day: White surfaces on a cool, near-white ground with one restrained teal accent. Default when no data-theme. */
 :root,
 [data-theme="daylight"] {
   color-scheme: light;
-  --bg: #f7f7f6;
+  --bg: #f7f8f8;
   --surface: #ffffff;
-  --surface-2: #f0f0ee;
-  --border: #e2e2df;
-  --node-border: #d0d0cc;
-  --node-border-done: #b8b8b3;
+  --surface-2: #f2f5f5;
+  /* Under the pointer, and chosen: a breath of the accent, never grey on white. */
+  --hover: #ebf4f5;
+  --selected: #d9ebed;
+  --slider-track: #d5dcde;
+  --border: #dfe3e4;
+  --node-border: #cdd2d3;
+  --node-border-done: #b5bbbc;
   --node-border-selected: #52525b;
   --state-ring: #a1a1aa;
   --text: #18181b;
@@ -60,8 +64,8 @@
   --titlebar: #27272a;
   --titlebar-fg: #fafafa;
   /* The light of the bars (ui/shell/BarArt.tsx): decoration, no meaning. */
-  --beam: linear-gradient(#8fa9b4, #ffffff 40%, #ffffff 60%, #8fa9b4);
-  --beam-glow: rgb(15 110 122 / 0.5);
+  --beam: #9dbcc4;
+  --beam-glow: rgb(15 110 122 / 0.28);
   --prism-fill: rgb(96 134 156 / 0.28);
   --prism-edge: rgb(70 98 114 / 0.6);
   --ray-red: #d8344a;
@@ -110,6 +114,9 @@
   --bg: #111113;
   --surface: #18181b;
   --surface-2: #222226;
+  --hover: #25292c;
+  --selected: #1d3438;
+  --slider-track: #3f3f46;
   --border: #2c2c31;
   --node-border: #3a3a40;
   --node-border-done: #4a4a52;
@@ -122,8 +129,8 @@
   --focus: #3fb2be;
   --titlebar: #111113;
   --titlebar-fg: #f4f4f5;
-  --beam: linear-gradient(#8f9dab, #ffffff, #8f9dab);
-  --beam-glow: rgb(255 255 255 / 0.35);
+  --beam: #a9bcc5;
+  --beam-glow: rgb(190 225 240 / 0.3);
   --prism-fill: rgb(150 180 200 / 0.28);
   --prism-edge: rgb(235 243 250 / 0.7);
   --ray-red: #e0455a;

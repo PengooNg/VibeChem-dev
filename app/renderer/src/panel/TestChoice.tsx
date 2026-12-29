@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/panel/TestChoice.tsx — how a test of a Validation block divides the samples: the
 // kind of folds, or how the test set is drawn (plan_phase7.md §6.3).
-import { Minus, Plus } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { Slider, StepperRow } from "@/ui/Slider";
 import { cn } from "@/ui/utils";
 
-import { FIELD, FOCUS, ICON_BUTTON } from "./FieldRow";
+import { FIELD, FOCUS } from "./FieldRow";
 import { NumberField } from "./NumberControls";
 
 /** How a test set can be drawn, each with the block that does it. */
@@ -129,8 +129,6 @@ function ShareSlider({ share, onChange }: { share: number; onChange: (share: num
   const stored = Number((share * 100).toPrecision(10));
   const percent = draft ?? stored;
   const label = t("panel.validation.share", { defaultValue: "Test share" });
-  const decrease = t("inspector.decrease", { defaultValue: "Decrease" });
-  const increase = t("inspector.increase", { defaultValue: "Increase" });
   const save = (next: number) => {
     setRefused(null);
     if (next !== stored) onChange(Number((next / 100).toPrecision(10)));
@@ -155,8 +153,6 @@ function ShareSlider({ share, onChange }: { share: number; onChange: (share: num
       setRefused(snapped);
     }
   };
-  const atMin = percent <= SHARE_MIN;
-  const atMax = percent >= SHARE_MAX;
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <div className="flex min-h-8 items-center gap-1">
@@ -189,7 +185,7 @@ function ShareSlider({ share, onChange }: { share: number; onChange: (share: num
               setEditing(true);
             }}
             className={cn(
-              "text-foreground hover:bg-surface-2 inline-flex min-h-8 shrink-0 cursor-pointer items-center justify-end rounded-md px-2 text-xs whitespace-nowrap tabular-nums",
+              "text-foreground hover:bg-hover inline-flex min-h-8 shrink-0 cursor-pointer items-center justify-end rounded-md px-2 text-xs whitespace-nowrap tabular-nums",
               FOCUS,
             )}
           >
@@ -197,60 +193,30 @@ function ShareSlider({ share, onChange }: { share: number; onChange: (share: num
           </button>
         )}
       </div>
-      <div className="flex min-w-0 items-center gap-1">
-        <button
-          type="button"
-          aria-label={decrease}
-          title={decrease}
-          disabled={atMin}
-          onClick={() => {
-            stepBy(-1);
+      <StepperRow
+        ends={[`${String(SHARE_MIN)}%`, `${String(SHARE_MAX)}%`]}
+        atMin={percent <= SHARE_MIN}
+        atMax={percent >= SHARE_MAX}
+        onStep={stepBy}
+      >
+        <Slider
+          min={SHARE_MIN}
+          max={SHARE_MAX}
+          step={1}
+          value={percent}
+          aria-labelledby={labelId}
+          aria-valuetext={`${String(percent)} %`}
+          onChange={(event) => {
+            setRefused(null);
+            setEditing(false);
+            setDraft(Number(event.target.value));
           }}
-          className={ICON_BUTTON}
-        >
-          <Minus aria-hidden size={14} />
-        </button>
-        <div className="min-w-0 flex-1">
-          <input
-            type="range"
-            min={SHARE_MIN}
-            max={SHARE_MAX}
-            step={1}
-            value={percent}
-            aria-labelledby={labelId}
-            aria-valuetext={`${String(percent)} %`}
-            onChange={(event) => {
-              setRefused(null);
-              setEditing(false);
-              setDraft(Number(event.target.value));
-            }}
-            onPointerUp={commit}
-            onPointerCancel={commit}
-            onKeyUp={commit}
-            onBlur={commit}
-            className={cn("accent-primary m-0 block h-8 w-full cursor-pointer rounded-md", FOCUS)}
-          />
-          <div
-            aria-hidden
-            className="text-muted-foreground pointer-events-none -mt-2 flex justify-between text-xs tabular-nums"
-          >
-            <span>{`${String(SHARE_MIN)}%`}</span>
-            <span>{`${String(SHARE_MAX)}%`}</span>
-          </div>
-        </div>
-        <button
-          type="button"
-          aria-label={increase}
-          title={increase}
-          disabled={atMax}
-          onClick={() => {
-            stepBy(1);
-          }}
-          className={ICON_BUTTON}
-        >
-          <Plus aria-hidden size={14} />
-        </button>
-      </div>
+          onPointerUp={commit}
+          onPointerCancel={commit}
+          onKeyUp={commit}
+          onBlur={commit}
+        />
+      </StepperRow>
       {refused !== null && (
         <p role="alert" className="text-state-error text-xs">
           {t(`errors.block.param_invalid_reason.${refused <= 0 ? "below_min" : "above_max"}`)}

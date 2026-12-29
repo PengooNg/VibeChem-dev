@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/ui/shell/TopBar.tsx — the bar under the title bar (DC-14, plan_phase7.md §2.2):
 // the menu bar, then Import data, Open, Save & Export; the progress pill; Auto-run, Run/Stop,
-// CPU and RAM, Settings. One button is filled: Import data while the blocks have no data, else Run.
+// CPU and RAM, Settings. One button is filled: Import data while the blocks have no data, else Run;
+// Import data keeps a tint of its colour the rest of the time.
 // It also autosaves the canvas and shows what went wrong with a project or import action.
 import { useMutation } from "@tanstack/react-query";
 import { FileUp, FolderOpen, Moon, Save, Sun } from "lucide-react";
@@ -64,7 +65,7 @@ function ThemeButton() {
         const box = event.currentTarget.getBoundingClientRect();
         toggleTheme({ x: box.left + box.width / 2, y: box.top + box.height / 2 });
       }}
-      className="text-muted-foreground hover:text-foreground hover:bg-foreground/[0.08] focus-visible:outline-focus inline-flex size-8 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
+      className="text-muted-foreground hover:text-foreground hover:bg-hover focus-visible:outline-focus inline-flex size-8 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
     >
       <Icon aria-hidden size={16} />
     </button>
@@ -211,21 +212,21 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
   const noImport = importBlocked ? t("execution.refuse.no_project") : null;
   const noPipeline = meta === null ? t("execution.refuse.no_project") : noProject;
   const hasData = nodes.some(isFilledDataset);
-  const importVariant = nodes.length > 0 && !hasData ? "data" : "outline";
+  const importVariant = nodes.length > 0 && !hasData ? "data" : "data-soft";
   const noBlocks = noPipeline ?? (nodes.length === 0 ? t("execution.refuse.empty_pipeline") : null);
 
   return (
     <>
-      {/* The light lies behind both rows: they are positioned, so they are drawn over it. */}
-      <div className="bg-surface relative shrink-0 border-b">
-        <PrismArt />
+      <div className="bg-surface shrink-0 border-b">
+        {/* The light has the room the menus leave, so it never crosses a word or a button. */}
         {hasMenuBar() && (
-          <div className="relative">
+          <div className="flex">
             <MenuBar />
+            <PrismArt />
           </div>
         )}
         {/* The bar wraps to a second row rather than clip a button (R101 (i), R127 (c)). */}
-        <div className="relative flex min-h-11 flex-wrap items-center gap-1.5 px-2 pt-2 pb-1.5">
+        <div className="flex min-h-11 flex-wrap items-center gap-1.5 px-2 pt-2 pb-1.5">
           <div className="flex flex-wrap items-center gap-1.5">
             <SplitButton
               ref={importButton}
@@ -295,11 +296,7 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
                 })),
               ]}
             >
-              <FileUp
-                aria-hidden
-                size={16}
-                className={importVariant === "outline" ? "text-(--block-data)" : undefined}
-              />
+              <FileUp aria-hidden size={16} />
               {t("import.button")}
             </SplitButton>
             <SplitButton

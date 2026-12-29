@@ -198,7 +198,6 @@ describe("Button", () => {
       "disabled:cursor-not-allowed",
       "disabled:opacity-45",
       "disabled:saturate-50",
-      "disabled:hover:opacity-45",
     ]) {
       expect(classes).toContain(name);
     }
@@ -212,17 +211,16 @@ describe("Button", () => {
       "text-primary-foreground",
       "min-w-10",
       "justify-center",
-      "hover:opacity-90",
-      "disabled:hover:opacity-45",
+      "enabled:hover:bg-[color-mix(in_oklab,var(--block-data)_88%,var(--foreground))]",
     ]) {
       expect(classes).toContain(name);
     }
   });
 
-  it("uses a translucent hover on the outline variant", () => {
+  it("uses the hover tint, never the grey fill, on the outline variant", () => {
     render(<Button>Open</Button>);
     const classes = screen.getByRole("button").className.split(" ");
-    expect(classes).toContain("hover:bg-foreground/[0.08]");
+    expect(classes).toContain("hover:bg-hover");
     expect(classes).not.toContain("hover:bg-surface-2");
   });
 });

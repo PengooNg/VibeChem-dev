@@ -9,9 +9,13 @@ import { cn } from "./utils";
 
 const VARIANT = {
   primary:
-    "bg-primary text-primary-foreground min-w-10 justify-center hover:opacity-90 disabled:hover:opacity-45",
-  data: "bg-(--block-data) text-primary-foreground min-w-10 justify-center hover:opacity-90 disabled:hover:opacity-45",
-  outline: "hover:bg-foreground/[0.08] border",
+    "bg-primary text-primary-foreground min-w-10 justify-center enabled:hover:bg-[color-mix(in_oklab,var(--primary)_88%,var(--foreground))]",
+  data: "bg-(--block-data) text-primary-foreground min-w-10 justify-center enabled:hover:bg-[color-mix(in_oklab,var(--block-data)_88%,var(--foreground))]",
+  /** The data colour as a tint: always known as Import data, without a second filled button. */
+  "data-soft":
+    "border border-[color-mix(in_oklab,var(--block-data)_38%,var(--surface))] bg-[color-mix(in_oklab,var(--block-data)_8%,var(--surface))] text-(--block-data) enabled:hover:border-[color-mix(in_oklab,var(--block-data)_60%,var(--surface))] enabled:hover:bg-[color-mix(in_oklab,var(--block-data)_15%,var(--surface))]",
+  outline:
+    "hover:bg-hover hover:border-node-border disabled:hover:border-border border disabled:hover:bg-transparent",
 } as const;
 
 export interface ButtonProps extends ComponentProps<"button"> {
@@ -24,7 +28,7 @@ export function Button({ variant = "outline", className, type = "button", ...res
       type={type}
       className={cn(
         "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-3 font-medium whitespace-nowrap",
-        "transition-[background-color,opacity,scale] duration-[140ms] ease-(--ease-out) active:scale-[0.97] motion-reduce:transition-none",
+        "transition-[background-color,border-color,opacity,scale] duration-[140ms] ease-(--ease-out) active:scale-[0.97] motion-reduce:transition-none",
         "focus-visible:outline-focus focus-visible:outline-2 focus-visible:outline-offset-2",
         "disabled:cursor-not-allowed disabled:opacity-45 disabled:saturate-50 disabled:active:scale-100",
         VARIANT[variant],

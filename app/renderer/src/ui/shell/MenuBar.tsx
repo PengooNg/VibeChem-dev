@@ -51,7 +51,7 @@ function MenuItems({
         <DropdownMenu.Sub key={id}>
           <DropdownMenu.SubTrigger
             disabled={!enabled}
-            className={cn(className, "data-[state=open]:bg-surface-2")}
+            className={cn(className, "data-[state=open]:bg-hover")}
           >
             <span className="flex-1">{label}</span>
             <ChevronRight aria-hidden size={14} className="text-muted-foreground" />
@@ -260,7 +260,7 @@ export function MenuBar() {
       role="menubar"
       aria-label={t("app_menu.bar")}
       data-menu-bar
-      className="flex min-h-8 items-center px-1"
+      className="flex min-h-8 shrink-0 items-center px-1"
     >
       {menus.map((menu, i) => {
         const { id = "", label, submenu = [] } = menu;
@@ -313,7 +313,7 @@ export function MenuBar() {
                 else return;
                 event.preventDefault();
               }}
-              className="hover:bg-foreground/[0.08] data-[state=open]:bg-foreground/[0.08] focus-visible:outline-focus h-8 cursor-pointer rounded-md px-2.5 text-[13px] whitespace-nowrap focus-visible:outline-2 focus-visible:-outline-offset-2"
+              className="hover:bg-hover data-[state=open]:bg-hover focus-visible:outline-focus h-8 cursor-pointer rounded-md px-2.5 text-[13px] whitespace-nowrap focus-visible:outline-2 focus-visible:-outline-offset-2"
             >
               <MenuName label={label} letter={letter} at={at} marked={marked} />
             </DropdownMenu.Trigger>

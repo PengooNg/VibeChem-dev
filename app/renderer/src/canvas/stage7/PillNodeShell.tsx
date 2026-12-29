@@ -182,7 +182,7 @@ function PillRow(props: {
           props.onHover(false);
         }}
         className={cn(
-          "hover:bg-surface-2 aria-[current=true]:bg-surface-2 absolute inset-x-0.5 inset-y-[3px] flex cursor-pointer items-center gap-1.5 rounded-md pr-2 text-left text-[11.5px] focus-visible:-outline-offset-1",
+          "hover:bg-hover aria-[current=true]:bg-selected absolute inset-x-0.5 inset-y-[3px] flex cursor-pointer items-center gap-1.5 rounded-md pr-2 text-left text-[11.5px] focus-visible:-outline-offset-1",
           FOCUS_RING,
           props.editable && "nodrag nopan touch-none",
           props.dragged && "cursor-grabbing",
@@ -639,7 +639,7 @@ export function PillNodeShell(props: PillNodeShellProps) {
                   openPanel();
                 }}
                 className={cn(
-                  "text-muted-foreground hover:bg-surface-2 mx-0.5 h-[22px] flex-1 cursor-pointer rounded-md font-mono text-[11px] tabular-nums focus-visible:-outline-offset-1",
+                  "text-muted-foreground hover:bg-hover mx-0.5 h-[22px] flex-1 cursor-pointer rounded-md font-mono text-[11px] tabular-nums focus-visible:-outline-offset-1",
                   FOCUS_RING,
                 )}
               >

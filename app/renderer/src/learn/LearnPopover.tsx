@@ -111,7 +111,7 @@ export function LearnPopover({
           data-layer="float"
           data-learn-popover={blockId}
           aria-label={title}
-          className="bg-surface text-foreground z-(--z-popover) w-[304px] max-w-[320px] rounded-lg border p-3 text-xs shadow-float focus-visible:outline-focus focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="popover-pop bg-surface text-foreground z-(--z-popover) w-[304px] max-w-[320px] rounded-lg border p-3 text-xs shadow-float focus-visible:outline-focus focus-visible:outline-2 focus-visible:outline-offset-2"
         >
           <div className="flex items-center gap-2 border-b pb-2">
             <span className="shrink-0" style={{ color: `var(--block-${glyphClass})` }}>
@@ -145,7 +145,7 @@ export function LearnPopover({
                     setOpen(false);
                     onLearnMore(blockId);
                   }}
-                  className="text-primary hover:bg-surface-2 focus-visible:outline-focus inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-medium active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2"
+                  className="text-primary hover:bg-hover focus-visible:outline-focus inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-medium active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2"
                 >
                   <span>{t("popover.learn_more")}</span>
                   <ArrowUpRight aria-hidden size={14} />

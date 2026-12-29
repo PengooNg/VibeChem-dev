@@ -445,10 +445,15 @@ describe("ranges", () => {
     expect(fromInput().value).toBe("900");
     expect(toInput().value).toBe("1500");
     fireEvent.click(button("Add range"));
+    // An automatic name is the two ends beside it: the fields stay empty and say what they are for.
+    expect(name().map((n) => [n.value, n.placeholder])).toEqual([
+      ["", "Range name"],
+      ["", "Range name"],
+    ]);
     // As wide as its value: a fixed width cut "2000–1000".
     expect(name()[0]?.className).toContain("field-sizing-content");
     fireEvent.change(name()[0] as HTMLInputElement, { target: { value: "NIR low" } });
-    expect(name().map((n) => n.value)).toEqual(["NIR low", "1300–1700"]);
+    expect(name().map((n) => n.value)).toEqual(["NIR low", ""]);
     // Columns in both ranges count once.
     expect(screen.getByText(/^60 samples, 401 variables in 2 ranges\./)).toBeTruthy();
 
@@ -520,6 +525,26 @@ describe("ranges", () => {
     expect(screen.getByRole<HTMLInputElement>("textbox", { name: "From" }).value).toBe("1698");
     expect(btn("Increase From").disabled).toBe(true);
     expect(btn("Decrease To").disabled).toBe(true);
+  });
+
+  it("keeps the focus on a stepper while it is pressed again and again", async () => {
+    await open();
+    const more = screen.getByRole("button", { name: "Increase From" });
+    more.focus();
+    fireEvent.click(more);
+    fireEvent.click(more);
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: "From" }).value).toBe("904");
+    expect(document.activeElement).toBe(more);
+  });
+
+  it("drops a typed value on Esc and leaves the window open", async () => {
+    await open();
+    const input = screen.getByRole<HTMLInputElement>("textbox", { name: "From" });
+    fireEvent.change(input, { target: { value: "1200" } });
+    fireEvent.keyDown(input, { key: "Escape" });
+    fireEvent.blur(input);
+    expect(input.value).toBe("900");
+    expect(screen.getByRole("dialog", { name: "Import data" })).toBeTruthy();
   });
 
   it("snaps a typed value to the closest column on Enter or blur, clamped inside the range", async () => {

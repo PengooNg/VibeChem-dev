@@ -14,6 +14,7 @@ import { usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 import { useRun } from "@/state/run";
 import { Button } from "@/ui/Button";
+import { Slider } from "@/ui/Slider";
 import { cn } from "@/ui/utils";
 
 import {
@@ -69,7 +70,7 @@ const FIELD = cn(
   RING,
 );
 const ICON_BTN = cn(
-  "text-muted-foreground hover:text-foreground hover:bg-surface-2 inline-flex size-8 shrink-0 items-center",
+  "text-muted-foreground hover:text-foreground hover:bg-hover inline-flex size-8 shrink-0 items-center",
   "cursor-pointer justify-center disabled:cursor-not-allowed disabled:opacity-40",
   RING,
 );
@@ -147,9 +148,8 @@ function Slide({
       <span aria-hidden className="tabular-nums">
         {shown}
       </span>
-      <input
+      <Slider
         id={id}
-        type="range"
         min={min}
         max={max}
         step={step}
@@ -158,7 +158,7 @@ function Slide({
         onChange={(event) => {
           onChange(Number(event.target.value));
         }}
-        className={cn("accent-primary col-span-2 m-0 h-8 w-full cursor-pointer", RING)}
+        className="col-span-2"
       />
     </div>
   );
@@ -253,7 +253,7 @@ function Toggles<T extends string | number>({
               onPick(value);
             }}
             className={cn(
-              "hover:bg-surface-2 aria-pressed:border-primary aria-pressed:bg-surface-2 aria-pressed:text-primary flex h-8 min-w-0 flex-1 cursor-pointer items-center justify-center border",
+              "hover:bg-hover aria-pressed:border-primary aria-pressed:bg-selected aria-pressed:text-primary flex h-8 min-w-0 flex-1 cursor-pointer items-center justify-center border",
               RING,
             )}
           >

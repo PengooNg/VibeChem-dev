@@ -886,7 +886,7 @@ function Overview({ hasNodes }: { hasNodes: boolean }) {
 }
 
 const DIVIDER = <span aria-hidden className="bg-border mx-1 h-5 w-px" />;
-const TOGGLE = "aria-pressed:bg-surface-2 aria-pressed:text-primary";
+const TOGGLE = "aria-pressed:bg-selected aria-pressed:text-primary";
 
 /** The bar at the bottom left: zoom, fit, tidy up, and the canvas tools and modes. */
 function CanvasControls({
@@ -993,7 +993,7 @@ function CanvasControls({
             setTool("select");
           }}
           // The tool stays in hand after its buttons are gone.
-          className={`aria-expanded:bg-surface-2 ${tool === "select" ? "" : "text-primary"}`}
+          className={`aria-expanded:bg-selected ${tool === "select" ? "" : "text-primary"}`}
         />
         {showNotes &&
           (

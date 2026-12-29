@@ -18,7 +18,7 @@ import type { RegionData } from "./groupView";
 export type RegionNodeType = Node<RegionData, "region">;
 
 const CHIP_BUTTON =
-  "nodrag nopan text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:outline-focus inline-flex size-8 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60";
+  "nodrag nopan text-muted-foreground hover:text-foreground hover:bg-hover focus-visible:outline-focus inline-flex size-8 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60";
 
 export function RegionNode({ data }: NodeProps<RegionNodeType>) {
   const { t } = useTranslation();

@@ -113,7 +113,7 @@ describe("ResourceMeter component", () => {
 
   it("uses a translucent hover so the bar art shows through", () => {
     render(<ResourceMeter />);
-    expect(chip().classList).toContain("hover:bg-foreground/[0.08]");
+    expect(chip().classList).toContain("hover:bg-hover");
     expect(chip().classList).not.toContain("hover:bg-surface-2");
   });
 

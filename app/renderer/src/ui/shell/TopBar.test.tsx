@@ -560,7 +560,7 @@ describe("the rest of the bar", () => {
     useTheme.setState({ theme: "daylight" });
     renderBar();
     const theme = screen.getByRole("button", { name: "Switch to night theme" });
-    expect(theme.classList).toContain("hover:bg-foreground/[0.08]");
+    expect(theme.classList).toContain("hover:bg-hover");
     expect(theme.classList).not.toContain("hover:bg-surface-2");
     fireEvent.click(theme);
     expect(useTheme.getState().theme).toBe("moonlight");
@@ -568,18 +568,17 @@ describe("the rest of the bar", () => {
     expect(useTheme.getState().theme).toBe("daylight");
   });
 
-  it("tints the Import icon in the data colour only while the button is an outline", () => {
+  it("always shows Import data in the data colour: a tint, or filled when it is the next step", () => {
     renderBar();
-    const icon = () =>
-      screen
-        .getByRole("button", { name: "Import data" })
-        .querySelector("svg")
-        ?.getAttribute("class") ?? "";
-    expect(icon()).toContain("text-(--block-data)");
+    const button = () => screen.getByRole("button", { name: "Import data" });
+    expect(button().classList).toContain("text-(--block-data)");
+    expect(button().classList).not.toContain("bg-(--block-data)");
+    expect(button().querySelector("svg")?.getAttribute("class")).not.toContain("text-");
     cleanup();
     openPipeline();
     renderBar();
-    expect(icon()).not.toContain("text-(--block-data)");
+    expect(button().classList).toContain("bg-(--block-data)");
+    expect(button().classList).not.toContain("text-(--block-data)");
   });
 
   it("keeps the theme and quick controls inside Settings, and hides the menu bar wrapper when absent", () => {

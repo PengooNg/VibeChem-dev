@@ -112,7 +112,7 @@ function RecentProjects() {
                     });
                   });
                 }}
-                className="hover:bg-surface-2 focus-visible:outline-focus flex min-h-8 w-full cursor-pointer items-baseline gap-3 rounded-md px-2 py-1.5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2"
+                className="hover:bg-hover focus-visible:outline-focus flex min-h-8 w-full cursor-pointer items-baseline gap-3 rounded-md px-2 py-1.5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2"
               >
                 <span className="max-w-[60%] shrink-0 truncate text-sm font-medium">{name}</span>
                 <span className="text-muted-foreground min-w-0 truncate text-xs">{folder}</span>
@@ -187,7 +187,7 @@ function ExampleDatasets({ onPick }: { onPick: (id: ExampleDatasetId) => void })
               onClick={() => {
                 onPick(id);
               }}
-              className="hover:bg-surface-2 focus-visible:outline-focus flex h-full w-full cursor-pointer flex-col items-start gap-1 rounded-md border p-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2"
+              className="hover:bg-hover focus-visible:outline-focus flex h-full w-full cursor-pointer flex-col items-start gap-1 rounded-md border p-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2"
             >
               <span className="text-sm font-semibold">
                 {t(`examples.${id}.title`, { defaultValue: title })}

@@ -25,7 +25,7 @@ describe("SettingsMenu", () => {
       </QueryClientProvider>,
     );
     const button = screen.getByRole("button", { name: "Settings" });
-    expect(button.classList).toContain("hover:bg-foreground/[0.08]");
+    expect(button.classList).toContain("hover:bg-hover");
     expect(button.classList).not.toContain("hover:bg-surface-2");
   });
 

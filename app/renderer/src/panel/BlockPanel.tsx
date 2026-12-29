@@ -161,7 +161,7 @@ function HeaderButton({
       title={label}
       onClick={onClick}
       className={cn(
-        "text-muted-foreground hover:text-foreground hover:bg-surface-2 inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md",
+        "text-muted-foreground hover:text-foreground hover:bg-hover inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md",
         FOCUS,
       )}
     >
@@ -257,7 +257,7 @@ function Surface({
               setView(view === "settings" ? "result" : "settings");
             }}
             className={cn(
-              "text-foreground hover:bg-surface-2 hidden h-8 shrink-0 cursor-pointer items-center rounded-md border px-2 text-xs font-medium @max-lg:[@media(height<45rem)]:inline-flex",
+              "text-foreground hover:bg-hover hidden h-8 shrink-0 cursor-pointer items-center rounded-md border px-2 text-xs font-medium @max-lg:[@media(height<45rem)]:inline-flex",
               FOCUS,
             )}
           >
@@ -953,7 +953,7 @@ function TestSettings({
                 usePills.setState({ focus: { nodeId: node.id, pillId: test.id } });
               }}
               className={cn(
-                "text-muted-foreground hover:text-foreground aria-pressed:bg-surface-2 aria-pressed:text-foreground min-h-8 cursor-pointer rounded-md border px-2 text-xs",
+                "text-muted-foreground hover:text-foreground aria-pressed:bg-selected aria-pressed:text-foreground min-h-8 cursor-pointer rounded-md border px-2 text-xs",
                 FOCUS,
               )}
             >

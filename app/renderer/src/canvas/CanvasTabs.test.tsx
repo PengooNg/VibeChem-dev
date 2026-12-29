@@ -254,7 +254,7 @@ describe("width and overflow (U03)", () => {
   it("uses a translucent hover for inactive tabs and their close buttons", () => {
     show(3);
     for (const control of [tab("Tab 2"), screen.getByRole("button", { name: "Close Tab 2" })]) {
-      expect(control.classList).toContain("hover:bg-foreground/[0.08]");
+      expect(control.classList).toContain("hover:bg-hover");
       expect(control.classList).not.toContain("hover:bg-surface-2");
     }
   });

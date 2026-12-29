@@ -27,19 +27,26 @@ describe("PrismArt", () => {
     expect(art.querySelector(".prism-glass")).not.toBeNull();
   });
 
-  it("keeps the beam and prism in the upper menu-bar band, clear of CPU and RAM", async () => {
+  it("is laid out beside the menus, so it lies behind no word and no button", async () => {
     const { css, rule } = await prismCss();
     const art = rule(".prism-art");
-    expect(art).toMatch(/--beam-y:\s*16px/);
-    expect(art).toMatch(/--prism-x:\s*calc\(100% - 148px\)/);
+    expect(art).toMatch(/position:\s*relative/);
+    expect(art).toMatch(/flex:\s*1 1 0/);
+    expect(art).toMatch(/overflow:\s*hidden/);
     expect(art).toMatch(/pointer-events:\s*none/);
-    const beam = rule(".prism-beam");
-    expect(beam).toMatch(/top:\s*calc\(var\(--beam-y\) - 2px\)/);
-    const glass = rule(".prism-glass");
-    expect(glass).toMatch(/top:\s*2px/);
-    expect(glass).toMatch(/left:\s*calc\(var\(--prism-x\) - 16px\)/);
-    expect(glass).toMatch(/width:\s*32px/);
-    expect(glass).toMatch(/height:\s*28px/);
+    // A row too full for the light has none, rather than a piece of a prism.
+    expect(css).toMatch(/@container \(width < 200px\) \{\s*\.prism-art > \* \{\s*display: none/);
     expect(css).toContain(':root:not([data-motion="reduced"]) .prism-ray::before');
+  });
+
+  it("keeps the whole fan of colours inside the 32 px menu row", async () => {
+    const { rule } = await prismCss();
+    const length = Number(/width:\s*(\d+)px/.exec(rule(".prism-ray"))?.[1]);
+    render(<PrismArt />);
+    const angles = [
+      ...screen.getByTestId("prism-art").querySelectorAll<HTMLElement>(".prism-ray"),
+    ].map((ray) => Math.abs(Number.parseFloat(ray.style.rotate)));
+    expect(length).toBeGreaterThan(0);
+    expect(length * Math.sin((Math.max(...angles) * Math.PI) / 180)).toBeLessThan(16);
   });
 });

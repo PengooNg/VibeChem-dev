@@ -3,6 +3,6 @@
 
 /** A text link drawn as a 32 px high button. */
 export const LINK =
-  "text-primary hover:bg-surface-2 focus-visible:outline-focus inline-flex min-h-8 max-w-full cursor-pointer items-center rounded-md px-2 text-left text-[13px] active:scale-[0.98] focus-visible:outline-2 focus-visible:-outline-offset-2";
+  "text-primary hover:bg-hover focus-visible:outline-focus inline-flex min-h-8 max-w-full cursor-pointer items-center rounded-md px-2 text-left text-[13px] active:scale-[0.98] focus-visible:outline-2 focus-visible:-outline-offset-2";
 
 export { prefersReducedMotion } from "@/settings/theme";

@@ -97,7 +97,7 @@ function ProjectFolder({ project }: { project: Project }) {
             sideOffset={6}
             collisionPadding={8}
             aria-label={t("titlebar.project")}
-            className="bg-surface text-foreground shadow-float z-(--z-popover) flex w-max max-w-[min(32rem,calc(100vw-2rem))] min-w-72 flex-col gap-1 rounded-lg border p-3 text-xs outline-none"
+            className="popover-pop bg-surface text-foreground shadow-float z-(--z-popover) flex w-max max-w-[min(32rem,calc(100vw-2rem))] min-w-72 flex-col gap-1 rounded-lg border p-3 text-xs outline-none"
           >
             <ProjectName project={project} />
             <span className="text-muted-foreground pt-2 font-medium">

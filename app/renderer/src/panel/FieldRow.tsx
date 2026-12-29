@@ -15,7 +15,7 @@ export const FOCUS =
   "focus-visible:outline-focus focus-visible:outline-2 focus-visible:outline-offset-2";
 export const FIELD = `bg-surface text-foreground h-8 rounded-md border px-2 text-sm ${FOCUS}`;
 export const ICON_BUTTON =
-  "text-muted-foreground hover:text-foreground hover:bg-surface-2 inline-flex size-8 shrink-0 " +
+  "text-muted-foreground hover:text-foreground hover:bg-hover inline-flex size-8 shrink-0 " +
   `cursor-pointer items-center justify-center rounded-md disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS}`;
 
 /** Default, bounds, unit and rules of a setting on one line that wraps. */
@@ -85,7 +85,7 @@ export function FieldRow({
                   aria-label={help}
                   title={help}
                   aria-controls={helpId}
-                  className={cn(ICON_BUTTON, "size-7", helpOpen && "bg-surface-2 text-foreground")}
+                  className={cn(ICON_BUTTON, "size-7", helpOpen && "bg-hover text-foreground")}
                 >
                   <CircleHelp aria-hidden size={14} />
                 </button>
@@ -100,7 +100,7 @@ export function FieldRow({
                   onOpenAutoFocus={(event) => {
                     event.preventDefault();
                   }}
-                  className="bg-surface text-foreground shadow-float z-(--z-popover) max-w-xs rounded-lg border p-2.5 text-xs outline-none"
+                  className="popover-pop bg-surface text-foreground shadow-float z-(--z-popover) max-w-xs rounded-lg border p-2.5 text-xs outline-none"
                 >
                   {tip !== "" && <p className="m-0 leading-relaxed">{tip}</p>}
                   <SchemaFacts facts={facts} />

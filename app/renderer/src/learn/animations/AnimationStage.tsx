@@ -5,6 +5,7 @@ import { Pause, Play, RotateCcw } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import { Slider } from "@/ui/Slider";
 import { cn } from "@/ui/utils";
 
 import type { AnimationClock } from "./useAnimationClock";
@@ -100,7 +101,7 @@ export function AnimationStage({
               type="button"
               aria-label={t("animations.replay", { defaultValue: "Replay" })}
               onClick={clock.replay}
-              className="bg-surface-2 text-foreground hover:bg-surface focus-visible:outline-focus ml-auto inline-flex min-h-8 min-w-8 cursor-pointer items-center justify-center rounded-md border px-2 focus-visible:outline-2 focus-visible:outline-offset-2"
+              className="bg-surface text-foreground hover:bg-hover focus-visible:outline-focus ml-auto inline-flex min-h-8 min-w-8 cursor-pointer items-center justify-center rounded-md border px-2 focus-visible:outline-2 focus-visible:outline-offset-2"
             >
               <RotateCcw className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -115,7 +116,7 @@ export function AnimationStage({
                   : t("animations.play", { defaultValue: "Play" })
               }
               onClick={clock.togglePlay}
-              className="bg-surface-2 text-foreground hover:bg-surface focus-visible:outline-focus inline-flex min-h-8 min-w-8 cursor-pointer items-center justify-center rounded-md border focus-visible:outline-2 focus-visible:outline-offset-2 active:scale-[0.97]"
+              className="bg-surface text-foreground hover:bg-hover focus-visible:outline-focus inline-flex min-h-8 min-w-8 cursor-pointer items-center justify-center rounded-md border focus-visible:outline-2 focus-visible:outline-offset-2 active:scale-[0.97]"
             >
               {playing ? (
                 <Pause className="h-4 w-4" aria-hidden="true" />
@@ -127,12 +128,11 @@ export function AnimationStage({
               type="button"
               aria-label={t("animations.replay", { defaultValue: "Replay" })}
               onClick={clock.replay}
-              className="bg-surface-2 text-foreground hover:bg-surface focus-visible:outline-focus inline-flex min-h-8 min-w-8 cursor-pointer items-center justify-center rounded-md border focus-visible:outline-2 focus-visible:outline-offset-2 active:scale-[0.97]"
+              className="bg-surface text-foreground hover:bg-hover focus-visible:outline-focus inline-flex min-h-8 min-w-8 cursor-pointer items-center justify-center rounded-md border focus-visible:outline-2 focus-visible:outline-offset-2 active:scale-[0.97]"
             >
               <RotateCcw className="h-4 w-4" aria-hidden="true" />
             </button>
-            <input
-              type="range"
+            <Slider
               min={0}
               max={1000}
               step={1}
@@ -142,7 +142,7 @@ export function AnimationStage({
                 const value = Number(event.target.value);
                 clock.scrubTo(Number.isFinite(value) ? value / 1000 : 0);
               }}
-              className="focus-visible:outline-focus min-h-8 min-w-[6rem] flex-1 cursor-pointer accent-[var(--primary)] focus-visible:outline-2 focus-visible:outline-offset-2"
+              className="w-auto min-w-[6rem] flex-1"
             />
           </>
         )}

@@ -120,8 +120,8 @@ describe("MenuBar", () => {
   it("uses translucent hover and open backgrounds on its triggers", () => {
     renderBar();
     const trigger = name("File");
-    expect(trigger.classList).toContain("hover:bg-foreground/[0.08]");
-    expect(trigger.classList).toContain("data-[state=open]:bg-foreground/[0.08]");
+    expect(trigger.classList).toContain("hover:bg-hover");
+    expect(trigger.classList).toContain("data-[state=open]:bg-hover");
     expect(trigger.classList).not.toContain("hover:bg-surface-2");
     expect(trigger.classList).not.toContain("data-[state=open]:bg-surface-2");
   });

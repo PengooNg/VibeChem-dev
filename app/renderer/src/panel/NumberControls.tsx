@@ -4,12 +4,13 @@
 //
 // The slider calls `onPreview` for every value on the way and `onCommit` once when it is let go, so
 // one drag is one undo step. The others only commit.
-import { Dices, Minus, Plus } from "lucide-react";
+import { Dices } from "lucide-react";
 import { type KeyboardEvent as ReactKeyboardEvent, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { type ParamValues, sameValue } from "@/inspector/schema";
 import { formatValue, unitSymbol } from "@/plots/units";
+import { Slider, StepperRow } from "@/ui/Slider";
 import { cn } from "@/ui/utils";
 
 import { FieldRow, type FieldRowProps, FOCUS, ICON_BUTTON } from "./FieldRow";
@@ -169,61 +170,29 @@ export function SliderTrack({
     onDrag(null);
     onCommit(next);
   };
-  const decrease = t("inspector.decrease", { defaultValue: "Decrease" });
-  const increase = t("inspector.increase", { defaultValue: "Increase" });
   return (
-    <div className="flex min-w-0 flex-1 items-center gap-1">
-      <button
-        type="button"
-        aria-label={decrease}
-        title={decrease}
-        disabled={atMin}
-        onClick={() => {
-          stepBy(-1);
+    <StepperRow
+      ends={[endText(track.ends[0]), endText(track.ends[1])]}
+      atMin={atMin}
+      atMax={atMax}
+      onStep={stepBy}
+    >
+      <Slider
+        {...aria}
+        aria-valuetext={`${plainNumber(shown)} ${unitText(param, facts ?? {}, t)}`.trim()}
+        min={track.min}
+        max={track.max}
+        step={track.step}
+        value={track.toTrack(shown)}
+        onChange={(event) => {
+          onDrag(track.fromTrack(Number(event.target.value)));
         }}
-        className={ICON_BUTTON}
-      >
-        <Minus aria-hidden size={14} />
-      </button>
-      <div className="min-w-0 flex-1">
-        <input
-          {...aria}
-          type="range"
-          aria-valuetext={`${plainNumber(shown)} ${unitText(param, facts ?? {}, t)}`.trim()}
-          min={track.min}
-          max={track.max}
-          step={track.step}
-          value={track.toTrack(shown)}
-          onChange={(event) => {
-            onDrag(track.fromTrack(Number(event.target.value)));
-          }}
-          onPointerUp={release}
-          onPointerCancel={release}
-          onKeyUp={release}
-          onBlur={release}
-          className={cn("accent-primary m-0 block h-8 w-full cursor-pointer rounded-md", FOCUS)}
-        />
-        <div
-          aria-hidden
-          className="text-muted-foreground pointer-events-none -mt-2 flex justify-between text-xs tabular-nums"
-        >
-          <span>{endText(track.ends[0])}</span>
-          <span>{endText(track.ends[1])}</span>
-        </div>
-      </div>
-      <button
-        type="button"
-        aria-label={increase}
-        title={increase}
-        disabled={atMax}
-        onClick={() => {
-          stepBy(1);
-        }}
-        className={ICON_BUTTON}
-      >
-        <Plus aria-hidden size={14} />
-      </button>
-    </div>
+        onPointerUp={release}
+        onPointerCancel={release}
+        onKeyUp={release}
+        onBlur={release}
+      />
+    </StepperRow>
   );
 }
 
@@ -344,7 +313,7 @@ export function NumberRow({
                 setEditing(true);
               }}
               className={cn(
-                "text-foreground hover:bg-surface-2 inline-flex min-h-8 shrink-0 cursor-pointer items-center justify-end rounded-md px-2 text-xs whitespace-nowrap tabular-nums",
+                "text-foreground hover:bg-hover inline-flex min-h-8 shrink-0 cursor-pointer items-center justify-end rounded-md px-2 text-xs whitespace-nowrap tabular-nums",
                 FOCUS,
               )}
             >
