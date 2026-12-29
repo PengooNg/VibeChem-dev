@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// app/renderer/src/panel/FieldRow.tsx — the row every setting has: its name, "Reset" and a short
-// control (a number, a switch) on one line, a wide control below, what is wrong with it, and what it
-// does behind a "?" that works by mouse, touch and keyboard.
-import { CircleHelp, RotateCcw } from "lucide-react";
+// app/renderer/src/panel/FieldRow.tsx — the row every setting has: its name, a short control (a
+// number, a switch) on one line, a wide control below, what is wrong with it, and what it does
+// behind a "?" popover beside the name that works by mouse, touch and keyboard.
+import * as Popover from "@radix-ui/react-popover";
+import { CircleHelp } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { cn } from "@/ui/utils";
 
-import { paramLabel, type SchemaFact, schemaFacts, type UiParam, valueText } from "./paramUi";
+import { paramLabel, type SchemaFact, schemaFacts, type UiParam } from "./paramUi";
 
 export const FOCUS =
   "focus-visible:outline-focus focus-visible:outline-2 focus-visible:outline-offset-2";
@@ -37,9 +38,10 @@ export interface FieldRowProps {
   /** Id of the control the label belongs to; without one a click on the label does nothing. */
   htmlFor?: string;
   labelId?: string;
-  /** The value is the default: there is nothing to reset. */
-  isDefault: boolean;
-  onReset: () => void;
+  /** Kept for callers; resetting is done once per panel, not per field. */
+  isDefault?: boolean;
+  /** Kept for callers; resetting is done once per panel, not per field. */
+  onReset?: () => void;
   errors?: readonly string[];
   warnings?: readonly string[];
   /** A short control, on the line of the label. */
@@ -52,8 +54,6 @@ export function FieldRow({
   param,
   htmlFor,
   labelId,
-  isDefault,
-  onReset,
   errors = [],
   warnings = [],
   aside,
@@ -66,56 +66,50 @@ export function FieldRow({
   const tip = t(param.tooltip_key, { defaultValue: "" });
   const facts = schemaFacts(param, t);
   const help = t("inspector.help_about", { name: label, defaultValue: "About {{name}}" });
-  const initial = valueText(param, param.default, {}, t);
   return (
     <div className="flex flex-col" data-param-id={param.param_id}>
       <div className="flex min-h-8 items-center gap-1">
-        <label
-          id={labelId}
-          htmlFor={htmlFor}
-          className="text-foreground min-w-0 flex-1 text-xs font-medium break-words"
-        >
-          {label}
-        </label>
-        {(tip !== "" || facts.length > 0) && (
-          <button
-            type="button"
-            aria-label={help}
-            title={help}
-            aria-expanded={helpOpen}
-            aria-controls={helpId}
-            onClick={() => {
-              setHelpOpen(!helpOpen);
-            }}
-            className={cn(ICON_BUTTON, helpOpen && "bg-surface-2 text-foreground")}
+        <div className="flex min-w-0 flex-1 items-center gap-1">
+          <label
+            id={labelId}
+            htmlFor={htmlFor}
+            className="text-foreground min-w-0 text-xs font-medium break-words"
           >
-            <CircleHelp aria-hidden size={16} />
-          </button>
-        )}
-        <button
-          type="button"
-          aria-label={t("inspector.reset_field", { name: label })}
-          title={
-            initial === ""
-              ? t("inspector.reset_default")
-              : t("inspector.reset_to", { value: initial })
-          }
-          disabled={isDefault}
-          onClick={onReset}
-          // Hidden, not removed: nothing moves when it appears.
-          className={cn(ICON_BUTTON, isDefault && "invisible")}
-        >
-          <RotateCcw aria-hidden size={16} />
-        </button>
+            {label}
+          </label>
+          {(tip !== "" || facts.length > 0) && (
+            <Popover.Root open={helpOpen} onOpenChange={setHelpOpen} modal={false}>
+              <Popover.Trigger asChild>
+                <button
+                  type="button"
+                  aria-label={help}
+                  title={help}
+                  aria-controls={helpId}
+                  className={cn(ICON_BUTTON, "size-7", helpOpen && "bg-surface-2 text-foreground")}
+                >
+                  <CircleHelp aria-hidden size={14} />
+                </button>
+              </Popover.Trigger>
+              <Popover.Portal>
+                <Popover.Content
+                  id={helpId}
+                  side="top"
+                  align="start"
+                  sideOffset={6}
+                  collisionPadding={8}
+                  onOpenAutoFocus={(event) => {
+                    event.preventDefault();
+                  }}
+                  className="bg-surface text-foreground shadow-float z-(--z-popover) max-w-xs rounded-lg border p-2.5 text-xs outline-none"
+                >
+                  {tip !== "" && <p className="m-0 leading-relaxed">{tip}</p>}
+                  <SchemaFacts facts={facts} />
+                </Popover.Content>
+              </Popover.Portal>
+            </Popover.Root>
+          )}
+        </div>
         {aside}
-      </div>
-      <div id={helpId} hidden={!helpOpen} className="text-muted-foreground pb-1.5 text-xs">
-        {helpOpen && (
-          <>
-            {tip !== "" && <p className="leading-relaxed">{tip}</p>}
-            <SchemaFacts facts={facts} />
-          </>
-        )}
       </div>
       {children}
       {errors.map((message) => (

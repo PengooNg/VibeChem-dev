@@ -1,130 +1,107 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/learn/animations/index.ts — public API and block-to-animation registry for
 // Stage 9.2 Learn SVG animations so LearnPanel.tsx can mount them in two lines.
-import { createElement } from "react";
+import { type ComponentType, createElement } from "react";
 
+import { ExploreStatsPlotAnimation, type ExploreStatsPlotMode } from "./ExploreStatsPlotAnimation";
 import { KFoldAnimation } from "./KFoldAnimation";
+import { ModelAnimation } from "./ModelAnimation";
 import { PreprocessAnimation } from "./PreprocessAnimation";
 import { SelectionAnimation } from "./SelectionAnimation";
-import type { LearnAnimationComponentProps, LearnAnimationEntry } from "./types";
+import { SplitDataAnimation, type SplitDataMode } from "./SplitDataAnimation";
+import {
+  CV_METHODS,
+  DATA_METHODS,
+  EXPLORE_METHODS,
+  MODEL_METHODS,
+  PLOT_METHODS,
+  PREPROCESS_MODES,
+  SELECTION_MODES,
+  SPLIT_METHODS,
+  STATS_METHODS,
+  type AnimationFamily,
+  type CvMethod,
+  type LearnAnimationComponentProps,
+  type LearnAnimationEntry,
+  type ModelMethod,
+  type PreprocessMode,
+  type SelectionMode,
+} from "./types";
 
-function KFoldBound(props: LearnAnimationComponentProps) {
-  return createElement(KFoldAnimation, { initialMethod: "kfold", ...props });
+type ModeComponent<M extends string> = ComponentType<{
+  initialMode?: M;
+  className?: string;
+}>;
+
+function bind<M extends string>(
+  family: AnimationFamily,
+  Component: ModeComponent<M>,
+  initialMode: M,
+): LearnAnimationEntry {
+  function Bound(props: LearnAnimationComponentProps) {
+    return createElement(Component, { initialMode, className: props.className });
+  }
+  return { family, initialMode, Component: Bound };
 }
 
-function VenetianBound(props: LearnAnimationComponentProps) {
-  return createElement(KFoldAnimation, { initialMethod: "venetian", ...props });
+const entries: Record<string, LearnAnimationEntry> = {};
+
+for (const method of CV_METHODS) {
+  entries[`validate.${method}`] = bind("cv", KFoldAnimation as ModeComponent<CvMethod>, method);
+}
+for (const mode of PREPROCESS_MODES) {
+  entries[`preprocess.${mode}`] = bind(
+    "preprocess",
+    PreprocessAnimation as ModeComponent<PreprocessMode>,
+    mode,
+  );
+}
+for (const mode of SELECTION_MODES) {
+  entries[`select.${mode}`] = bind(
+    "selection",
+    SelectionAnimation as ModeComponent<SelectionMode>,
+    mode,
+  );
+}
+for (const mode of MODEL_METHODS) {
+  entries[`model.${mode}`] = bind("model", ModelAnimation as ModeComponent<ModelMethod>, mode);
+}
+for (const mode of SPLIT_METHODS) {
+  entries[`split.${mode}`] = bind(
+    "split",
+    SplitDataAnimation as ModeComponent<SplitDataMode>,
+    mode,
+  );
+}
+for (const mode of DATA_METHODS) {
+  entries[`data.${mode}`] = bind("data", SplitDataAnimation as ModeComponent<SplitDataMode>, mode);
+}
+for (const mode of EXPLORE_METHODS) {
+  entries[`explore.${mode}`] = bind(
+    "explore",
+    ExploreStatsPlotAnimation as ModeComponent<ExploreStatsPlotMode>,
+    mode,
+  );
+}
+for (const mode of STATS_METHODS) {
+  const animationMode = (
+    mode === "correlation" ? "stats.correlation" : mode
+  ) as ExploreStatsPlotMode;
+  entries[`stats.${mode}`] = bind(
+    "stats",
+    ExploreStatsPlotAnimation as ModeComponent<ExploreStatsPlotMode>,
+    animationMode,
+  );
+}
+for (const mode of PLOT_METHODS) {
+  entries[`plot.${mode}`] = bind(
+    "plot",
+    ExploreStatsPlotAnimation as ModeComponent<ExploreStatsPlotMode>,
+    mode,
+  );
 }
 
-function ContiguousBound(props: LearnAnimationComponentProps) {
-  return createElement(KFoldAnimation, { initialMethod: "contiguous", ...props });
-}
-
-function GroupKFoldBound(props: LearnAnimationComponentProps) {
-  return createElement(KFoldAnimation, { initialMethod: "group_kfold", ...props });
-}
-
-function LooBound(props: LearnAnimationComponentProps) {
-  return createElement(KFoldAnimation, { initialMethod: "loo", ...props });
-}
-
-function NestedCvBound(props: LearnAnimationComponentProps) {
-  return createElement(KFoldAnimation, { initialMethod: "nested_cv", ...props });
-}
-
-function SnvBound(props: LearnAnimationComponentProps) {
-  return createElement(PreprocessAnimation, { initialMode: "snv", ...props });
-}
-
-function SavGolBound(props: LearnAnimationComponentProps) {
-  return createElement(PreprocessAnimation, { initialMode: "savgol", ...props });
-}
-
-function BaselineBound(props: LearnAnimationComponentProps) {
-  return createElement(PreprocessAnimation, { initialMode: "baseline", ...props });
-}
-
-function IplsBound(props: LearnAnimationComponentProps) {
-  return createElement(SelectionAnimation, { initialMode: "ipls", ...props });
-}
-
-function CarsBound(props: LearnAnimationComponentProps) {
-  return createElement(SelectionAnimation, { initialMode: "cars", ...props });
-}
-
-const KFOLD_ENTRY: LearnAnimationEntry = {
-  family: "cv",
-  initialMode: "kfold",
-  Component: KFoldBound,
-};
-const VENETIAN_ENTRY: LearnAnimationEntry = {
-  family: "cv",
-  initialMode: "venetian",
-  Component: VenetianBound,
-};
-const CONTIGUOUS_ENTRY: LearnAnimationEntry = {
-  family: "cv",
-  initialMode: "contiguous",
-  Component: ContiguousBound,
-};
-const GROUP_KFOLD_ENTRY: LearnAnimationEntry = {
-  family: "cv",
-  initialMode: "group_kfold",
-  Component: GroupKFoldBound,
-};
-const LOO_ENTRY: LearnAnimationEntry = {
-  family: "cv",
-  initialMode: "loo",
-  Component: LooBound,
-};
-const NESTED_CV_ENTRY: LearnAnimationEntry = {
-  family: "cv",
-  initialMode: "nested_cv",
-  Component: NestedCvBound,
-};
-const SNV_ENTRY: LearnAnimationEntry = {
-  family: "preprocess",
-  initialMode: "snv",
-  Component: SnvBound,
-};
-const SAVGOL_ENTRY: LearnAnimationEntry = {
-  family: "preprocess",
-  initialMode: "savgol",
-  Component: SavGolBound,
-};
-const BASELINE_ENTRY: LearnAnimationEntry = {
-  family: "preprocess",
-  initialMode: "baseline",
-  Component: BaselineBound,
-};
-const IPLS_ENTRY: LearnAnimationEntry = {
-  family: "selection",
-  initialMode: "ipls",
-  Component: IplsBound,
-};
-const CARS_ENTRY: LearnAnimationEntry = {
-  family: "selection",
-  initialMode: "cars",
-  Component: CarsBound,
-};
-
-const BLOCK_ANIMATION_REGISTRY: Readonly<Record<string, LearnAnimationEntry>> = {
-  "validate.cv": KFOLD_ENTRY,
-  "validate.kfold": KFOLD_ENTRY,
-  "validate.repeated_kfold": KFOLD_ENTRY,
-  "validate.venetian_blinds": VENETIAN_ENTRY,
-  "validate.contiguous_blocks": CONTIGUOUS_ENTRY,
-  "validate.group_kfold": GROUP_KFOLD_ENTRY,
-  "validate.loo": LOO_ENTRY,
-  "validate.nested_cv": NESTED_CV_ENTRY,
-  "preprocess.snv": SNV_ENTRY,
-  "preprocess.savgol": SAVGOL_ENTRY,
-  "preprocess.smooth": SAVGOL_ENTRY,
-  "preprocess.baseline": BASELINE_ENTRY,
-  "preprocess.detrend": BASELINE_ENTRY,
-  "select.ipls": IPLS_ENTRY,
-  "select.cars": CARS_ENTRY,
-};
+const BLOCK_ANIMATION_REGISTRY: Readonly<Record<string, LearnAnimationEntry>> = entries;
 
 /** Return the matching calm SVG animation component and initial mode for a block ID, or null. */
 export function getAnimationForBlock(blockId: string): LearnAnimationEntry | null {
@@ -132,16 +109,37 @@ export function getAnimationForBlock(blockId: string): LearnAnimationEntry | nul
 }
 
 export { AnimationStage } from "./AnimationStage";
+export { ExploreStatsPlotAnimation } from "./ExploreStatsPlotAnimation";
 export { KFoldAnimation } from "./KFoldAnimation";
+export { ModelAnimation } from "./ModelAnimation";
 export { PreprocessAnimation } from "./PreprocessAnimation";
 export { SelectionAnimation } from "./SelectionAnimation";
-export { CV_METHODS, PREPROCESS_MODES, SELECTION_MODES } from "./types";
+export { SplitDataAnimation } from "./SplitDataAnimation";
+export {
+  CV_METHODS,
+  DATA_METHODS,
+  EXPLORE_METHODS,
+  MODEL_METHODS,
+  PLOT_METHODS,
+  PREPROCESS_MODES,
+  SELECTION_MODES,
+  SPLIT_METHODS,
+  STATS_METHODS,
+} from "./types";
 export type {
+  AnimationFamily,
+  AnimationScene,
   CvMethod,
+  DataMethod,
+  ExploreMethod,
   LearnAnimationComponentProps,
   LearnAnimationEntry,
-  ModeOption,
+  ModelMethod,
+  PlotMethod,
   PreprocessMode,
+  SceneContext,
   SelectionMode,
+  SplitMethod,
+  StatsMethod,
 } from "./types";
 export { useAnimationClock } from "./useAnimationClock";

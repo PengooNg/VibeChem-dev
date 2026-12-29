@@ -21,6 +21,7 @@ import {
   type Settings,
   settingsOf,
   setReadOptions,
+  snapRangeIndex,
   useImport,
 } from "./importData";
 
@@ -162,6 +163,39 @@ describe("commitImport", () => {
     expect(datasets()).toEqual({ nd_1: undefined, nd_2: "ds_new" });
     // The new dataset has one output: the ports of the old one go.
     expect(usePipeline.getState().nodes[1]?.data.params).toEqual({ dataset_id: "ds_new" });
+  });
+});
+
+describe("snapRangeIndex", () => {
+  const columns = [
+    { name: "Sample" },
+    { name: "Octane" },
+    { name: "900" },
+    { name: "902" },
+    { name: "904" },
+    { name: "Peak_A" },
+    { name: "Peak_B" },
+  ];
+
+  it("snaps a typed number to the nearest numeric header inside the range", () => {
+    expect(snapRangeIndex(columns, 2, 4, "901.9")).toBe(3);
+    expect(snapRangeIndex(columns, 2, 4, "903.1")).toBe(4);
+    expect(snapRangeIndex(columns, 2, 4, "1000")).toBe(4);
+    expect(snapRangeIndex(columns, 2, 4, "10")).toBe(2);
+    expect(snapRangeIndex(columns, 2, 4, "904.0")).toBe(4);
+  });
+
+  it("matches non-numeric headers case-insensitively", () => {
+    expect(snapRangeIndex(columns, 5, 6, "peak_a")).toBe(5);
+    expect(snapRangeIndex(columns, 5, 6, " PEAK_B ")).toBe(6);
+    expect(snapRangeIndex(columns, 5, 6, "Peak_C")).toBeNull();
+  });
+
+  it("ignores columns outside the range and rejects empty input", () => {
+    expect(snapRangeIndex(columns, 2, 3, "904")).toBe(3);
+    expect(snapRangeIndex(columns, 2, 4, "  ")).toBeNull();
+    expect(snapRangeIndex(columns, 4, 2, "902")).toBeNull();
+    expect(snapRangeIndex(columns, 5, 6, "902")).toBeNull();
   });
 });
 

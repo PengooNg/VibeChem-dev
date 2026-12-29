@@ -154,6 +154,35 @@ describe("SplitButton", () => {
     expect(spies.locked).not.toHaveBeenCalled();
     expect(screen.getAllByRole("separator")).toHaveLength(1);
   });
+
+  it("draws the divider of a data split button like a primary one, and no divider on an outline", () => {
+    const props = {
+      items: [],
+      menuLabel: "More options",
+      onClick: vi.fn(),
+    };
+    render(
+      <SplitButton {...props} variant="data">
+        Import data
+      </SplitButton>,
+    );
+    let menu = screen.getByRole("button", { name: "More options" });
+    expect(menu.className.split(" ")).toEqual(
+      expect.arrayContaining(["border-l", "border-primary-foreground/30"]),
+    );
+    expect(screen.getByRole("button", { name: "Import data" }).classList).toContain(
+      "bg-(--block-data)",
+    );
+    cleanup();
+    render(
+      <SplitButton {...props} variant="outline">
+        Import data
+      </SplitButton>,
+    );
+    menu = screen.getByRole("button", { name: "More options" });
+    expect(menu.classList).toContain("border-l-0");
+    expect(menu.classList).not.toContain("border-l");
+  });
 });
 
 describe("Button", () => {
@@ -173,6 +202,28 @@ describe("Button", () => {
     ]) {
       expect(classes).toContain(name);
     }
+  });
+
+  it("has a filled data variant in the WCAG AA data colour", () => {
+    render(<Button variant="data">Import data</Button>);
+    const classes = screen.getByRole("button").className.split(" ");
+    for (const name of [
+      "bg-(--block-data)",
+      "text-primary-foreground",
+      "min-w-10",
+      "justify-center",
+      "hover:opacity-90",
+      "disabled:hover:opacity-45",
+    ]) {
+      expect(classes).toContain(name);
+    }
+  });
+
+  it("uses a translucent hover on the outline variant", () => {
+    render(<Button>Open</Button>);
+    const classes = screen.getByRole("button").className.split(" ");
+    expect(classes).toContain("hover:bg-foreground/[0.08]");
+    expect(classes).not.toContain("hover:bg-surface-2");
   });
 });
 

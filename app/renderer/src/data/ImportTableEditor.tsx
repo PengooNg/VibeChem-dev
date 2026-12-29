@@ -2,7 +2,7 @@
 // app/renderer/src/data/ImportTableEditor.tsx — the first rows of the file as the editor of its
 // column roles: a role per column (by colour and word), what the column holds, and the spectral
 // columns folded into one with a line per row.
-import { Calendar, Hash, Tag, ToggleLeft, Type, type LucideIcon } from "lucide-react";
+import { Calendar, Hash, Tag, ToggleLeft, Trash2, Type, type LucideIcon } from "lucide-react";
 import { type CSSProperties, memo, type MouseEvent, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -18,6 +18,7 @@ import {
   effectiveRole,
   NUMERIC_ROLES,
   type Range,
+  removeRange,
   setRoles,
   SINGLE_ROLES,
 } from "./importData";
@@ -41,7 +42,7 @@ const ROLE_COLOUR: Readonly<Record<ColumnRole, string>> = {
   factor: "var(--block-select)",
   features: "var(--block-preprocess)",
   y: "var(--block-model)",
-  class_label: "var(--block-model)",
+  class_label: "var(--block-explore)",
   info: "var(--block-deploy)",
   skip: "var(--border)",
 };
@@ -54,6 +55,24 @@ const TYPE_ICON: Readonly<Record<ColumnType, LucideIcon>> = {
   boolean: ToggleLeft,
   date: Calendar,
 };
+
+/** One colour per data type, for its pill badge. */
+const TYPE_COLOUR: Readonly<Record<ColumnType, string>> = {
+  number: "var(--block-data)",
+  category: "var(--block-explore)",
+  text: "var(--block-deploy)",
+  boolean: "var(--block-split)",
+  date: "var(--block-transfer)",
+};
+
+/** A tinted pill in the colour of a token: `--role` or `--dtype`. */
+const tinted = (token: string, variable = "--role"): CSSProperties =>
+  ({
+    [variable]: token,
+    color: `var(${variable})`,
+    borderColor: `color-mix(in oklab, var(${variable}) 35%, var(--surface))`,
+    backgroundColor: `color-mix(in oklab, var(${variable}) 12%, var(--surface))`,
+  }) as CSSProperties;
 
 /** Neighbouring columns of one role that fold: any run of features, else a long run of axis values. */
 const FOLD_FEATURES = 2;
@@ -237,12 +256,27 @@ export function ImportTableEditor({
       ),
     [cells, rows],
   );
+  const extra = useMemo(
+    () =>
+      ranges.slice(1).map((range) => ({
+        range,
+        paths: sparklines(rows, range.from, range.to),
+        bands: bandsOf([range], range.from, range.to),
+      })),
+    [ranges, rows],
+  );
 
   const span = (from: number, to: number) =>
     Array.from({ length: to - from + 1 }, (_, i) => from + i);
   const nameAt = (index: number) => axisLabel(columns[index]?.name ?? "");
   const label = ({ from, to }: Cell) =>
     from === to ? nameAt(from) : `${nameAt(from)} … ${nameAt(to)}`;
+  const roleOf = (cell: Cell): ColumnRole => {
+    if (!cell.folded) return effectiveRole(draft, cell.from);
+    const indices = span(cell.from, cell.to);
+    return indices.map((i) => effectiveRole(draft, i)).find((r) => r !== "skip") ?? "skip";
+  };
+  const primary = ranges.length > 1 ? ranges[0] : undefined;
 
   /** Select a column, or with Shift everything from the last one clicked to it. */
   const select = (cell: Cell, shift: boolean) => {
@@ -282,32 +316,40 @@ export function ImportTableEditor({
           (count > 1 && SINGLE_ROLES.includes(role)) || (NUMERIC_ROLES.includes(role) && !numeric)
         }
       >
-        {t(`import.column_role.${role}`)}
+        {role === "features"
+          ? t("import.column_role.features", { defaultValue: "Variables (X)" })
+          : t(`import.column_role.${role}`)}
       </option>
     ));
 
   const roleSelect = (cell: Cell) => {
     const indices = span(cell.from, cell.to);
-    const role = cell.folded
-      ? (indices.map((i) => effectiveRole(draft, i)).find((r) => r !== "skip") ?? "skip")
-      : effectiveRole(draft, cell.from);
+    const role = roleOf(cell);
     return (
-      <select
-        aria-label={label(cell)}
-        title={t(`import.role_tip.${role}`)}
-        value={role}
-        style={{ "--role": ROLE_COLOUR[role] } as CSSProperties}
-        className={cn(
-          "text-foreground focus-visible:outline-focus h-8 cursor-pointer rounded-md border px-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2",
-          "border-(--role) bg-[color-mix(in_oklab,var(--role)_14%,var(--surface))]",
-          role === "skip" && "bg-surface-2 text-muted-foreground",
-        )}
-        onChange={(event) => {
-          assign(indices, event.target.value);
-        }}
-      >
-        {roleOptions(indices.length, columnType(preview, cell.from) === "number")}
-      </select>
+      <span className="inline-flex items-center gap-1.5">
+        <span
+          aria-hidden
+          data-role-dot
+          className="size-2 shrink-0 rounded-full"
+          style={{ backgroundColor: ROLE_COLOUR[role] }}
+        />
+        <select
+          aria-label={label(cell)}
+          title={t(`import.role_tip.${role}`)}
+          value={role}
+          style={{ "--role": ROLE_COLOUR[role] } as CSSProperties}
+          className={cn(
+            "text-foreground focus-visible:outline-focus h-8 cursor-pointer rounded-md border px-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2",
+            "border-(--role) bg-[color-mix(in_oklab,var(--role)_14%,var(--surface))]",
+            role === "skip" && "bg-surface-2 text-muted-foreground",
+          )}
+          onChange={(event) => {
+            assign(indices, event.target.value);
+          }}
+        >
+          {roleOptions(indices.length, columnType(preview, cell.from) === "number")}
+        </select>
+      </span>
     );
   };
 
@@ -343,8 +385,12 @@ export function ImportTableEditor({
     ];
     return (
       <div className="flex flex-col gap-0.5 font-normal whitespace-nowrap tabular-nums">
-        <span className="inline-flex items-center gap-1">
-          <TypeIcon aria-hidden size={12} className="text-muted-foreground shrink-0" />
+        <span
+          data-type-badge={type}
+          className="inline-flex w-fit items-center gap-1 rounded-full border px-1.5 py-0.5 text-[0.6875rem] leading-none font-medium"
+          style={tinted(TYPE_COLOUR[type], "--dtype")}
+        >
+          <TypeIcon aria-hidden size={11} className="shrink-0" />
           <span>{typeName(type)}</span>
         </span>
         <span className="text-muted-foreground min-h-4">
@@ -424,13 +470,20 @@ export function ImportTableEditor({
               <td className="bg-surface-2 border-b" />
               {cells.map((cell) => {
                 const name = label(cell);
+                const role = roleOf(cell);
+                const showsPrimary =
+                  primary !== undefined &&
+                  role === "features" &&
+                  cell.from <= primary.from &&
+                  cell.to >= primary.from;
                 return (
                   <th
                     key={cell.from}
                     scope="col"
                     title={cell.folded ? name : columns[cell.from]?.name}
+                    style={{ borderTopColor: ROLE_COLOUR[role] }}
                     className={cn(
-                      "border-b border-l px-2 py-1 text-left align-top",
+                      "border-t-[3px] border-b border-l px-2 py-1 text-left align-top",
                       selected.has(cell.from)
                         ? "bg-[color-mix(in_oklab,var(--focus)_15%,var(--surface))]"
                         : "bg-surface-2",
@@ -462,6 +515,15 @@ export function ImportTableEditor({
                         {name}
                       </span>
                     </label>
+                    {showsPrimary && primary !== undefined && (
+                      <span
+                        data-primary-range
+                        className="mt-1 inline-flex w-fit items-center rounded-full border px-1.5 py-0.5 text-[0.6875rem] leading-none font-medium"
+                        style={tinted(ROLE_COLOUR.features)}
+                      >
+                        {primary.name}
+                      </span>
+                    )}
                     {roleSelect(cell)}
                     <div className="mt-1">{facts(cell)}</div>
                     {cell.run !== undefined && (
@@ -504,6 +566,46 @@ export function ImportTableEditor({
                   </th>
                 );
               })}
+              {ranges.slice(1).map((range) => (
+                <th
+                  key={`range-${String(range.id)}`}
+                  scope="col"
+                  data-range-preview={range.id}
+                  style={{ borderTopColor: ROLE_COLOUR.features }}
+                  className="bg-surface-2 border-t-[3px] border-b border-l px-2 py-1 text-left align-top"
+                >
+                  <div className="flex min-h-8 items-center gap-2">
+                    <span className="max-w-28 truncate font-semibold">{range.name}</span>
+                    <button
+                      type="button"
+                      aria-label={t("import.ranges.remove", { name: range.name })}
+                      title={t("import.ranges.remove", { name: range.name })}
+                      className="text-foreground hover:bg-surface-2 focus-visible:outline-focus inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md border focus-visible:outline-2 focus-visible:outline-offset-2"
+                      onClick={() => {
+                        onChange((d) => removeRange(d, range.id));
+                      }}
+                    >
+                      <Trash2 aria-hidden size={14} />
+                    </button>
+                  </div>
+                  <div className="mt-1 flex flex-col items-start gap-0.5">
+                    <span
+                      className="inline-flex w-fit items-center gap-1 rounded-full border px-1.5 py-0.5 text-[0.6875rem] leading-none font-medium"
+                      style={tinted(ROLE_COLOUR.features)}
+                    >
+                      {t("import.column_role.features", { defaultValue: "Variables (X)" })}
+                    </span>
+                    <span className="text-muted-foreground tabular-nums">
+                      {nameAt(range.from)} … {nameAt(range.to)}
+                    </span>
+                    <span className="text-muted-foreground tabular-nums">
+                      {t("import.ranges.variables", {
+                        count: countColumns(preview, range.from, range.to),
+                      })}
+                    </span>
+                  </div>
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
@@ -545,6 +647,18 @@ export function ImportTableEditor({
                     </td>
                   );
                 })}
+                {extra.map(({ range, paths: rangePaths, bands }) => (
+                  <td key={`range-${String(range.id)}`} className="border-b border-l px-2 py-1">
+                    <Sparkline
+                      path={rangePaths[r] ?? ""}
+                      bands={bands}
+                      label={t("import.table.spectrum", {
+                        row: r + 1,
+                        range: range.name,
+                      })}
+                    />
+                  </td>
+                ))}
               </tr>
             ))}
           </tbody>

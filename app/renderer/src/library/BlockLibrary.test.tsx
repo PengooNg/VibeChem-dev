@@ -88,9 +88,9 @@ describe("BlockLibrary", () => {
     const preprocess = await screen.findByRole("region", { name: "Preprocess" });
     expect(within(preprocess).getByRole("button", { name: "SNV" })).toBeDefined();
     expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
-      "Preprocess",
-      "Model",
-      "Groups",
+      "Preprocess1",
+      "Model2",
+      "Groups3",
     ]);
 
     const search = screen.getByRole("searchbox", { name: "Search blocks" });
@@ -202,7 +202,7 @@ describe("BlockLibrary", () => {
     expect(screen.queryByRole("region", { name: "Favourites" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Recent" })).toBeNull();
     expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
-      "Preprocess",
+      "Preprocess1",
     ]);
     fireEvent.change(search, { target: { value: "" } });
     expect(screen.getByRole("region", { name: "Recent" })).toBeDefined();
@@ -264,18 +264,19 @@ describe("BlockLibrary", () => {
     expect(search.id).toBe("library-search");
     // The class banners are the only headings: the panel has no title of its own.
     expect(screen.getAllByRole("heading").map((h) => h.textContent)).toEqual([
-      "Preprocess",
-      "Model",
-      "Groups",
+      "Preprocess1",
+      "Model2",
+      "Groups3",
     ]);
     expect(screen.queryByText("Drag a block onto the canvas, or click it.")).toBeNull();
     expect(screen.getByRole("complementary", { name: "Blocks" }).classList).toContain("w-60");
   });
 
-  it("heads each section in neutral colours, with an icon in the colour of its class", async () => {
+  it("heads each section in the colour of its class, with an icon and an item count", async () => {
     request.mockResolvedValue({
       blocks: [...BLOCKS, block("validate.kfold", "validate"), block("plot.x", "plot")],
     });
+    useLibraryPrefs.setState({ favorites: ["preprocess.snv"] });
     renderLibrary();
     const banner = await screen.findByRole("button", { name: "Model" });
     const color = (name: string) =>
@@ -284,10 +285,28 @@ describe("BlockLibrary", () => {
     expect(color("Validate")).toBe("var(--block-explore, var(--block-data))");
     expect(color("Plot")).toBe("var(--block-select, var(--block-data))");
     expect(color("Groups")).toBe("var(--block-split, var(--block-data))");
-    expect(banner.getAttribute("style")).toBeNull();
-    for (const name of ["bg-surface-2", "text-foreground", "min-h-8", "w-full", "border-y"])
+    expect(banner.style.getPropertyValue("--sec")).toBe("var(--block-model, var(--block-data))");
+    for (const name of [
+      "border-l-[3px]",
+      "border-l-(--sec)",
+      "bg-[color-mix(in_oklab,var(--sec)_10%,var(--surface))]",
+      "hover:bg-[color-mix(in_oklab,var(--sec)_16%,var(--surface))]",
+      "text-foreground",
+      "min-h-8",
+      "w-full",
+      "border-y",
+    ])
       expect(banner.classList).toContain(name);
+    expect(banner.classList).not.toContain("bg-surface-2");
     expect(banner.querySelector("svg")?.getAttribute("width")).toBe("14");
+    const counts = (name: string) =>
+      screen.getByRole("button", { name }).querySelector(".tabular-nums")?.textContent;
+    expect(counts("Model")).toBe("2");
+    expect(counts("Preprocess")).toBe("1");
+    // The favourites, validation, groups and plot sections have distinct hues.
+    const sec = (name: string) =>
+      screen.getByRole("button", { name }).style.getPropertyValue("--sec");
+    expect(new Set(["Favourites", "Validate", "Groups", "Plot"].map(sec)).size).toBe(4);
     // One icon per section, each its own, before the label.
     const icons = ["Preprocess", "Validate", "Model", "Groups", "Plot"].map(
       (name) => screen.getByRole("button", { name }).querySelector("svg")?.innerHTML,
@@ -359,7 +378,7 @@ describe("BlockLibrary", () => {
     const titles = [...section.querySelectorAll("li")].map((li) => li.textContent);
     expect(titles).toHaveLength(3 + 7);
     for (const title of [
-      "5-fold CV",
+      "k-fold CV",
       "Repeated k-fold",
       "Group k-fold",
       "Leave-one-out",
@@ -370,13 +389,13 @@ describe("BlockLibrary", () => {
       expect(titles).toContain(title);
     }
     expect(screen.queryByRole("region", { name: "Favourites" })).toBeNull(); // the old block's id
-    expect(screen.queryByRole("button", { name: "k-fold CV" })).toBeNull();
+    expect(screen.getAllByRole("button", { name: "k-fold CV" })).toHaveLength(1); // test:kfold only, not hidden validate.kfold
   });
 
   it("drags and adds a test as test:<type>", async () => {
     request.mockResolvedValue({ blocks: [block("validate.validation", "validate")] });
     const onAdd = renderLibrary();
-    const entry = await screen.findByRole("button", { name: "5-fold CV" });
+    const entry = await screen.findByRole("button", { name: "k-fold CV" });
     const setData = vi.fn();
     fireEvent.dragStart(entry, { dataTransfer: { setData, effectAllowed: "" } });
     expect(setData).toHaveBeenCalledWith(BLOCK_DRAG_TYPE, "test:kfold");
@@ -417,6 +436,47 @@ describe("BlockLibrary", () => {
     expect(screen.getByRole("region", { name: "Recent" })).toBeDefined();
     fireEvent.keyDown(search, { key: "Escape" });
     expect(screen.queryByRole("region", { name: "Recent" })).toBeNull();
+  });
+
+  it("collapses all visible sections with one toggle and expands them all again", async () => {
+    request.mockResolvedValue({ blocks: BLOCKS });
+    useLibraryPrefs.setState({ favorites: ["preprocess.snv"] });
+    renderLibrary();
+    await screen.findAllByRole("button", { name: "SNV" });
+    const toggle = screen.getByRole("button", { name: "Collapse all" });
+    expect(toggle.classList).toContain("size-8");
+    expect(toggle.nextElementSibling).toBeNull();
+    expect(toggle.previousElementSibling?.tagName).toBe("INPUT");
+    fireEvent.click(screen.getByRole("button", { name: "Preprocess" }));
+    expect(useLibraryPrefs.getState().collapsedSections).toEqual(["preprocess"]);
+    fireEvent.click(screen.getByRole("button", { name: "Collapse all" }));
+    expect(useLibraryPrefs.getState().collapsedSections).toEqual([
+      "favorites",
+      "preprocess",
+      "model",
+      "groups",
+    ]);
+    expect(JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? "null")).toEqual([
+      "favorites",
+      "preprocess",
+      "model",
+      "groups",
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Expand all" }));
+    expect(useLibraryPrefs.getState().collapsedSections).toEqual([]);
+    expect(JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? "null")).toEqual([]);
+    expect(screen.getByRole("button", { name: "Collapse all" })).toBeDefined();
+  });
+
+  it("disables the collapse toggle while searching", async () => {
+    request.mockResolvedValue({ blocks: BLOCKS });
+    renderLibrary();
+    await screen.findByRole("button", { name: "SNV" });
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "scatter" } });
+    const toggle = screen.getByRole("button", { name: "Collapse all" });
+    expect((toggle as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(toggle);
+    expect(useLibraryPrefs.getState().collapsedSections).toEqual([]);
   });
 
   it("folds the favourites and remembers it", async () => {

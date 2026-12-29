@@ -96,7 +96,7 @@
       "choose_dataset": "Import or choose a dataset"
     },
     "pill": {
-      "add_inner": "Add inner folds to {{name}}",
+      "add_inner": "Add inner: {{name}}",
       "card_one": "{{name}}, {{count}} item",
       "card_other": "{{name}}, {{count}} items",
       "more_one": "{{count}} more",
@@ -2589,7 +2589,11 @@
         "roles": "The chosen roles do not fit this file. Check for repeated sample IDs, wavelengths out of order, or a column with two roles.",
         "paths": "The file cannot be opened. It may be open in another program, moved or deleted: close it there, or choose the file again.",
         "body": "The files cannot be read with these settings. Change how the file is read, then try again.",
-        "ranges": "A spectral range does not fit this file. Choose two columns with numbers for each range, the left one first."
+        "ranges": "A spectral range does not fit this file. Choose two columns with numbers for each range, the left one first.",
+        "roles_duplicate_ids": "Some sample IDs appear more than once. Fix the duplicate IDs or choose a different Sample ID column.",
+        "roles_axis_order": "Variable axis values must strictly increase or decrease without duplicates. Check the column order or headers.",
+        "roles_overlap": "A column has been assigned more than one role. Give each column a single role.",
+        "roles_non_numeric_axis": "Variable column headers could not be read as numeric axis values."
       }
     },
     "dataset": {
@@ -2660,14 +2664,16 @@
       "all_of": "Uses all blocks inside, always in this order."
     },
     "test": {
-      "kfold": "5-fold CV",
+      "kfold": "k-fold CV",
       "repeated_kfold": "Repeated k-fold",
       "group_kfold": "Group k-fold",
       "loo": "Leave-one-out",
       "monte_carlo": "Monte Carlo",
       "test_set": "Test set",
       "permutation": "Permutation"
-    }
+    },
+    "collapse_all": "Collapse all",
+    "expand_all": "Expand all"
   },
   "project": {
     "none": "No project open",
@@ -2906,9 +2912,6 @@
     "empty": "Select a block on the canvas to see its settings.",
     "loading": "Loading the settings…",
     "no_params": "This block has nothing to set.",
-    "reset_default": "Reset to default",
-    "reset_field": "Reset {{name}} to default",
-    "reset_to": "Reset to {{value}}",
     "on": "On",
     "off": "Off",
     "unit_points": "points",
@@ -2948,7 +2951,10 @@
     "help_unit": "Unit",
     "try_free": "1 fit tests all LV",
     "try_times": "×{{n, number}} values",
-    "try_shortened": "Kept {{n, number}} of {{total, number}} values, with the first and the last."
+    "try_shortened": "Kept {{n, number}} of {{total, number}} values, with the first and the last.",
+    "decrease": "Decrease",
+    "increase": "Increase",
+    "click_to_edit": "Click to type a value"
   },
   "jobs": {
     "title": "Runs",
@@ -3179,22 +3185,24 @@
       "drop": "Use the suggested setup"
     },
     "ranges": {
-      "title": "Spectral range",
+      "title": "Variable range",
       "name": "Range name",
       "name_tip": "The Dataset block gets one output per range, with this name.",
-      "add_tip": "Give the Dataset block one more output with a part of the spectra.",
+      "add_tip": "Add another variable range output to the Dataset block.",
       "first": "From",
       "last": "To",
       "variables_one": "{{count, number}} variable",
       "variables_other": "{{count, number}} variables",
       "add": "Add range",
       "remove": "Remove range {{name}}",
-      "none": "Choose “Spectra (X)” for at least one column.",
+      "none": "Choose “Variables (X)” for at least one column.",
       "unnamed": "Give every range a name.",
-      "duplicate": "Two ranges have the same name. Rename one of them."
+      "duplicate": "Two ranges have the same name. Rename one of them.",
+      "decrease": "Decrease {{label}}",
+      "increase": "Increase {{label}}"
     },
     "column_role": {
-      "features": "Spectra (X)",
+      "features": "Variables (X)",
       "y": "Reference value (Y)",
       "class_label": "Class",
       "sample_id": "Sample ID",
@@ -3204,7 +3212,7 @@
       "skip": "Leave out"
     },
     "role_tip": {
-      "features": "The measured signal at one wavelength / wavenumber of the spectrum.",
+      "features": "Measured variables (wavelengths, wavenumbers, or features) used as X.",
       "y": "A number to predict from the spectra, such as protein content.",
       "class_label": "The class to predict from the spectra, such as variety or origin.",
       "sample_id": "The name of each sample.",
@@ -3852,7 +3860,7 @@
     },
     "validation": {
       "map_note_one": "Each column is one sample.",
-      "map_note": "Each row is one fold, each column one sample.",
+      "map_note": "Rows: folds · Columns: samples",
       "train": "Training",
       "val": "Validation",
       "test": "Test",
@@ -3861,7 +3869,7 @@
       "more_folds_other": "{{count, number}} more folds",
       "choose_column": "Choose a column",
       "column": "Column",
-      "share": "Share of samples for the test",
+      "share": "Test share",
       "use_this": "Use this",
       "agreement": "Chosen in {{chosen, number}} of {{folds, number}} folds",
       "combination": "Combination",
@@ -3873,13 +3881,13 @@
       "best": "Best",
       "use_named": "Use this: {{name}}",
       "from_column": "From a column",
-      "same_folds": "The same folds choose the best combination and judge it, so the error looks slightly too good. Add folds inside.",
-      "add_inner": "Add 5 folds inside",
-      "waits": "This calculation is large, so it does not start by itself. Press Run to start it.",
+      "same_folds": "Same folds tune and score. Add inner folds.",
+      "add_inner": "Add inner",
+      "waits": "Large run — click Run to start.",
       "test_method": "Test set",
       "scheme": "CV scheme",
       "tests": "Tests",
-      "inner": "{{name}} (inside)",
+      "inner": "{{name}} (inner)",
       "values_one": "{{count, number}} value to calculate",
       "values_other": "{{count, number}} values to calculate",
       "fits_one": "{{count, number}} fit in total",
@@ -3888,7 +3896,7 @@
       "runs_itself_other": "Runs by itself up to {{count, number}} rounds with this data",
       "group_column": "Group column",
       "kind": {
-        "kfold": "5-fold CV",
+        "kfold": "k-fold CV",
         "repeated_kfold": "Repeated k-fold",
         "group_kfold": "Group k-fold",
         "venetian": "Venetian blinds",
@@ -3903,23 +3911,24 @@
       "move_up": "Move up",
       "move_down": "Move down",
       "edit_tests": "Change the tests",
-      "add_test": "Add test",
-      "remove_inner": "Remove inner folds",
-      "nest_inner": "Add inner folds",
-      "last_test": "Validation needs one test.",
+      "add_test": "Add outer",
+      "remove_inner": "Remove inner",
+      "nest_inner": "Add inner",
+      "last_test": "Keep at least one test.",
       "remove_test": "Remove",
-      "plan_folds_data": "The number of folds depends on the data.",
+      "plan_folds_data": "Folds depend on data.",
       "plan_folds_one": "{{count, number}} fold will run.",
       "plan_folds_other": "{{count, number}} folds will run.",
-      "plan_test_column": "A column says which samples are the test set.",
-      "plan_test": "{{share, number}} % of the samples are held out as the test set.",
-      "plan_sketch": "Sketch. Your own samples appear here after a run.",
-      "test_set_chooses": "Test set cannot choose — add folds inside."
+      "plan_test_column": "Test set from column.",
+      "plan_test": "{{share, number}}% held out as test.",
+      "plan_sketch": "Preview — updates after run.",
+      "test_set_chooses": "Test set cannot tune — add inner folds."
     },
     "try_several": "Try several",
     "previewing": "Previewing",
     "try_no_validation": "Values are not chosen yet. Add Validation.",
-    "add_validation": "Add Validation"
+    "add_validation": "Add Validation",
+    "reset_all": "Reset settings"
   },
   "ports": {
     "figure": "Figure"

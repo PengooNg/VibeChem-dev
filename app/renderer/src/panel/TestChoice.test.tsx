@@ -50,43 +50,85 @@ describe("settings", () => {
     expect(onFoldsChange).toHaveBeenCalledWith({ ...FOLDS, scheme: "loo" });
   });
 
-  const share = () =>
-    screen.getByRole<HTMLInputElement>("textbox", { name: "Share of samples for the test" });
+  const shareLabel = /Share of samples for the test|Test share/;
+  const share = () => screen.getByRole<HTMLInputElement>("textbox", { name: shareLabel });
+  const readout = () => screen.getByRole<HTMLButtonElement>("button", { name: "25%" });
+  const openShare = () => {
+    fireEvent.click(readout());
+    return share();
+  };
 
-  it("takes an exact share that is typed, and marks one that is none", () => {
+  it("takes an exact share that is typed, snaps it to a whole percent, and marks one that is none", () => {
     const onChange = vi.fn();
     render(<TestSetSettings choice={TEST_SET} columns={[]} onChange={onChange} />);
-    const type = (text: string) => {
-      fireEvent.change(share(), { target: { value: text } });
-      fireEvent.blur(share());
-    };
-    type("33");
+    expect(screen.getByRole("button", { name: "25%" })).toBeTruthy();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    let field = openShare();
+    expect(document.activeElement).toBe(field);
+    fireEvent.change(field, { target: { value: "33" } });
+    fireEvent.blur(field);
     expect(onChange.mock.calls).toEqual([[{ ...TEST_SET, share: 0.33 }]]);
-    type("120");
+    expect(screen.queryByRole("textbox")).toBeNull();
+    field = openShare();
+    fireEvent.change(field, { target: { value: "33.6" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(onChange).toHaveBeenLastCalledWith({ ...TEST_SET, share: 0.34 });
+    field = openShare();
+    fireEvent.change(field, { target: { value: "120" } });
+    fireEvent.blur(field);
     expect(share().value).toBe("120");
     expect(screen.getByRole("alert").textContent).toContain("too high");
-    type("0");
+    fireEvent.change(share(), { target: { value: "0" } });
+    fireEvent.blur(share());
+    expect(share().value).toBe("0");
     expect(screen.getByRole("alert").textContent).toContain("too low");
-    expect(onChange).toHaveBeenCalledOnce();
-    type("7");
+    expect(onChange).toHaveBeenCalledTimes(2);
+    fireEvent.change(share(), { target: { value: "7" } });
+    fireEvent.blur(share());
     expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("textbox")).toBeNull();
     expect(onChange).toHaveBeenLastCalledWith({ ...TEST_SET, share: 0.07 });
+    field = openShare();
+    fireEvent.change(field, { target: { value: "40" } });
+    expect(fireEvent.keyDown(field, { key: "Escape" })).toBe(false);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(onChange).toHaveBeenCalledTimes(3);
   });
 
   it("changes the share once, when the slider is let go", () => {
     const onTestSetChange = vi.fn();
     render(<TestSetSettings choice={TEST_SET} columns={[]} onChange={onTestSetChange} />);
-    const slider = screen.getByRole<HTMLInputElement>("slider", {
-      name: "Share of samples for the test",
-    });
+    const slider = screen.getByRole<HTMLInputElement>("slider", { name: shareLabel });
     expect([slider.min, slider.max, slider.step]).toEqual(["5", "80", "1"]);
     fireEvent.change(slider, { target: { value: "30" } });
     fireEvent.change(slider, { target: { value: "35" } });
-    expect(share().value).toBe("35");
+    expect(screen.getByRole("button", { name: "35%" })).toBeTruthy();
     expect(onTestSetChange).not.toHaveBeenCalled();
     fireEvent.pointerUp(slider);
     fireEvent.blur(slider);
     expect(onTestSetChange.mock.calls).toEqual([[{ ...TEST_SET, share: 0.35 }]]);
+  });
+
+  it("steps the share with minus and plus by one percent, stopping at the slider ends", () => {
+    const onChange = vi.fn();
+    render(<TestSetSettings choice={TEST_SET} columns={[]} onChange={onChange} />);
+    const decrease = () => screen.getByRole<HTMLButtonElement>("button", { name: "Decrease" });
+    const increase = () => screen.getByRole<HTMLButtonElement>("button", { name: "Increase" });
+    expect([decrease().disabled, increase().disabled]).toEqual([false, false]);
+    fireEvent.click(increase());
+    expect(onChange).toHaveBeenLastCalledWith({ ...TEST_SET, share: 0.26 });
+    fireEvent.click(decrease());
+    expect(onChange).toHaveBeenLastCalledWith({ ...TEST_SET, share: 0.24 });
+    cleanup();
+    render(
+      <TestSetSettings choice={{ ...TEST_SET, share: 0.05 }} columns={[]} onChange={onChange} />,
+    );
+    expect(decrease().disabled).toBe(true);
+    cleanup();
+    render(
+      <TestSetSettings choice={{ ...TEST_SET, share: 0.8 }} columns={[]} onChange={onChange} />,
+    );
+    expect(increase().disabled).toBe(true);
   });
 
   it("asks which column names the groups, beside the share", () => {

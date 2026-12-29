@@ -294,6 +294,51 @@ def test_bad_roles_are_request_errors(
     assert [e["location"] for e in body["params"]["errors"]] == [location]
 
 
+def test_non_numeric_feature_headers_commit_with_an_index_axis(
+    project: Project, tmp_path: Path
+) -> None:
+    path = tmp_path / "features.csv"
+    path.write_text(
+        "sample,octane,Peak1,Peak2,Peak3\n"
+        "s1,1.0,0.1,0.2,0.3\n"
+        "s2,2.0,0.4,0.5,0.6\n",
+        encoding="utf-8",
+    )
+    inspected = project.inspect(path).json()
+    response = project.commit(
+        inspected["import_id"],
+        {
+            "sample_id": "sample",
+            "group_id": None,
+            "y": ["octane"],
+            "class_label": None,
+            "metadata": [],
+            "spectral_columns": {"from": "Peak1", "to": "Peak3"},
+            "axis_unit": "nm",
+            "signal_unit": "absorbance",
+        },
+    )
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["axis"] == {"unit": "index", "min": 1.0, "max": 3.0, "step": 1.0}
+    loaded = load_dataset(project.folder, body["dataset_id"])
+    assert loaded.axis.unit == "index"
+    np.testing.assert_array_equal(loaded.axis.values, [1.0, 2.0, 3.0])
+
+
+def test_out_of_order_numeric_feature_headers_are_still_refused(
+    project: Project, tmp_path: Path
+) -> None:
+    path = tmp_path / "unordered.csv"
+    path.write_text(
+        "sample,900,1300,1100,1400\ns1,1,2,3,4\ns2,5,6,7,8\n",
+        encoding="utf-8",
+    )
+    body = check_error(project.inspect(path), 422, "IMPORT_FILE_INVALID")
+    assert body["params"]["reason"] == "axis"
+    assert body["params"]["column"] == "1100"
+
+
 def test_repeated_sample_ids_are_refused(project: Project, tmp_path: Path) -> None:
     lines = CSV.read_text(encoding="utf-8").splitlines()
     lines[2] = "1" + lines[2][lines[2].index(",") :]

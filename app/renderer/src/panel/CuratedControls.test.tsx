@@ -123,14 +123,22 @@ describe("NumberRow", () => {
   }
   const slider = () => screen.getByRole<HTMLInputElement>("slider");
   const field = () => screen.getByRole<HTMLInputElement>("textbox");
+  const readout = () => screen.getByTitle("Click to type a value");
+  const openField = () => {
+    fireEvent.click(readout());
+    return field();
+  };
+  const decrease = () => screen.getByRole<HTMLButtonElement>("button", { name: "Decrease" });
+  const increase = () => screen.getByRole<HTMLButtonElement>("button", { name: "Increase" });
 
-  it("previews every value while dragging and commits once on release", () => {
+  it("previews every value while dragging, shows it in the readout, and commits once on release", () => {
     render(<Host />);
+    expect(screen.queryByRole("textbox")).toBeNull();
     fireEvent.pointerDown(slider());
     fireEvent.change(slider(), { target: { value: "21" } });
     fireEvent.change(slider(), { target: { value: "31" } });
     expect(onPreview.mock.calls).toEqual([[21], [31]]);
-    expect(field().value).toBe("31");
+    expect(readout().textContent).toBe("31");
     expect(onCommit).not.toHaveBeenCalled();
     fireEvent.pointerUp(slider());
     fireEvent.blur(slider());
@@ -144,44 +152,50 @@ describe("NumberRow", () => {
     expect(onCommit.mock.calls).toEqual([[17]]);
   });
 
-  it("keeps a typed number as it is, on Enter or blur, also one the setting refuses", () => {
+  it("opens the value to type, snaps it on Enter or blur, and returns to the readout", () => {
     render(<Host />);
-    fireEvent.change(field(), { target: { value: "20" } });
+    const input = openField();
+    expect(document.activeElement).toBe(input);
+    fireEvent.change(input, { target: { value: "20" } });
     expect(onCommit).not.toHaveBeenCalled();
-    fireEvent.keyDown(field(), { key: "Enter" });
-    fireEvent.blur(field());
-    expect(onCommit.mock.calls).toEqual([[20]]);
-    expect(field().value).toBe("20");
-    fireEvent.change(field(), { target: { value: "999" } });
-    fireEvent.blur(field());
-    expect(onCommit).toHaveBeenLastCalledWith(999);
-    expect(field().value).toBe("999");
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onCommit.mock.calls).toEqual([[21]]);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(readout().textContent).toBe("21");
+    const again = openField();
+    fireEvent.change(again, { target: { value: "999" } });
+    fireEvent.blur(again);
+    expect(onCommit).toHaveBeenLastCalledWith(101);
+    expect(screen.queryByRole("textbox")).toBeNull();
     expect(slider().value).toBe("99"); // the end of the usual values
   });
 
-  it("keeps text that is not a number, and drops it on Esc without closing the panel", () => {
+  it("keeps text that is not a number, and cancels the edit on Esc without closing the panel", () => {
     render(<Host />);
-    fireEvent.change(field(), { target: { value: "abc" } });
-    fireEvent.blur(field());
+    const input = openField();
+    fireEvent.change(input, { target: { value: "abc" } });
+    fireEvent.blur(input);
     expect(field().value).toBe("abc");
     expect(field().getAttribute("aria-invalid")).toBe("true");
     expect(onCommit).not.toHaveBeenCalled();
     expect(fireEvent.keyDown(field(), { key: "Escape" })).toBe(false); // default prevented
-    expect(field().value).toBe("15");
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(readout().textContent).toBe("15");
   });
 
   it("names both controls after the setting and shows the ends of the slider", () => {
     render(<Host param={{ ...windowParam, max: null }} />);
-    expect(slider().labels?.length ?? 0).toBe(0);
-    expect(slider().getAttribute("aria-labelledby")).toBe(field().getAttribute("aria-labelledby"));
+    const label = document.querySelector("[data-param-id] label");
+    expect(slider().getAttribute("aria-labelledby")).toBe(label?.id);
     expect(slider().nextSibling?.textContent).toBe("599");
   });
 
   it("slides over the usual values without an upper bound, but takes a typed one beyond", () => {
     render(<Host param={{ ...windowParam, max: null }} />);
     expect([slider().min, slider().max, slider().step]).toEqual(["5", "99", "2"]);
-    fireEvent.change(field(), { target: { value: "151" } });
-    fireEvent.blur(field());
+    const input = openField();
+    fireEvent.change(input, { target: { value: "151" } });
+    fireEvent.blur(input);
     expect(onCommit).toHaveBeenLastCalledWith(151);
     expect(slider().value).toBe("99");
   });
@@ -190,17 +204,41 @@ describe("NumberRow", () => {
     const lam: NumberParam = { ...base("lam"), type: "float", default: 1e6, min: 1e-8 };
     render(<Host param={lam} value={1e6} />);
     expect([slider().min, slider().max, slider().value]).toEqual(["0", "9", "6"]);
-    expect(field().value).toBe("1e6");
+    expect(readout().textContent).toBe("1e6");
     fireEvent.change(slider(), { target: { value: "9" } });
     expect(onPreview).toHaveBeenLastCalledWith(1e9);
-    expect(field().value).toBe("1e9");
+    expect(readout().textContent).toBe("1e9");
     fireEvent.change(slider(), { target: { value: "4.1" } });
     expect(onPreview).toHaveBeenLastCalledWith(13000);
+  });
+
+  it("steps a linear slider with the minus and plus buttons, stopping at the ends", () => {
+    render(<Host />);
+    expect([decrease().disabled, increase().disabled]).toEqual([false, false]);
+    fireEvent.click(increase());
+    expect(onCommit).toHaveBeenLastCalledWith(17);
+    fireEvent.click(decrease());
+    expect(onCommit).toHaveBeenLastCalledWith(15);
+    cleanup();
+    render(<Host value={5} />);
+    expect(decrease().disabled).toBe(true);
+    cleanup();
+    render(<Host value={99} />);
+    expect(increase().disabled).toBe(true);
+  });
+
+  it("steps a logarithmic slider by one track step", () => {
+    const lam: NumberParam = { ...base("lam"), type: "float", default: 1e6, min: 1e-8 };
+    render(<Host param={lam} value={1e6} />);
+    fireEvent.click(increase());
+    expect(onCommit).toHaveBeenLastCalledWith(1_300_000);
   });
 
   it("has only the number field when no range is known, and shows the unit", () => {
     render(<Host param={{ ...windowParam, param_id: "offset", max: null, unit: "cm-1" }} />);
     expect(screen.queryByRole("slider")).toBeNull();
+    expect(screen.getAllByRole("textbox")).toHaveLength(1);
+    expect(screen.queryByTitle("Click to type a value")).toBeNull();
     expect(screen.getByText("cm⁻¹")).toBeTruthy();
   });
 
@@ -221,22 +259,46 @@ describe("NumberRow", () => {
     };
     const facts = { unit: "cm-1", axis: [400, 4000], step: 4 } as const;
     render(<Host param={width} value={4} facts={facts} />);
-    expect(screen.getByText("cm⁻¹")).toBeTruthy();
+    expect(readout().textContent).toContain("cm⁻¹");
     expect(screen.getByRole("status").textContent).toContain("4 cm⁻¹ apart");
     expect([slider().min, slider().max, slider().step]).toEqual(["5", "100", "5"]);
   });
 
-  it("draws other random numbers for a seed, without a slider", () => {
+  it("draws a seed from 0 to 100 without a slider, and still accepts a higher typed seed", () => {
     const seed: NumberParam = { ...base("seed", "split.random"), type: "int", default: 0, min: 0 };
-    render(<Host param={seed} value={0} />);
+    function SeedHost() {
+      const [value, setValue] = useState<unknown>(0);
+      return (
+        <NumberRow
+          nodeId={null}
+          param={seed}
+          value={value}
+          onReset={vi.fn()}
+          onCommit={(next) => {
+            onCommit(next);
+            setValue(next);
+          }}
+        />
+      );
+    }
+    render(<SeedHost />);
     expect(screen.queryByRole("slider")).toBeNull();
+    expect(screen.getAllByRole("textbox")).toHaveLength(1);
     vi.spyOn(crypto, "getRandomValues").mockReturnValue(new Uint32Array([4_000_123]) as never);
     fireEvent.click(screen.getByRole("button", { name: "New random numbers" }));
-    expect(onCommit.mock.calls).toEqual([[123]]);
+    expect(onCommit.mock.calls).toEqual([[18]]);
+    vi.spyOn(crypto, "getRandomValues").mockReturnValue(new Uint32Array([100]) as never);
+    fireEvent.click(screen.getByRole("button", { name: "New random numbers" }));
+    expect(onCommit).toHaveBeenLastCalledWith(100);
+    fireEvent.change(field(), { target: { value: "2026" } });
+    fireEvent.keyDown(field(), { key: "Enter" });
+    expect(onCommit).toHaveBeenLastCalledWith(2026);
+    expect(field().value).toBe("2026");
   });
 
   it("drops what was typed when the value changes from outside", () => {
     const { rerender } = render(<Host value={15} />);
+    openField();
     fireEvent.change(field(), { target: { value: "ab" } });
     rerender(<Host value={9} />);
     expect(field().value).toBe("9");
@@ -312,7 +374,7 @@ describe("SegmentedControl", () => {
 });
 
 describe("CuratedField", () => {
-  it("names the control, says what is wrong once, and resets", () => {
+  it("names the control, says what is wrong once, and has no per-field reset", () => {
     const onReset = vi.fn();
     render(
       <CuratedField
@@ -340,14 +402,14 @@ describe("CuratedField", () => {
     expect(screen.getAllByRole("alert").map((e) => e.textContent)).toEqual([
       "Enter an odd number, for example 11.",
     ]);
-    const name = screen.getByRole("textbox").getAttribute("aria-labelledby") ?? "";
-    const label = document.getElementById(name)?.textContent ?? "";
-    expect(label).not.toBe("");
-    fireEvent.click(screen.getByRole("button", { name: `Reset ${label} to default` }));
-    expect(onReset).toHaveBeenCalledOnce();
+    const slider = screen.getByRole("slider");
+    const name = slider.getAttribute("aria-labelledby") ?? "";
+    expect(document.getElementById(name)?.textContent).not.toBe("");
+    expect(screen.queryByRole("button", { name: /Reset/ })).toBeNull();
+    expect(onReset).not.toHaveBeenCalled();
   });
 
-  it("opens the help of a setting with a button: what it does, its default, bounds and rules", () => {
+  it("opens the help beside the label, in a popover with what it does, its default, bounds and rules", () => {
     const show = (value: number) => (
       <CuratedField
         nodeId={null}
@@ -365,11 +427,15 @@ describe("CuratedField", () => {
     render(show(15));
     const help = screen.getByRole("button", { name: "About Smoothing window" });
     expect(help.getAttribute("aria-expanded")).toBe("false");
+    expect(help.previousElementSibling?.tagName).toBe("LABEL");
+    expect(help.querySelector("svg")?.getAttribute("width")).toBe("14");
     expect(screen.queryByText(/remove more noise/)).toBeNull();
     fireEvent.click(help);
     expect(help.getAttribute("aria-expanded")).toBe("true");
     const body = document.getElementById(help.getAttribute("aria-controls") ?? "");
     expect(body?.textContent).toMatch(/remove more noise/);
+    expect(body?.closest("[data-param-id]")).toBeNull();
+    expect(body?.className).toContain("z-(--z-popover)");
     const facts = [...(body?.querySelectorAll("[data-fact]") ?? [])].map((f) => f.textContent);
     expect(facts).toEqual([
       "Default:15\u2009points",
@@ -377,8 +443,6 @@ describe("CuratedField", () => {
       "Unit:points",
       "Rule:Odd numbers only.",
     ]);
-    // Nothing to reset: the hidden button is out of reach, too.
-    const reset = screen.getByRole<HTMLButtonElement>("button", { name: /^Reset/, hidden: true });
-    expect(reset.disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: /Reset/ })).toBeNull();
   });
 });

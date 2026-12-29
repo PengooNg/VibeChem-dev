@@ -229,7 +229,7 @@ function StartData({ projectId, onImport, onExampleData, importError }: StartScr
         </p>
       )}
       <div className="flex flex-wrap gap-2">
-        <Button variant="primary" onClick={onImport}>
+        <Button variant="data" onClick={onImport}>
           <FileUp aria-hidden size={16} />
           {t("import.button")}
         </Button>

@@ -108,6 +108,10 @@ const DETAILS: Readonly<Record<string, BlockDetail>> = {
   "validate.group_kfold": detail("validate.group_kfold", [
     of("validate.group_kfold", "group_column", { type: "string", default: "" }),
   ]),
+  "validate.kfold": detail("validate.kfold", [
+    of("validate.kfold", "k", { type: "int", default: 5, min: 2, max: 20 }),
+    of("validate.kfold", "seed", { type: "int", default: 0, min: 0 }),
+  ]),
   "validate.cv": detail("validate.cv", []),
   "validate.validation": detail("validate.validation", []),
   "data.transform_columns": detail("data.transform_columns", [
@@ -439,6 +443,29 @@ describe("BlockPanel", () => {
     expect(panel()).toBeNull();
   });
 
+  it("has one Reset settings button that resets every changed setting in one undo step", async () => {
+    usePipeline.getState().setParam("nd_sg", "window", 21);
+    usePipeline.getState().setParam("nd_sg", "edge", 11);
+    usePipeline.temporal.getState().clear();
+    await show("nd_sg");
+    const resets = screen.getAllByRole("button", { name: "Reset settings" });
+    expect(resets).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /^Reset .* default/ })).toBeNull();
+    const reset = resets[0] as HTMLButtonElement;
+    expect(reset.disabled).toBe(false);
+    fireEvent.click(reset);
+    expect(stored("nd_sg")).toEqual({});
+    expect(usePipeline.temporal.getState().pastStates).toHaveLength(1);
+    usePipeline.temporal.getState().undo();
+    expect(stored("nd_sg")).toEqual({ window: 21, edge: 11 });
+  });
+
+  it("disables Reset settings when every setting is at its default", async () => {
+    await show("nd_pls");
+    const reset = screen.getByRole<HTMLButtonElement>("button", { name: "Reset settings" });
+    expect(reset.disabled).toBe(true);
+  });
+
   it("goes between the settings and the result in one step in a small window", async () => {
     const button = (name: string) => screen.queryByRole("button", { name });
     await show("nd_pls");
@@ -513,11 +540,12 @@ describe("BlockPanel", () => {
     taken.preventDefault();
     fireEvent(document.body, taken);
     fireEvent.keyDown(document.body, { key: "Escape", isComposing: true });
+    fireEvent.click(screen.getByTitle("Click to type a value"));
     const field = screen.getByRole("textbox");
     fireEvent.change(field, { target: { value: "2" } });
     fireEvent.keyDown(field, { key: "Escape" });
     expect(panel()).not.toBeNull();
-    fireEvent.keyDown(field, { key: "Escape" });
+    fireEvent.keyDown(panel() as HTMLElement, { key: "Escape" });
     expect(panel()).toBeNull();
   });
 
@@ -750,11 +778,33 @@ describe("a Validation block", () => {
     const own = { group_by: "classes", select_by: "fraction", test_fraction: 0.25 };
     usePipeline.getState().setTests("nd_val", [{ id: "t1", type: "test_set", params: split(own) }]);
     await show("nd_val");
-    const share = screen.getByRole("textbox", { name: "Share of samples for the test" });
+    fireEvent.click(screen.getByRole("button", { name: "25%" }));
+    const share = screen.getByRole<HTMLInputElement>("textbox");
     fireEvent.change(share, { target: { value: "30" } });
     fireEvent.blur(share);
     const [test] = usePipeline.getState().nodes.find((n) => n.id === "nd_val")?.data.tests ?? [];
     expect(test?.["params"]).toEqual(split({ ...own, test_fraction: 0.3 }));
+  });
+
+  it("resets the edited test's changed settings in the same undo step", async () => {
+    validation();
+    usePipeline
+      .getState()
+      .setTests("nd_val", [{ id: "t1", type: "kfold", params: { k: 8, seed: 12 } }]);
+    usePipeline.temporal.getState().clear();
+    await show("nd_val");
+    await tick(10);
+    const reset = screen.getByRole<HTMLButtonElement>("button", { name: "Reset settings" });
+    expect(reset.disabled).toBe(false);
+    fireEvent.click(reset);
+    const tests = () =>
+      (usePipeline.getState().nodes.find((n) => n.id === "nd_val")?.data.tests ?? []) as {
+        params?: object;
+      }[];
+    expect(tests()[0]?.params).toEqual({});
+    expect(usePipeline.temporal.getState().pastStates).toHaveLength(1);
+    usePipeline.temporal.getState().undo();
+    expect(tests()[0]?.params).toEqual({ k: 8, seed: 12 });
   });
 
   it("says how much there is to calculate, as a model does", async () => {

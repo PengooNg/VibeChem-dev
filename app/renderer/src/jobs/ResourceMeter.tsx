@@ -62,7 +62,7 @@ export function ResourceMeter() {
             title={
               warn ? `${t("meter.group_label")}: ${t("meter.high_suffix")}` : t("meter.group_label")
             }
-            className={`hover:bg-surface-2 focus-visible:outline-focus h-8 cursor-pointer space-x-2 rounded-md border px-2 text-xs whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 ${
+            className={`hover:bg-foreground/[0.08] focus-visible:outline-focus h-8 cursor-pointer space-x-2 rounded-md border px-2 text-xs whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 ${
               warn ? "border-state-warning" : "border-transparent"
             }`}
           >

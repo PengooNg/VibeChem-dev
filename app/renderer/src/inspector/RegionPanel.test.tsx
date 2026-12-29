@@ -81,7 +81,8 @@ afterEach(cleanup);
 describe("RegionPanel", () => {
   it("edits a promoted parameter on the inner block", async () => {
     wrap(<RegionPanel region={{ kind: "group", id: "grp_3" }} />);
-    const field = await screen.findByRole("textbox", { name: "Smoothing window" });
+    fireEvent.click(await screen.findByTitle("Click to type a value"));
+    const field = screen.getByRole("textbox", { name: "Smoothing window" });
     fireEvent.change(field, { target: { value: "15" } });
     fireEvent.blur(field);
     await waitFor(() =>

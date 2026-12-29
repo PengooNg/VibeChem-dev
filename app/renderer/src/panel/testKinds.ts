@@ -7,7 +7,7 @@ import type { AddItem } from "@/canvas/stage7/AddMenu";
 import { flatTests, freshTestId, type ValidationTest, withInnerFolds } from "@/state/pipeline";
 
 const TEST_KINDS: readonly { type: string; name: string; params?: ValidationTest["params"] }[] = [
-  { type: "kfold", name: "5-fold CV", params: { k: 5 } },
+  { type: "kfold", name: "k-fold CV", params: { k: 5 } },
   { type: "repeated_kfold", name: "Repeated k-fold" },
   { type: "group_kfold", name: "Group k-fold" },
   { type: "venetian", name: "Venetian blinds" },

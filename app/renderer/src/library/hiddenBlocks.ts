@@ -31,7 +31,7 @@ export const HIDDEN_BLOCKS: ReadonlySet<string> = new Set([...OLD_SCALING, ...SI
  * `TEST_BLOCKS`.
  */
 export const TEST_ENTRIES = [
-  ["kfold", "5-fold CV"],
+  ["kfold", "k-fold CV"],
   ["repeated_kfold", "Repeated k-fold"],
   ["group_kfold", "Group k-fold"],
   ["loo", "Leave-one-out"],

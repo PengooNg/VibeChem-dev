@@ -10,7 +10,8 @@ import { cn } from "./utils";
 const VARIANT = {
   primary:
     "bg-primary text-primary-foreground min-w-10 justify-center hover:opacity-90 disabled:hover:opacity-45",
-  outline: "hover:bg-surface-2 border",
+  data: "bg-(--block-data) text-primary-foreground min-w-10 justify-center hover:opacity-90 disabled:hover:opacity-45",
+  outline: "hover:bg-foreground/[0.08] border",
 } as const;
 
 export interface ButtonProps extends ComponentProps<"button"> {

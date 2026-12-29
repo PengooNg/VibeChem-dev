@@ -313,7 +313,7 @@ export function MenuBar() {
                 else return;
                 event.preventDefault();
               }}
-              className="hover:bg-surface-2 data-[state=open]:bg-surface-2 focus-visible:outline-focus h-8 cursor-pointer rounded-md px-2.5 text-[13px] whitespace-nowrap focus-visible:outline-2 focus-visible:-outline-offset-2"
+              className="hover:bg-foreground/[0.08] data-[state=open]:bg-foreground/[0.08] focus-visible:outline-focus h-8 cursor-pointer rounded-md px-2.5 text-[13px] whitespace-nowrap focus-visible:outline-2 focus-visible:-outline-offset-2"
             >
               <MenuName label={label} letter={letter} at={at} marked={marked} />
             </DropdownMenu.Trigger>

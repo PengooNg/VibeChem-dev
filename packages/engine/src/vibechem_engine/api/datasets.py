@@ -478,6 +478,15 @@ def _infinite(role: str, columns: list[str], values: NDArray[np.float64]) -> Api
     )
 
 
+def _spectral_axis(columns: list[str], unit: AxisUnit) -> Axis:
+    """The range's axis from numeric headers, else 1..n when the headers are names."""
+    try:
+        values = [float(c) for c in columns]
+    except ValueError:
+        return Axis(np.arange(1, len(columns) + 1, dtype=float), "index")
+    return Axis(values, unit)
+
+
 def _dataset(
     table: TableImport, roles: Roles, dataset_id: str
 ) -> tuple[SpectralDataset, dict[str, Range], list[dict[str, Any]]]:
@@ -502,7 +511,7 @@ def _dataset(
 
     n = table.n_rows
     try:
-        axes = [Axis([float(c) for c in columns], roles.axis_unit) for columns in spectral]
+        axes = [_spectral_axis(columns, roles.axis_unit) for columns in spectral]
         data = SpectralDataset(
             matrices[0],
             axes[0],

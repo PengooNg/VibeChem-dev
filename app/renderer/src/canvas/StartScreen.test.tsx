@@ -138,7 +138,10 @@ describe("StartScreen without a project", () => {
     fireEvent.click(screen.getByRole("button", { name: "New project" }));
     fireEvent.click(screen.getByRole("button", { name: "Open project" }));
     expect(dispatch.mock.calls).toEqual([["file.new_project"], ["file.open_project"]]);
-    fireEvent.click(screen.getByRole("button", { name: "Import data" }));
+    const importButton = screen.getByRole("button", { name: "Import data" });
+    expect(importButton.classList).toContain("bg-(--block-data)");
+    expect(importButton.classList).not.toContain("bg-primary");
+    fireEvent.click(importButton);
     expect(onImport).toHaveBeenCalledOnce();
     for (const button of examples()) fireEvent.click(button);
     expect(onExampleData.mock.calls).toEqual([

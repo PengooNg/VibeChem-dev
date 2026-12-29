@@ -106,6 +106,10 @@ const BLOCKS = vi.hoisted(() => {
 }) as unknown as BlockSummary[];
 
 vi.mock("@/library/useBlocks", () => ({ useBlocks: () => ({ data: BLOCKS }) }));
+const DATASETS = vi.hoisted(() => [
+  { dataset_id: "ds_1", name: "Gasoline NIR", n_samples: 60, n_variables: 401 },
+]);
+vi.mock("@/drawer/useDatasets", () => ({ useDatasets: () => ({ data: DATASETS }) }));
 vi.mock("./usePortTypes", () => ({ usePortTypes: () => ({ data: { compatibility: [] } }) }));
 const details = vi.hoisted(() => vi.fn<(blockId: string | null) => object | undefined>());
 vi.mock("@/inspector/useBlockDetail", () => ({
@@ -471,6 +475,29 @@ describe("LibraryNode states", () => {
     expect(look("snv")[2]).toBe("0.68");
   });
 
+  it("shows the dataset name and size on a dataset block, unless the block was renamed", () => {
+    show("data");
+    expect(screen.getByText("Gasoline NIR")).toBeDefined();
+    expect(screen.getByTestId("block-widget").title).toContain("Dataset");
+    expect(screen.queryByTestId("node-summary")).toBeNull();
+    cleanup();
+
+    xyflow.scale = 1.2;
+    show("data");
+    expect(screen.getByText("Gasoline NIR")).toBeDefined();
+    expect(screen.getByTestId("node-summary").textContent).toBe("60 × 401");
+    cleanup();
+
+    usePipeline.setState({
+      nodes: CHAIN.map((n) =>
+        n.id === "data" ? { ...n, data: { ...n.data, label: "Honey" } } : n,
+      ),
+    });
+    show("data");
+    expect(screen.getByText("Honey")).toBeDefined();
+    expect(screen.queryByText("Gasoline NIR")).toBeNull();
+  });
+
   it("treats the template placeholder 'dataset' as locked data (S1)", () => {
     usePipeline.setState({
       nodes: CHAIN.map((n) =>
@@ -726,7 +753,7 @@ describe("the + of a block", () => {
     usePipeline.setState({ nodes: [node("val", "validate.validation")], edges: [] });
     render(<Shown id="val" />);
     const kinds = [
-      "5-fold CV",
+      "k-fold CV",
       "Repeated k-fold",
       "Group k-fold",
       "Venetian blinds",

@@ -79,7 +79,7 @@ describe("LearnPanel", () => {
       ],
       refPattern: /de Jong, S\. \(1993\)/i,
       minFormulas: 3,
-      animated: false,
+      animated: true,
     },
   ])(
     "renders the reading order with folded formula and references and no empty slots for $blockId",

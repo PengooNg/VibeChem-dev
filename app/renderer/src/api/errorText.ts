@@ -252,6 +252,30 @@ const IMPORT_DETAILS: readonly (readonly [RegExp, string])[] = [
   [/^Cannot read (?<file>.+): [^:]*$/, "unreadable"],
 ];
 
+/** Specific role refusals, by the wording of the engine's detail. */
+const ROLE_DETAILS: readonly (readonly [RegExp, string, string])[] = [
+  [
+    /sample_ids must be unique/,
+    "roles_duplicate_ids",
+    "Some sample IDs appear more than once. Fix the duplicate IDs or choose a different Sample ID column.",
+  ],
+  [
+    /strictly monotonic/,
+    "roles_axis_order",
+    "Variable axis values must strictly increase or decrease without duplicates. Check the column order or headers.",
+  ],
+  [
+    /more than one role/,
+    "roles_overlap",
+    "A column has been assigned more than one role. Give each column a single role.",
+  ],
+  [
+    /could not convert string to float/,
+    "roles_non_numeric_axis",
+    "Variable column headers could not be read as numeric axis values.",
+  ],
+];
+
 /** Why reading files with these roles or settings was refused; `null` when the field has no text. */
 export function importRefusalText(field: string, detail: string, t: TFunction): string | null {
   if (["body", "paths", "options"].includes(field)) {
@@ -261,6 +285,13 @@ export function importRefusalText(field: string, detail: string, t: TFunction): 
       const { file = "", ids = "" } = match.groups ?? {};
       const values = { file: file.replace(/^.*[\\/]/, "").replaceAll("'", ""), ids };
       return t(`errors.import.refused.${key}`, values);
+    }
+  }
+  if (field === "roles") {
+    for (const [wording, key, defaultValue] of ROLE_DETAILS) {
+      if (wording.test(detail)) {
+        return t(`errors.import.refused.${key}`, { defaultValue });
+      }
     }
   }
   const text = t(`errors.import.refused.${field}`, { defaultValue: "" });

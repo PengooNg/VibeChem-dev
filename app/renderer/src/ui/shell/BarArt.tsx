@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/ui/shell/BarArt.tsx — the light behind the menu bar and the ribbon (UI_GUIDE.md §5;
-// Quan, 2026-12-25): a white beam runs under the menus to a glass prism above CPU and RAM, and leaves
-// it as a slow rainbow. Decoration only: it lies behind everything and takes no pointer events. The
-// moving part and its speed are in `index.css` (`.prism-ray`), which also stops it for reduced motion.
+// Quan, 2026-12-25): a white beam runs in the upper menu-bar band to a glass prism clear of the CPU
+// and RAM row, and leaves it as a slow rainbow. Decoration only: it lies behind everything and takes
+// no pointer events. The moving part and its speed are in `index.css` (`.prism-ray`), which also
+// stops it for reduced motion.
 import type { CSSProperties } from "react";
 
 /** Direction of each colour behind the prism, degrees: red bends least, violet most, and still passes

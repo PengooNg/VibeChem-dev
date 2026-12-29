@@ -64,7 +64,7 @@ function ThemeButton() {
         const box = event.currentTarget.getBoundingClientRect();
         toggleTheme({ x: box.left + box.width / 2, y: box.top + box.height / 2 });
       }}
-      className="text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:outline-focus inline-flex size-8 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
+      className="text-muted-foreground hover:text-foreground hover:bg-foreground/[0.08] focus-visible:outline-focus inline-flex size-8 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
     >
       <Icon aria-hidden size={16} />
     </button>
@@ -211,6 +211,7 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
   const noImport = importBlocked ? t("execution.refuse.no_project") : null;
   const noPipeline = meta === null ? t("execution.refuse.no_project") : noProject;
   const hasData = nodes.some(isFilledDataset);
+  const importVariant = nodes.length > 0 && !hasData ? "data" : "outline";
   const noBlocks = noPipeline ?? (nodes.length === 0 ? t("execution.refuse.empty_pipeline") : null);
 
   return (
@@ -229,7 +230,7 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
             <SplitButton
               ref={importButton}
               // The start screen has the filled button while the canvas is empty.
-              variant={nodes.length > 0 && !hasData ? "primary" : "outline"}
+              variant={importVariant}
               title={importBlocked ? t("import.button_disabled") : undefined}
               disabled={importBlocked || read.isPending}
               onClick={importData}
@@ -294,7 +295,11 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
                 })),
               ]}
             >
-              <FileUp aria-hidden size={16} />
+              <FileUp
+                aria-hidden
+                size={16}
+                className={importVariant === "outline" ? "text-(--block-data)" : undefined}
+              />
               {t("import.button")}
             </SplitButton>
             <SplitButton

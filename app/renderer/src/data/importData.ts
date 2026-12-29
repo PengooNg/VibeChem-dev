@@ -187,6 +187,49 @@ function otherRole(preview: Preview, index: number): ColumnRole {
 export const rangeName = (from: string, to: string): string =>
   `${axisLabel(from)}–${axisLabel(to)}`;
 
+/**
+ * The column index in `[lo, hi]` nearest a typed value: numeric headers snap to the closest
+ * number, non-numeric headers match case-insensitively; `null` when nothing fits.
+ */
+export function snapRangeIndex(
+  columns: readonly (Pick<Column, "name"> | string)[],
+  lo: number,
+  hi: number,
+  inputText: string,
+): number | null {
+  if (lo < 0 || hi < lo) return null;
+  const text = inputText.trim();
+  if (text === "") return null;
+  const nameAt = (index: number): string => {
+    const column = columns[index];
+    return typeof column === "string" ? column : (column?.name ?? "");
+  };
+  const numeric: { index: number; value: number }[] = [];
+  for (let i = lo; i <= hi && i < columns.length; i += 1) {
+    const name = nameAt(i);
+    const value = Number(name);
+    if (name.trim() !== "" && Number.isFinite(value)) numeric.push({ index: i, value });
+  }
+  const typed = Number(text);
+  if (numeric.length > 0 && Number.isFinite(typed)) {
+    let best = -1;
+    let distance = Infinity;
+    for (const { index, value } of numeric) {
+      const gap = Math.abs(value - typed);
+      if (gap < distance) {
+        best = index;
+        distance = gap;
+      }
+    }
+    if (best >= 0) return best;
+  }
+  const wanted = text.toLowerCase();
+  for (let i = lo; i <= hi && i < columns.length; i += 1) {
+    if (nameAt(i).trim().toLowerCase() === wanted) return i;
+  }
+  return null;
+}
+
 /** Names of ranges the user did not name: `900–1700`, with a number when two would be the same. */
 function nameRanges(columns: readonly Column[], ranges: readonly Range[]): Range[] {
   const taken = new Set(ranges.filter((r) => r.named).map((r) => r.name.trim()));

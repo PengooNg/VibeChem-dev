@@ -257,7 +257,7 @@ describe("App", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Permutation" }));
     const tests = () => usePipeline.getState().nodes.map((n) => n.data.tests);
     expect(tests()).toEqual([[{ id: "t1", type: "permutation" }]]);
-    fireEvent.click(screen.getByRole("button", { name: "5-fold CV" }));
+    fireEvent.click(screen.getByRole("button", { name: "k-fold CV" }));
     expect(tests()).toEqual([
       [
         { id: "t1", type: "permutation" },

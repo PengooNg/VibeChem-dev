@@ -71,7 +71,8 @@ it("marks the changed block and those after it, not those before it", async () =
   act(() => {
     usePanel.getState().openPanel("nd_pls");
   });
-  const field = await screen.findByRole("textbox");
+  fireEvent.click(await screen.findByTitle("Click to type a value"));
+  const field = screen.getByRole("textbox");
   fireEvent.change(field, { target: { value: "7" } });
   fireEvent.blur(field);
   expect(usePipeline.getState().nodes[1]?.data.params).toEqual({ n_components: 7 });

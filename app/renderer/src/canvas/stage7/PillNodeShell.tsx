@@ -241,7 +241,7 @@ function PillRow(props: {
         <Knob
           label={t("canvas.pill.add_inner", {
             name: pill.label,
-            defaultValue: "Add inner folds to {{name}}",
+            defaultValue: "Add inner: {{name}}",
           })}
           onClick={props.onAddInner}
           className="-right-2 group-hover/pill:scale-100 group-hover/pill:opacity-100"

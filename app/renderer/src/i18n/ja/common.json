@@ -96,7 +96,7 @@
       "choose_dataset": "データセットを読み込むか選択してください"
     },
     "pill": {
-      "add_inner": "{{name}} に内側のフォールドを追加",
+      "add_inner": "内側を追加: {{name}}",
       "card_one": "{{name}}、{{count}} 項目",
       "card_other": "{{name}}、{{count}} 項目",
       "more_one": "ほか {{count}} 件",
@@ -2589,7 +2589,11 @@
         "roles": "選んだ役割がこのファイルに合いません。サンプル ID の重複、波長の順序の乱れ、役割が 2 つある列がないか確認してください。",
         "paths": "ファイルを開けません。ほかのプログラムで開いているか、移動または削除された可能性があります。そのプログラムで閉じるか、ファイルを選び直してください。",
         "body": "この設定ではファイルを読み込めません。読み込み方の設定を変えて、もう一度お試しください。",
-        "ranges": "このファイルに合わないスペクトル範囲があります。各範囲に数値の列を 2 つ、左の列を先に選んでください。"
+        "ranges": "このファイルに合わないスペクトル範囲があります。各範囲に数値の列を 2 つ、左の列を先に選んでください。",
+        "roles_duplicate_ids": "重複したサンプルIDがあります。IDを修正するか別のサンプルID列を選んでください。",
+        "roles_axis_order": "変数の軸値は重複なく単調増加または単調減少である必要があります。列の順序や見出しを確認してください。",
+        "roles_overlap": "1つの列に複数の役割が割り当てられています。列ごとに1つの役割を設定してください。",
+        "roles_non_numeric_axis": "変数列の見出しを数値の軸値として読み取れませんでした。"
       }
     },
     "dataset": {
@@ -2660,14 +2664,16 @@
       "all_of": "中のブロックをすべて、必ずこの順序で使います。"
     },
     "test": {
-      "kfold": "5 分割交差検証",
+      "kfold": "k分割交差検証",
       "repeated_kfold": "反復 k 分割",
       "group_kfold": "グループ k 分割",
       "loo": "一個抜き",
       "monte_carlo": "モンテカルロ",
       "test_set": "テストセット",
       "permutation": "置換検定"
-    }
+    },
+    "collapse_all": "すべて折りたたむ",
+    "expand_all": "すべて展開"
   },
   "project": {
     "none": "プロジェクト未選択",
@@ -2906,9 +2912,6 @@
     "empty": "キャンバス上のブロックを選択すると設定が表示されます。",
     "loading": "設定を読み込み中…",
     "no_params": "このブロックには設定項目がありません。",
-    "reset_default": "既定値に戻す",
-    "reset_field": "{{name}} を既定値に戻す",
-    "reset_to": "{{value}} に戻す",
     "on": "オン",
     "off": "オフ",
     "unit_points": "点",
@@ -2948,7 +2951,10 @@
     "help_unit": "単位",
     "try_free": "1 回のフィットで全 LV を試す",
     "try_times": "×{{n, number}} 個の値",
-    "try_shortened": "{{total, number}} 個のうち {{n, number}} 個の値（最初と最後を含む）を残しました。"
+    "try_shortened": "{{total, number}} 個のうち {{n, number}} 個の値（最初と最後を含む）を残しました。",
+    "decrease": "減らす",
+    "increase": "増やす",
+    "click_to_edit": "クリックして値を入力"
   },
   "jobs": {
     "title": "実行履歴",
@@ -3179,22 +3185,24 @@
       "drop": "自動の提案に戻す"
     },
     "ranges": {
-      "title": "スペクトル範囲",
+      "title": "変数範囲",
       "name": "範囲の名前",
       "name_tip": "データセットブロックには、範囲ごとにこの名前の出力ができます。",
-      "add_tip": "スペクトルの一部だけの出力を、データセットブロックに追加します。",
+      "add_tip": "データセットブロックに別の変数範囲出力を追加します。",
       "first": "開始",
       "last": "終了",
       "variables_one": "{{count, number}} 変数",
       "variables_other": "{{count, number}} 変数",
       "add": "範囲を追加",
       "remove": "範囲 {{name}} を削除",
-      "none": "少なくとも 1 列に「スペクトル (X)」を選んでください。",
+      "none": "少なくとも1列に「変数 (X)」を選んでください。",
       "unnamed": "すべての範囲に名前を付けてください。",
-      "duplicate": "同じ名前の範囲が 2 つあります。一方の名前を変えてください。"
+      "duplicate": "同じ名前の範囲が 2 つあります。一方の名前を変えてください。",
+      "decrease": "{{label}} を減らす",
+      "increase": "{{label}} を増やす"
     },
     "column_role": {
-      "features": "スペクトル (X)",
+      "features": "変数 (X)",
       "y": "参照値 (Y)",
       "class_label": "クラス",
       "sample_id": "サンプル ID",
@@ -3204,7 +3212,7 @@
       "skip": "使わない"
     },
     "role_tip": {
-      "features": "スペクトルの 1 つの波長 / 波数で測定した信号です。",
+      "features": "X として使う測定変数（波長、波数、特徴量など）。",
       "y": "スペクトルから予測する数値です。例：タンパク質含量。",
       "class_label": "スペクトルから予測するクラスです。例：品種、産地。",
       "sample_id": "各サンプルの名前です。",
@@ -3852,7 +3860,7 @@
     },
     "validation": {
       "map_note_one": "1 列が 1 サンプルです。",
-      "map_note": "1 行が 1 フォールド、1 列が 1 サンプルです。",
+      "map_note": "行: 分割 · 列: サンプル",
       "train": "訓練",
       "val": "検証",
       "test": "テスト",
@@ -3861,7 +3869,7 @@
       "more_folds_other": "ほか {{count, number}} フォールド",
       "choose_column": "列を選択",
       "column": "列",
-      "share": "テストに使うサンプルの割合",
+      "share": "テスト割合",
       "use_this": "これを使う",
       "agreement": "{{folds, number}} フォールド中 {{chosen, number}} フォールドで選択",
       "combination": "組み合わせ",
@@ -3873,9 +3881,9 @@
       "best": "最良",
       "use_named": "これを使う：{{name}}",
       "from_column": "列から",
-      "same_folds": "同じフォールドで最良の組み合わせの選択と評価を行うため、誤差がやや良く見えます。内側のフォールドを追加してください。",
-      "add_inner": "内側に 5 フォールドを追加",
-      "waits": "計算量が多いため、自動では始まりません。「実行」を押すと始まります。",
+      "same_folds": "同じ分割で選択と評価を行います。内側分割を追加してください。",
+      "add_inner": "内側を追加",
+      "waits": "大きな計算です。実行を押して開始してください。",
       "test_method": "テストセット",
       "scheme": "CV スキーム",
       "tests": "テスト",
@@ -3888,7 +3896,7 @@
       "runs_itself_other": "このデータでは最大 {{count, number}} ラウンドまで自動実行します。",
       "group_column": "グループ列",
       "kind": {
-        "kfold": "5 分割交差検証",
+        "kfold": "k分割交差検証",
         "repeated_kfold": "反復 k 分割交差検証",
         "group_kfold": "グループ k 分割交差検証",
         "venetian": "ベネチアンブラインド交差検証",
@@ -3903,23 +3911,24 @@
       "move_up": "上へ移動",
       "move_down": "下へ移動",
       "edit_tests": "テストを変更",
-      "add_test": "テストを追加",
-      "remove_inner": "内側のフォールドを削除",
-      "nest_inner": "内側のフォールドを追加",
-      "last_test": "検証にはテストが 1 つ必要です。",
+      "add_test": "外側を追加",
+      "remove_inner": "内側を削除",
+      "nest_inner": "内側を追加",
+      "last_test": "テストを1つ以上残してください。",
       "remove_test": "削除",
-      "plan_folds_data": "フォールド数はデータによって決まります。",
+      "plan_folds_data": "分割数はデータに依存します。",
       "plan_folds_one": "{{count, number}} フォールドを実行します。",
       "plan_folds_other": "{{count, number}} フォールドを実行します。",
-      "plan_test_column": "どのサンプルがテストセットかを列で指定します。",
-      "plan_test": "サンプルの {{share, number}} % をテストセットとして取り分けます。",
-      "plan_sketch": "概略図です。実行すると、ここに自分のサンプルが表示されます。",
-      "test_set_chooses": "テストセットは選択に使えません。内側のフォールドを追加してください。"
+      "plan_test_column": "列からテストセットを決めます。",
+      "plan_test": "{{share, number}}% をテスト用に確保します。",
+      "plan_sketch": "プレビュー（実行後に更新）",
+      "test_set_chooses": "テストセットでは選択できません。内側分割を追加してください。"
     },
     "try_several": "複数の値を試す",
     "previewing": "プレビュー中",
     "try_no_validation": "値はまだ選ばれていません。検証を追加してください。",
-    "add_validation": "検証を追加"
+    "add_validation": "検証を追加",
+    "reset_all": "設定をリセット"
   },
   "ports": {
     "figure": "図"

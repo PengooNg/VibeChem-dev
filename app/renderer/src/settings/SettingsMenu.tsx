@@ -52,7 +52,7 @@ export function SettingsMenu() {
             aria-label={t("settings.title")}
             title={t("settings.title")}
             aria-expanded={open}
-            className="text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:outline-focus inline-flex size-8 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
+            className="text-muted-foreground hover:text-foreground hover:bg-foreground/[0.08] focus-visible:outline-focus inline-flex size-8 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
           >
             <Settings aria-hidden size={16} />
           </button>

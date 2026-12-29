@@ -96,7 +96,7 @@
       "choose_dataset": "Hãy nhập hoặc chọn bộ dữ liệu"
     },
     "pill": {
-      "add_inner": "Thêm fold bên trong cho {{name}}",
+      "add_inner": "Thêm lớp trong: {{name}}",
       "card_one": "{{name}}, {{count}} mục",
       "card_other": "{{name}}, {{count}} mục",
       "more_one": "còn {{count}} mục",
@@ -2589,7 +2589,11 @@
         "roles": "Các vai trò đã chọn không khớp với tệp này. Hãy kiểm tra mã mẫu bị lặp, bước sóng sai thứ tự, hoặc cột có hai vai trò.",
         "paths": "Không mở được tệp. Tệp có thể đang mở trong chương trình khác, đã bị dời hoặc bị xóa: hãy đóng tệp ở đó, hoặc chọn lại tệp.",
         "body": "Không đọc được tệp với các thiết lập này. Hãy đổi cách đọc tệp rồi thử lại.",
-        "ranges": "Có vùng phổ không khớp với tệp này. Với mỗi vùng, hãy chọn hai cột số, cột bên trái trước."
+        "ranges": "Có vùng phổ không khớp với tệp này. Với mỗi vùng, hãy chọn hai cột số, cột bên trái trước.",
+        "roles_duplicate_ids": "Có mã mẫu xuất hiện nhiều hơn một lần. Hãy sửa mã trùng hoặc chọn cột Mã mẫu khác.",
+        "roles_axis_order": "Giá trị trục biến phải tăng dần hoặc giảm dần nghiêm ngặt và không trùng lặp. Kiểm tra thứ tự hoặc tiêu đề cột.",
+        "roles_overlap": "Một cột đang có nhiều hơn một vai trò. Hãy chỉ gán một vai trò cho mỗi cột.",
+        "roles_non_numeric_axis": "Không thể đọc tiêu đề cột biến dưới dạng giá trị trục số."
       }
     },
     "dataset": {
@@ -2660,14 +2664,16 @@
       "all_of": "Dùng tất cả các khối bên trong, luôn theo thứ tự này."
     },
     "test": {
-      "kfold": "Kiểm định chéo 5-fold",
+      "kfold": "Kiểm định chéo k-fold",
       "repeated_kfold": "k-fold lặp lại",
       "group_kfold": "k-fold theo nhóm",
       "loo": "Bỏ từng mẫu",
       "monte_carlo": "Monte Carlo",
       "test_set": "Tập kiểm tra",
       "permutation": "Kiểm định hoán vị"
-    }
+    },
+    "collapse_all": "Thu gọn tất cả",
+    "expand_all": "Mở rộng tất cả"
   },
   "project": {
     "none": "Chưa mở dự án",
@@ -2906,9 +2912,6 @@
     "empty": "Chọn một khối trên khung vẽ để xem các thiết lập.",
     "loading": "Đang tải thiết lập…",
     "no_params": "Khối này không có gì cần thiết lập.",
-    "reset_default": "Đặt lại mặc định",
-    "reset_field": "Đặt lại {{name}} về mặc định",
-    "reset_to": "Đặt lại thành {{value}}",
     "on": "Bật",
     "off": "Tắt",
     "unit_points": "điểm",
@@ -2948,7 +2951,10 @@
     "help_unit": "Đơn vị",
     "try_free": "1 lần khớp thử tất cả LV",
     "try_times": "×{{n, number}} giá trị",
-    "try_shortened": "Đã giữ {{n, number}} trên {{total, number}} giá trị, gồm giá trị đầu và cuối."
+    "try_shortened": "Đã giữ {{n, number}} trên {{total, number}} giá trị, gồm giá trị đầu và cuối.",
+    "decrease": "Giảm",
+    "increase": "Tăng",
+    "click_to_edit": "Nhấn để nhập giá trị"
   },
   "jobs": {
     "title": "Các lần chạy",
@@ -3179,22 +3185,24 @@
       "drop": "Dùng thiết lập gợi ý"
     },
     "ranges": {
-      "title": "Vùng phổ",
+      "title": "Khoảng biến",
       "name": "Tên vùng",
       "name_tip": "Khối Bộ dữ liệu có một đầu ra cho mỗi vùng, mang tên này.",
-      "add_tip": "Thêm cho khối Bộ dữ liệu một đầu ra chỉ gồm một phần của phổ.",
+      "add_tip": "Thêm một đầu ra khoảng biến khác cho khối Dữ liệu.",
       "first": "Từ",
       "last": "Đến",
       "variables_one": "{{count, number}} biến",
       "variables_other": "{{count, number}} biến",
       "add": "Thêm vùng",
       "remove": "Xóa vùng {{name}}",
-      "none": "Hãy chọn “Phổ (X)” cho ít nhất một cột.",
+      "none": "Chọn “Biến (X)” cho ít nhất một cột.",
       "unnamed": "Hãy đặt tên cho mọi vùng.",
-      "duplicate": "Có hai vùng trùng tên. Hãy đổi tên một vùng."
+      "duplicate": "Có hai vùng trùng tên. Hãy đổi tên một vùng.",
+      "decrease": "Giảm {{label}}",
+      "increase": "Tăng {{label}}"
     },
     "column_role": {
-      "features": "Phổ (X)",
+      "features": "Biến (X)",
       "y": "Giá trị tham chiếu (Y)",
       "class_label": "Lớp",
       "sample_id": "Mã mẫu",
@@ -3204,7 +3212,7 @@
       "skip": "Không nhập"
     },
     "role_tip": {
-      "features": "Tín hiệu đo được tại một bước sóng / số sóng của phổ.",
+      "features": "Các biến đo được (bước sóng, số sóng hoặc đặc trưng) dùng làm X.",
       "y": "Con số cần dự đoán từ phổ, ví dụ hàm lượng protein.",
       "class_label": "Lớp cần dự đoán từ phổ, ví dụ giống hoặc xuất xứ.",
       "sample_id": "Tên của từng mẫu.",
@@ -3852,7 +3860,7 @@
     },
     "validation": {
       "map_note_one": "Mỗi cột là một mẫu.",
-      "map_note": "Mỗi hàng là một fold, mỗi cột là một mẫu.",
+      "map_note": "Hàng: fold · Cột: mẫu",
       "train": "Huấn luyện",
       "val": "Kiểm định",
       "test": "Kiểm tra",
@@ -3861,7 +3869,7 @@
       "more_folds_other": "còn {{count, number}} fold",
       "choose_column": "Chọn một cột",
       "column": "Cột",
-      "share": "Tỷ lệ mẫu dùng để kiểm tra",
+      "share": "Tỷ lệ tập kiểm tra",
       "use_this": "Dùng mục này",
       "agreement": "Được chọn ở {{chosen, number}} trên {{folds, number}} fold",
       "combination": "Tổ hợp",
@@ -3873,13 +3881,13 @@
       "best": "Tốt nhất",
       "use_named": "Dùng mục này: {{name}}",
       "from_column": "Từ một cột",
-      "same_folds": "Cùng một tập fold vừa chọn tổ hợp tốt nhất vừa đánh giá nó, nên sai số trông hơi tốt hơn thực tế. Hãy thêm fold bên trong.",
-      "add_inner": "Thêm 5 fold bên trong",
-      "waits": "Phép tính này lớn nên không tự chạy. Bấm Chạy để bắt đầu.",
+      "same_folds": "Cùng các fold vừa chọn vừa đánh giá. Hãy thêm lớp trong.",
+      "add_inner": "Thêm lớp trong",
+      "waits": "Tác vụ lớn — nhấn Chạy để bắt đầu.",
       "test_method": "Tập kiểm tra",
       "scheme": "Sơ đồ CV",
       "tests": "Phép kiểm định",
-      "inner": "{{name}} (bên trong)",
+      "inner": "{{name}} (trong)",
       "values_one": "{{count, number}} giá trị cần tính",
       "values_other": "{{count, number}} giá trị cần tính",
       "fits_one": "tổng cộng {{count, number}} lần khớp",
@@ -3888,7 +3896,7 @@
       "runs_itself_other": "Tự chạy tối đa {{count, number}} vòng với dữ liệu này",
       "group_column": "Cột nhóm",
       "kind": {
-        "kfold": "Kiểm định chéo 5-fold",
+        "kfold": "Kiểm định chéo k-fold",
         "repeated_kfold": "Kiểm định chéo k-fold lặp lại",
         "group_kfold": "Kiểm định chéo k-fold theo nhóm",
         "venetian": "Kiểm định chéo rèm sáo",
@@ -3903,23 +3911,24 @@
       "move_up": "Chuyển lên",
       "move_down": "Chuyển xuống",
       "edit_tests": "Đổi các phép kiểm định",
-      "add_test": "Thêm phép kiểm định",
-      "remove_inner": "Bỏ fold bên trong",
-      "nest_inner": "Thêm fold bên trong",
-      "last_test": "Kiểm định cần một phép kiểm định.",
+      "add_test": "Thêm lớp ngoài",
+      "remove_inner": "Bỏ lớp trong",
+      "nest_inner": "Thêm lớp trong",
+      "last_test": "Cần giữ ít nhất một kiểm định.",
       "remove_test": "Bỏ",
       "plan_folds_data": "Số fold phụ thuộc vào dữ liệu.",
       "plan_folds_one": "Sẽ chạy {{count, number}} fold.",
       "plan_folds_other": "Sẽ chạy {{count, number}} fold.",
-      "plan_test_column": "Một cột cho biết những mẫu nào thuộc tập kiểm tra.",
-      "plan_test": "{{share, number}} % mẫu được giữ lại làm tập kiểm tra.",
-      "plan_sketch": "Bản phác thảo. Các mẫu của bạn sẽ hiện ở đây sau khi chạy.",
-      "test_set_chooses": "Tập kiểm tra không dùng để chọn — hãy thêm fold bên trong."
+      "plan_test_column": "Tập kiểm tra lấy từ cột.",
+      "plan_test": "Giữ {{share, number}}% làm tập kiểm tra.",
+      "plan_sketch": "Xem trước — cập nhật sau khi chạy.",
+      "test_set_chooses": "Tập kiểm tra không dùng để chọn — hãy thêm lớp trong."
     },
     "try_several": "Thử nhiều giá trị",
     "previewing": "Đang xem trước",
     "try_no_validation": "Các giá trị chưa được chọn. Hãy thêm Kiểm định.",
-    "add_validation": "Thêm Kiểm định"
+    "add_validation": "Thêm Kiểm định",
+    "reset_all": "Đặt lại cài đặt"
   },
   "ports": {
     "figure": "Hình vẽ"

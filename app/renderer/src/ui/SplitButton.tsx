@@ -60,7 +60,9 @@ export function SplitButton({
             className={cn(
               HALF,
               "group w-8 min-w-8 justify-center rounded-l-none px-0",
-              variant === "primary" ? "border-primary-foreground/30 border-l" : "border-l-0",
+              variant === "primary" || variant === "data"
+                ? "border-primary-foreground/30 border-l"
+                : "border-l-0",
               main.disabled === true && !menuDisabled && "opacity-45 saturate-50",
             )}
           >

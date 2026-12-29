@@ -23,6 +23,7 @@ import { useShallow } from "zustand/react/shallow";
 
 import type { Schemas } from "@/api/client";
 import { issueText, nodeErrorText } from "@/api/errorText";
+import { type Dataset, useDatasets } from "@/drawer/useDatasets";
 import { WaitingBlockHint } from "@/hints/WaitingBlockHint";
 import { formatGb, formatSeconds } from "@/jobs/format";
 import { type BlockSummary, useBlocks } from "@/library/useBlocks";
@@ -499,20 +500,23 @@ function onFactsChange(listener: () => void): () => void {
   };
 }
 
+type BlockCardProps = Pick<NodeProps<PipelineNode>, "id" | "data" | "selected"> & {
+  scale: number;
+  zoom: Zoom;
+};
+
 /**
  * Reads of each store only what this block shows: a check, a run or an edit touches a few blocks,
  * and the other 200 must not be drawn again for it.
  */
-const BlockCard = memo(function BlockCard({
+const BlockCardView = memo(function BlockCardView({
   id,
   data,
   selected,
   scale,
   zoom,
-}: Pick<NodeProps<PipelineNode>, "id" | "data" | "selected"> & {
-  scale: number;
-  zoom: Zoom;
-}) {
+  dataset,
+}: BlockCardProps & { dataset?: Dataset }) {
   const { t } = useTranslation();
   const blocks = useBlocks().data;
   const compatibility = usePortTypes().data?.compatibility;
@@ -594,8 +598,17 @@ const BlockCard = memo(function BlockCard({
 
   if (blocks === undefined || block === undefined) return null; // the block list is still loading
 
+  const datasetName =
+    data.blockId === "data.dataset" &&
+    data.label == null &&
+    dataset !== undefined &&
+    dataset.name !== ""
+      ? dataset.name
+      : undefined;
   const nameOf = (of: PipelineNode["data"]) =>
-    of.label ?? t(blocks.find((b) => b.block_id === of.blockId)?.title_key ?? of.blockId);
+    of.label ??
+    (of === data ? datasetName : undefined) ??
+    t(blocks.find((b) => b.block_id === of.blockId)?.title_key ?? of.blockId);
 
   /** May the wire being drawn end on this port? `undefined` without one, or on its own side. */
   const accepts = (port: string, type: "source" | "target"): boolean | undefined => {
@@ -699,8 +712,13 @@ const BlockCard = memo(function BlockCard({
   const hasResults =
     run?.stored === true && state === "done" && outputs.some((p) => p.port_type === "Results");
   const settings = zoom === "near" ? settingsText(data, t) : "";
+  const dimensions =
+    zoom === "near" && data.blockId === "data.dataset" && dataset !== undefined
+      ? `${String(dataset.n_samples)} × ${String(dataset.n_variables)}`
+      : "";
+  const detail = dimensions !== "" ? dimensions : settings;
   const summary =
-    zoom === "near" && hasResults ? <NodeSummary id={id} fallback={settings} /> : settings;
+    zoom === "near" && hasResults ? <NodeSummary id={id} fallback={detail} /> : detail;
   const markers = (
     <>
       <NodeMarkers
@@ -832,7 +850,7 @@ const BlockCard = memo(function BlockCard({
       <BlockWidget
         glyph={block.block_id}
         titleKey={block.title_key}
-        label={data.label ?? undefined}
+        label={data.label ?? datasetName}
         shortTitleKey={shortTitleKey}
         state={state}
         lane={manual ? "manual" : "auto"}
@@ -863,4 +881,20 @@ const BlockCard = memo(function BlockCard({
       {markers}
     </div>
   );
+});
+
+/** A dataset block shows the dataset's name and size; only it asks the datasets query. */
+function DatasetBlockCard(props: BlockCardProps & { datasetId: string }) {
+  const { data } = useDatasets();
+  const dataset = data?.find((entry) => entry.dataset_id === props.datasetId);
+  return <BlockCardView {...props} dataset={dataset} />;
+}
+
+const BlockCard = memo(function BlockCard(props: BlockCardProps) {
+  const datasetId =
+    props.data.blockId === "data.dataset" ? props.data.params?.["dataset_id"] : undefined;
+  if (typeof datasetId === "string" && datasetId !== "") {
+    return <DatasetBlockCard {...props} datasetId={datasetId} />;
+  }
+  return <BlockCardView {...props} />;
 });

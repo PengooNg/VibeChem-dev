@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/panel/TestChoice.tsx — how a test of a Validation block divides the samples: the
 // kind of folds, or how the test set is drawn (plan_phase7.md §6.3).
+import { Minus, Plus } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { cn } from "@/ui/utils";
 
-import { FIELD, FOCUS } from "./FieldRow";
+import { FIELD, FOCUS, ICON_BUTTON } from "./FieldRow";
 import { NumberField } from "./NumberControls";
 
 /** How a test set can be drawn, each with the block that does it. */
@@ -113,15 +114,23 @@ function ColumnSelect(props: {
   );
 }
 
+const SHARE_MIN = 5;
+const SHARE_MAX = 80;
+
 /** Moves freely; the new share counts when the slider is let go. An exact one can be typed. */
 function ShareSlider({ share, onChange }: { share: number; onChange: (share: number) => void }) {
   const { t } = useTranslation();
+  const id = useId();
+  const labelId = `${id}-label`;
   const [draft, setDraft] = useState<number | null>(null);
   /** A typed number that is no share of the samples stays in the field, marked. */
   const [refused, setRefused] = useState<number | null>(null);
+  const [editing, setEditing] = useState(false);
   const stored = Number((share * 100).toPrecision(10));
   const percent = draft ?? stored;
-  const label = t("panel.validation.share", { defaultValue: "Share held out" });
+  const label = t("panel.validation.share", { defaultValue: "Test share" });
+  const decrease = t("inspector.decrease", { defaultValue: "Decrease" });
+  const increase = t("inspector.increase", { defaultValue: "Increase" });
   const save = (next: number) => {
     setRefused(null);
     if (next !== stored) onChange(Number((next / 100).toPrecision(10)));
@@ -131,50 +140,123 @@ function ShareSlider({ share, onChange }: { share: number; onChange: (share: num
     setDraft(null);
     save(draft);
   };
+  const stepBy = (direction: -1 | 1) => {
+    const next = Math.min(SHARE_MAX, Math.max(SHARE_MIN, Math.round(percent + direction)));
+    setDraft(null);
+    save(next);
+  };
+  const commitTyped = (next: number | null) => {
+    if (next === null) return;
+    const snapped = Math.round(next);
+    if (snapped > 0 && snapped < 100) {
+      setEditing(false);
+      save(snapped);
+    } else {
+      setRefused(snapped);
+    }
+  };
+  const atMin = percent <= SHARE_MIN;
+  const atMax = percent >= SHARE_MAX;
   return (
-    <Labelled label={label}>
-      {(id) => (
-        <>
-          <span className="flex h-8 items-center gap-2">
-            <input
-              id={id}
-              type="range"
-              min={5}
-              max={80}
-              step={1}
-              value={percent}
-              aria-valuetext={`${String(percent)} %`}
-              onChange={(event) => {
-                setRefused(null);
-                setDraft(Number(event.target.value));
-              }}
-              onPointerUp={commit}
-              onPointerCancel={commit}
-              onKeyUp={commit}
-              onBlur={commit}
-              className={cn("accent-primary h-8 min-w-0 flex-1 cursor-pointer", FOCUS)}
-            />
-            <NumberField
-              aria-label={label}
-              value={refused ?? percent}
-              hasError={refused !== null}
-              unit="%"
-              className="w-[9ch] shrink-0 text-right"
-              onCommit={(next) => {
-                if (next === null) return;
-                if (next > 0 && next < 100) save(next);
-                else setRefused(next);
-              }}
-            />
-          </span>
-          {refused !== null && (
-            <p role="alert" className="text-state-error text-xs">
-              {t(`errors.block.param_invalid_reason.${refused <= 0 ? "below_min" : "above_max"}`)}
-            </p>
-          )}
-        </>
+    <div className="flex min-w-0 flex-col gap-1">
+      <div className="flex min-h-8 items-center gap-1">
+        <label
+          id={labelId}
+          htmlFor={editing ? id : undefined}
+          className="text-foreground min-w-0 flex-1 text-xs font-medium break-words"
+        >
+          {label}
+        </label>
+        {editing ? (
+          <NumberField
+            id={id}
+            value={refused ?? percent}
+            hasError={refused !== null}
+            unit="%"
+            className="w-[9ch] shrink-0 text-right"
+            autoFocus
+            onCommit={commitTyped}
+            onCancel={() => {
+              setEditing(false);
+              setRefused(null);
+            }}
+          />
+        ) : (
+          <button
+            type="button"
+            title={t("inspector.click_to_edit", { defaultValue: "Click to type a value" })}
+            onClick={() => {
+              setEditing(true);
+            }}
+            className={cn(
+              "text-foreground hover:bg-surface-2 inline-flex min-h-8 shrink-0 cursor-pointer items-center justify-end rounded-md px-2 text-xs whitespace-nowrap tabular-nums",
+              FOCUS,
+            )}
+          >
+            {`${String(refused ?? percent)}%`}
+          </button>
+        )}
+      </div>
+      <div className="flex min-w-0 items-center gap-1">
+        <button
+          type="button"
+          aria-label={decrease}
+          title={decrease}
+          disabled={atMin}
+          onClick={() => {
+            stepBy(-1);
+          }}
+          className={ICON_BUTTON}
+        >
+          <Minus aria-hidden size={14} />
+        </button>
+        <div className="min-w-0 flex-1">
+          <input
+            type="range"
+            min={SHARE_MIN}
+            max={SHARE_MAX}
+            step={1}
+            value={percent}
+            aria-labelledby={labelId}
+            aria-valuetext={`${String(percent)} %`}
+            onChange={(event) => {
+              setRefused(null);
+              setEditing(false);
+              setDraft(Number(event.target.value));
+            }}
+            onPointerUp={commit}
+            onPointerCancel={commit}
+            onKeyUp={commit}
+            onBlur={commit}
+            className={cn("accent-primary m-0 block h-8 w-full cursor-pointer rounded-md", FOCUS)}
+          />
+          <div
+            aria-hidden
+            className="text-muted-foreground pointer-events-none -mt-2 flex justify-between text-xs tabular-nums"
+          >
+            <span>{`${String(SHARE_MIN)}%`}</span>
+            <span>{`${String(SHARE_MAX)}%`}</span>
+          </div>
+        </div>
+        <button
+          type="button"
+          aria-label={increase}
+          title={increase}
+          disabled={atMax}
+          onClick={() => {
+            stepBy(1);
+          }}
+          className={ICON_BUTTON}
+        >
+          <Plus aria-hidden size={14} />
+        </button>
+      </div>
+      {refused !== null && (
+        <p role="alert" className="text-state-error text-xs">
+          {t(`errors.block.param_invalid_reason.${refused <= 0 ? "below_min" : "above_max"}`)}
+        </p>
       )}
-    </Labelled>
+    </div>
   );
 }
 

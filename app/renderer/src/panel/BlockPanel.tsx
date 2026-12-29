@@ -14,6 +14,7 @@ import {
   Minimize2,
   Pin,
   PinOff,
+  RotateCcw,
   X,
 } from "lucide-react";
 import { type ReactNode, type Ref, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -46,12 +47,14 @@ import {
   applyCombination,
   chainedEdges,
   type ChosenStep,
+  endBatch,
   fitsExecGroup,
   flatTests,
   leavesOf,
   LV_MODELS,
   openChoices,
   type PipelineNode,
+  startBatch,
   TEST_BLOCKS,
   testsOf,
   usePills,
@@ -72,6 +75,7 @@ import { ResultViewer } from "@/viewers/ResultViewer";
 
 import { addValidation } from "./addValidation";
 import { CuratedField } from "./CuratedControls";
+import { ICON_BUTTON } from "./FieldRow";
 import { usePanel } from "./panelState";
 import { controlOf, paramLabel, splitParams } from "./paramUi";
 import { usePillEdit } from "./pillEdit";
@@ -635,6 +639,25 @@ function Body({
         validateParam(p, values[p.param_id], values) !== null,
     ) ||
     (validates && test.more.some((p) => test.problems(p.param_id, "error").length > 0));
+  const modified = params.filter((p) => !sameValue(values[p.param_id], p.default));
+  const testParams = test.edited === undefined ? [] : [...test.main, ...test.more];
+  const modifiedTest = testParams.filter((p) => !sameValue(test.values[p.param_id], p.default));
+  const canReset = modified.length > 0 || modifiedTest.length > 0;
+  const resetAll = () => {
+    if (!canReset) return;
+    setDraft(null);
+    startBatch();
+    for (const p of modified) usePipeline.getState().resetParam(nodeId, p.param_id);
+    if (test.edited !== undefined && modifiedTest.length > 0) {
+      const changedIds = new Set(modifiedTest.map((p) => p.param_id));
+      const own = Object.fromEntries(
+        Object.entries(test.stored ?? {}).filter(([id]) => !changedIds.has(id)),
+      ) as NonNullable<ValidationTest["params"]>;
+      saveTestParams(node, test.edited, own);
+    }
+    endBatch();
+    changed();
+  };
 
   return (
     // No container of its own: the halves and the button between them (in the header) are measured
@@ -648,6 +671,21 @@ function Body({
             view === "result" && ONE_HALF,
           )}
         >
+          <div className="flex min-h-8 items-center gap-2">
+            <h3 className="text-foreground min-w-0 flex-1 text-xs font-semibold">
+              {t("panel.settings", { defaultValue: "Settings" })}
+            </h3>
+            <button
+              type="button"
+              aria-label={t("panel.reset_all", { defaultValue: "Reset settings" })}
+              title={t("panel.reset_all", { defaultValue: "Reset settings" })}
+              disabled={!canReset}
+              onClick={resetAll}
+              className={ICON_BUTTON}
+            >
+              <RotateCcw aria-hidden size={16} />
+            </button>
+          </div>
           {waitsForRun && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <p role="status" className="text-muted-foreground min-w-0 flex-1 basis-40 text-xs">
@@ -772,6 +810,17 @@ const withTest = (tests: readonly ValidationTest[], id: string, next: Validation
     test.id === id ? next : test.inner?.id === id ? { ...test, inner: next } : test,
   );
 
+/** The edited test with `own` as its parameters; a test set keeps them inside its split. */
+function saveTestParams(
+  node: PipelineNode,
+  edited: ValidationTest,
+  own: NonNullable<ValidationTest["params"]>,
+): void {
+  const params = edited.type === "test_set" ? { split: { ...splitOf(edited), params: own } } : own;
+  const tests = withTest(testsOf(node.data), edited.id, { ...edited, params });
+  usePipeline.getState().setTests(node.id, tests);
+}
+
 /** The test the panel edits: the one whose pill was clicked, else the first. */
 function useEditedTest(node: PipelineNode): ValidationTest | undefined {
   const focus = usePills((s) => (s.focus?.nodeId === node.id ? s.focus.pillId : null));
@@ -828,10 +877,7 @@ function TestParams({
   const { edited, stored, values, problems, ...parts } = useTestParams(node);
   if (edited === undefined) return null;
   const save = (own: NonNullable<ValidationTest["params"]>) => {
-    const params =
-      edited.type === "test_set" ? { split: { ...splitOf(edited), params: own } } : own;
-    const tests = withTest(testsOf(node.data), edited.id, { ...edited, params });
-    usePipeline.getState().setTests(node.id, tests);
+    saveTestParams(node, edited, own);
     changed();
   };
   return parts[part].map((p) => (
@@ -915,7 +961,7 @@ function TestSettings({
                 ? nameOf(test)
                 : t("panel.validation.inner", {
                     name: nameOf(test),
-                    defaultValue: "{{name}} (inside)",
+                    defaultValue: "{{name}} (inner)",
                   })}
             </button>
           ))}

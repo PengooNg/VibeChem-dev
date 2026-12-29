@@ -278,8 +278,8 @@
    stands above CPU and RAM, whose distance from the right edge never changes. Only transforms move,
    so the graphics card does the work and nothing is laid out or painted again. */
 .prism-art {
-  --beam-y: 36px;
-  --prism-x: calc(100% - 118px);
+  --beam-y: 16px;
+  --prism-x: calc(100% - 148px);
   position: absolute;
   inset: 0 0 auto;
   height: 76px;
@@ -314,10 +314,10 @@
 }
 .prism-glass {
   position: absolute;
-  top: 12px;
-  left: calc(var(--prism-x) - 22px);
-  width: 44px;
-  height: 38px;
+  top: 2px;
+  left: calc(var(--prism-x) - 16px);
+  width: 32px;
+  height: 28px;
   fill: var(--prism-fill);
   stroke: var(--prism-edge);
   stroke-width: 1.25;

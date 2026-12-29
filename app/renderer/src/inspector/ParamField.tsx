@@ -469,7 +469,6 @@ export function ParamField({
   engineErrors,
   engineWarnings,
   onChange,
-  onReset,
 }: ParamFieldProps) {
   const { t } = useTranslation();
   const fieldId = useId();
@@ -502,12 +501,6 @@ export function ParamField({
 
   const warningMessages = engineWarnings.map(text);
   const hasError = errorMessages.length > 0;
-
-  const handleReset = () => {
-    setJsonDraft(null);
-    if (param.param_id === "dataset_id") withPorts(onReset, String(param.default), undefined, null);
-    else onReset();
-  };
 
   const renderControl = () => {
     if (pickerOf(param) !== null) {
@@ -604,7 +597,7 @@ export function ParamField({
     }
   };
 
-  const row = { isDefault, onReset: handleReset, errors: errorMessages, warnings: warningMessages };
+  const row = { isDefault, errors: errorMessages, warnings: warningMessages };
   if ((param.type === "int" || param.type === "float") && pickerOf(param) === null) {
     return (
       <NumberRow

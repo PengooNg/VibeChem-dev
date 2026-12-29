@@ -7,7 +7,7 @@ import { create } from "zustand";
 
 import "@/i18n";
 
-import { type ColumnStat, type Draft, type Preview, suggestDraft } from "./importData";
+import { addRange, type ColumnStat, type Draft, type Preview, suggestDraft } from "./importData";
 import { ImportTableEditor } from "./ImportTableEditor";
 
 const AXIS = Array.from({ length: 401 }, (_, i) => String(900 + 2 * i));
@@ -86,6 +86,65 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("import table", () => {
+  it("colours every role, accents its header, and badges the column type", () => {
+    render(<Host />);
+    const expected = [
+      ["Sample", "sample_id", "var(--block-data)"],
+      ["Octane", "y", "var(--block-model)"],
+      ["Farm", "factor", "var(--block-select)"],
+      ["Note", "info", "var(--block-deploy)"],
+    ] as const;
+    for (const [name, roleName, colour] of expected) {
+      const select = role(name);
+      expect(select.value).toBe(roleName);
+      expect(select.style.getPropertyValue("--role")).toBe(colour);
+      const header = screen.getByTitle(name);
+      expect(header.className).toContain("border-t-[3px]");
+      expect(header.style.borderTopColor).toBe(colour);
+      const dot = header.querySelector<HTMLElement>("[data-role-dot]");
+      expect(dot?.style.backgroundColor).toBe(colour);
+    }
+    // Class and reference value columns have different colours.
+    choose("Farm", "class_label");
+    expect(role("Farm").style.getPropertyValue("--role")).toBe("var(--block-explore)");
+    expect(screen.getByTitle("Farm").style.borderTopColor).toBe("var(--block-explore)");
+    // Every data type has its own pill with a matching colour.
+    const badge = (name: string) =>
+      screen.getByTitle(name).querySelector<HTMLElement>("[data-type-badge]");
+    expect(badge("Octane")?.style.getPropertyValue("--dtype")).toBe("var(--block-data)");
+    expect(badge("Farm")?.style.getPropertyValue("--dtype")).toBe("var(--block-explore)");
+    expect(badge("Note")?.style.getPropertyValue("--dtype")).toBe("var(--block-deploy)");
+    expect(badge("Octane")?.className).toContain("rounded-full");
+    expect(badge("Octane")?.querySelector("svg")).toBeTruthy();
+  });
+
+  it("shows added ranges as folded preview columns on the right, and names the primary run", () => {
+    store.setState({ draft: addRange(suggestDraft(PREVIEW)) });
+    render(<Host />);
+    expect(store.getState().draft.ranges.map((r) => r.name)).toEqual(["900–1700", "1300–1700"]);
+    expect(within(screen.getByTitle("900 … 1700")).getByText("900–1700")).toBeTruthy();
+    const extraHeader = document.querySelector<HTMLElement>("[data-range-preview]");
+    if (extraHeader === null) throw new Error("no extra range column");
+    expect(extraHeader.style.borderTopColor).toBe("var(--block-preprocess)");
+    expect(extraHeader.className).toContain("border-t-[3px]");
+    expect(within(extraHeader).getByText("1300–1700")).toBeTruthy();
+    expect(within(extraHeader).getByText(/\(X\)$/)).toBeTruthy();
+    expect(within(extraHeader).getByText("1300 … 1700")).toBeTruthy();
+    expect(within(extraHeader).getByText("201 variables")).toBeTruthy();
+    const images = screen.getAllByRole("img");
+    expect(images).toHaveLength(4);
+    const extraLines = images.filter((img) =>
+      img.getAttribute("aria-label")?.includes("1300–1700"),
+    );
+    expect(extraLines).toHaveLength(2);
+    expect(extraLines[0]?.querySelector("rect")?.getAttribute("width")).toBe("120.0");
+    fireEvent.click(within(extraHeader).getByRole("button", { name: "Remove range 1300–1700" }));
+    expect(store.getState().draft.ranges.map((r) => r.name)).toEqual(["900–1700"]);
+    expect(document.querySelector("[data-range-preview]")).toBeNull();
+    expect(document.querySelector("[data-primary-range]")).toBeNull();
+    expect(screen.getAllByRole("img")).toHaveLength(2);
+  });
+
   it("shows the role and what each column holds, and only real gaps", () => {
     render(<Host />);
     expect(["Sample", "Octane", "Farm", "Note"].map((name) => role(name).value)).toEqual([

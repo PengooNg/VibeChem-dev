@@ -4,8 +4,8 @@
 //
 // The slider calls `onPreview` for every value on the way and `onCommit` once when it is let go, so
 // one drag is one undo step. The others only commit.
-import { Dices } from "lucide-react";
-import { type KeyboardEvent as ReactKeyboardEvent, useId, useState } from "react";
+import { Dices, Minus, Plus } from "lucide-react";
+import { type KeyboardEvent as ReactKeyboardEvent, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { type ParamValues, sameValue } from "@/inspector/schema";
@@ -22,6 +22,7 @@ import {
   parseNumber,
   plainNumber,
   sliderTrack,
+  snapNumber,
   unitText,
 } from "./paramUi";
 import { useInputFacts } from "./useInputFacts";
@@ -35,6 +36,9 @@ export interface NumberFieldProps {
   unit?: string;
   className?: string;
   placeholder?: string;
+  autoFocus?: boolean;
+  /** Esc cancels the edit: the field hands over after dropping the typed text. */
+  onCancel?: () => void;
   "aria-label"?: string;
   "aria-labelledby"?: string;
   onCommit: (value: number | null) => void;
@@ -50,15 +54,22 @@ export function NumberField({
   hasError = false,
   unit = "",
   className,
+  autoFocus,
+  onCancel,
   onCommit,
   ...rest
 }: NumberFieldProps) {
   const [typed, setTyped] = useState<{ text: string; over: number | null } | null>(null);
+  const cancelled = useRef(false);
   // A value that changed meanwhile (undo, reset, the slider) replaces what was typed over the old.
   const draft = typed !== null && Object.is(typed.over, value) ? typed.text : null;
   const isEmpty = (text: string) => allowEmpty && text.trim() === "";
   const invalid = draft !== null && !isEmpty(draft) && parseNumber(draft) === null;
   const commit = () => {
+    if (cancelled.current) {
+      cancelled.current = false;
+      return;
+    }
     if (draft === null || invalid) return;
     setTyped(null);
     onCommit(isEmpty(draft) ? null : parseNumber(draft));
@@ -73,21 +84,25 @@ export function NumberField({
     >
       <input
         {...rest}
+        autoFocus={autoFocus}
         type="text"
         inputMode="decimal"
         autoComplete="off"
         aria-invalid={hasError || invalid}
         value={draft ?? (value === null ? "" : plainNumber(value))}
         onChange={(event) => {
+          cancelled.current = false;
           setTyped({ text: event.target.value, over: value });
         }}
         onBlur={commit}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing) return;
           if (event.key === "Enter") commit();
-          else if (event.key === "Escape" && draft !== null) {
+          else if (event.key === "Escape" && (draft !== null || onCancel !== undefined)) {
             event.preventDefault(); // this Esc is for the field, not for the panel
+            cancelled.current = true;
             setTyped(null);
+            onCancel?.();
           }
         }}
         className="h-full w-full min-w-0 bg-transparent px-2 text-[length:inherit] tabular-nums outline-none [text-align:inherit]"
@@ -130,32 +145,84 @@ export function SliderTrack({
     onDrag(null);
     onCommit(dragged);
   };
+  const atMin = track.toTrack(shown) <= track.min;
+  const atMax = track.toTrack(shown) >= track.max;
+  const stepBy = (direction: -1 | 1) => {
+    const next =
+      track.log === true
+        ? track.fromTrack(
+            Math.min(track.max, Math.max(track.min, track.toTrack(shown) + direction * track.step)),
+          )
+        : Math.min(
+            track.max,
+            Math.max(
+              track.min,
+              snapNumber(
+                param,
+                param.type === "float"
+                  ? Number((shown + direction * track.step).toPrecision(10))
+                  : shown + direction * track.step,
+              ),
+            ),
+          );
+    if (next === shown) return;
+    onDrag(null);
+    onCommit(next);
+  };
+  const decrease = t("inspector.decrease", { defaultValue: "Decrease" });
+  const increase = t("inspector.increase", { defaultValue: "Increase" });
   return (
-    <div className="min-w-0 flex-1">
-      <input
-        {...aria}
-        type="range"
-        aria-valuetext={`${plainNumber(shown)} ${unitText(param, facts ?? {}, t)}`.trim()}
-        min={track.min}
-        max={track.max}
-        step={track.step}
-        value={track.toTrack(shown)}
-        onChange={(event) => {
-          onDrag(track.fromTrack(Number(event.target.value)));
+    <div className="flex min-w-0 flex-1 items-center gap-1">
+      <button
+        type="button"
+        aria-label={decrease}
+        title={decrease}
+        disabled={atMin}
+        onClick={() => {
+          stepBy(-1);
         }}
-        onPointerUp={release}
-        onPointerCancel={release}
-        onKeyUp={release}
-        onBlur={release}
-        className={cn("accent-primary m-0 block h-8 w-full cursor-pointer rounded-md", FOCUS)}
-      />
-      <div
-        aria-hidden
-        className="text-muted-foreground pointer-events-none -mt-2 flex justify-between text-xs tabular-nums"
+        className={ICON_BUTTON}
       >
-        <span>{endText(track.ends[0])}</span>
-        <span>{endText(track.ends[1])}</span>
+        <Minus aria-hidden size={14} />
+      </button>
+      <div className="min-w-0 flex-1">
+        <input
+          {...aria}
+          type="range"
+          aria-valuetext={`${plainNumber(shown)} ${unitText(param, facts ?? {}, t)}`.trim()}
+          min={track.min}
+          max={track.max}
+          step={track.step}
+          value={track.toTrack(shown)}
+          onChange={(event) => {
+            onDrag(track.fromTrack(Number(event.target.value)));
+          }}
+          onPointerUp={release}
+          onPointerCancel={release}
+          onKeyUp={release}
+          onBlur={release}
+          className={cn("accent-primary m-0 block h-8 w-full cursor-pointer rounded-md", FOCUS)}
+        />
+        <div
+          aria-hidden
+          className="text-muted-foreground pointer-events-none -mt-2 flex justify-between text-xs tabular-nums"
+        >
+          <span>{endText(track.ends[0])}</span>
+          <span>{endText(track.ends[1])}</span>
+        </div>
       </div>
+      <button
+        type="button"
+        aria-label={increase}
+        title={increase}
+        disabled={atMax}
+        onClick={() => {
+          stepBy(1);
+        }}
+        className={ICON_BUTTON}
+      >
+        <Plus aria-hidden size={14} />
+      </button>
     </div>
   );
 }
@@ -178,7 +245,7 @@ export interface NumberRowProps extends Omit<
   onCommit: (value: number) => void;
 }
 
-/** One number setting: name, box and slider. A random seed has a button for another one instead. */
+/** One number setting: name, readout or box, and slider. A random seed has a button for another one. */
 export function NumberRow({
   nodeId,
   param,
@@ -195,6 +262,7 @@ export function NumberRow({
   const labelId = `${id}-label`;
   const facts = withUnits({ ...useInputFacts(nodeId), ...given }, allValues);
   const [dragged, setDragged] = useState<number | null>(null);
+  const [editing, setEditing] = useState(false);
   const stored = typeof value === "number" ? value : param.default;
   const shown = dragged ?? stored;
   const hasError = (row.errors ?? []).length > 0;
@@ -209,11 +277,15 @@ export function NumberRow({
         ]
       : []),
   ];
+  const hasSlider = sliderTrack(param, facts) !== null;
+  const unit = unitText(param, facts, t);
+  const number = `${shown < 0 ? "\u2212" : ""}${plainNumber(Math.abs(shown))}`;
+  const readout = unit === "" ? number : `${number}\u2009${unit}`;
   return (
     <FieldRow
       {...row}
       param={param}
-      htmlFor={id}
+      htmlFor={hasSlider && !editing ? undefined : id}
       labelId={labelId}
       isDefault={sameValue(stored, param.default)}
       warnings={hasError ? warnings : [...warnings, ...hints]}
@@ -226,25 +298,59 @@ export function NumberRow({
               title={t("inspector.new_seed")}
               onClick={() => {
                 const [random = 0] = crypto.getRandomValues(new Uint32Array(1));
-                onCommit(random % 1_000_000);
+                onCommit(random % 101);
               }}
               className={ICON_BUTTON}
             >
               <Dices aria-hidden size={16} />
             </button>
           )}
-          <NumberField
-            id={id}
-            aria-labelledby={labelId}
-            value={shown}
-            hasError={hasError}
-            unit={unitText(param, facts, t)}
-            className="w-28 shrink-0 text-right"
-            onCommit={(next) => {
-              // As typed: a number the setting does not take is marked, never changed.
-              if (next !== null) onCommit(next);
-            }}
-          />
+          {!hasSlider ? (
+            <NumberField
+              id={id}
+              aria-labelledby={labelId}
+              value={shown}
+              hasError={hasError}
+              unit={unit}
+              className="w-28 shrink-0 text-right"
+              onCommit={(next) => {
+                // As typed: a number the setting does not take is marked, never changed.
+                if (next !== null) onCommit(next);
+              }}
+            />
+          ) : editing ? (
+            <NumberField
+              id={id}
+              aria-labelledby={labelId}
+              value={shown}
+              hasError={hasError}
+              unit={unit}
+              className="w-28 shrink-0 text-right"
+              autoFocus
+              onCommit={(next) => {
+                if (next === null) return;
+                setEditing(false);
+                onCommit(snapNumber(param, next));
+              }}
+              onCancel={() => {
+                setEditing(false);
+              }}
+            />
+          ) : (
+            <button
+              type="button"
+              title={t("inspector.click_to_edit", { defaultValue: "Click to type a value" })}
+              onClick={() => {
+                setEditing(true);
+              }}
+              className={cn(
+                "text-foreground hover:bg-surface-2 inline-flex min-h-8 shrink-0 cursor-pointer items-center justify-end rounded-md px-2 text-xs whitespace-nowrap tabular-nums",
+                FOCUS,
+              )}
+            >
+              {readout}
+            </button>
+          )}
         </>
       }
     >

@@ -55,7 +55,7 @@ export function TestTools({
       >
         <Button className="px-2 text-xs">
           <Plus aria-hidden size={14} />
-          {t("panel.validation.add_test", { defaultValue: "Add test" })}
+          {t("panel.validation.add_test", { defaultValue: "Add outer" })}
         </Button>
       </AddMenu>
       {isOuter && edited.inner !== undefined && (
@@ -65,7 +65,7 @@ export function TestTools({
             onChange(removePill(tests, edited.inner?.id ?? ""), edited.id);
           }}
         >
-          {t("panel.validation.remove_inner", { defaultValue: "Remove inner folds" })}
+          {t("panel.validation.remove_inner", { defaultValue: "Remove inner" })}
         </Button>
       )}
       {isOuter && takesInner(edited) && (
@@ -75,7 +75,7 @@ export function TestTools({
             onChange(withInnerFolds(tests, edited.id), edited.id);
           }}
         >
-          {t("panel.validation.nest_inner", { defaultValue: "Add inner folds" })}
+          {t("panel.validation.nest_inner", { defaultValue: "Add inner" })}
         </Button>
       )}
       {tests.length > 1 && (
@@ -108,7 +108,7 @@ export function TestTools({
         disabled={isOuter && tests.length < 2}
         title={
           isOuter && tests.length < 2
-            ? t("panel.validation.last_test", { defaultValue: "Validation needs one test." })
+            ? t("panel.validation.last_test", { defaultValue: "Keep at least one test." })
             : undefined
         }
         onClick={remove}

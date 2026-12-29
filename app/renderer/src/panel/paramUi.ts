@@ -200,6 +200,8 @@ export interface Track {
   min: number;
   max: number;
   step: number;
+  /** Equal steps are equal factors: the track is logarithmic. */
+  log?: true;
   /** Where a value sits on the track. */
   toTrack: (value: number) => number;
   /** The value at a place on the track. */
@@ -232,6 +234,7 @@ export function sliderTrack(param: NumberParam, facts: InputFacts = {}): Track |
   return {
     min: low,
     max: high,
+    log: true,
     // Whole steps from end to end, else the slider stops short of its upper end.
     step: (high - low) / Math.max(1, Math.round((high - low) / LOG_STEP)),
     toTrack: (value) => Math.log10(clamp(value, min, max)),

@@ -376,7 +376,7 @@ describe("pills on the canvas", () => {
     withValidation();
     await showCanvas();
     const val = within(drawn("nd_3"));
-    fireEvent.click(val.getByLabelText("Add inner folds to 5-fold"));
+    fireEvent.click(val.getByLabelText("Add inner: 5-fold"));
     expect(find("nd_3")?.data.tests).toEqual([
       {
         id: "t1",
@@ -1085,13 +1085,15 @@ describe("the panel of Validation", () => {
       target: { value: "loo" },
     });
     expect(find("nd_5")?.data.tests).toEqual([{ id: "t1", type: "loo", params: {} }]);
-    fireEvent.click(screen.getByRole("button", { name: "Add 5 folds inside" }));
+    const [addInner] = screen.getAllByRole("button", { name: "Add inner" });
+    if (addInner === undefined) throw new Error("expected Add inner button");
+    fireEvent.click(addInner);
     expect(find("nd_5")?.data.tests?.[0]?.["inner"]).toEqual({
       id: "t2",
       type: "kfold",
       params: { k: 5 },
     });
-    expect(screen.queryByRole("button", { name: "Add 5 folds inside" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add inner" })).toBeNull();
   });
 
   it("adds, moves, nests and removes tests, each as one step of Undo", async () => {
@@ -1105,7 +1107,7 @@ describe("the panel of Validation", () => {
       );
     const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
     const add = async (name: string) => {
-      fireEvent.pointerDown(button("Add test"), { button: 0 });
+      fireEvent.pointerDown(button("Add outer"), { button: 0 });
       fireEvent.click(await screen.findByRole("menuitem", { name }));
     };
     expect(button("Remove").disabled).toBe(true); // the only test
@@ -1116,13 +1118,21 @@ describe("the panel of Validation", () => {
     expect(button("Move down").disabled).toBe(true);
     fireEvent.click(button("Move up"));
     expect(types()).toEqual(["test_set>kfold", "kfold"]);
-    fireEvent.click(button("Remove inner folds"));
+    fireEvent.click(button("Remove inner"));
     expect(types()).toEqual(["test_set", "kfold"]);
-    expect(screen.getByText("Test set cannot choose — add folds inside.")).toBeDefined();
-    fireEvent.click(button("Add inner folds"));
+    expect(screen.getByText("Test set cannot tune — add inner folds.")).toBeDefined();
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "Change the tests" })).getByRole("button", {
+        name: "Add inner",
+      }),
+    );
     expect(types()).toEqual(["test_set>kfold", "kfold"]);
     await add("Permutation");
-    expect(screen.queryByRole("button", { name: "Add inner folds" })).toBeNull();
+    expect(
+      within(screen.getByRole("group", { name: "Change the tests" })).queryByRole("button", {
+        name: "Add inner",
+      }),
+    ).toBeNull();
     fireEvent.click(button("Remove"));
     expect(types()).toEqual(["test_set>kfold", "kfold"]);
     expect(undoSteps()).toBe(6);
@@ -1137,7 +1147,7 @@ describe("the panel of Validation", () => {
       ]);
     });
     await showPanel();
-    expect(screen.getByTestId("fold-plan").textContent).toMatch(/^4 folds will run\. 25 % of/);
+    expect(screen.getByTestId("fold-plan").textContent).toMatch(/^4 folds will run\. 25% held out/);
   });
 
   it("shows the test set beside the folds, from the samples the model gets", async () => {
@@ -1196,11 +1206,11 @@ describe("the panel of Validation", () => {
     usePipeline.setState({ execGroups: [] });
     checked({ limits: { nd_5: LIMITS } }); // 5 folds and the final fit
     await showPanel();
-    expect(screen.queryByText(/Press Run to start it/)).toBeNull();
+    expect(screen.queryByText(/click Run to start/)).toBeNull();
     act(() => {
       checked({ limits: { nd_5: { ...LIMITS, fits: 5000, wait_reason: "fits" } } });
     });
-    expect(screen.getByText(/Press Run to start it/)).toBeDefined();
+    expect(screen.getByText(/click Run to start/)).toBeDefined();
   });
 
   it("lists the winner with the folds that agree, and uses it", async () => {

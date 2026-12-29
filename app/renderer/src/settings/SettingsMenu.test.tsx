@@ -18,6 +18,17 @@ import { SettingsMenu } from "./SettingsMenu";
 afterEach(cleanup);
 
 describe("SettingsMenu", () => {
+  it("uses a translucent hover on its top-bar trigger", () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SettingsMenu />
+      </QueryClientProvider>,
+    );
+    const button = screen.getByRole("button", { name: "Settings" });
+    expect(button.classList).toContain("hover:bg-foreground/[0.08]");
+    expect(button.classList).not.toContain("hover:bg-surface-2");
+  });
+
   it("opens All settings in place of the panel and gives the focus back on Escape", async () => {
     render(
       <QueryClientProvider client={new QueryClient()}>

@@ -14,6 +14,8 @@ import {
   Calculator,
   ChartNoAxesCombined,
   ChevronDown,
+  ChevronsDownUp,
+  ChevronsUpDown,
   Compass,
   Database,
   FileOutput,
@@ -30,6 +32,7 @@ import {
 } from "lucide-react";
 import { AnimatePresence, motion, type Transition, useReducedMotion } from "motion/react";
 import {
+  type CSSProperties,
   type KeyboardEvent,
   memo,
   type RefObject,
@@ -330,6 +333,7 @@ const ClassSection = memo(function ClassSection({
   const folded = useLibraryPrefs((s) => s.collapsedSections.includes(group.blockClass));
   const collapsed = folded && !searching;
   const Icon = SECTION_ICONS[group.blockClass];
+  const sec = sectionColor(group.blockClass);
   return (
     <section aria-label={group.classLabel} className="mb-1.5">
       <h2>
@@ -341,12 +345,19 @@ const ClassSection = memo(function ClassSection({
             // `detail` counts pointer clicks; Enter and Space give 0.
             if (!searching) onToggle(group.blockClass, event.detail > 0);
           }}
-          className="bg-surface-2 hover:bg-border text-foreground border-border focus-visible:outline-focus flex min-h-8 w-full cursor-pointer items-center gap-2 border-y px-2 py-1 text-left text-xs font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 aria-disabled:cursor-default"
+          style={{ "--sec": sec } as CSSProperties}
+          className="border-l-(--sec) bg-[color-mix(in_oklab,var(--sec)_10%,var(--surface))] hover:bg-[color-mix(in_oklab,var(--sec)_16%,var(--surface))] text-foreground focus-visible:outline-focus flex min-h-8 w-full cursor-pointer items-center gap-2 border-y border-l-[3px] px-2 py-1 text-left text-xs font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 aria-disabled:cursor-default"
         >
-          <span aria-hidden className={ICON_BOX} style={{ color: sectionColor(group.blockClass) }}>
+          <span aria-hidden className={ICON_BOX} style={{ color: sec }}>
             {Icon !== undefined && <Icon size={14} />}
           </span>
           <span className="min-w-0 flex-1 break-words">{group.classLabel}</span>
+          <span
+            aria-hidden
+            className="text-muted-foreground shrink-0 text-[11px] font-normal tabular-nums"
+          >
+            {group.items.length}
+          </span>
           <motion.span
             aria-hidden
             className="inline-flex shrink-0"
@@ -382,6 +393,7 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
   const blocks = useBlocks();
   const openLearn = useLearn((s) => s.openLearn);
   const favorites = useLibraryPrefs((s) => s.favorites);
+  const collapsedSections = useLibraryPrefs((s) => s.collapsedSections);
   const [query, setQuery] = useState("");
   const searching = query.trim() !== "";
   const [recentOpen, setRecentOpen] = useState(false);
@@ -516,6 +528,16 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
     setGlide(byPointer);
     useLibraryPrefs.getState().toggleSection(id);
   }, []);
+  const visibleSectionIds = [
+    ...(favItems.length > 0 ? [FAVORITES_SECTION] : []),
+    ...groups.map((group) => group.blockClass),
+  ];
+  const allCollapsed =
+    visibleSectionIds.length > 0 && visibleSectionIds.every((id) => collapsedSections.includes(id));
+  const toggleLabel = allCollapsed
+    ? t("library.expand_all", { defaultValue: "Expand all" })
+    : t("library.collapse_all", { defaultValue: "Collapse all" });
+  const ToggleIcon = allCollapsed ? ChevronsUpDown : ChevronsDownUp;
 
   return (
     <aside
@@ -559,24 +581,41 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
             }
           }}
         >
-          <input
-            ref={searchInputRef}
-            id={LIBRARY_SEARCH_ID}
-            type="search"
-            value={query}
-            onClick={() => {
-              setRecentOpen(true); // it may have the focus already
-            }}
-            onChange={(event) => {
-              setQuery(event.target.value);
-              setRecentOpen(true);
-              setGlide(false);
-            }}
-            onKeyDown={onSearchKey}
-            aria-label={t("library.search")}
-            placeholder={t("library.search_short", { defaultValue: "Search (/)" })}
-            className="bg-surface-2 focus-visible:ring-ring h-8 w-full rounded-md border px-2 text-[13px] focus-visible:ring-2 focus-visible:outline-none"
-          />
+          <div className="flex items-center gap-1.5">
+            <input
+              ref={searchInputRef}
+              id={LIBRARY_SEARCH_ID}
+              type="search"
+              value={query}
+              onClick={() => {
+                setRecentOpen(true); // it may have the focus already
+              }}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setRecentOpen(true);
+                setGlide(false);
+              }}
+              onKeyDown={onSearchKey}
+              aria-label={t("library.search")}
+              placeholder={t("library.search_short", { defaultValue: "Search (/)" })}
+              className="bg-surface-2 focus-visible:ring-ring h-8 min-w-0 flex-1 rounded-md border px-2 text-[13px] focus-visible:ring-2 focus-visible:outline-none"
+            />
+            <button
+              type="button"
+              aria-label={toggleLabel}
+              title={toggleLabel}
+              disabled={searching || visibleSectionIds.length === 0}
+              onClick={() => {
+                setGlide(false);
+                useLibraryPrefs
+                  .getState()
+                  .setCollapsedSections(allCollapsed ? [] : visibleSectionIds);
+              }}
+              className="text-muted-foreground hover:text-foreground hover:bg-foreground/[0.08] focus-visible:outline-focus inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md border focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              <ToggleIcon aria-hidden size={16} />
+            </button>
+          </div>
           {/* Floats over the list: pushing the rows down would move them away under a click that
               takes the focus from the search box. */}
           {recentItems.length > 0 && (

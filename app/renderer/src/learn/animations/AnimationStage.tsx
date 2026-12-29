@@ -7,34 +7,26 @@ import { useTranslation } from "react-i18next";
 
 import { cn } from "@/ui/utils";
 
-import type { ModeOption } from "./types";
 import type { AnimationClock } from "./useAnimationClock";
 
-export interface AnimationStageProps<T extends string = string> {
+export interface AnimationStageProps {
   clock: AnimationClock;
   title: string;
   caption: string;
   stepCount: number;
-  /** Optional family/method switcher rendered as accessible tabs. */
-  modes?: readonly ModeOption<T>[];
-  activeMode?: T;
-  onModeChange?: (mode: T) => void;
   /** Pure SVG visualization element. */
   children: ReactNode;
   className?: string;
 }
 
-export function AnimationStage<T extends string = string>({
+export function AnimationStage({
   clock,
   title,
   caption,
   stepCount,
-  modes,
-  activeMode,
-  onModeChange,
   children,
   className,
-}: AnimationStageProps<T>) {
+}: AnimationStageProps) {
   const { t } = useTranslation("learn");
   const { containerRef, step, progress, playing, ended, reducedMotion } = clock;
 
@@ -54,39 +46,6 @@ export function AnimationStage<T extends string = string>({
           {t("animations.illustrative", { defaultValue: "Illustrative" })}
         </span>
       </div>
-
-      {modes !== undefined && modes.length > 0 && activeMode !== undefined && onModeChange && (
-        <div
-          role="tablist"
-          aria-label={t("animations.method_switch", { defaultValue: "Choose method" })}
-          className="flex flex-wrap gap-1"
-        >
-          {modes.map((mode) => {
-            const selected = mode.id === activeMode;
-            return (
-              <button
-                key={mode.id}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                onClick={() => {
-                  onModeChange(mode.id);
-                }}
-                className={cn(
-                  "min-h-8 cursor-pointer rounded-md border px-2.5 text-xs font-medium whitespace-nowrap",
-                  "transition-[background-color,border-color,color] duration-[120ms] ease-(--ease-out) motion-reduce:transition-none",
-                  "focus-visible:outline-focus focus-visible:outline-2 focus-visible:outline-offset-2",
-                  selected
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "bg-surface-2 text-foreground hover:bg-surface border-border",
-                )}
-              >
-                {t(mode.labelKey, { defaultValue: mode.defaultLabel })}
-              </button>
-            );
-          })}
-        </div>
-      )}
 
       <div className="bg-background w-full min-w-0 overflow-hidden rounded-md">{children}</div>
 

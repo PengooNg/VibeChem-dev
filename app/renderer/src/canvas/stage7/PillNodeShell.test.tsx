@@ -285,8 +285,10 @@ describe("pills", () => {
   it("offers inner folds only where they fit", () => {
     const onAddInner = vi.fn();
     show({ view: "open", onAddInner });
-    const knobs = screen.getAllByRole("button", { name: /^Add inner folds to/ });
-    expect(knobs.map((k) => k.getAttribute("aria-label"))).toEqual(["Add inner folds to Venetian"]);
+    const knobs = screen.getAllByRole("button", { name: /^Add inner/ });
+    expect(knobs.map((k) => k.getAttribute("aria-label"))).toEqual([
+      expect.stringMatching(/^Add inner( folds to|:) Venetian$/),
+    ]);
     knobs.forEach((k) => fireEvent.click(k));
     expect(onAddInner.mock.calls).toEqual([["second"]]);
   });

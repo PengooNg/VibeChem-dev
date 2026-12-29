@@ -96,7 +96,7 @@
       "choose_dataset": "导入或选择数据集"
     },
     "pill": {
-      "add_inner": "向 {{name}} 添加内层折",
+      "add_inner": "添加内层：{{name}}",
       "card_one": "{{name}}，{{count}} 项",
       "card_other": "{{name}}，{{count}} 项",
       "more_one": "还有 {{count}} 项",
@@ -2589,7 +2589,11 @@
         "roles": "所选角色与此文件不符。请检查是否有重复的样品 ID、顺序错乱的波长，或具有两个角色的列。",
         "paths": "无法打开文件。它可能正在其他程序中打开，或已被移动或删除：请在该程序中关闭它，或重新选择文件。",
         "body": "按这些设置无法读取文件。请更改文件的读取方式，然后重试。",
-        "ranges": "有光谱区间与此文件不符。请为每个区间选择两个数值列，左侧的列在前。"
+        "ranges": "有光谱区间与此文件不符。请为每个区间选择两个数值列，左侧的列在前。",
+        "roles_duplicate_ids": "存在重复的样本 ID。请修正重复项或选择其他样本 ID 列。",
+        "roles_axis_order": "变量轴数值必须严格递增或递减且无重复。请检查列顺序或列标题。",
+        "roles_overlap": "同一列被分配了多个角色。请为每列仅指定一个角色。",
+        "roles_non_numeric_axis": "无法将变量列标题解析为数值轴。"
       }
     },
     "dataset": {
@@ -2660,14 +2664,16 @@
       "all_of": "使用其中的全部模块，并始终按此顺序。"
     },
     "test": {
-      "kfold": "5 折交叉验证",
+      "kfold": "k折交叉验证",
       "repeated_kfold": "重复 k 折",
       "group_kfold": "分组 k 折",
       "loo": "留一法",
       "monte_carlo": "蒙特卡罗",
       "test_set": "测试集",
       "permutation": "置换检验"
-    }
+    },
+    "collapse_all": "全部折叠",
+    "expand_all": "全部展开"
   },
   "project": {
     "none": "未打开项目",
@@ -2906,9 +2912,6 @@
     "empty": "在画布上选择一个模块即可查看其设置。",
     "loading": "正在加载设置…",
     "no_params": "此模块无需设置。",
-    "reset_default": "恢复默认值",
-    "reset_field": "将 {{name}} 恢复默认值",
-    "reset_to": "恢复为 {{value}}",
     "on": "开",
     "off": "关",
     "unit_points": "点",
@@ -2948,7 +2951,10 @@
     "help_unit": "单位",
     "try_free": "1 次拟合测试全部潜变量",
     "try_times": "×{{n, number}} 个值",
-    "try_shortened": "在 {{total, number}} 个值中保留了 {{n, number}} 个（含首尾值）。"
+    "try_shortened": "在 {{total, number}} 个值中保留了 {{n, number}} 个（含首尾值）。",
+    "decrease": "减少",
+    "increase": "增加",
+    "click_to_edit": "点击输入数值"
   },
   "jobs": {
     "title": "运行记录",
@@ -3179,22 +3185,24 @@
       "drop": "改用建议的设置"
     },
     "ranges": {
-      "title": "光谱区间",
+      "title": "变量范围",
       "name": "区间名称",
       "name_tip": "数据集模块会为每个区间提供一个以此命名的输出。",
-      "add_tip": "为数据集模块增加一个只含部分光谱的输出。",
+      "add_tip": "为数据集模块添加另一个变量范围输出。",
       "first": "从",
       "last": "到",
       "variables_one": "{{count, number}} 个变量",
       "variables_other": "{{count, number}} 个变量",
       "add": "添加区间",
       "remove": "移除区间 {{name}}",
-      "none": "请至少为一列选择“光谱 (X)”。",
+      "none": "请至少为一列选择“变量 (X)”。",
       "unnamed": "请为每个区间命名。",
-      "duplicate": "有两个区间同名。请重命名其中一个。"
+      "duplicate": "有两个区间同名。请重命名其中一个。",
+      "decrease": "减少 {{label}}",
+      "increase": "增加 {{label}}"
     },
     "column_role": {
-      "features": "光谱 (X)",
+      "features": "变量 (X)",
       "y": "参考值 (Y)",
       "class_label": "类别",
       "sample_id": "样品 ID",
@@ -3204,7 +3212,7 @@
       "skip": "不导入"
     },
     "role_tip": {
-      "features": "光谱上一个波长 / 波数的测量信号。",
+      "features": "用作 X 的测量变量（波长、波数或特征）。",
       "y": "要由光谱预测的数值，例如蛋白质含量。",
       "class_label": "要由光谱预测的类别，例如品种或产地。",
       "sample_id": "每个样品的名称。",
@@ -3852,7 +3860,7 @@
     },
     "validation": {
       "map_note_one": "每列为一个样品。",
-      "map_note": "每行为一折，每列为一个样品。",
+      "map_note": "行：折 · 列：样本",
       "train": "训练",
       "val": "验证",
       "test": "测试",
@@ -3861,7 +3869,7 @@
       "more_folds_other": "还有 {{count, number}} 折",
       "choose_column": "选择一列",
       "column": "列",
-      "share": "用于测试的样品比例",
+      "share": "测试集比例",
       "use_this": "使用此项",
       "agreement": "在 {{folds, number}} 折中有 {{chosen, number}} 折选中",
       "combination": "组合",
@@ -3873,9 +3881,9 @@
       "best": "最佳",
       "use_named": "使用此项：{{name}}",
       "from_column": "来自某一列",
-      "same_folds": "同一批折既选择最佳组合又对其评判，因此误差会显得略低。请添加内层折。",
-      "add_inner": "添加 5 个内层折",
-      "waits": "计算量较大，不会自动开始。请点击“运行”开始。",
+      "same_folds": "同一组折同时用于调参和评估，请添加内层折。",
+      "add_inner": "添加内层",
+      "waits": "计算量较大，请点击运行开始。",
       "test_method": "测试集",
       "scheme": "交叉验证方案",
       "tests": "检验",
@@ -3888,7 +3896,7 @@
       "runs_itself_other": "在此数据下，不超过 {{count, number}} 轮时自动运行。",
       "group_column": "分组列",
       "kind": {
-        "kfold": "5 折交叉验证",
+        "kfold": "k折交叉验证",
         "repeated_kfold": "重复 k 折交叉验证",
         "group_kfold": "分组 k 折交叉验证",
         "venetian": "百叶窗交叉验证",
@@ -3903,23 +3911,24 @@
       "move_up": "上移",
       "move_down": "下移",
       "edit_tests": "更改检验",
-      "add_test": "添加检验",
-      "remove_inner": "移除内层折",
-      "nest_inner": "添加内层折",
-      "last_test": "验证需要一个检验。",
+      "add_test": "添加外层",
+      "remove_inner": "移除内层",
+      "nest_inner": "添加内层",
+      "last_test": "至少保留一项验证。",
       "remove_test": "移除",
       "plan_folds_data": "折数取决于数据。",
       "plan_folds_one": "将运行 {{count, number}} 折。",
       "plan_folds_other": "将运行 {{count, number}} 折。",
-      "plan_test_column": "由某一列指明哪些样品属于测试集。",
-      "plan_test": "{{share, number}}% 的样品留作测试集。",
-      "plan_sketch": "示意图。运行后，您的样品会显示在这里。",
-      "test_set_chooses": "测试集不能用于选择——请添加内层折。"
+      "plan_test_column": "按列划分测试集。",
+      "plan_test": "留出 {{share, number}}% 作为测试集。",
+      "plan_sketch": "预览 — 运行后更新。",
+      "test_set_chooses": "测试集不能用于调参，请添加内层折。"
     },
     "try_several": "尝试多个值",
     "previewing": "预览中",
     "try_no_validation": "尚未选定数值。请添加验证。",
-    "add_validation": "添加验证"
+    "add_validation": "添加验证",
+    "reset_all": "重置设置"
   },
   "ports": {
     "figure": "图片"

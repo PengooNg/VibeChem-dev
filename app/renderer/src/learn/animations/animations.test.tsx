@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/learn/animations/animations.test.tsx — unit tests for the 3Blue1Brown-style
 // SVG Learn animations: clock lifecycle (IntersectionObserver, document.hidden, reduced motion,
-// replay), KFoldAnimation method switching, PreprocessAnimation, SelectionAnimation, and registry.
+// replay), dedicated per-block visuals with no sibling-method tabs, and full registry coverage.
 import "@/i18n";
 
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -10,12 +10,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   CV_METHODS,
   KFoldAnimation,
+  MODEL_METHODS,
+  ModelAnimation,
   PREPROCESS_MODES,
+  PLOT_METHODS,
   PreprocessAnimation,
   SELECTION_MODES,
   SelectionAnimation,
+  SPLIT_METHODS,
+  DATA_METHODS,
+  EXPLORE_METHODS,
+  STATS_METHODS,
   getAnimationForBlock,
 } from "./index";
+import { listLearnBlockIds } from "../registry";
 
 type ObserverCallback = (entries: Partial<IntersectionObserverEntry>[]) => void;
 
@@ -125,68 +133,25 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("KFoldAnimation", () => {
-  it("switches cleanly between all 6 CV methods on the shared 15-sample strip", () => {
-    render(<KFoldAnimation initialMethod="kfold" />);
+describe("KFoldAnimation and validation visuals", () => {
+  it("renders one dedicated visual per validate method with no sibling-method tabs", () => {
+    expect(CV_METHODS).toHaveLength(15);
 
-    expect(CV_METHODS).toEqual([
-      "kfold",
-      "venetian",
-      "contiguous",
-      "group_kfold",
-      "loo",
-      "nested_cv",
-    ]);
-
-    const svg = screen.getByRole("img");
-    expect(svg.querySelectorAll("[data-sample-tile]").length).toBe(15);
-
-    const methodExpectations: Array<{
-      id: (typeof CV_METHODS)[number];
-      label: RegExp;
-    }> = [
-      { id: "venetian", label: /venetian/i },
-      { id: "contiguous", label: /contiguous/i },
-      { id: "group_kfold", label: /group/i },
-      { id: "loo", label: /loo|leave-one-out/i },
-      { id: "nested_cv", label: /nested/i },
-      { id: "kfold", label: /^k-fold$/i },
-    ];
-
-    for (const { id, label } of methodExpectations) {
-      const btn = screen.getByRole("tab", { name: label });
-      fireEvent.click(btn);
-      expect(btn.getAttribute("aria-selected")).toBe("true");
-      expect(svg.getAttribute("data-cv-method")).toBe(id);
-      expect(svg.querySelectorAll("[data-sample-tile]").length).toBe(15);
+    for (const method of CV_METHODS) {
+      const { unmount } = render(<KFoldAnimation initialMode={method} />);
+      const stage = document.querySelector("[data-motion='explain']");
+      expect(stage).not.toBeNull();
+      expect(document.querySelector('[role="tablist"]')).toBeNull();
+      expect(document.querySelector('[role="tab"]')).toBeNull();
+      const svg = screen.getByRole("img");
+      expect(svg.getAttribute("data-cv-method")).toBe(method);
+      expect(svg.querySelector(`[data-validate-scene='${method}']`)).not.toBeNull();
+      unmount();
     }
-
-    // Group K-Fold keeps replicate group tags visible so replicates stay together in one fold bin.
-    fireEvent.click(screen.getByRole("tab", { name: /group/i }));
-    expect(svg.querySelectorAll("[data-group-tag]").length).toBe(15);
-    const stepButtons = screen.queryAllByRole("slider");
-    expect(stepButtons.length).toBeGreaterThan(0);
-    // Scrub to Step 2+ (partitioned) and verify all 'A' tiles share one tightly clustered x range.
-    fireEvent.change(stepButtons[0] as HTMLInputElement, { target: { value: "500" } });
-    const groupATiles = Array.from(svg.querySelectorAll("[data-sample-tile]")).filter(
-      (el) => el.querySelector("[data-group-tag='A']") !== null,
-    );
-    expect(groupATiles.length).toBe(3);
-    const groupAXs = groupATiles.map((el) => {
-      const m = /translate\(([-0-9.]+)/.exec(el.getAttribute("transform") ?? "");
-      return Number(m?.[1] ?? NaN);
-    });
-    expect(Math.max(...groupAXs) - Math.min(...groupAXs)).toBeLessThan(80);
-
-    // Nested CV renders distinct outer and inner fold markers.
-    fireEvent.click(screen.getByRole("tab", { name: /nested/i }));
-    expect(svg.getAttribute("data-cv-method")).toBe("nested_cv");
-    expect(svg.querySelector("[data-nested-layer='outer']")).not.toBeNull();
-    expect(svg.querySelector("[data-nested-layer='inner']")).not.toBeNull();
   });
 
   it("plays once when visible, pauses when hidden or scrolled out of view, and replays", () => {
-    render(<KFoldAnimation initialMethod="kfold" />);
+    render(<KFoldAnimation initialMode="kfold" />);
 
     const stage = document.querySelector("[data-motion='explain']");
     expect(stage).not.toBeNull();
@@ -233,7 +198,7 @@ describe("KFoldAnimation", () => {
 
   it("disables animation loop and exposes static step controls under prefers-reduced-motion", () => {
     mockReducedMotion = true;
-    render(<KFoldAnimation initialMethod="kfold" />);
+    render(<KFoldAnimation initialMode="kfold" />);
 
     const stage = document.querySelector("[data-motion='explain']");
     expect(stage?.getAttribute("data-reduced-motion")).toBe("true");
@@ -252,6 +217,7 @@ describe("KFoldAnimation", () => {
       expect(stage?.getAttribute("data-step")).toBe(String(s - 1));
       expect(rafQueue.length).toBe(0);
     }
+    expect(document.querySelector('[role="tablist"]')).toBeNull();
   });
 });
 
@@ -262,7 +228,7 @@ describe("Motion: Reduced of All settings", () => {
 
   it("stops the loop as the system setting does", () => {
     document.documentElement.dataset["motion"] = "reduced";
-    render(<KFoldAnimation initialMethod="kfold" />);
+    render(<KFoldAnimation initialMode="kfold" />);
 
     const stage = document.querySelector("[data-motion='explain']");
     triggerIntersection(true);
@@ -273,62 +239,131 @@ describe("Motion: Reduced of All settings", () => {
   });
 });
 
-describe("PreprocessAnimation", () => {
-  it("supports SNV, Savitzky-Golay, and Baseline modes with pure SVG curves", () => {
-    render(<PreprocessAnimation initialMode="snv" />);
-    expect(PREPROCESS_MODES).toEqual(["snv", "savgol", "baseline"]);
-
-    const svg = screen.getByRole("img");
-    expect(svg.getAttribute("data-preprocess-mode")).toBe("snv");
-    expect(svg.querySelectorAll("path[data-spectrum-curve]").length).toBe(5);
-
-    fireEvent.click(screen.getByRole("tab", { name: /savitzky/i }));
-    expect(svg.getAttribute("data-preprocess-mode")).toBe("savgol");
-    expect(svg.querySelector("[data-savgol-window]")).not.toBeNull();
-
-    fireEvent.click(screen.getByRole("tab", { name: /baseline/i }));
-    expect(svg.getAttribute("data-preprocess-mode")).toBe("baseline");
-    expect(svg.querySelector("[data-baseline-curve]")).not.toBeNull();
+describe("Family visuals", () => {
+  it("renders dedicated Preprocess visuals for all 19 methods with no tabs", () => {
+    expect(PREPROCESS_MODES).toHaveLength(19);
+    for (const mode of PREPROCESS_MODES) {
+      const { unmount } = render(<PreprocessAnimation initialMode={mode} />);
+      const svg = screen.getByRole("img");
+      expect(svg.getAttribute("data-preprocess-mode")).toBe(mode);
+      expect(svg.querySelector(`[data-preprocess-scene='${mode}']`)).not.toBeNull();
+      expect(document.querySelector('[role="tablist"]')).toBeNull();
+      unmount();
+    }
   });
-});
 
-describe("SelectionAnimation", () => {
-  it("supports iPLS and CARS modes", () => {
-    render(<SelectionAnimation initialMode="ipls" />);
-    expect(SELECTION_MODES).toEqual(["ipls", "cars"]);
+  it("renders dedicated Selection visuals for all 6 methods with no tabs", () => {
+    expect(SELECTION_MODES).toHaveLength(6);
+    for (const mode of SELECTION_MODES) {
+      const { unmount } = render(<SelectionAnimation initialMode={mode} />);
+      const svg = screen.getByRole("img");
+      expect(svg.getAttribute("data-selection-mode")).toBe(mode);
+      expect(svg.querySelector(`[data-selection-scene='${mode}']`)).not.toBeNull();
+      expect(document.querySelector('[role="tablist"]')).toBeNull();
+      unmount();
+    }
+  });
 
-    const svg = screen.getByRole("img");
-    expect(svg.getAttribute("data-selection-mode")).toBe("ipls");
-    expect(svg.querySelectorAll("[data-ipls-interval]").length).toBeGreaterThanOrEqual(6);
+  it("renders dedicated Model visuals for all 12 methods", () => {
+    expect(MODEL_METHODS).toHaveLength(12);
+    for (const mode of MODEL_METHODS) {
+      const { unmount } = render(<ModelAnimation initialMode={mode} />);
+      const svg = screen.getByRole("img");
+      expect(svg.getAttribute("data-model-mode")).toBe(mode);
+      expect(svg.querySelector(`[data-model-scene='${mode}']`)).not.toBeNull();
+      unmount();
+    }
+  });
 
-    fireEvent.click(screen.getByRole("tab", { name: /cars/i }));
-    expect(svg.getAttribute("data-selection-mode")).toBe("cars");
-    expect(svg.querySelectorAll("[data-cars-band]").length).toBeGreaterThanOrEqual(20);
+  it("renders dedicated Split/Data visuals for every split and data method", () => {
+    expect(SPLIT_METHODS).toHaveLength(6);
+    expect(DATA_METHODS).toHaveLength(6);
+    for (const mode of [...SPLIT_METHODS, ...DATA_METHODS]) {
+      const entry = getAnimationForBlock(
+        SPLIT_METHODS.includes(mode as (typeof SPLIT_METHODS)[number])
+          ? `split.${mode}`
+          : `data.${mode}`,
+      );
+      expect(entry).not.toBeNull();
+      if (entry !== null) {
+        const { unmount } = render(<entry.Component />);
+        const svg = screen.getByRole("img");
+        expect(svg.getAttribute("data-split-data-mode")).toBe(mode);
+        expect(svg.querySelector(`[data-split-scene='${mode}']`)).not.toBeNull();
+        unmount();
+      }
+    }
+  });
+
+  it("renders dedicated Explore/Stats/Plot visuals for every method", () => {
+    expect(EXPLORE_METHODS).toHaveLength(6);
+    expect(STATS_METHODS).toHaveLength(5);
+    expect(PLOT_METHODS).toHaveLength(11);
+    for (const mode of [...EXPLORE_METHODS, ...STATS_METHODS, ...PLOT_METHODS]) {
+      const prefix = EXPLORE_METHODS.includes(mode as (typeof EXPLORE_METHODS)[number])
+        ? "explore"
+        : STATS_METHODS.includes(mode as (typeof STATS_METHODS)[number])
+          ? "stats"
+          : "plot";
+      const entry = getAnimationForBlock(`${prefix}.${mode}`);
+      expect(entry).not.toBeNull();
+      if (entry !== null) {
+        const { unmount } = render(<entry.Component />);
+        const svg = screen.getByRole("img");
+        expect(svg.querySelector("[data-explore-scene]")).not.toBeNull();
+        expect(document.querySelector('[role="tablist"]')).toBeNull();
+        unmount();
+      }
+    }
+  });
+
+  it("renders static step buttons under reduced motion for the new dedicated animations", () => {
+    mockReducedMotion = true;
+    render(<ModelAnimation initialMode="knn" />);
+    const stage = document.querySelector("[data-motion='explain']");
+    expect(stage?.getAttribute("data-reduced-motion")).toBe("true");
+    expect(stage?.getAttribute("data-step")).toBe("4");
+    const stepButtons = screen.getAllByRole("button", { name: /^step \d$/i });
+    expect(stepButtons).toHaveLength(5);
+    fireEvent.click(stepButtons[1] as HTMLButtonElement);
+    expect(stage?.getAttribute("data-step")).toBe("1");
+    expect(rafQueue.length).toBe(0);
   });
 });
 
 describe("getAnimationForBlock", () => {
-  it("resolves expected block IDs and returns null for unmapped blocks", () => {
-    expect(getAnimationForBlock("validate.kfold")?.initialMode).toBe("kfold");
-    expect(getAnimationForBlock("validate.venetian_blinds")?.initialMode).toBe("venetian");
-    expect(getAnimationForBlock("validate.contiguous_blocks")?.initialMode).toBe("contiguous");
-    expect(getAnimationForBlock("validate.group_kfold")?.initialMode).toBe("group_kfold");
-    expect(getAnimationForBlock("validate.loo")?.initialMode).toBe("loo");
-    expect(getAnimationForBlock("validate.nested_cv")?.initialMode).toBe("nested_cv");
-    expect(getAnimationForBlock("preprocess.snv")?.initialMode).toBe("snv");
-    expect(getAnimationForBlock("preprocess.savgol")?.initialMode).toBe("savgol");
-    expect(getAnimationForBlock("preprocess.baseline")?.initialMode).toBe("baseline");
-    expect(getAnimationForBlock("select.ipls")?.initialMode).toBe("ipls");
-    expect(getAnimationForBlock("select.cars")?.initialMode).toBe("cars");
+  it("returns a dedicated non-null animation for 100% of Learn blocks (all 86)", () => {
+    const ids = listLearnBlockIds();
+    expect(ids).toHaveLength(86);
+    for (const id of ids) {
+      const entry = getAnimationForBlock(id);
+      expect(entry, `missing animation for ${id}`).not.toBeNull();
+    }
     expect(getAnimationForBlock("unknown.block")).toBeNull();
-    expect(getAnimationForBlock("data.dataset")).toBeNull();
+  });
 
-    // Returned component mounts cleanly with zero required props.
-    const entry = getAnimationForBlock("validate.group_kfold");
-    expect(entry).not.toBeNull();
-    if (entry !== null) {
-      render(<entry.Component />);
-      expect(screen.getByRole("img").getAttribute("data-cv-method")).toBe("group_kfold");
+  it("mounts every registered animation as valid SVG with data-motion=explain and no tablist", () => {
+    for (const id of listLearnBlockIds()) {
+      const entry = getAnimationForBlock(id);
+      expect(entry).not.toBeNull();
+      if (entry === null) continue;
+      const { unmount } = render(<entry.Component />);
+      const stage = document.querySelector("[data-motion='explain']");
+      expect(stage, `stage missing for ${id}`).not.toBeNull();
+      const svg = screen.getByRole("img");
+      expect(svg.tagName.toLowerCase()).toBe("svg");
+      expect(svg.getAttribute("viewBox")).toBe("0 0 600 220");
+      expect(
+        svg.querySelectorAll("path, rect, circle, line, text, ellipse, polygon").length,
+      ).toBeGreaterThan(0);
+      expect(document.querySelectorAll('[role="tablist"]').length).toBe(0);
+      expect(document.querySelectorAll('[role="tab"]').length).toBe(0);
+      // Each block's SVG carries its own mode/block discriminator.
+      const discriminator = Array.from(svg.attributes).find(
+        (attr) => attr.name.startsWith("data-") && attr.name !== "data-motion",
+      );
+      expect(discriminator, `no mode discriminator on ${id}`).toBeDefined();
+      unmount();
     }
   });
 });

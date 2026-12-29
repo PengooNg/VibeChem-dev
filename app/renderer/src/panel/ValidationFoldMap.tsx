@@ -461,7 +461,9 @@ export function ValidationFoldMap(props: ValidationFoldMapProps) {
                 })
               : t("panel.validation.same_folds")}
           </p>
-          <Button onClick={onAddInner}>{t("panel.validation.add_inner")}</Button>
+          <Button onClick={onAddInner}>
+            {t("panel.validation.add_inner", { defaultValue: "Add inner" })}
+          </Button>
         </div>
       )}
       {waits && (
