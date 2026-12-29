@@ -29,25 +29,31 @@ type Dataset = Schemas["DatasetInfo"];
 
 export type ImportPurpose = "canvas" | "predict";
 
+/** `factor` is "Factor (group)": the first such column is also the class (`commitBody`). */
 export const COLUMN_ROLES = [
   "sample_id",
   "group_id",
   "factor",
   "features",
   "y",
-  "class_label",
   "info",
   "skip",
 ] as const;
 export type ColumnRole = (typeof COLUMN_ROLES)[number];
 /** Roles that one column at most can have. */
-export const SINGLE_ROLES: readonly ColumnRole[] = ["sample_id", "group_id", "class_label"];
+export const SINGLE_ROLES: readonly ColumnRole[] = ["sample_id", "group_id"];
 export type ColumnType = Schemas["ColumnStat"]["inferred_type"];
+
+/** What the user is told a column holds; only this window knows it, it is not part of the import. */
+export const DATA_TYPES = ["numerical", "ordinal", "categorical", "text", "datetime"] as const;
+export type DataType = (typeof DATA_TYPES)[number];
 
 export interface Column {
   name: string;
   /** `features`: the column may be in a range; one outside every range is left out. */
   role: ColumnRole;
+  /** The user's own data type; without it the column has the detected one (`autoDataType`). */
+  dataType?: DataType;
 }
 /** A named spectral range; `from` and `to` are column indices, both included. */
 export interface Range {
@@ -177,11 +183,57 @@ export function axisLabel(name: string): string {
     : String(Number(value.toPrecision(6)));
 }
 
-/** What a column that is neither ID, reference value nor spectrum becomes: levels are factors, the rest information. */
-function otherRole(preview: Preview, index: number): ColumnRole {
-  const type = columnType(preview, index);
-  return type === "category" || type === "boolean" ? "factor" : "info";
+const DETECTED: Readonly<Record<ColumnType, DataType>> = {
+  number: "numerical",
+  category: "categorical",
+  boolean: "categorical",
+  text: "text",
+  date: "datetime",
+};
+/** Levels a detected scale has: fewer say nothing about an order, more are a measurement. */
+const SCALE_LEVELS = { min: 3, max: 10 };
+
+/** Whether a column of numbers is a short scale: 1, 2, 3 … without a gap, each more than once. */
+function isScale(preview: Preview, index: number): boolean {
+  const stat = preview.column_stats?.[index];
+  if (stat === undefined || stat.min === null || stat.max === null) return false;
+  const { min, max, n_unique: levels } = stat;
+  return (
+    levels >= SCALE_LEVELS.min &&
+    levels <= SCALE_LEVELS.max &&
+    levels * 2 <= preview.n_rows &&
+    Number.isInteger(min) &&
+    max - min === levels - 1 &&
+    preview.preview_rows.every((row) => {
+      const cell = row[index] ?? "";
+      return isMissing(cell) || Number.isInteger(Number(cell.replace(",", ".")));
+    })
+  );
 }
+
+/** The data type the window finds by itself. */
+export function autoDataType(preview: Preview, index: number): DataType {
+  const type = DETECTED[columnType(preview, index)];
+  return type === "numerical" && isScale(preview, index) ? "ordinal" : type;
+}
+
+/** The data type a column has now: the user's own, else the detected one. */
+export const dataTypeOf = ({ preview, columns }: Draft, index: number): DataType =>
+  columns[index]?.dataType ?? autoDataType(preview, index);
+
+/** Text cannot be made a number; every other type fits every column. */
+export const allowsType = (preview: Preview, index: number, type: DataType): boolean =>
+  type !== "numerical" || columnType(preview, index) === "number";
+
+/** Whether a column can be a feature or a target: numbers, and not told to be labels or text. */
+export function holdsNumbers(draft: Draft, index: number): boolean {
+  if (columnType(draft.preview, index) !== "number") return false;
+  const type = dataTypeOf(draft, index);
+  return type === "numerical" || type === "ordinal";
+}
+
+/** What a column that is neither ID, target nor spectrum becomes: levels are factors, the rest information. */
+const otherRole = (type: DataType): ColumnRole => (type === "categorical" ? "factor" : "info");
 
 /** The automatic name of a range, from its first and last column. */
 export const rangeName = (from: string, to: string): string =>
@@ -259,9 +311,12 @@ export function suggestDraft(preview: Preview): Draft {
     if (run !== null && i >= run[0] && i <= run[1]) return { name, role: "features" };
     if (name === roles.sample_id) return { name, role: "sample_id" };
     if (name === roles.group_id) return { name, role: "group_id" };
-    if (name === roles.class_label) return { name, role: "class_label" };
+    if (name === roles.class_label) return { name, role: "factor" };
     if (roles.y.includes(name)) return { name, role: "y" };
-    return { name, role: roles.metadata.includes(name) ? otherRole(preview, i) : "skip" };
+    return {
+      name,
+      role: roles.metadata.includes(name) ? otherRole(autoDataType(preview, i)) : "skip",
+    };
   });
   const ranges = run === null ? [] : [{ id: 1, name: "", named: false, from: run[0], to: run[1] }];
   return { preview, columns, ranges: nameRanges(columns, ranges), touched: false, stale: false };
@@ -340,25 +395,24 @@ function carve(ranges: readonly Range[], gone: ReadonlySet<number>): Range[] {
 export const NUMERIC_ROLES: readonly ColumnRole[] = ["features", "y"];
 
 /**
- * Give columns a role. A column that holds text cannot become a spectrum or a reference value and
- * keeps its role; a role that only one column can have leaves its old holder.
+ * Give columns a role. A column without numbers (`holdsNumbers`) cannot become a feature or a target
+ * and keeps its role; a role that only one column can have leaves its old holder.
  */
 export function setRoles(draft: Draft, indices: readonly number[], role: ColumnRole): Draft {
-  const { preview } = draft;
   const chosen = new Set(
-    NUMERIC_ROLES.includes(role)
-      ? indices.filter((i) => columnType(preview, i) === "number")
-      : indices,
+    NUMERIC_ROLES.includes(role) ? indices.filter((i) => holdsNumbers(draft, i)) : indices,
   );
   const columns = draft.columns.map((column, i): Column =>
-    chosen.has(i) ? { name: column.name, role } : column,
+    chosen.has(i) ? { ...column, role } : column,
   );
   for (const single of SINGLE_ROLES) {
     const holders = columns.flatMap((c, i) => (c.role === single ? [i] : []));
     const keep = holders.findLast((i) => chosen.has(i)) ?? holders[0];
     for (const i of holders) {
-      const name = columns[i]?.name;
-      if (i !== keep && name !== undefined) columns[i] = { name, role: otherRole(preview, i) };
+      const column = columns[i];
+      if (i !== keep && column !== undefined) {
+        columns[i] = { ...column, role: otherRole(dataTypeOf(draft, i)) };
+      }
     }
   }
   const ranges =
@@ -369,6 +423,29 @@ export function setRoles(draft: Draft, indices: readonly number[], role: ColumnR
         )
       : carve(draft.ranges, chosen);
   return edited(draft, columns, ranges);
+}
+
+/**
+ * Say what columns hold. The detected type is no choice of the user's, so picking it again leaves
+ * none; a feature or a target that is no longer a number gives up its role.
+ */
+export function setDataType(draft: Draft, indices: readonly number[], type: DataType): Draft {
+  const { preview } = draft;
+  const chosen = new Set(indices.filter((i) => allowsType(preview, i, type)));
+  const typed = draft.columns.map(({ name, role, dataType }, i): Column => {
+    const own = chosen.has(i) ? type : dataType;
+    return own === undefined || own === autoDataType(preview, i)
+      ? { name, role }
+      : { name, role, dataType: own };
+  });
+  const next = { ...draft, columns: typed };
+  const left = new Set(
+    [...chosen].filter(
+      (i) => NUMERIC_ROLES.includes(typed[i]?.role ?? "skip") && !holdsNumbers(next, i),
+    ),
+  );
+  const columns = typed.map((c, i) => (left.has(i) ? { ...c, role: otherRole(type) } : c));
+  return edited(draft, columns, carve(draft.ranges, left));
 }
 
 /** Move one end of a range; the ends cannot pass each other. */
@@ -426,7 +503,7 @@ export interface Summary {
   /** First and last position of the spectra and the symbol of their unit, if they are one range. */
   span: { from: string; to: string; unit: string } | null;
   ranges: number;
-  /** Names of the reference value columns, and of the class column. */
+  /** Names of the target columns, and of the factor that is the class. */
   y: readonly string[];
   classes: readonly string[];
   /** Missing cells across all columns of the table. */
@@ -455,7 +532,7 @@ export function summarize(draft: Draft): Summary {
           },
     ranges: ranges.length,
     y: named("y"),
-    classes: named("class_label"),
+    classes: named("factor").slice(0, 1),
     missing: (preview.column_stats ?? []).reduce((sum, stat) => sum + stat.n_missing, 0),
   };
 }
@@ -952,7 +1029,8 @@ export function settingsOf({ name, sheets, ticked, drafts }: Pending): Settings[
 
 function commitBody(s: Settings): Schemas["Commit"] {
   const of = (role: ColumnRole) => s.columns.filter((c) => c.role === role).map((c) => c.name);
-  const [factors, info] = [of("factor"), of("info")];
+  // One class for the blocks that classify; the engine takes no column twice.
+  const [[classLabel, ...factors], info] = [of("factor"), of("info")];
   const [first] = s.ranges;
   return {
     name: s.name,
@@ -960,7 +1038,7 @@ function commitBody(s: Settings): Schemas["Commit"] {
       sample_id: of("sample_id")[0] ?? null,
       group_id: of("group_id")[0] ?? null,
       y: of("y"),
-      class_label: of("class_label")[0] ?? null,
+      class_label: classLabel ?? null,
       metadata: [...factors, ...info],
       ...(factors.length > 0 ? { factors } : {}),
       ...(info.length > 0 ? { info } : {}),

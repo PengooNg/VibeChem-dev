@@ -3,7 +3,7 @@
 //
 // Entries come from `GET /blocks`, grouped by class and searchable. An entry is dragged onto the
 // canvas, or added with a click or Enter. Hover or focus shows its student tooltip. Each class is a
-// collapsible section under a plain heading, whose icon alone has the colour of the class, and so are the
+// box of its own that folds, under a header in the colour of the class (index.css `.brutal-*`), and so are the
 // groups that try blocks out (`groupEntries.ts`) and the favourites above them. The tests of a
 // Validation block are listed with it (`hiddenBlocks.ts`). Recently used blocks drop down from the
 // search box while it has the focus. In the box Enter adds the first match, ↓ goes to the matches and
@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import { AnimatePresence, motion, type Transition, useReducedMotion } from "motion/react";
 import {
+  type CSSProperties,
   type KeyboardEvent,
   memo,
   type RefObject,
@@ -66,14 +67,9 @@ const TIP_DELAY_MS = 400;
 /** After one tooltip was open, the next row's opens at once within this time. */
 const TIP_SKIP_DELAY_MS = 150;
 
-/** Sections without a class colour of their own (`ui/tokens.css`) and the one they share. */
-const SHARED_COLORS: Readonly<Partial<Record<string, string>>> = {
-  validate: "explore",
-  [GROUPS_SECTION]: "split",
-  plot: "select",
-};
+/** The header colour of a section (`ui/tokens.css`); one without its own has that of Data. */
 const sectionColor = (blockClass: string) =>
-  `var(--block-${SHARED_COLORS[blockClass] ?? blockClass}, var(--block-data))`;
+  `var(--banner-${blockClass === "validate" ? "validation" : blockClass}, var(--banner-data))`;
 
 /** The favourites are a section too; its id is kept with those of the block classes. */
 const FAVORITES_SECTION = "favorites";
@@ -264,7 +260,7 @@ const Entry = memo(function Entry({
   );
 
   return (
-    <div className="group hover:bg-hover flex items-center rounded-md">
+    <div className="brutal-row group flex items-center">
       {entry}
       {star}
     </div>
@@ -332,9 +328,8 @@ const ClassSection = memo(function ClassSection({
   const folded = useLibraryPrefs((s) => s.collapsedSections.includes(group.blockClass));
   const collapsed = folded && !searching;
   const Icon = SECTION_ICONS[group.blockClass];
-  const sec = sectionColor(group.blockClass);
   return (
-    <section aria-label={group.classLabel} className="border-t py-1 first:border-t-0 first:pt-0">
+    <section aria-label={group.classLabel} className="brutal-box shrink-0 overflow-hidden">
       <h2>
         <button
           type="button"
@@ -344,15 +339,17 @@ const ClassSection = memo(function ClassSection({
             // `detail` counts pointer clicks; Enter and Space give 0.
             if (!searching) onToggle(group.blockClass, event.detail > 0);
           }}
-          className="text-foreground hover:bg-hover focus-visible:outline-focus flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-left text-xs font-semibold transition-colors duration-(--dur-1) focus-visible:outline-2 focus-visible:-outline-offset-2 aria-disabled:cursor-default motion-reduce:transition-none"
+          style={{ "--section": sectionColor(group.blockClass) } as CSSProperties}
+          // The ring is white: the focus colour does not show on every header.
+          className="brutal-header flex min-h-8 w-full cursor-pointer items-center gap-2 px-2.5 py-1 text-left text-xs font-semibold transition-colors duration-(--dur-1) focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-white aria-disabled:cursor-default motion-reduce:transition-none"
         >
-          <span aria-hidden className={ICON_BOX} style={{ color: sec }}>
+          <span aria-hidden className={ICON_BOX}>
             {Icon !== undefined && <Icon size={16} />}
           </span>
           <span className="min-w-0 flex-1 break-words">{group.classLabel}</span>
           <span
             aria-hidden
-            className="text-muted-foreground shrink-0 text-[11px] font-normal tabular-nums"
+            className="shrink-0 rounded-xs border border-white/30 bg-black/28 px-1.5 font-mono text-[11px] leading-4 font-medium text-white tabular-nums"
           >
             {group.items.length}
           </span>
@@ -363,7 +360,7 @@ const ClassSection = memo(function ClassSection({
             animate={{ rotate: collapsed ? -90 : 0 }}
             transition={transition}
           >
-            <ChevronDown size={14} className="text-muted-foreground" />
+            <ChevronDown size={14} strokeWidth={2.5} />
           </motion.span>
         </button>
       </h2>
@@ -378,7 +375,9 @@ const ClassSection = memo(function ClassSection({
             animate="open"
             exit="collapsed"
           >
-            <EntryList items={group.items} {...list} />
+            <div className="brutal-rows">
+              <EntryList items={group.items} {...list} />
+            </div>
           </motion.div>
         )}
       </AnimatePresence>
@@ -540,7 +539,7 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
   return (
     <aside
       aria-label={t("library.title")}
-      className="bg-surface flex min-h-0 w-60 shrink-0 flex-col border-r"
+      className="brutal-tray flex min-h-0 w-60 shrink-0 flex-col"
     >
       <span
         data-testid="library-announce"
@@ -553,7 +552,7 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
       <Tooltip.Provider delayDuration={TIP_DELAY_MS} skipDelayDuration={TIP_SKIP_DELAY_MS}>
         <div
           ref={searchBox}
-          className="relative border-b p-3"
+          className="relative p-3 pb-1.5"
           onFocus={() => {
             if (suppressRecentOnFocus.current) {
               suppressRecentOnFocus.current = false;
@@ -579,7 +578,7 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
             }
           }}
         >
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
             <input
               ref={searchInputRef}
               id={LIBRARY_SEARCH_ID}
@@ -596,7 +595,7 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
               onKeyDown={onSearchKey}
               aria-label={t("library.search")}
               placeholder={t("library.search_short", { defaultValue: "Search (/)" })}
-              className="bg-surface-2 focus-visible:ring-ring h-8 min-w-0 flex-1 rounded-md border px-2 text-[13px] focus-visible:ring-2 focus-visible:outline-none"
+              className="brutal-control focus-visible:outline-focus h-8 min-w-0 flex-1 px-2 text-[13px] focus-visible:outline-2 focus-visible:outline-offset-2"
             />
             <button
               type="button"
@@ -609,7 +608,7 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
                   .getState()
                   .setCollapsedSections(allCollapsed ? [] : visibleSectionIds);
               }}
-              className="text-muted-foreground hover:text-foreground hover:bg-hover focus-visible:outline-focus inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md border focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45"
+              className="brutal-control enabled:hover:bg-hover! focus-visible:outline-focus inline-flex size-8 shrink-0 cursor-pointer items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45"
             >
               <ToggleIcon aria-hidden size={16} />
             </button>
@@ -617,7 +616,7 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
           {/* Floats over the list: pushing the rows down would move them away under a click that
               takes the focus from the search box. */}
           {recentItems.length > 0 && (
-            <div className="bg-surface absolute inset-x-2 top-full z-(--z-popover) -mt-1 max-h-72 overflow-y-auto rounded-lg border p-1 pt-2 shadow-float">
+            <div className="brutal-box absolute inset-x-3 top-full z-(--z-popover) max-h-72 overflow-y-auto p-1">
               <PrefSection
                 label={t("library.recent")}
                 icon={History}
@@ -631,7 +630,10 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
             </div>
           )}
         </div>
-        <div ref={list} className="min-h-0 flex-1 overflow-y-auto p-2">
+        <div
+          ref={list}
+          className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto p-3 pt-2 [scrollbar-gutter:stable]"
+        >
           {blocks.isPending && (
             <p role="status" className="text-muted-foreground p-2">
               {t("library.loading")}
@@ -647,7 +649,7 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
                 onClick={() => {
                   void blocks.refetch();
                 }}
-                className="hover:bg-hover focus-visible:ring-ring h-8 rounded-md border px-3 focus-visible:ring-2 focus-visible:outline-none"
+                className="brutal-control hover:bg-hover! focus-visible:outline-focus h-8 cursor-pointer px-3 focus-visible:outline-2 focus-visible:outline-offset-2"
               >
                 {t("library.retry")}
               </button>

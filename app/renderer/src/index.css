@@ -406,6 +406,65 @@
   }
 }
 
+/* The block menu (library/BlockLibrary.tsx, UI_GUIDE.md §1.3): ink lines, hard shadows, no blur. */
+.brutal-tray {
+  background: var(--brutal-tray);
+  border-right: var(--brutal-line) solid var(--brutal-ink);
+}
+.brutal-box,
+.brutal-control {
+  background: var(--brutal-surface);
+  border: var(--brutal-line) solid var(--brutal-ink);
+  border-radius: 4px;
+  box-shadow: var(--brutal-offset) var(--brutal-offset) 0 var(--brutal-ink);
+}
+.brutal-control {
+  border-radius: 3px;
+}
+.brutal-header {
+  background: var(--section);
+  color: #ffffff;
+}
+.brutal-header:not([aria-disabled="true"]):hover {
+  background: color-mix(in oklab, var(--section) 86%, #000000);
+}
+/* The line under an open header belongs to the rows, so a closed section ends with its header. */
+.brutal-rows {
+  border-top: var(--brutal-line) solid var(--brutal-ink);
+  padding: 4px;
+}
+.brutal-row {
+  border: 1.5px solid transparent;
+  border-radius: 3px;
+}
+.brutal-row:is(:hover, :has(:focus-visible)) {
+  background: var(--hover);
+  border-color: var(--brutal-ink);
+  box-shadow: 2px 2px 0 var(--brutal-ink);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="reduced"]) :is(.brutal-row, button.brutal-control) {
+    transition:
+      translate 90ms var(--ease-out),
+      box-shadow 90ms var(--ease-out),
+      background-color 90ms var(--ease-out);
+  }
+  :root:not([data-motion="reduced"]) .brutal-row:is(:hover, :has(:focus-visible)) {
+    translate: -1px -1px;
+  }
+  :root:not([data-motion="reduced"]) .brutal-row:active {
+    translate: 1px 1px;
+  }
+  :root:not([data-motion="reduced"]) button.brutal-control:enabled:active {
+    translate: 2px 2px;
+  }
+}
+/* Pressed down onto its shadow. */
+.brutal-row:active,
+button.brutal-control:enabled:active {
+  box-shadow: 0 0 0 var(--brutal-ink);
+}
+
 /* The entry under the pointer is marked by its tint alone; the ring is for the keyboard (C13). */
 [role^="menuitem"][data-highlighted]:hover {
   outline: none;

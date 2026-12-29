@@ -298,6 +298,14 @@ class SpectralDataset:
             spatial=spatial,
         )
 
+    def label_columns(self) -> dict[str, NDArray[Any]]:
+        """The named columns a block may group rows by: ``metadata``, and the class column
+        under its own name."""
+        columns = dict(self.metadata or {})
+        if self.classes is not None and self.class_column is not None:
+            columns[self.class_column] = np.array(self.classes, dtype=np.str_)
+        return columns
+
     def rows(self, row_index: ArrayLike) -> SpectralDataset:
         """Return the rows whose ``row_index`` values are ``row_index`` (in that order).
 

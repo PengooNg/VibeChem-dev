@@ -528,18 +528,10 @@ describe("the rest of the bar", () => {
     expect(onOpenJobs).toHaveBeenCalledTimes(1);
   });
 
-  it("fills Import data while the blocks have no data, else Run, and nothing on an empty canvas", () => {
-    const filled = () =>
-      (
-        [
-          ["Import data", "bg-(--block-data)"],
-          ["Run", "bg-primary"],
-        ] as const
-      )
-        .filter(([name, color]) =>
-          screen.getByRole("button", { name }).className.split(" ").includes(color),
-        )
-        .map(([name]) => name);
+  it("always fills Import data in the data colour, and Run once the blocks have data", () => {
+    const has = (name: string, color: string) =>
+      screen.getByRole("button", { name }).className.split(" ").includes(color);
+    const filled = () => [has("Import data", "bg-(--block-data)"), has("Run", "bg-primary")];
     const dataset = (params: object) =>
       act(() => {
         usePipeline.getState().load({
@@ -549,36 +541,20 @@ describe("the rest of the bar", () => {
       });
     useProject.setState({ project: PROJECT });
     renderBar();
-    expect(filled()).toEqual([]); // the start screen has the filled button
+    expect(filled()).toEqual([true, false]);
     dataset({ dataset_id: "" });
-    expect(filled()).toEqual(["Import data"]);
+    expect(filled()).toEqual([true, false]);
     dataset({ dataset_id: "ds_1" });
-    expect(filled()).toEqual(["Run"]);
+    expect(filled()).toEqual([true, true]);
   });
 
-  it("switches day and night with one click beside Settings", () => {
+  it("switches day and night in Settings, and nowhere else in the bar", () => {
     useTheme.setState({ theme: "daylight" });
     renderBar();
-    const theme = screen.getByRole("button", { name: "Switch to night theme" });
-    expect(theme.classList).toContain("hover:bg-hover");
-    expect(theme.classList).not.toContain("hover:bg-surface-2");
-    fireEvent.click(theme);
+    expect(screen.queryByRole("button", { name: /theme/i })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Night theme" }));
     expect(useTheme.getState().theme).toBe("moonlight");
-    fireEvent.click(screen.getByRole("button", { name: "Switch to day theme" }));
-    expect(useTheme.getState().theme).toBe("daylight");
-  });
-
-  it("always shows Import data in the data colour: a tint, or filled when it is the next step", () => {
-    renderBar();
-    const button = () => screen.getByRole("button", { name: "Import data" });
-    expect(button().classList).toContain("text-(--block-data)");
-    expect(button().classList).not.toContain("bg-(--block-data)");
-    expect(button().querySelector("svg")?.getAttribute("class")).not.toContain("text-");
-    cleanup();
-    openPipeline();
-    renderBar();
-    expect(button().classList).toContain("bg-(--block-data)");
-    expect(button().classList).not.toContain("text-(--block-data)");
   });
 
   it("keeps the theme and quick controls inside Settings, and hides the menu bar wrapper when absent", () => {

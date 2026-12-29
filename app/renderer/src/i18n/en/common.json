@@ -3167,15 +3167,15 @@
       "ranges_other": "{{count, number}} samples, {{variables, number}} variables in {{ranges, number}} ranges.",
       "samples_one": "{{count, number}} sample.",
       "samples_other": "{{count, number}} samples.",
-      "y_one": "Reference value (Y): {{names}}.",
-      "y_other": "Reference values (Y): {{names}}.",
+      "y_one": "Target (Y): {{names}}.",
+      "y_other": "Targets (Y): {{names}}.",
       "class": "Class: {{names}}.",
       "more": "{{count, number}} more",
       "missing": "{{count}} missing"
     },
     "same_ids_in_files": "The files hold the same sample IDs. If they describe the same samples, choose “The same samples”.",
     "use_as_replicate": "Use the column as replicate",
-    "leave_out": "Leave out {{column}}",
+    "leave_out": "Skip {{column}}",
     "empty_column": "Column {{column}} is empty.",
     "y_missing_one": "{{count, number}} of {{rows, number}} rows has no {{column}} value.",
     "y_missing_other": "{{count, number}} of {{rows, number}} rows have no {{column}} value.",
@@ -3185,39 +3185,37 @@
       "drop": "Use the suggested setup"
     },
     "ranges": {
-      "title": "Variable range",
+      "title": "Feature range",
       "name": "Range name",
       "name_tip": "The Dataset block gets one output per range, with this name.",
-      "add_tip": "Add another variable range output to the Dataset block.",
+      "add_tip": "Add another feature range output to the Dataset block.",
       "first": "From",
       "last": "To",
       "variables_one": "{{count, number}} variable",
       "variables_other": "{{count, number}} variables",
       "add": "Add range",
       "remove": "Remove range {{name}}",
-      "none": "Choose “Variables (X)” for at least one column.",
+      "none": "Choose “Feature” for at least one column.",
       "unnamed": "Give every range a name.",
       "duplicate": "Two ranges have the same name. Rename one of them.",
       "decrease": "Decrease {{label}}",
       "increase": "Increase {{label}}"
     },
     "column_role": {
-      "features": "Variables (X)",
-      "y": "Reference value (Y)",
-      "class_label": "Class",
+      "features": "Feature",
+      "y": "Target",
       "sample_id": "Sample ID",
       "group_id": "Replicate",
-      "factor": "Factor",
+      "factor": "Factor (group)",
       "info": "Metadata",
-      "skip": "Leave out"
+      "skip": "Skip"
     },
     "role_tip": {
       "features": "Measured variables (wavelengths, wavenumbers, or features) used as X.",
       "y": "A number to predict from the spectra, such as protein content.",
-      "class_label": "The class to predict from the spectra, such as variety or origin.",
       "sample_id": "The name of each sample.",
       "group_id": "The same entry in several rows means repeated measurements of one sample. They stay together in validation.",
-      "factor": "A condition to compare or group by, such as farm or year.",
+      "factor": "A group each sample belongs to, such as variety, farm or year. The first such column is also the class that classification blocks predict.",
       "info": "Kept with the samples for labels and colours. Models do not use it.",
       "skip": "This column is not imported."
     },
@@ -3237,15 +3235,18 @@
       "fold": "Hide columns",
       "show_more": "Show more ({{count, number}} hidden)",
       "spectrum": "Spectrum of row {{row}}, {{range}}",
-      "missing_pct": "{{pct}}% missing"
+      "missing_pct": "{{pct}}% missing",
+      "auto": "Auto",
+      "auto_tip": "VibeChem found this data type in the file. You can change it.",
+      "type_of": "Data type of {{name}}"
     },
     "read_in": "Read in {{seconds}} s",
     "type": {
-      "boolean": "yes/no",
-      "category": "category",
-      "date": "date",
-      "number": "number",
-      "text": "text"
+      "numerical": "Numerical",
+      "ordinal": "Ordinal",
+      "categorical": "Categorical",
+      "text": "Text",
+      "datetime": "Date / Time"
     },
     "drop_here": "Drop files to import",
     "from_folder": "Import a folder…",
@@ -3253,7 +3254,14 @@
     "pick_folder": "Choose a folder with spectra",
     "recent_files": "Recent files",
     "folder_empty": "This folder has no data files that VibeChem can read. Choose the folder that holds the files themselves.",
-    "paste_empty": "There is no table to paste. Copy the cells in Excel first, with the row of column names."
+    "paste_empty": "There is no table to paste. Copy the cells in Excel first, with the row of column names.",
+    "type_tip": {
+      "numerical": "Measured numbers, such as protein content or absorbance.",
+      "ordinal": "Steps in an order, such as grade 1, 2, 3 or low, medium, high.",
+      "categorical": "A few names without an order, such as variety, farm or yes/no.",
+      "text": "Free text, such as a sample name or a remark.",
+      "datetime": "A date or a time."
+    }
   },
   "metrics": {
     "undefined": "Cannot be calculated",
@@ -3448,9 +3456,7 @@
     "open": "Open",
     "open_menu": "More project options",
     "save_export": "Save & Export",
-    "save_menu": "Save and export options",
-    "to_day": "Switch to day theme",
-    "to_night": "Switch to night theme"
+    "save_menu": "Save and export options"
   },
   "start": {
     "welcome": "Welcome to VibeChem",

@@ -3167,15 +3167,15 @@
       "ranges_other": "{{count, number}} 个样品，{{ranges, number}} 个区间共 {{variables, number}} 个变量。",
       "samples_one": "{{count, number}} 个样品。",
       "samples_other": "{{count, number}} 个样品。",
-      "y_one": "参考值 (Y)：{{names}}。",
-      "y_other": "参考值 (Y)：{{names}}。",
+      "y_one": "目标 (Y)：{{names}}。",
+      "y_other": "目标 (Y)：{{names}}。",
       "class": "类别：{{names}}。",
       "more": "另外 {{count, number}} 列",
       "missing": "{{count}} 个缺失"
     },
     "same_ids_in_files": "这些文件含有相同的样品 ID。如果它们描述的是同一批样品，请选择“相同的样品”。",
     "use_as_replicate": "将此列用作重复测定",
-    "leave_out": "不导入 {{column}}",
+    "leave_out": "跳过 {{column}}",
     "empty_column": "列 {{column}} 为空。",
     "y_missing_one": "{{rows, number}} 行中有 {{count, number}} 行没有 {{column}} 的值。",
     "y_missing_other": "{{rows, number}} 行中有 {{count, number}} 行没有 {{column}} 的值。",
@@ -3185,39 +3185,37 @@
       "drop": "改用建议的设置"
     },
     "ranges": {
-      "title": "变量范围",
+      "title": "特征范围",
       "name": "区间名称",
       "name_tip": "数据集模块会为每个区间提供一个以此命名的输出。",
-      "add_tip": "为数据集模块添加另一个变量范围输出。",
+      "add_tip": "为数据集模块添加另一个特征范围输出。",
       "first": "从",
       "last": "到",
       "variables_one": "{{count, number}} 个变量",
       "variables_other": "{{count, number}} 个变量",
       "add": "添加区间",
       "remove": "移除区间 {{name}}",
-      "none": "请至少为一列选择“变量 (X)”。",
+      "none": "请至少为一列选择“特征”。",
       "unnamed": "请为每个区间命名。",
       "duplicate": "有两个区间同名。请重命名其中一个。",
       "decrease": "减少 {{label}}",
       "increase": "增加 {{label}}"
     },
     "column_role": {
-      "features": "变量 (X)",
-      "y": "参考值 (Y)",
-      "class_label": "类别",
+      "features": "特征",
+      "y": "目标",
       "sample_id": "样品 ID",
       "group_id": "重复测定",
-      "factor": "因子",
+      "factor": "因子（分组）",
       "info": "元数据",
-      "skip": "不导入"
+      "skip": "跳过"
     },
     "role_tip": {
       "features": "用作 X 的测量变量（波长、波数或特征）。",
       "y": "要由光谱预测的数值，例如蛋白质含量。",
-      "class_label": "要由光谱预测的类别，例如品种或产地。",
       "sample_id": "每个样品的名称。",
       "group_id": "多行内容相同，表示对同一样品的重复测定。验证时它们始终放在一起。",
-      "factor": "用于比较或分组的条件，例如农场或年份。",
+      "factor": "每个样品所属的组，例如品种、农场或年份。第一个这样的列也是分类模块要预测的类别。",
       "info": "随样品保存，用于标签和着色。模型不使用它。",
       "skip": "此列不会导入。"
     },
@@ -3237,15 +3235,18 @@
       "fold": "隐藏各列",
       "show_more": "显示更多（已隐藏 {{count, number}} 项）",
       "spectrum": "第 {{row}} 行的光谱，{{range}}",
-      "missing_pct": "{{pct}}% 缺失"
+      "missing_pct": "{{pct}}% 缺失",
+      "auto": "自动",
+      "auto_tip": "VibeChem 从文件中识别出此数据类型。您可以更改。",
+      "type_of": "{{name}} 的数据类型"
     },
     "read_in": "读取用时 {{seconds}} 秒",
     "type": {
-      "boolean": "是/否",
-      "category": "类别",
-      "date": "日期",
-      "number": "数值",
-      "text": "文本"
+      "numerical": "数值",
+      "ordinal": "有序",
+      "categorical": "分类",
+      "text": "文本",
+      "datetime": "日期/时间"
     },
     "drop_here": "将文件拖放到此处以导入",
     "from_folder": "导入文件夹…",
@@ -3253,7 +3254,14 @@
     "pick_folder": "选择存放光谱的文件夹",
     "recent_files": "最近的文件",
     "folder_empty": "此文件夹中没有 VibeChem 可以读取的数据文件。请选择直接存放这些文件的文件夹。",
-    "paste_empty": "没有可粘贴的表格。请先在 Excel 中复制单元格，并包含列名所在的行。"
+    "paste_empty": "没有可粘贴的表格。请先在 Excel 中复制单元格，并包含列名所在的行。",
+    "type_tip": {
+      "numerical": "测得的数值，例如蛋白质含量或吸光度。",
+      "ordinal": "有先后顺序的等级，例如 1、2、3 级或低、中、高。",
+      "categorical": "没有顺序的少数名称，例如品种、农场或是/否。",
+      "text": "自由文本，例如样品名称或备注。",
+      "datetime": "日期或时间。"
+    }
   },
   "metrics": {
     "undefined": "无法计算",
@@ -3448,9 +3456,7 @@
     "open": "打开",
     "open_menu": "更多项目选项",
     "save_export": "保存与导出",
-    "save_menu": "保存和导出选项",
-    "to_day": "切换到日间主题",
-    "to_night": "切换到夜间主题"
+    "save_menu": "保存和导出选项"
   },
   "start": {
     "welcome": "欢迎使用 VibeChem",

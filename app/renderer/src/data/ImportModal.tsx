@@ -858,7 +858,7 @@ function Ranges({ draft }: { draft: Draft }) {
   const named = several || ranges[0]?.named === true;
   const nameAt = (index: number) => axisLabel(columns[index]?.name ?? "");
   return (
-    <Strip title={t("import.ranges.title", { defaultValue: "Variable range" })}>
+    <Strip title={t("import.ranges.title")}>
       {ranges.length > 0 && (
         <ul className="flex flex-col gap-2">
           {ranges.map((range) => {

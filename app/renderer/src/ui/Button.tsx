@@ -11,9 +11,6 @@ const VARIANT = {
   primary:
     "bg-primary text-primary-foreground min-w-10 justify-center enabled:hover:bg-[color-mix(in_oklab,var(--primary)_88%,var(--foreground))]",
   data: "bg-(--block-data) text-primary-foreground min-w-10 justify-center enabled:hover:bg-[color-mix(in_oklab,var(--block-data)_88%,var(--foreground))]",
-  /** The data colour as a tint: always known as Import data, without a second filled button. */
-  "data-soft":
-    "border border-[color-mix(in_oklab,var(--block-data)_38%,var(--surface))] bg-[color-mix(in_oklab,var(--block-data)_8%,var(--surface))] text-(--block-data) enabled:hover:border-[color-mix(in_oklab,var(--block-data)_60%,var(--surface))] enabled:hover:bg-[color-mix(in_oklab,var(--block-data)_15%,var(--surface))]",
   outline:
     "hover:bg-hover hover:border-node-border disabled:hover:border-border border disabled:hover:bg-transparent",
 } as const;

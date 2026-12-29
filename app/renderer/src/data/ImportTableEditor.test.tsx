@@ -79,6 +79,10 @@ function Host() {
   );
 }
 const role = (name: string) => screen.getByRole<HTMLSelectElement>("combobox", { name });
+const typeOf = (name: string) => role(`Data type of ${name}`);
+const chooseType = (name: string, value: string) => {
+  fireEvent.change(typeOf(name), { target: { value } });
+};
 const choose = (name: string | RegExp, value: string) => {
   fireEvent.change(screen.getByRole("combobox", { name }), { target: { value } });
 };
@@ -93,40 +97,127 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("import table", () => {
-  it("gives every role its colour and icon, and says the type of the column", () => {
+  it("gives only X, Y and the factor a hue: a thin line over the column and a chip", () => {
     render(<Host />);
+    choose("Note", "group_id");
+    choose("900 … 1700", "features");
     const expected = [
-      ["Sample", "sample_id", "var(--block-data)"],
-      ["Octane", "y", "var(--block-model)"],
-      ["Farm", "factor", "var(--block-select)"],
-      ["Note", "info", "var(--block-deploy)"],
+      ["Sample", "sample_id", "ID", "var(--role-id)", "var(--role-id)"],
+      ["Octane", "y", "Y", "var(--block-model)", "var(--role-y)"],
+      ["Farm", "factor", "", "var(--block-explore)", "var(--role-factor)"],
+      ["Note", "group_id", "×n", "var(--role-replicate)", "var(--role-replicate)"],
+      ["900 … 1700", "features", "X", "var(--block-preprocess)", "var(--role-features)"],
     ] as const;
-    for (const [name, roleName, colour] of expected) {
-      const select = role(name);
-      expect(select.value).toBe(roleName);
-      expect(select.parentElement?.style.getPropertyValue("--role")).toBe(colour);
+    for (const [name, roleName, mark, line, fill] of expected) {
+      expect(role(name).value).toBe(roleName);
       const header = screen.getByTitle(name);
       expect(header.className).toContain("border-t-2");
-      expect(header.style.borderTopColor).toBe(colour);
-      // An icon in the field, not a dot beside it.
-      const icon = header.querySelector<SVGElement>("[data-role-icon]");
-      expect(icon?.style.color).toBe(colour);
-      expect(header.querySelector(".rounded-full")).toBeNull();
+      expect(header.style.borderTopColor).toBe(line);
+      const chip = header.querySelector<HTMLElement>("[data-role-chip]");
+      expect(chip?.textContent).toBe(mark);
+      expect(chip?.style.background).toBe(fill);
     }
-    // Class and reference value columns have different colours.
-    choose("Farm", "class_label");
-    expect(role("Farm").parentElement?.style.getPropertyValue("--role")).toBe(
-      "var(--block-explore)",
-    );
-    expect(screen.getByTitle("Farm").style.borderTopColor).toBe("var(--block-explore)");
-    // Every data type has its own icon and colour, beside its word.
-    const type = (name: string) =>
-      screen.getByTitle(name).querySelector<HTMLElement>("[data-type-badge]");
-    const typeColour = (name: string) => type(name)?.querySelector("svg")?.style.color;
-    expect(typeColour("Octane")).toBe("var(--block-data)");
-    expect(typeColour("Farm")).toBe("var(--block-explore)");
-    expect(typeColour("Note")).toBe("var(--block-deploy)");
-    expect(type("Octane")?.textContent).toBe("number");
+    // The factor is a drawing: a grid of two by two.
+    expect(screen.getByTitle("Farm").querySelectorAll("[data-role-chip] rect")).toHaveLength(4);
+  });
+
+  it("puts the data type, without a colour, above the role", () => {
+    render(<Host />);
+    const boxes = within(screen.getByTitle("Farm")).getAllByRole("combobox");
+    expect(boxes).toEqual([typeOf("Farm"), role("Farm")]);
+    const glyph = (name: string) => screen.getByTitle(name).querySelector("[data-type-glyph]");
+    expect(
+      ["Sample", "Octane", "Farm"].map((n) => glyph(n)?.getAttribute("data-type-glyph")),
+    ).toEqual(["text", "numerical", "categorical"]);
+    expect(glyph("Octane")?.getAttribute("style")).toBeNull();
+    expect(glyph("Octane")?.classList).toContain("text-muted-foreground");
+    expect(
+      within(typeOf("Farm"))
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["Numerical", "Ordinal", "Categorical", "Text", "Date / Time"]);
+    expect(
+      within(role("Farm"))
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual([
+      "Feature",
+      "Target",
+      "Factor (group)",
+      "Replicate",
+      "Sample ID",
+      "Metadata",
+      "Skip",
+    ]);
+    // Both marks stand in the same place, 24 px wide, and the words start after it.
+    const slots = boxes.map((box) => box.previousElementSibling?.className);
+    expect(slots[0]).toContain("w-6");
+    expect(slots[1]).toBe(slots[0]);
+    expect(boxes[1]?.className).toBe(boxes[0]?.className);
+  });
+
+  it("says Auto only while the data type is the detected one", () => {
+    render(<Host />);
+    const header = () => within(screen.getByTitle("Farm"));
+    expect(header().getByText("Auto")).toBeTruthy();
+    chooseType("Farm", "ordinal");
+    expect(header().queryByText("Auto")).toBeNull();
+    expect(header().queryByText(/custom/i)).toBeNull();
+    expect(store.getState().draft.columns[2]).toEqual({
+      name: "Farm",
+      role: "factor",
+      dataType: "ordinal",
+    });
+    choose("Farm", "info"); // another edit keeps it
+    expect(typeOf("Farm").value).toBe("ordinal");
+    chooseType("Farm", "categorical");
+    expect(header().getByText("Auto")).toBeTruthy();
+    expect(store.getState().draft.columns[2]).toEqual({ name: "Farm", role: "info" });
+  });
+
+  it("frees a column of numbers from Y when it is told to be a category or text", () => {
+    render(<Host />);
+    const can = (option: string) =>
+      !within(role("Octane")).getByRole<HTMLOptionElement>("option", { name: option }).disabled;
+    chooseType("Octane", "ordinal");
+    expect(role("Octane").value).toBe("y"); // an ordered scale is still a number
+    chooseType("Octane", "categorical");
+    expect(role("Octane").value).toBe("factor");
+    expect([can("Target"), can("Feature"), can("Factor (group)")]).toEqual([false, false, true]);
+    chooseType("Octane", "text");
+    choose("Octane", "sample_id");
+    expect(role("Octane").value).toBe("sample_id");
+    chooseType("Octane", "numerical");
+    expect(can("Target")).toBe(true);
+    // Words are never numbers, and a folded spectrum is never text.
+    const type = (name: string, option: string) =>
+      within(typeOf(name)).getByRole<HTMLOptionElement>("option", { name: option });
+    expect(type("Farm", "Numerical").disabled).toBe(true);
+    expect(type("900 … 1700", "Text").disabled).toBe(true);
+    expect(type("900 … 1700", "Ordinal").disabled).toBe(false);
+  });
+
+  it("greys out a skipped column from its heading to its last cell", () => {
+    render(<Host />);
+    choose("Farm", "skip");
+    const header = screen.getByTitle("Farm");
+    expect(header.style.borderTopColor).toBe("var(--role-skip)");
+    expect(header.hasAttribute("data-skipped")).toBe(true);
+    expect(typeOf("Farm").disabled).toBe(true);
+    expect(role("Farm").disabled).toBe(false);
+    expect(within(header).getByText("Farm").className).toContain("opacity-60");
+    const cells = screen.getAllByText("North").map((cell) => cell.closest("td"));
+    expect(cells).toHaveLength(2);
+    for (const cell of cells) {
+      expect(cell?.getAttribute("aria-disabled")).toBe("true");
+      expect(cell?.className).toContain("bg-surface-2");
+      expect(cell?.firstElementChild?.className).toContain("opacity-45");
+    }
+    choose("900 … 1700", "skip");
+    const [line] = screen.getAllByRole("img");
+    expect(line?.getAttribute("class")).toContain("opacity-40");
+    expect(line?.querySelector("path")?.getAttribute("stroke")).toBe("var(--text-muted)");
+    expect(line?.closest("td")?.getAttribute("aria-disabled")).toBe("true");
   });
 
   it("shows added ranges as folded preview columns on the right, and says nothing twice", () => {
@@ -140,7 +231,10 @@ describe("import table", () => {
     expect(extraHeader.style.borderTopColor).toBe("var(--block-preprocess)");
     expect(extraHeader.className).toContain("border-t-2");
     expect(within(extraHeader).getByText("1300–1700")).toBeTruthy();
-    expect(within(extraHeader).getByText(/\(X\)$/)).toBeTruthy();
+    expect(within(extraHeader).getByText("Feature")).toBeTruthy();
+    expect(within(extraHeader).getByText("Numerical")).toBeTruthy();
+    expect(extraHeader.querySelector('[data-role-chip="features"]')?.textContent).toBe("X");
+    expect(extraHeader.querySelector('[data-type-glyph="numerical"]')).toBeTruthy();
     expect(within(extraHeader).queryByText("1300 … 1700")).toBeNull();
     expect(within(extraHeader).queryByText("201 variables")).toBeNull();
     const images = screen.getAllByRole("img");
@@ -180,22 +274,19 @@ describe("import table", () => {
     ]);
     const header = (name: string) => within(screen.getByTitle(name));
     expect(header("Octane").getByText("83.4 – 89.6")).toBeTruthy();
-    expect(header("Octane").getByText("number")).toBeTruthy();
+    expect(typeOf("Octane").value).toBe("numerical");
     expect(header("Octane").getByText("10% missing")).toBeTruthy();
     expect(header("Farm").queryByText(/% missing/)).toBeNull();
-    expect(header("Farm").getByText("category")).toBeTruthy();
-    expect(header("Note").getByText("text")).toBeTruthy();
+    expect(typeOf("Farm").value).toBe("categorical");
+    expect(typeOf("Note").value).toBe("text");
     expect(header("Farm").getByText("3 different values")).toBeTruthy();
-    // Each type carries its own icon beside the word.
-    expect(screen.getByTitle("Octane").querySelector("svg")).toBeTruthy();
-    expect(screen.getByTitle("Farm").querySelector("svg")).toBeTruthy();
     expect(screen.queryByText(/empty/)).toBeNull(); // gaps in Y are said above the table
     choose("Octane", "info");
     expect(header("Octane").getByText("6 empty cells")).toBeTruthy();
     expect(role("Octane").title).toMatch(/^Kept with the samples/);
   });
 
-  it("names boolean and date columns in words", () => {
+  it("takes yes/no columns for categories, and tells dates", () => {
     const stats = [stat("Flag", "boolean"), stat("Day", "date"), ...PREVIEW.column_stats.slice(2)];
     const preview = {
       ...PREVIEW,
@@ -204,8 +295,8 @@ describe("import table", () => {
     };
     store.setState({ draft: suggestDraft(preview) });
     render(<Host />);
-    expect(within(screen.getByTitle("Flag")).getByText("yes/no")).toBeTruthy();
-    expect(within(screen.getByTitle("Day")).getByText("date")).toBeTruthy();
+    expect(typeOf("Flag").value).toBe("categorical");
+    expect(typeOf("Day").value).toBe("datetime");
   });
 
   it("names a column with one value only", () => {
@@ -216,17 +307,22 @@ describe("import table", () => {
     expect(within(screen.getByTitle("Note")).getByText("The same value in every row")).toBeTruthy();
   });
 
-  it("offers a reference value only for numbers, and has one class column", () => {
+  it("offers a target only for numbers, and has as many factors as the user wants", () => {
     render(<Host />);
     const y = (name: string) =>
-      within(role(name)).getByRole<HTMLOptionElement>("option", { name: "Reference value (Y)" });
+      within(role(name)).getByRole<HTMLOptionElement>("option", { name: "Target" });
     expect(y("Octane").disabled).toBe(false);
     expect(y("Farm").disabled).toBe(true);
-    choose("Farm", "class_label");
-    expect(store.getState().draft.columns[2]?.role).toBe("class_label");
-    choose("Octane", "class_label");
-    expect(store.getState().draft.columns[1]?.role).toBe("class_label");
-    expect(store.getState().draft.columns[2]?.role).toBe("factor"); // Farm gives it up
+    choose("Octane", "factor");
+    expect(
+      store
+        .getState()
+        .draft.columns.slice(1, 3)
+        .map((c) => c.role),
+    ).toEqual([
+      "factor",
+      "factor", // Farm keeps it
+    ]);
   });
 
   it("shows axis values without the zeros of the file", () => {

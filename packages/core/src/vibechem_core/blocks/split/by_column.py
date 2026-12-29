@@ -62,7 +62,7 @@ class SplitByColumn(Block):
             raise BlockInputError(BLOCK_MISSING_VALUES, {"port_id": "spectra"})
 
         # Step 1: Validate column existence and distinct non-empty train/test labels
-        meta = spectra.metadata or {}
+        meta = spectra.label_columns()
         if not params.column or params.column not in meta:
             raise ParamError(BLOCK_PARAM_INVALID, {"param_id": "column", "reason": "constraint"})
         train_label = params.train_value.strip()

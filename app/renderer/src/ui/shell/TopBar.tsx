@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/ui/shell/TopBar.tsx — the bar under the title bar (DC-14, plan_phase7.md §2.2):
 // the menu bar, then Import data, Open, Save & Export; the progress pill; Auto-run, Run/Stop,
-// CPU and RAM, Settings. One button is filled: Import data while the blocks have no data, else Run;
-// Import data keeps a tint of its colour the rest of the time.
+// CPU and RAM, Settings (which has Day and Night). Import data is always filled in its own colour, as
+// on the start screen; Run is filled once the blocks have data.
 // It also autosaves the canvas and shows what went wrong with a project or import action.
 import { useMutation } from "@tanstack/react-query";
-import { FileUp, FolderOpen, Moon, Save, Sun } from "lucide-react";
+import { FileUp, FolderOpen, Save } from "lucide-react";
 import { useCallback, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -23,7 +23,6 @@ import { ProgressPill } from "@/jobs/ProgressPill";
 import { ResourceMeter } from "@/jobs/ResourceMeter";
 import { togglePredict, usePredict } from "@/predict/predictData";
 import { SettingsMenu } from "@/settings/SettingsMenu";
-import { isDarkTheme, toggleTheme, useTheme } from "@/settings/theme";
 import { type CommandId, COMMANDS, dispatchCommand, useCommandHandled } from "@/state/commands";
 import { useExecution } from "@/state/execution";
 import { useArchive } from "@/state/openAt";
@@ -46,30 +45,6 @@ import { MenuBar } from "./MenuBar";
 /** Whether this window draws the app's own menu bar (not macOS, with its system menu). */
 function hasMenuBar(): boolean {
   return window.vibechem?.onAppMenu !== undefined && !navigator.userAgent.includes("Mac");
-}
-
-/** Day or night in one click; the new theme spreads from the middle of the button. */
-function ThemeButton() {
-  const { t } = useTranslation();
-  const night = useTheme((s) => isDarkTheme(s.theme));
-  const label = night
-    ? t("topbar.to_day", { defaultValue: "Switch to day theme" })
-    : t("topbar.to_night", { defaultValue: "Switch to night theme" });
-  const Icon = night ? Moon : Sun;
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      onClick={(event) => {
-        const box = event.currentTarget.getBoundingClientRect();
-        toggleTheme({ x: box.left + box.width / 2, y: box.top + box.height / 2 });
-      }}
-      className="text-muted-foreground hover:text-foreground hover:bg-hover focus-visible:outline-focus inline-flex size-8 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
-    >
-      <Icon aria-hidden size={16} />
-    </button>
-  );
 }
 
 /** "Stopped. Auto-run is now off.", until it is dismissed or Auto-run is on again. */
@@ -212,7 +187,6 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
   const noImport = importBlocked ? t("execution.refuse.no_project") : null;
   const noPipeline = meta === null ? t("execution.refuse.no_project") : noProject;
   const hasData = nodes.some(isFilledDataset);
-  const importVariant = nodes.length > 0 && !hasData ? "data" : "data-soft";
   const noBlocks = noPipeline ?? (nodes.length === 0 ? t("execution.refuse.empty_pipeline") : null);
 
   return (
@@ -230,8 +204,7 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
           <div className="flex flex-wrap items-center gap-1.5">
             <SplitButton
               ref={importButton}
-              // The start screen has the filled button while the canvas is empty.
-              variant={importVariant}
+              variant="data"
               title={importBlocked ? t("import.button_disabled") : undefined}
               disabled={importBlocked || read.isPending}
               onClick={importData}
@@ -401,7 +374,6 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
           <div ref={runTools} className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
             <ExecutionToolbar filled={hasData} />
             <ResourceMeter />
-            <ThemeButton />
             <SettingsMenu />
           </div>
         </div>

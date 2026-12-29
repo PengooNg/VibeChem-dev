@@ -542,6 +542,18 @@ def test_factors_and_info_are_metadata(engine: Engine) -> None:
     assert metadata["remark"][1] == "note 1"
 
 
+def test_the_first_factor_is_the_class_and_the_others_are_factors(engine: Engine) -> None:
+    """What the import window sends for several "Factor (group)" columns."""
+    info = engine.dataset(
+        ranges=RANGES, class_label="origin", metadata=["remark"], factors=["remark"]
+    )
+    assert (info["class_columns"], info["factor_columns"]) == (["origin"], ["remark"])
+    data = load_dataset(engine.folder, info["dataset_id"])
+    assert data.classes is not None
+    assert data.classes[:3] == ("FR", "DE", "IT")
+    assert list(data.label_columns()) == ["remark", "origin"]
+
+
 @pytest.mark.parametrize(
     "roles",
     [

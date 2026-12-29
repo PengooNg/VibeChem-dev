@@ -147,12 +147,12 @@ def metadata_label(value: object, param_id: str) -> str:
 def combined_group_labels(spectra: SpectralDataset, group_column: str) -> list[str]:
     """Label of each row from the comma-separated columns in ``group_column``.
 
-    An item is a metadata column, else ``__replicate__`` / ``group_ids`` for
-    ``spectra.group_ids``. The labels of several columns are joined with a spaced
+    An item is a metadata column or the class column, else ``__replicate__`` /
+    ``group_ids`` for ``spectra.group_ids``. The labels of several columns are joined with a spaced
     multiplication sign (DATA_MODEL.md §4.2).
     """
     invalid = ParamError(BLOCK_PARAM_INVALID, {"param_id": "group_column", "reason": "constraint"})
-    meta = spectra.metadata or {}
+    meta = spectra.label_columns()
     names = [name.strip() for name in group_column.split(",") if name.strip()]
     if names and group_column in meta:
         names = [group_column]  # one column whose own name holds a comma ("Dose, mg/L")

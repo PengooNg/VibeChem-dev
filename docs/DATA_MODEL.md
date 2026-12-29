@@ -1368,7 +1368,7 @@ Each contract below lands in its named Phase 7 stage and supersedes the matching
 - Default cores (§2.2 / A10): `clamp(physical_cores // 3, 1, 8)`, capped further when machine/free RAM is low.
 
 ### 9.2 Import roles, multi-sheet Excel, and multi-output Data nodes (Stages 1.4, 2.2, 5.1)
-- Table roles as the import window names them: `Spectra (X)` (`spectral_columns`), `Reference value (Y)` (`y`), `Class` (`class_label`), `Sample ID` (`sample_id`), `Replicate` (`group_id`), `Factor` and `Metadata` (`metadata`), `Leave out`.
+- Table roles as the import window names them (Quan, 2026-12-30): `Feature` (`spectral_columns`, `ranges`), `Target` (`y`), `Factor (group)`, `Sample ID` (`sample_id`), `Replicate` (`group_id`), `Metadata` (`info`), `Skip`. The first `Factor (group)` column in file order is sent as `class_label`, the others as `factors`; no column is sent twice. Blocks that take a metadata column to group by (`group_column`, `split.by_column`, folds from a column) also find the class column by its own name (`SpectralDataset.label_columns`). The data type a user sets in the window decides which roles a column can have; it is not part of the commit body.
 - `IMPORT_FILE_INVALID` adds reasons `axis` (`column` or `row`, shuffled/headerless axes; also emitted as a warning for two-run axes), `no_spectra` (`column`, `count`), and `duplicate_column` (metadata merge clash); `read_table` exposes `sheet` and `sheets`.
 - Overlapping spectral ranges become multiple named outputs on one `data.dataset` node sharing `source_id`, `row_index`, targets, and groups so leakage rules still hold. Import executes as a cancellable background job outside the global engine lock (ADR-015).
 

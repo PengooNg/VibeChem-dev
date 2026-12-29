@@ -92,7 +92,25 @@
   --block-imaging: #0b6e80;
   --block-deploy: #4f5d6d;
 
-  /* Collapsible block-menu section accents (kept >= 4.5:1 against white for contrast parity). */
+  /* The block menu (index.css `.brutal-*`): ink lines and hard shadows without blur. */
+  --brutal-ink: #18181b;
+  --brutal-tray: #f7f8f8;
+  --brutal-surface: #ffffff;
+  --brutal-line: 1.5px;
+  --brutal-offset: 2.5px;
+
+  /* Chips of the column roles (data/ImportTableEditor.tsx). Only what a model uses has a hue. */
+  --role-features: #147553;
+  --role-y: #4350c7;
+  --role-factor: #6e42ae;
+  --role-replicate: #3f3f46;
+  --role-id: #52525b;
+  --role-info: #71717a;
+  --role-fg: #ffffff;
+  --role-skip: #e4e4e7;
+  --role-skip-fg: #52525b;
+
+  /* Headers of the block-menu sections, under white text (>= 4.5:1). */
   --banner-data: #0369a1;
   --banner-explore: #6e42ae;
   --banner-preprocess: #147553;
@@ -157,7 +175,25 @@
   --block-imaging: #4ec4d1;
   --block-deploy: #a1a1aa;
 
-  /* Collapsible block-menu section accents (kept >= 5.5:1 against white for contrast parity). */
+  /* Midnight Ink: a lifted tray, black lines and shadows, never white ones, which glow at night. */
+  --brutal-ink: #000000;
+  --brutal-tray: #222228;
+  --brutal-surface: #17171c;
+  --brutal-line: 2px;
+  --brutal-offset: 3px;
+
+  /* Deeper than the class tints: the chips have white text here too. */
+  --role-features: #12694a;
+  --role-y: #3542a6;
+  --role-factor: #5b3799;
+  --role-replicate: #52525b;
+  --role-id: #46464f;
+  --role-info: #383840;
+  --role-fg: #ffffff;
+  --role-skip: #27272a;
+  --role-skip-fg: #a1a1aa;
+
+  /* Headers of the block-menu sections, under white text (>= 5.5:1). */
   --banner-data: #0c4a6e;
   --banner-explore: #4c2d80;
   --banner-preprocess: #0f543c;

@@ -142,6 +142,25 @@ describe("theme tokens", () => {
     },
   );
 
+  it.each(THEMES)("%s keeps the marks of the role chips and the block menu readable", (theme) => {
+    const selector = `[data-theme="${theme}"]`;
+    const of = (name: string) => token(selector, name);
+    const marks = day.filter((n) => n.startsWith("--role-") && !n.endsWith("-fg"));
+    expect(marks).toHaveLength(7);
+    const pairs = [
+      ...marks.map((n) => [n === "--role-skip" ? "--role-skip-fg" : "--role-fg", n] as const),
+      ["--text", "--brutal-surface"] as const,
+      ["--text-muted", "--brutal-surface"] as const,
+      ["--text-muted", "--brutal-tray"] as const,
+    ];
+    for (const [text, background] of pairs) {
+      expect(
+        contrast(of(text), of(background)),
+        `${theme}: ${text} on ${background}`,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   it.each(THEMES)("%s keeps text readable on --hover and --selected", (theme) => {
     const selector = `[data-theme="${theme}"]`;
     for (const background of ["--hover", "--selected"]) {

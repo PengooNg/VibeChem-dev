@@ -149,7 +149,7 @@ describe("reading", () => {
     expect(submit().disabled).toBe(true);
     expect(
       await screen.findByText(
-        "60 samples, 401 variables from 900 to 1700 nm. Reference value (Y): Octane. 0 missing",
+        "60 samples, 401 variables from 900 to 1700 nm. Target (Y): Octane. 0 missing",
       ),
     ).toBeTruthy();
     expect(screen.getByText("csv")).toBeTruthy();
@@ -615,6 +615,27 @@ describe("saved column setup", () => {
     expect(screen.queryByRole("button", { name: "Use the suggested setup" })).toBeNull();
   });
 
+  it("remembers a data type, and reads the class role of an older version as a factor", async () => {
+    await open();
+    fireEvent.change(box("Data type of Octane"), { target: { value: "categorical" } });
+    expect((box("Octane") as HTMLSelectElement).value).toBe("factor");
+    fireEvent.click(submit());
+    await waitFor(() => {
+      expect(useImport.getState().pending).toBeNull();
+    });
+    // A factor of numbers is the class: the engine writes its labels.
+    expect(calls.find(isCommit)?.body.roles).toMatchObject({ class_label: "Octane", y: [] });
+    const key = "vibechem-import-presets";
+    const saved = localStorage.getItem(key) ?? "";
+    expect(saved).toContain('"types":{"Octane":"categorical"}');
+    localStorage.setItem(key, saved.replace('"Octane":"factor"', '"Octane":"class_label"'));
+    await act(async () => {
+      await openImportModal({ projectId: "prj_1", paths: ["next.csv"] });
+    });
+    expect((box("Data type of Octane") as HTMLSelectElement).value).toBe("categorical");
+    expect((box("Octane") as HTMLSelectElement).value).toBe("factor");
+  });
+
   it("is not used when a reference value column now holds text", async () => {
     await open();
     fireEvent.click(submit());
@@ -670,9 +691,9 @@ describe("problems with a button that solves them", () => {
     await open();
     expect(screen.getByText("Column Octane is empty.")).toBeTruthy();
     expect(screen.getByText(/out of order at Octane\./)).toBeTruthy();
-    fireEvent.click(screen.getAllByRole("button", { name: "Leave out Octane" })[0] as HTMLElement);
+    fireEvent.click(screen.getAllByRole("button", { name: "Skip Octane" })[0] as HTMLElement);
     expect((box("Octane") as HTMLSelectElement).value).toBe("skip");
-    expect(screen.queryByRole("button", { name: "Leave out Octane" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Skip Octane" })).toBeNull();
   });
 });
 

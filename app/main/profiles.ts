@@ -20,6 +20,7 @@ export interface ProfileSettings {
       string,
       {
         roles: Record<string, string>;
+        types?: Record<string, string>;
         ranges: { name: string | null; from: string; to: string }[];
       }
     >;
@@ -105,13 +106,16 @@ const folderPath: Check = (value) =>
   (posix.isAbsolute(value) || win32.isAbsolute(value)) &&
   !value.split(/[\\/]/).includes("..");
 
+const COLUMN_SETUP = {
+  roles: mapOf(text),
+  ranges: listOf(shape({ name: either(text, oneOf(null)), from: text, to: text })),
+};
+
 const FIELDS: Record<keyof ProfileSettings, Check> = {
   importSetups: shape({
+    // `types` is there only when the user changed one.
     columnPresets: mapOf(
-      shape({
-        roles: mapOf(text),
-        ranges: listOf(shape({ name: either(text, oneOf(null)), from: text, to: text })),
-      }),
+      either(shape(COLUMN_SETUP), shape({ ...COLUMN_SETUP, types: mapOf(text) })),
     ),
     missingValueWords: listOf(text),
     decimal: oneOf(".", ",", null),

@@ -158,7 +158,7 @@ def extract_group_labels(
             )
         return list(labels)
     if group_by == "metadata":
-        meta = spectra.metadata or {}
+        meta = spectra.label_columns()
         if not group_column or group_column not in meta:
             raise ParamError(BLOCK_PARAM_INVALID, {"param_id": param_id, "reason": "constraint"})
         return [_metadata_label(v, param_id=param_id) for v in meta[group_column].tolist()]

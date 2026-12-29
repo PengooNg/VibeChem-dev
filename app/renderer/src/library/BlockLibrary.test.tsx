@@ -280,16 +280,22 @@ describe("BlockLibrary", () => {
     renderLibrary();
     const banner = await screen.findByRole("button", { name: "Model" });
     const color = (name: string) =>
-      screen.getByRole("button", { name }).querySelector("svg")?.parentElement?.style.color;
-    expect(color("Model")).toBe("var(--block-model, var(--block-data))");
-    expect(color("Validate")).toBe("var(--block-explore, var(--block-data))");
-    expect(color("Plot")).toBe("var(--block-select, var(--block-data))");
-    expect(color("Groups")).toBe("var(--block-split, var(--block-data))");
-    // The icon alone carries the colour: no bar at the edge, no tinted strip.
-    expect(banner.getAttribute("style")).toBeNull();
-    expect(banner.className).not.toMatch(/\bborder|color-mix|--sec/);
-    for (const name of ["text-foreground", "hover:bg-hover", "min-h-8", "w-full"])
+      screen.getByRole("button", { name }).style.getPropertyValue("--section");
+    expect(color("Model")).toBe("var(--banner-model, var(--banner-data))");
+    expect(color("Validate")).toBe("var(--banner-validation, var(--banner-data))");
+    expect(color("Plot")).toBe("var(--banner-plot, var(--banner-data))");
+    expect(color("Groups")).toBe("var(--banner-groups, var(--banner-data))");
+    for (const name of ["brutal-header", "min-h-8", "w-full"])
       expect(banner.classList).toContain(name);
+    // A box of its own per section. The line under the header goes with the rows it parts from it.
+    const section = screen.getByRole("region", { name: "Model" });
+    expect(section.classList).toContain("brutal-box");
+    expect(section.querySelectorAll(".brutal-rows .brutal-row")).toHaveLength(2);
+    fireEvent.click(banner);
+    await waitFor(() => {
+      expect(section.querySelector(".brutal-rows")).toBeNull();
+    });
+    fireEvent.click(banner);
     expect(banner.querySelector("svg")?.getAttribute("width")).toBe("16");
     const counts = (name: string) =>
       screen.getByRole("button", { name }).querySelector(".tabular-nums")?.textContent;

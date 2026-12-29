@@ -3167,15 +3167,15 @@
       "ranges_other": "{{count, number}} mẫu, {{variables, number}} biến trong {{ranges, number}} vùng phổ.",
       "samples_one": "{{count, number}} mẫu.",
       "samples_other": "{{count, number}} mẫu.",
-      "y_one": "Giá trị tham chiếu (Y): {{names}}.",
-      "y_other": "Giá trị tham chiếu (Y): {{names}}.",
+      "y_one": "Mục tiêu (Y): {{names}}.",
+      "y_other": "Mục tiêu (Y): {{names}}.",
       "class": "Lớp: {{names}}.",
       "more": "{{count, number}} cột khác",
       "missing": "{{count}} giá trị thiếu"
     },
     "same_ids_in_files": "Các tệp có cùng mã mẫu. Nếu chúng nói về cùng các mẫu, hãy chọn “Cùng các mẫu”.",
     "use_as_replicate": "Dùng cột này làm mẫu lặp",
-    "leave_out": "Không nhập {{column}}",
+    "leave_out": "Bỏ qua {{column}}",
     "empty_column": "Cột {{column}} trống.",
     "y_missing_one": "{{count, number}} trong {{rows, number}} hàng không có giá trị {{column}}.",
     "y_missing_other": "{{count, number}} trong {{rows, number}} hàng không có giá trị {{column}}.",
@@ -3185,39 +3185,37 @@
       "drop": "Dùng thiết lập gợi ý"
     },
     "ranges": {
-      "title": "Khoảng biến",
+      "title": "Khoảng đặc trưng",
       "name": "Tên vùng",
       "name_tip": "Khối Bộ dữ liệu có một đầu ra cho mỗi vùng, mang tên này.",
-      "add_tip": "Thêm một đầu ra khoảng biến khác cho khối Dữ liệu.",
+      "add_tip": "Thêm một đầu ra khoảng đặc trưng khác cho khối Dữ liệu.",
       "first": "Từ",
       "last": "Đến",
       "variables_one": "{{count, number}} biến",
       "variables_other": "{{count, number}} biến",
       "add": "Thêm vùng",
       "remove": "Xóa vùng {{name}}",
-      "none": "Chọn “Biến (X)” cho ít nhất một cột.",
+      "none": "Chọn “Đặc trưng” cho ít nhất một cột.",
       "unnamed": "Hãy đặt tên cho mọi vùng.",
       "duplicate": "Có hai vùng trùng tên. Hãy đổi tên một vùng.",
       "decrease": "Giảm {{label}}",
       "increase": "Tăng {{label}}"
     },
     "column_role": {
-      "features": "Biến (X)",
-      "y": "Giá trị tham chiếu (Y)",
-      "class_label": "Lớp",
+      "features": "Đặc trưng",
+      "y": "Mục tiêu",
       "sample_id": "Mã mẫu",
       "group_id": "Mẫu lặp",
-      "factor": "Yếu tố",
+      "factor": "Yếu tố (nhóm)",
       "info": "Thông tin mẫu",
-      "skip": "Không nhập"
+      "skip": "Bỏ qua"
     },
     "role_tip": {
       "features": "Các biến đo được (bước sóng, số sóng hoặc đặc trưng) dùng làm X.",
       "y": "Con số cần dự đoán từ phổ, ví dụ hàm lượng protein.",
-      "class_label": "Lớp cần dự đoán từ phổ, ví dụ giống hoặc xuất xứ.",
       "sample_id": "Tên của từng mẫu.",
       "group_id": "Các hàng có cùng nội dung là các lần đo lặp của một mẫu. Chúng luôn đi cùng nhau khi kiểm định.",
-      "factor": "Điều kiện để so sánh hoặc chia nhóm, ví dụ trang trại hoặc năm.",
+      "factor": "Nhóm của từng mẫu, ví dụ giống, trang trại hoặc năm. Cột đầu tiên thuộc loại này cũng là lớp mà các khối phân loại dự đoán.",
       "info": "Được giữ cùng mẫu để ghi nhãn và tô màu. Mô hình không dùng cột này.",
       "skip": "Cột này không được nhập."
     },
@@ -3237,15 +3235,18 @@
       "fold": "Ẩn các cột",
       "show_more": "Hiện thêm (còn ẩn {{count, number}})",
       "spectrum": "Phổ của hàng {{row}}, {{range}}",
-      "missing_pct": "{{pct}}% thiếu"
+      "missing_pct": "{{pct}}% thiếu",
+      "auto": "Tự động",
+      "auto_tip": "VibeChem nhận ra kiểu dữ liệu này từ tệp. Bạn có thể đổi.",
+      "type_of": "Kiểu dữ liệu của {{name}}"
     },
     "read_in": "Đã đọc trong {{seconds}} giây",
     "type": {
-      "boolean": "có/không",
-      "category": "phân loại",
-      "date": "ngày",
-      "number": "số",
-      "text": "văn bản"
+      "numerical": "Dạng số",
+      "ordinal": "Thứ bậc",
+      "categorical": "Phân loại",
+      "text": "Văn bản",
+      "datetime": "Ngày / Giờ"
     },
     "drop_here": "Thả tệp vào đây để nhập",
     "from_folder": "Nhập cả thư mục…",
@@ -3253,7 +3254,14 @@
     "pick_folder": "Chọn thư mục chứa phổ",
     "recent_files": "Tệp gần đây",
     "folder_empty": "Thư mục này không có tệp dữ liệu nào mà VibeChem đọc được. Hãy chọn đúng thư mục chứa các tệp.",
-    "paste_empty": "Không có bảng nào để dán. Trước hết hãy sao chép các ô trong Excel, gồm cả hàng tên cột."
+    "paste_empty": "Không có bảng nào để dán. Trước hết hãy sao chép các ô trong Excel, gồm cả hàng tên cột.",
+    "type_tip": {
+      "numerical": "Con số đo được, ví dụ hàm lượng protein hoặc độ hấp thụ.",
+      "ordinal": "Các bậc có thứ tự, ví dụ hạng 1, 2, 3 hoặc thấp, vừa, cao.",
+      "categorical": "Một số ít tên không có thứ tự, ví dụ giống, trang trại hoặc có/không.",
+      "text": "Văn bản tự do, ví dụ tên mẫu hoặc ghi chú.",
+      "datetime": "Ngày hoặc giờ."
+    }
   },
   "metrics": {
     "undefined": "Không tính được",
@@ -3448,9 +3456,7 @@
     "open": "Mở",
     "open_menu": "Tùy chọn dự án khác",
     "save_export": "Lưu & Xuất",
-    "save_menu": "Tùy chọn lưu và xuất",
-    "to_day": "Chuyển sang giao diện ban ngày",
-    "to_night": "Chuyển sang giao diện ban đêm"
+    "save_menu": "Tùy chọn lưu và xuất"
   },
   "start": {
     "welcome": "Chào mừng đến với VibeChem",

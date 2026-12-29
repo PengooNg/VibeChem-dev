@@ -22,10 +22,12 @@ test("the reference CSV gets the right suggested roles and runs in the app", asy
     await window.getByRole("banner").getByRole("button", { name: "Import data" }).click();
 
     const panel = window.getByRole("dialog", { name: "Import data" });
-    await expect(panel.getByRole("combobox", { name: "sample" })).toHaveValue("sample_id");
-    await expect(panel.getByRole("combobox", { name: "octane" })).toHaveValue("y");
+    await expect(panel.getByRole("combobox", { name: "sample", exact: true })).toHaveValue(
+      "sample_id",
+    );
+    await expect(panel.getByRole("combobox", { name: "octane", exact: true })).toHaveValue("y");
     await expect(panel.getByTestId("import-summary")).toHaveText(
-      "60 samples, 401 variables from 900 to 1700 nm. Reference value (Y): octane. 0 missing",
+      "60 samples, 401 variables from 900 to 1700 nm. Target (Y): octane. 0 missing",
     );
     await panel.getByRole("button", { name: "Import 60 samples" }).click();
 

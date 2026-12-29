@@ -660,7 +660,8 @@ describe("opening the panel", () => {
   it.each(["data.interpolate", "stats.describe", "split.by_column"])(
     "of an untouched %s changes nothing: no undo step, nothing to save, nothing out of date",
     async (blockId) => {
-      datasets = [{ ...dataset("ds_1", ["c0"]), metadata_columns: ["Farm"] }];
+      // One column to group by, so that there is one to offer: a class would be a second.
+      datasets = [{ ...dataset("ds_1", ["c0"]), class_columns: [], metadata_columns: ["Farm"] }];
       usePipeline.getState().setParam("nd_data", "dataset_id", "ds_1");
       usePipeline.setState((s) => ({
         nodes: [...s.nodes, node("nd_x", blockId)],

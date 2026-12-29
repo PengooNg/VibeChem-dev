@@ -3167,8 +3167,8 @@
       "ranges_other": "{{count, number}} サンプル、{{ranges, number}} 範囲の {{variables, number}} 変数。",
       "samples_one": "{{count, number}} サンプル。",
       "samples_other": "{{count, number}} サンプル。",
-      "y_one": "参照値 (Y)：{{names}}。",
-      "y_other": "参照値 (Y)：{{names}}。",
+      "y_one": "目的変数 (Y)：{{names}}。",
+      "y_other": "目的変数 (Y)：{{names}}。",
       "class": "クラス：{{names}}。",
       "more": "ほか {{count, number}} 件",
       "missing": "{{count}} 件欠測"
@@ -3185,39 +3185,37 @@
       "drop": "自動の提案に戻す"
     },
     "ranges": {
-      "title": "変数範囲",
+      "title": "特徴量の範囲",
       "name": "範囲の名前",
       "name_tip": "データセットブロックには、範囲ごとにこの名前の出力ができます。",
-      "add_tip": "データセットブロックに別の変数範囲出力を追加します。",
+      "add_tip": "データセットブロックに別の特徴量範囲の出力を追加します。",
       "first": "開始",
       "last": "終了",
       "variables_one": "{{count, number}} 変数",
       "variables_other": "{{count, number}} 変数",
       "add": "範囲を追加",
       "remove": "範囲 {{name}} を削除",
-      "none": "少なくとも1列に「変数 (X)」を選んでください。",
+      "none": "少なくとも1列に「特徴量」を選んでください。",
       "unnamed": "すべての範囲に名前を付けてください。",
       "duplicate": "同じ名前の範囲が 2 つあります。一方の名前を変えてください。",
       "decrease": "{{label}} を減らす",
       "increase": "{{label}} を増やす"
     },
     "column_role": {
-      "features": "変数 (X)",
-      "y": "参照値 (Y)",
-      "class_label": "クラス",
+      "features": "特徴量",
+      "y": "目的変数",
       "sample_id": "サンプル ID",
       "group_id": "反復測定",
-      "factor": "因子",
+      "factor": "因子（グループ）",
       "info": "メタデータ",
       "skip": "使わない"
     },
     "role_tip": {
       "features": "X として使う測定変数（波長、波数、特徴量など）。",
       "y": "スペクトルから予測する数値です。例：タンパク質含量。",
-      "class_label": "スペクトルから予測するクラスです。例：品種、産地。",
       "sample_id": "各サンプルの名前です。",
       "group_id": "複数の行で同じ値なら、同じサンプルを繰り返し測定したものです。検証では一緒に扱われます。",
-      "factor": "比較やグループ分けに使う条件です。例：農場、年度。",
+      "factor": "各サンプルが属するグループです。例：品種、農場、年度。最初のこの列は、分類ブロックが予測するクラスにもなります。",
       "info": "ラベルや色分けのためにサンプルとともに保存します。モデルでは使いません。",
       "skip": "この列は読み込みません。"
     },
@@ -3237,15 +3235,18 @@
       "fold": "列を隠す",
       "show_more": "さらに表示（残り {{count, number}} 列）",
       "spectrum": "{{row}} 行目のスペクトル、{{range}}",
-      "missing_pct": "{{pct}}% 欠測"
+      "missing_pct": "{{pct}}% 欠測",
+      "auto": "自動",
+      "auto_tip": "ファイルから判定したデータ型です。変更できます。",
+      "type_of": "{{name}} のデータ型"
     },
     "read_in": "{{seconds}} 秒で読み取りました",
     "type": {
-      "boolean": "はい/いいえ",
-      "category": "カテゴリ",
-      "date": "日付",
-      "number": "数値",
-      "text": "文字列"
+      "numerical": "数値",
+      "ordinal": "順序",
+      "categorical": "カテゴリ",
+      "text": "文字列",
+      "datetime": "日付・時刻"
     },
     "drop_here": "ここにファイルをドロップして読み込む",
     "from_folder": "フォルダーを読み込む…",
@@ -3253,7 +3254,14 @@
     "pick_folder": "スペクトルのあるフォルダーを選択",
     "recent_files": "最近使ったファイル",
     "folder_empty": "このフォルダーには VibeChem が読み込めるデータファイルがありません。ファイルが直接入っているフォルダーを選んでください。",
-    "paste_empty": "貼り付けられる表がありません。先に Excel で、列名の行を含めてセルをコピーしてください。"
+    "paste_empty": "貼り付けられる表がありません。先に Excel で、列名の行を含めてセルをコピーしてください。",
+    "type_tip": {
+      "numerical": "測定した数値です。例：タンパク質含量、吸光度。",
+      "ordinal": "順番のある段階です。例：等級 1、2、3 や低・中・高。",
+      "categorical": "順番のない少数の名前です。例：品種、農場、はい/いいえ。",
+      "text": "自由な文字です。例：サンプル名、備考。",
+      "datetime": "日付または時刻です。"
+    }
   },
   "metrics": {
     "undefined": "計算できません",
@@ -3448,9 +3456,7 @@
     "open": "開く",
     "open_menu": "その他のプロジェクト操作",
     "save_export": "保存と書き出し",
-    "save_menu": "保存と書き出しのオプション",
-    "to_day": "昼のテーマに切り替え",
-    "to_night": "夜のテーマに切り替え"
+    "save_menu": "保存と書き出しのオプション"
   },
   "start": {
     "welcome": "VibeChem へようこそ",

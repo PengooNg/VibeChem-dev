@@ -91,6 +91,8 @@ export interface ColumnRule {
 }
 
 const EXTRA: readonly ColumnKind[] = ["factor", "metadata"];
+/** What rows can be grouped by: the class too, which the import takes from the first factor. */
+const LABELS: readonly ColumnKind[] = ["class", ...EXTRA];
 
 export function columnRule(param: ParamSpec, values: ParamValues): ColumnRule {
   const block = blockOf(param);
@@ -100,13 +102,13 @@ export function columnRule(param: ParamSpec, values: ParamValues): ColumnRule {
     return { kinds: COLUMN_KINDS, numeric: !label, empty: label ? "none" : "auto" };
   }
   if (block === "data.select") {
-    return { kinds: ["class", ...EXTRA, "group"], numeric: false, empty: "none" };
+    return { kinds: [...LABELS, "group"], numeric: false, empty: "none" };
   }
   if (block.startsWith("validate.") && id === "y_column") {
     return { kinds: ["y"], numeric: false, empty: "first" };
   }
   if (takesCombinedGroups(param)) {
-    return { kinds: [...EXTRA, "group"], numeric: false, empty: "choose" };
+    return { kinds: [...LABELS, "group"], numeric: false, empty: "choose" };
   }
   const grouping = id === "group_column" || id === "factor_b_column";
   // The kind is what shows the setting asks for, or the block's `target`.
@@ -115,7 +117,8 @@ export function columnRule(param: ParamSpec, values: ParamValues): ColumnRule {
     const all = block === "data.transform_columns";
     return { kinds: ["y"], numeric: false, empty: all ? "all" : "first" };
   }
-  return { kinds: EXTRA, numeric: !grouping && block !== "split.by_column", empty: "choose" };
+  const labels = grouping || block === "split.by_column";
+  return { kinds: labels ? LABELS : EXTRA, numeric: !labels, empty: "choose" };
 }
 
 /** The columns `rule` allows, in the order of the kinds. A column of unknown type is offered. */

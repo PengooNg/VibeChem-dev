@@ -213,15 +213,15 @@ test("the table edits the roles, and its spectral columns fold into sparklines",
 
     const summary = panel.getByTestId("import-summary");
     const withOctane =
-      "60 samples, 401 variables from 900 to 1700 nm. Reference value (Y): octane. 0 missing";
+      "60 samples, 401 variables from 900 to 1700 nm. Target (Y): octane. 0 missing";
     await expect(summary).toHaveText(withOctane);
     await expect(submit(panel)).toHaveText("Import 60 samples");
-    const octane = panel.getByRole("combobox", { name: "octane" });
+    const octane = panel.getByRole("combobox", { name: "octane", exact: true });
     await expect(octane).toHaveValue("y");
     await octane.selectOption({ label: "Metadata" });
     await expect(octane).toHaveValue("info");
     await expect(summary).toHaveText("60 samples, 401 variables from 900 to 1700 nm. 0 missing");
-    await octane.selectOption({ label: "Reference value (Y)" });
+    await octane.selectOption({ label: "Target" });
     await expect(summary).toHaveText(withOctane);
     await octane.selectOption({ label: "Metadata" });
 
@@ -266,7 +266,7 @@ test("the reading rules show what was found and read the file again", async () =
     const panel = await openImport(app, window, path);
     const summary = panel.getByTestId("import-summary");
     const whole =
-      "24 samples, 31 variables from 900 to 1200 nm. Reference value (Y): protein. 0 missing";
+      "24 samples, 31 variables from 900 to 1200 nm. Target (Y): protein. Class: Cultivar. 0 missing";
     await expect(summary).toHaveText(whole);
 
     const rules = panel.getByRole("region", { name: "Reading options" });
@@ -281,16 +281,20 @@ test("the reading rules show what was found and read the file again", async () =
     await expect(inRows).toHaveAttribute("aria-pressed", "true");
 
     // The user's own role outlives a read that finds the same columns.
-    await panel.getByRole("combobox", { name: "Farm" }).selectOption({ label: "Metadata" });
+    const farm = panel.getByRole("combobox", { name: "Farm", exact: true });
+    await farm.selectOption({ label: "Metadata" });
+    const farmType = panel.getByRole("combobox", { name: "Data type of Farm" });
+    await farmType.selectOption({ label: "Text" });
     await rules.getByRole("combobox", { name: "Column separator" }).selectOption(";");
     await expect(submit(panel)).toBeEnabled({ timeout: 30_000 });
     await expect(chosen("Column separator")).toHaveText("Semicolon (;)");
     await expect(summary).toHaveText(whole);
-    await expect(panel.getByRole("combobox", { name: "Farm" })).toHaveValue("info");
+    await expect(farm).toHaveValue("info");
+    await expect(farmType).toHaveValue("text");
 
     // Another orientation is another table; the first one comes back whole.
     await orientation.getByRole("button", { name: "Samples in columns" }).click();
-    await expect(panel.getByRole("combobox", { name: "Farm" })).toHaveCount(0, { timeout: 30_000 });
+    await expect(farm).toHaveCount(0, { timeout: 30_000 });
     await inRows.click();
     await expect(summary).toHaveText(whole, { timeout: 30_000 });
 
@@ -340,7 +344,7 @@ test("two overlapping named ranges become two ports that feed a cross-validated 
     await expect(outPort(window, "nd_src", "spectra")).toHaveCount(1);
 
     const panel = await openImport(app, window, await writeHarvest(folder));
-    const ranges = panel.getByRole("region", { name: "Variable range" });
+    const ranges = panel.getByRole("region", { name: "Feature range" });
     const names = ranges.getByRole("textbox", { name: "Range name" });
     await expect(names).toHaveCount(0); // one range is one output: it needs no name
     await ranges.getByRole("button", { name: "Add range" }).click();
@@ -592,7 +596,7 @@ test("axe: no violation in the import and data source windows, day and night", a
       await scan(`${theme}, import window, folded`);
       await panel.getByRole("button", { name: "Add range" }).click();
       await panel.getByRole("checkbox", { name: "Select Farm" }).check();
-      await panel.getByRole("combobox", { name: "protein" }).selectOption("skip");
+      await panel.getByRole("combobox", { name: "protein", exact: true }).selectOption("skip");
       await panel.getByRole("button", { name: "Show columns" }).first().click();
       await scan(`${theme}, import window, edited and unfolded`);
       await window.keyboard.press("Escape");

@@ -17,6 +17,7 @@ const SETTINGS: ProfileSettings = {
         roles: { id: "sample_id", prototype: "class" },
         ranges: [{ name: null, from: "400", to: "4000" }],
       },
+      "4-def": { roles: { id: "sample_id" }, types: { grade: "ordinal" }, ranges: [] },
     },
     missingValueWords: ["n/a", "-"],
     decimal: ",",

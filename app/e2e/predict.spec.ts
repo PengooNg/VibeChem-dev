@@ -126,7 +126,9 @@ test("train, save model package, predict on a second file with one flagged sampl
     await predictPanel.getByRole("button", { name: "Import…" }).click();
 
     const importPanel = window.getByRole("dialog", { name: "Import data" });
-    await expect(importPanel.getByRole("combobox", { name: "sample" })).toHaveValue("sample_id");
+    await expect(importPanel.getByRole("combobox", { name: "sample", exact: true })).toHaveValue(
+      "sample_id",
+    );
     await importPanel.getByRole("button", { name: /^Import/ }).click();
     await expect(importPanel).toBeHidden({ timeout: 30_000 });
     await expect(predictPanel).toBeVisible();
