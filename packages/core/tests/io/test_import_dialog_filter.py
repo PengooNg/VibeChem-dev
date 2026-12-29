@@ -15,13 +15,16 @@ from vibechem_core.io.table import (
 )
 
 MAIN = Path(__file__).parents[4] / "app" / "main" / "index.ts"
+SOURCES = Path(__file__).parents[4] / "app" / "main" / "importSources.ts"
 
 
 def test_the_import_dialog_filter_lists_what_the_readers_accept() -> None:
     # audit F14: .dpt, .tab and .xlsm were readable but hidden in the dialog
-    source = MAIN.read_text(encoding="utf-8")
-    handler = source[source.index('"data:pick-file",') :]
-    found = re.search(r"extensions: \[(.*?)\]", handler, re.DOTALL)
+    main_source = MAIN.read_text(encoding="utf-8")
+    handler = main_source[main_source.index('"data:pick-file",') :]
+    assert "extensions: DATA_EXTENSIONS" in handler
+    source = SOURCES.read_text(encoding="utf-8")
+    found = re.search(r"export const DATA_EXTENSIONS = \[(.*?)\];", source, re.DOTALL)
     assert found is not None
     listed = [f".{name}" for name in re.findall(r'"([^"]+)"', found[1])]
 

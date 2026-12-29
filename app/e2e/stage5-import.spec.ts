@@ -340,7 +340,7 @@ test("two overlapping named ranges become two ports that feed a cross-validated 
     await expect(outPort(window, "nd_src", "spectra")).toHaveCount(1);
 
     const panel = await openImport(app, window, await writeHarvest(folder));
-    const ranges = panel.getByRole("region", { name: "Spectral range" });
+    const ranges = panel.getByRole("region", { name: "Variable range" });
     const names = ranges.getByRole("textbox", { name: "Range name" });
     await expect(names).toHaveCount(0); // one range is one output: it needs no name
     await ranges.getByRole("button", { name: "Add range" }).click();
@@ -358,7 +358,9 @@ test("two overlapping named ranges become two ports that feed a cross-validated 
     // The ends are picked from the columns of the file.
     const first = ranges.getByRole("slider", { name: "From, NIR short" });
     await expect(first).toHaveAttribute("aria-valuetext", "1050");
-    await first.fill("24"); // a slider steps through the columns
+    const firstInput = ranges.getByRole("textbox", { name: "From, NIR short" });
+    await firstInput.fill("1100");
+    await firstInput.press("Enter");
     await expect(first).toHaveAttribute("aria-valuetext", "1100");
     await expect(ranges.getByText("11 variables")).toBeVisible();
     await expect(ranges.getByText("31 variables")).toBeVisible();
@@ -435,7 +437,7 @@ test("a double-click on a Dataset block changes its data source", async () => {
     );
     await autoRunOff(window);
     await openProject(window);
-    const dataset = nodeOnCanvas(window, "nd_src").getByText("Dataset");
+    const dataset = nodeOnCanvas(window, "nd_src");
     const sources = sourceWindow(window);
 
     await inspect(window, dataset, sources);
@@ -596,7 +598,7 @@ test("axe: no violation in the import and data source windows, day and night", a
       await expect(panel).toHaveCount(0);
 
       const sources = sourceWindow(window);
-      await inspect(window, nodeOnCanvas(window, "nd_src").getByText("Dataset"), sources);
+      await inspect(window, nodeOnCanvas(window, "nd_src"), sources);
       await expect(sources.getByRole("listitem")).toHaveCount(1);
       await expect(sources).toHaveCSS("opacity", "1");
       await scan(`${theme}, change data source`);

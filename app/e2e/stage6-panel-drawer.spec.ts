@@ -138,7 +138,6 @@ test("Block panel: curated settings beside a live preview that follows the windo
     });
 
     const slider = param(panel, "window").getByRole("slider");
-    const points = param(panel, "window").locator('input[type="text"]');
     const first = await settled(panel);
 
     await test.step("before and after are drawn without a run", async () => {
@@ -154,7 +153,7 @@ test("Block panel: curated settings beside a live preview that follows the windo
       await window.mouse.move(track.x + track.width * 0.1, y);
       await window.mouse.down();
       await window.mouse.move(track.x + track.width * 0.6, y, { steps: 10 });
-      const dragged = Number(await points.inputValue());
+      const dragged = Number(await slider.inputValue());
       expect(dragged).toBeGreaterThan(41);
       expect(dragged % 2).toBe(1); // only the odd windows the block takes
       // The button is still down: some of the spectra are enough on the way.
@@ -167,6 +166,8 @@ test("Block panel: curated settings beside a live preview that follows the windo
     });
 
     await test.step("a typed number and a button refresh it too", async () => {
+      await param(panel, "window").locator('button[title="Click to type a value"]').click();
+      const points = param(panel, "window").locator('input[type="text"]');
       await points.fill("11");
       await points.press("Enter");
       await expect(line(panel, "after")).toHaveAttribute("d", first.after, { timeout: 30_000 });
@@ -475,6 +476,7 @@ test("the Block panel pops out, edits the same pipeline, and comes back when its
 
     // An edit there refreshes its preview and is saved by the main window.
     expect((await settled(main)).after).toBe(first.after);
+    await param(main, "window").locator('button[title="Click to type a value"]').click();
     const points = param(main, "window").locator('input[type="text"]');
     await points.fill("31");
     await points.press("Enter");
@@ -483,7 +485,7 @@ test("the Block panel pops out, edits the same pipeline, and comes back when its
 
     await closeWindow(app, "panel");
     await expect(panel.getByRole("heading", { name: "Savitzky–Golay" })).toBeVisible();
-    await expect(param(panel, "window").locator('input[type="text"]')).toHaveValue("31");
+    await expect(param(panel, "window").getByRole("slider")).toHaveValue("31");
   });
 });
 

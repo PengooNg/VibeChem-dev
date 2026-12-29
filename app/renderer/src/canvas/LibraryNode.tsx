@@ -886,15 +886,17 @@ const BlockCardView = memo(function BlockCardView({
 /** A dataset block shows the dataset's name and size; only it asks the datasets query. */
 function DatasetBlockCard(props: BlockCardProps & { datasetId: string }) {
   const { data } = useDatasets();
-  const dataset = data?.find((entry) => entry.dataset_id === props.datasetId);
+  const dataset =
+    props.datasetId === ""
+      ? undefined
+      : data?.find((entry) => entry.dataset_id === props.datasetId);
   return <BlockCardView {...props} dataset={dataset} />;
 }
 
 const BlockCard = memo(function BlockCard(props: BlockCardProps) {
-  const datasetId =
-    props.data.blockId === "data.dataset" ? props.data.params?.["dataset_id"] : undefined;
-  if (typeof datasetId === "string" && datasetId !== "") {
-    return <DatasetBlockCard {...props} datasetId={datasetId} />;
+  if (props.data.blockId === "data.dataset") {
+    const raw = props.data.params?.["dataset_id"];
+    return <DatasetBlockCard {...props} datasetId={typeof raw === "string" ? raw : ""} />;
   }
   return <BlockCardView {...props} />;
 });

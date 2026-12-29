@@ -99,7 +99,7 @@ test("start screen: New or Open project, a dataset the project has, damaged temp
       .click();
     await expect(blocks(window)).toHaveCount(1);
     await expect(main.getByRole("heading", { name: "Start with your data" })).toHaveCount(0);
-    await expectDataset({ app, window }, blocks(window).getByText("Dataset"), datasetId);
+    await expectDataset({ app, window }, blocks(window).getByText("Gasoline NIR"), datasetId);
     await expect(blocks(window).locator('[data-badge="locked"]')).toHaveCount(0);
   });
 });
@@ -127,11 +127,11 @@ test("importing into an open template fills its Dataset block, with no second on
     const [datasetId] = await readdir(join(folder, "data"));
     await expectDataset(
       { app, window },
-      nodeOnCanvas(window, "nd_src").getByText("Dataset"),
+      nodeOnCanvas(window, "nd_src").getByText("gasoline_nir"),
       datasetId ?? "no dataset folder",
     );
     await expect(blocks(window)).toHaveCount(NIR_NODES.length);
-    await expect(blocks(window).filter({ hasText: "Dataset" })).toHaveCount(1);
+    await expect(blocks(window).filter({ hasText: "gasoline_nir" })).toHaveCount(1);
   });
 });
 

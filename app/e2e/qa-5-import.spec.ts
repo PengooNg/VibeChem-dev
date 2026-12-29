@@ -39,6 +39,6 @@ test("the reference CSV gets the right suggested roles and runs in the app", asy
     const dataset = window.locator(".react-flow__node");
     await expect(dataset.locator('[data-state="done"]')).toBeVisible({ timeout: 90_000 });
     // 60 samples × 401 wavelengths reached the canvas.
-    await expectOutputShape(window, dataset.getByText("Dataset"), "60 × 401");
+    await expectOutputShape(window, dataset.getByText("gasoline_nir"), "60 × 401", "Dataset");
   });
 });

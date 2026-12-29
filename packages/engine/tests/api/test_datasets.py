@@ -299,9 +299,7 @@ def test_non_numeric_feature_headers_commit_with_an_index_axis(
 ) -> None:
     path = tmp_path / "features.csv"
     path.write_text(
-        "sample,octane,Peak1,Peak2,Peak3\n"
-        "s1,1.0,0.1,0.2,0.3\n"
-        "s2,2.0,0.4,0.5,0.6\n",
+        "sample,octane,Peak1,Peak2,Peak3\ns1,1.0,0.1,0.2,0.3\ns2,2.0,0.4,0.5,0.6\n",
         encoding="utf-8",
     )
     inspected = project.inspect(path).json()

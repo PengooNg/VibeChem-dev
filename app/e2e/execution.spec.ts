@@ -247,10 +247,15 @@ test("auto-run, ring run-from-block, auto-run off, Run to selected, and toolbar 
 
     // 1. Open SG (double-clicking its title, never its state ring) and edit window in the Block
     // panel -> auto-run updates SNV without pressing Run, while PLS waits.
-    const windowInput = blockPanel(window).locator('[data-param-id="window"] input[type="text"]');
-    await inspect(window, sgNode.getByText("Savitzky–Golay"), windowInput);
-    await windowInput.fill("15");
-    await windowInput.press("Enter");
+    const windowParam = blockPanel(window).locator('[data-param-id="window"]');
+    const setWindow = async (value: string) => {
+      await windowParam.locator('button[title="Click to type a value"]').click();
+      const input = windowParam.locator('input[type="text"]');
+      await input.fill(value);
+      await input.press("Enter");
+    };
+    await inspect(window, sgNode.getByText("Savitzky–Golay"), windowParam);
+    await setWindow("15");
     await expect(snvNode.locator('[data-state="done"]')).toBeVisible({ timeout: 60_000 });
     await expect(plsNode.locator('[data-state="done"]')).toHaveCount(0);
 
@@ -262,8 +267,7 @@ test("auto-run, ring run-from-block, auto-run off, Run to selected, and toolbar 
     // 3. Turn Auto-run OFF, reopen SG and edit window -> SNV becomes stale and does NOT auto-run.
     await autoRunOff(window);
     await sgNode.getByText("Savitzky–Golay").dblclick();
-    await windowInput.fill("13");
-    await windowInput.press("Enter");
+    await setWindow("13");
     await expect(snvNode.locator('[data-state="stale"]')).toBeVisible({ timeout: 10_000 });
     await window.waitForTimeout(1200);
     await expect(snvNode.locator('[data-state="stale"]')).toBeVisible();
