@@ -47,13 +47,13 @@ describe("hydratePrefs", () => {
     window.vibechem = { readSettings, saveSettings } as never;
     const { hydratePrefs, setPref, useAppPrefs } = await loadAppSettings();
     const done = hydratePrefs();
-    setPref("density", "compact");
-    answer({ motion: "reduced", density: "comfortable", sig_figs: 99, default_seed: 7 });
+    setPref("density", "comfortable");
+    answer({ motion: "reduced", density: "compact", sig_figs: 99, default_seed: 7 });
     await done;
     expect(useAppPrefs.getState()).toEqual({
       decimal_sign: "point",
       sig_figs: 4, // 99 is not one of the choices
-      density: "compact",
+      density: "comfortable",
       font_size: "medium",
       motion: "reduced",
       autosave_interval_s: 0,
@@ -126,7 +126,7 @@ describe("app preferences", () => {
     expect(second.useAppPrefs.getState()).toEqual({
       decimal_sign: "comma",
       sig_figs: 6,
-      density: "comfortable",
+      density: "compact",
       font_size: "medium",
       motion: "system",
       autosave_interval_s: 0,
@@ -283,7 +283,7 @@ describe("autosave interval, logs and reset", () => {
 
     settings.setPref("decimal_sign", "comma");
     settings.setPref("sig_figs", 6);
-    settings.setPref("density", "compact");
+    settings.setPref("density", "comfortable");
     settings.setPref("autosave_interval_s", 30);
     settings.setShowStudentTips(false);
     setTheme("moonlight");
@@ -303,7 +303,7 @@ describe("autosave interval, logs and reset", () => {
     expect(saveSettings).toHaveBeenLastCalledWith({
       decimal_sign: "point",
       sig_figs: 4,
-      density: "comfortable",
+      density: "compact",
       font_size: "medium",
       motion: "system",
     });
@@ -313,7 +313,7 @@ describe("autosave interval, logs and reset", () => {
     expect(settings.useAppPrefs.getState()).toMatchObject({
       decimal_sign: "comma",
       sig_figs: 6,
-      density: "compact",
+      density: "comfortable",
       autosave_interval_s: 30,
     });
     expect(settings.useShowTips.getState().showStudentTips).toBe(false);

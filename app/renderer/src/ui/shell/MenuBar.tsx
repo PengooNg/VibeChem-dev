@@ -260,7 +260,7 @@ export function MenuBar() {
       role="menubar"
       aria-label={t("app_menu.bar")}
       data-menu-bar
-      className="flex min-h-8 shrink-0 items-center px-1"
+      className="flex min-h-8 min-w-0 flex-wrap items-center px-1"
     >
       {menus.map((menu, i) => {
         const { id = "", label, submenu = [] } = menu;

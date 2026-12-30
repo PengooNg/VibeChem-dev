@@ -9,6 +9,7 @@ import { useAppPrefs } from "@/settings/appSettings";
 import { Button } from "@/ui/Button";
 import { copyText, formatNumber, toTsv, withComma } from "@/viewers/format";
 import { PlotViewer } from "@/viewers/PlotViewer";
+import { LEDGER_ROW } from "@/viewers/TableViewer";
 
 import {
   bestRow,
@@ -31,6 +32,18 @@ const LINK =
 const NOTE = "bg-surface-2 flex flex-wrap items-center gap-2 rounded-md p-2 text-xs";
 /** Models listed at first; "Show more" adds as many. */
 const PAGE = 10;
+const HEAD =
+  "bg-surface-2 sticky top-0 z-[2] h-[34px] border-b px-2 font-semibold whitespace-nowrap";
+const CELL = "px-2 py-[5px]";
+const NUMBER = `${CELL} text-right font-mono tabular-nums`;
+/** A row with its plot box ticked is a selected row. */
+const ROW = `${LEDGER_ROW} has-checked:bg-selected! cursor-pointer`;
+/**
+ * The best model stays under the header while the others scroll. The cells, not the row, stick and
+ * carry the lines: a table with separate borders draws none on a `tr`.
+ */
+const BEST_ROW =
+  "cursor-pointer font-semibold [&>*]:sticky [&>*]:top-[34px] [&>*]:z-[1] [&>*]:border-y [&>*]:border-primary [&>*]:bg-[color-mix(in_srgb,var(--selected)_45%,var(--surface))] [&:hover>*]:bg-hover [&:has(:checked)>*]:bg-selected!";
 
 const LABEL: Record<Exclude<ColumnId, "name" | "mainError">, string> = {
   pValue: "p-value",
@@ -209,7 +222,7 @@ function ModelTable({
         key={id}
         scope="col"
         aria-sort={!active ? undefined : descending ? "descending" : "ascending"}
-        className="border-b px-1.5 text-left font-semibold whitespace-nowrap"
+        className={`${HEAD} ${id === "name" ? "text-left" : "text-right"}`}
       >
         <button
           type="button"
@@ -217,7 +230,8 @@ function ModelTable({
           onClick={() => {
             setSort({ column: id, descending: active && !descending });
           }}
-          className={LINK}
+          // Reversed for numbers: the arrow sits left, the title ends above the digits.
+          className={id === "name" ? LINK : `${LINK} w-full flex-row-reverse`}
         >
           {label(id)}
           {/* The arrow keeps its room, so sorting never moves a column. */}
@@ -247,22 +261,23 @@ function ModelTable({
         role="region"
         aria-label={caption}
         tabIndex={0}
-        className="focus-visible:outline-focus overflow-x-auto rounded-md border focus-visible:outline-2 focus-visible:outline-offset-2"
+        // The scroll padding keeps a focused row clear of the header and the pinned row.
+        className="focus-visible:outline-focus max-h-[45vh] scroll-pt-20 overflow-auto rounded-md border focus-visible:outline-2 focus-visible:outline-offset-2"
       >
         <table className="w-full border-separate border-spacing-0 text-xs">
-          <thead className="bg-surface-2">
+          <thead>
             <tr>
               {header("name")}
               {header("mainError")}
               <th
                 scope="col"
                 title={t("right_drawer.compare.fold_errors_hint")}
-                className="border-b px-1.5 text-left font-semibold whitespace-nowrap"
+                className={`${HEAD} text-left`}
               >
                 {t("right_drawer.compare.fold_errors", { defaultValue: "Error per fold" })}
               </th>
               {columns.slice(1).map(header)}
-              <th scope="col" className="border-b">
+              <th scope="col" className={HEAD}>
                 <span className="sr-only">
                   {t("right_drawer.compare.actions", { defaultValue: "Actions" })}
                 </span>
@@ -279,9 +294,9 @@ function ModelTable({
                     onSelectNode(row.nodeId);
                   }
                 }}
-                className="hover:bg-hover cursor-pointer"
+                className={row === best ? BEST_ROW : ROW}
               >
-                <th scope="row" className="border-b px-1.5 py-1 text-left font-normal">
+                <th scope="row" className={`${CELL} text-left font-normal`}>
                   <div className="flex items-center gap-1">
                     {row.points.length > 0 ? (
                       <label
@@ -318,7 +333,7 @@ function ModelTable({
                       {row.upstreamSteps.length > 0 && (
                         <span
                           title={row.upstreamSteps.join(" → ")}
-                          className="text-muted-foreground block max-w-[24ch] truncate"
+                          className="text-muted-foreground block max-w-[24ch] truncate font-normal"
                         >
                           {row.upstreamSteps.join(" → ")}
                         </span>
@@ -326,10 +341,8 @@ function ModelTable({
                     </div>
                   </div>
                 </th>
-                <td className="border-b px-1.5 text-right font-mono tabular-nums">
-                  {shown(text(row, "mainError")) || "–"}
-                </td>
-                <td className="border-b px-1.5">
+                <td className={NUMBER}>{shown(text(row, "mainError")) || "–"}</td>
+                <td className={CELL}>
                   <FoldErrorStrip
                     errors={row.foldErrors}
                     total={totalError(row)}
@@ -346,7 +359,7 @@ function ModelTable({
                     }
                   />
                   {row.repeatErrors.length > 1 && (
-                    <span className="text-muted-foreground block whitespace-nowrap tabular-nums">
+                    <span className="text-muted-foreground block font-normal whitespace-nowrap tabular-nums">
                       {t("right_drawer.compare.spread", {
                         defaultValue: "{{n}} repeats: {{low}} to {{high}}",
                         n: row.repeatErrors.length,
@@ -357,15 +370,17 @@ function ModelTable({
                   )}
                 </td>
                 {columns.slice(1).map((id) => (
-                  <td key={id} className="border-b px-1.5 text-right font-mono tabular-nums">
+                  <td key={id} className={NUMBER}>
                     {id === "pValue" && row === best && rows.length > 1 ? (
-                      <span className="font-sans">{t("right_drawer.compare.best")}</span>
+                      <span className="bg-primary text-primary-foreground inline-block rounded-full px-1.5 font-sans text-[11px] font-semibold">
+                        {t("right_drawer.compare.best")}
+                      </span>
                     ) : (
                       shown(text(row, id)) || "–"
                     )}
                   </td>
                 ))}
-                <td className="border-b">
+                <td className={CELL}>
                   <button
                     type="button"
                     aria-label={t("right_drawer.compare.hide", {

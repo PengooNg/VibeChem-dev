@@ -73,7 +73,7 @@ export function SettingsMenu() {
             align="end"
             sideOffset={6}
             collisionPadding={8}
-            className="popover-pop bg-surface text-foreground shadow-float z-(--z-popover) flex max-h-[80vh] w-72 max-w-[calc(100vw-1rem)] flex-col gap-2 overflow-y-auto rounded-lg border p-2 text-xs outline-none"
+            className="popover-pop bg-surface text-foreground shadow-float z-(--z-popover) flex max-h-[min(80vh,var(--radix-popover-content-available-height))] w-[min(21rem,calc(100vw-1rem))] flex-col gap-2 overflow-y-auto rounded-lg border p-2 text-xs outline-none"
           >
             <AutoRunToggle />
             <CoresControl />

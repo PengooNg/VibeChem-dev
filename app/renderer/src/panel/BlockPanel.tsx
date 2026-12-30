@@ -83,6 +83,7 @@ import { PickerInputContext, useBlockInput } from "./pickers/pickerInput";
 import { Proposal } from "./pickers/Proposal";
 import { mustChoose, pickerOf, readsValues } from "./pickers/settingKinds";
 import { PreviewView } from "./PreviewView";
+import { RowTryContext } from "./rowTry";
 import {
   type FoldChoice,
   type FoldScheme,
@@ -161,7 +162,7 @@ function HeaderButton({
       title={label}
       onClick={onClick}
       className={cn(
-        "text-muted-foreground hover:text-foreground hover:bg-hover inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md",
+        "text-muted-foreground hover:text-foreground hover:bg-hover inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-sm",
         FOCUS,
       )}
     >
@@ -229,7 +230,7 @@ function Surface({
         "nokey bg-surface @container pointer-events-auto flex flex-col overflow-hidden outline-none",
         windowed
           ? "h-full"
-          : "shadow-float transition-[opacity,translate] duration-(--dur-2) ease-(--ease-out) motion-reduce:transition-none in-data-[motion=reduced]:transition-none starting:translate-y-2 starting:opacity-0 absolute inset-x-0 bottom-(--clear) z-(--z-panel) mx-auto rounded-lg border [--clear:3.5rem] @max-md/canvas:[--clear:6rem]",
+          : "brutal-box transition-[opacity,translate] duration-(--dur-2) ease-(--ease-out) motion-reduce:transition-none in-data-[motion=reduced]:transition-none starting:translate-y-2 starting:opacity-0 absolute inset-x-0 bottom-(--clear) z-(--z-panel) mx-auto [--clear:3.5rem] @max-md/canvas:[--clear:6rem]",
         !windowed &&
           (expanded
             ? "h-[calc(100%-var(--clear)-0.75rem)] w-[min(100%-1.5rem,96rem)]"
@@ -240,14 +241,22 @@ function Surface({
               )),
       )}
     >
-      <header className="flex shrink-0 items-center gap-1 border-b py-1 pr-1 pl-3">
+      <header
+        className={cn(
+          "flex shrink-0 flex-wrap items-center gap-1 py-1 pr-1 pl-3 @max-sm:gap-0.5 @max-sm:pl-2",
+          windowed ? "border-b" : "brutal-bar rounded-t-[2.5px]",
+        )}
+      >
         <span
           className="mr-1 inline-flex"
           style={{ color: `var(--block-${GLYPHS[blockId]?.cls ?? "data"})` }}
         >
           <Glyph name={blockId} size={20} />
         </span>
-        <h2 id={titleId} className="text-foreground min-w-0 flex-1 truncate text-sm font-semibold">
+        <h2
+          id={titleId}
+          className="font-display text-foreground min-w-0 flex-1 truncate text-sm font-semibold"
+        >
           {node.data.label ?? t(`blocks.${blockId}.title`, { defaultValue: blockId })}
         </h2>
         {!windowed && (
@@ -528,27 +537,23 @@ function Body({
     const isTried = tried[param.param_id] !== undefined;
     const own =
       canTry(param) && (triesValues || isTried) ? (
-        <div key={param.param_id} className="flex min-w-0 flex-col gap-1">
-          {isTried && (
-            <span className="text-muted-foreground text-xs">
-              {t("panel.previewing", { defaultValue: "Previewing" })}
-            </span>
-          )}
-          {/* While several values are tried, the one above is only what the preview shows. */}
-          <div
-            data-previewing={isTried || undefined}
-            className="transition-opacity duration-(--dur-1) focus-within:opacity-100 hover:opacity-100 motion-reduce:transition-none data-previewing:opacity-70"
-          >
-            {withPoints(param)}
-          </div>
-          <TryValuesEditor
-            nodeId={nodeId}
-            param={param}
-            allValues={values}
-            label={t("panel.try_several")}
-            onChanged={changed}
-          />
-        </div>
+        <RowTryContext
+          key={param.param_id}
+          value={{
+            previewing: isTried ? t("panel.previewing", { defaultValue: "Previewing" }) : null,
+            editor: (
+              <TryValuesEditor
+                nodeId={nodeId}
+                param={param}
+                allValues={values}
+                label={t("panel.try_several")}
+                onChanged={changed}
+              />
+            ),
+          }}
+        >
+          {withPoints(param)}
+        </RowTryContext>
       ) : (
         withPoints(param)
       );

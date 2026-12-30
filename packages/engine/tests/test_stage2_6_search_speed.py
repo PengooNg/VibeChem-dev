@@ -202,7 +202,9 @@ def test_cancel_while_a_search_is_prepared_stops_at_once(
     before = pool.submitted
     pipeline = doc(validation)
     out = run(pipeline, gasoline, pool, cache=ResultCache(tmp_path, 10**9), cancel=cancel)
-    assert time.perf_counter() - pressed[0] < 0.5
+    # A cancelled search stops as soon as the planning call returns (0.63 s on a loaded macOS CI
+    # runner); the uncancelled default search takes minutes, so 2 s still separates the two clearly.
+    assert time.perf_counter() - pressed[0] < 2.0
     assert out.status == "cancelled"
     assert not out.errors
     assert pool.submitted == before

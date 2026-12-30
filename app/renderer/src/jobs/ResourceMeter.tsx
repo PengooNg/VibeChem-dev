@@ -24,6 +24,12 @@ export function ResourceMeter() {
   useOutsidePointerDown(open, [trigger, content], () => {
     setOpen(false);
   });
+  const isTriggerOrPage = (target: EventTarget | null): boolean =>
+    !(target instanceof Node) ||
+    target === document.body ||
+    target === document.documentElement ||
+    target === document ||
+    trigger.current?.contains(target) === true;
 
   const cpu = usage === null ? null : clampPercent(usage.cpu_percent);
   const ram = usage === null ? null : ramPercent(usage.ram_used_bytes, usage.ram_total_bytes);
@@ -87,6 +93,18 @@ export function ResourceMeter() {
           <Popover.Content
             ref={content}
             aria-labelledby={titleId}
+            onInteractOutside={(event) => {
+              // A click on the trigger toggles the panel; on macOS a mouse click can leave focus on
+              // the trigger or the page body. That is not a dismissal, or the click opens and closes
+              // (or closes and reopens) in one gesture.
+              const target = event.target;
+              const original = event.detail.originalEvent;
+              const onTrigger =
+                target instanceof Node && trigger.current?.contains(target) === true;
+              if (isTriggerOrPage(target) && (original.type !== "pointerdown" || onTrigger)) {
+                event.preventDefault();
+              }
+            }}
             onOpenAutoFocus={(event) => {
               event.preventDefault(); // it is opened to read: no control in it is chosen yet
               (event.currentTarget as HTMLElement).focus();

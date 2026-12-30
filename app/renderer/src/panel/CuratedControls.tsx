@@ -105,17 +105,20 @@ export function CuratedField({
       />
     );
   }
+  // A row of a few buttons stands on the line of the name; one too long for it wraps below.
+  const segmented = controlOf(param) === "segmented";
   return (
     <FieldRow
       param={param}
       labelId={labelId}
-      htmlFor={controlOf(param) === "segmented" ? undefined : id}
+      htmlFor={segmented ? undefined : id}
       isDefault={sameValue(value, param.default)}
       onReset={onReset}
       errors={errors}
       warnings={warnings}
+      aside={segmented ? control() : undefined}
     >
-      {control()}
+      {segmented ? undefined : control()}
     </FieldRow>
   );
 }

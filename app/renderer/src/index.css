@@ -9,6 +9,8 @@
 @import "@fontsource/ibm-plex-sans-jp/600.css";
 @import "@fontsource/ibm-plex-mono/400.css";
 @import "@fontsource/ibm-plex-mono/500.css";
+@import "@fontsource-variable/space-grotesk";
+/* Only the "Serif" font of figures (plots/figureStyle.ts). */
 @import "@fontsource-variable/source-serif-4";
 @import "./ui/tokens.css";
 
@@ -71,7 +73,9 @@
   --color-node-border-selected: var(--node-border-selected);
   --font-sans: var(--font-ui);
   --font-mono: var(--font-numbers);
-  --font-read: var(--font-read);
+  --font-display: var(--font-display);
+  /* Reading text is sans like the rest (Font D); the token `--font-read` is the serif of figures. */
+  --font-read: var(--font-ui);
   --spacing: var(--space-unit);
   --radius-md: var(--radius-control);
   --radius-lg: var(--radius-card);
@@ -90,11 +94,25 @@
   body {
     @apply bg-background text-foreground font-sans text-sm;
   }
+  /* Headings have the display face; the 12 px ones are labels and stay in the UI face. */
+  :is(h1, h2, h3):not(.text-xs) {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+  }
   /* Cursor map (plan_phase7.md §4): editable text only; disabled and read-only fields keep theirs. */
   input:read-write,
   textarea:read-write {
     cursor: text;
   }
+}
+
+.font-display {
+  letter-spacing: -0.02em;
+}
+/* Compact reading text is 14 / 21 px; the 13 px notes (captions, references) stay as they are. */
+:root[data-density="compact"] :is(.prose, .font-read:not(.text-\[13px\])) {
+  font-size: 0.875rem;
+  line-height: 1.5;
 }
 
 /* Block card (plan_phase7.md §6.2, §6.4). A run without a known share sweeps a quarter of the outline
@@ -351,7 +369,8 @@
   }
 }
 
-/* The block menu (library/BlockLibrary.tsx, UI_GUIDE.md §1.3): ink lines, hard shadows, no blur. */
+/* The block menu (library/BlockLibrary.tsx, UI_GUIDE.md §1.3): ink lines, hard shadows, no blur.
+   `.brutal-box` and `.brutal-bar` also frame the Block panel and the Right drawer. */
 .brutal-tray {
   background: var(--brutal-tray);
   border-right: var(--brutal-line) solid var(--brutal-ink);
@@ -408,6 +427,44 @@
 .brutal-row:active,
 button.brutal-control:enabled:active {
   box-shadow: 0 0 0 var(--brutal-ink);
+}
+
+/* "Try several" in the row of a setting (panel/FieldRow.tsx): a chip beside the name, 24 px drawn and
+   32 px to hit; once it is on, its editor has a line of its own below the control. */
+.try-slot:has(> [data-try-editor]:not([role])) {
+  order: -1;
+}
+/* Alone on a line it keeps the 32 px, so it takes no clicks from the "?" above. */
+.try-slot > [data-try-editor]:not([role]) {
+  align-items: center;
+  min-height: 32px;
+}
+.try-slot:has(> [role="group"]) {
+  flex-basis: 100%;
+  margin-top: 4px;
+}
+.try-slot > [data-try-editor]:not([role]) > button {
+  position: relative;
+  min-height: 24px;
+  margin-left: 0;
+  padding-inline: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+.try-slot > [data-try-editor]:not([role]) > button::after {
+  content: "";
+  position: absolute;
+  inset: -5px -1px; /* from inside its border */
+}
+.try-slot > [data-try-editor]:not([role]) > button:active {
+  color: var(--primary);
+  border-color: var(--primary);
+}
+.try-slot > [role="group"] {
+  border: 1px solid var(--primary);
+}
+.try-slot > [role="group"] > :first-child > [aria-hidden] {
+  color: var(--primary);
 }
 
 /* The bars above it (ui/shell/TopBar.tsx) are the other arm of the same frame: one tray for the menu

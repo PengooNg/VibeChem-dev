@@ -21,6 +21,12 @@ const MAX_COLUMNS = 40;
 const COPIED_MS = 2000;
 /** Bars of the small histogram of a number column. */
 const BINS = 12;
+/**
+ * A row of the striped ledger, for the result tables and number lists. Hover and selection are
+ * `!important`: the night stripe is more specific and would hide them.
+ */
+export const LEDGER_ROW =
+  "even:bg-surface-2/60 dark:even:bg-[#1d1d21] hover:bg-hover! aria-selected:bg-selected!";
 
 type Sort = { column: number; descending: boolean } | null;
 
@@ -248,7 +254,9 @@ export function TableViewer({ data }: { data: TableData }) {
                     // The histogram inside must not become part of the column's name.
                     aria-label={histogram ? label : undefined}
                     aria-sort={!active ? undefined : sort.descending ? "descending" : "ascending"}
-                    className="bg-surface-2 sticky top-0 border-b p-0 text-left align-top font-semibold"
+                    className={`bg-surface-2 sticky top-0 z-[2] h-[34px] border-b p-0 align-top font-semibold whitespace-nowrap ${
+                      numeric[index] ? "text-right" : "text-left"
+                    }`}
                   >
                     <button
                       type="button"
@@ -275,7 +283,7 @@ export function TableViewer({ data }: { data: TableData }) {
           </thead>
           <tbody>
             {rows.slice(0, limit).map((row, at) => (
-              <tr key={at} className="hover:bg-hover">
+              <tr key={at} className={LEDGER_ROW}>
                 {columns.map((column, index) => {
                   const cell = row[index];
                   return (
@@ -288,8 +296,9 @@ export function TableViewer({ data }: { data: TableData }) {
                             ? withComma(String(cell))
                             : String(cell)
                       }
-                      className={`max-w-[18ch] truncate border-b px-2 py-1 tabular-nums ${
-                        typeof cell === "number" ? "text-right font-mono" : ""
+                      // The column's side, so a missing value stays under the digits.
+                      className={`max-w-[18ch] truncate px-2 py-[5px] tabular-nums ${
+                        numeric[index] ? "text-right font-mono" : ""
                       }`}
                     >
                       {cellText(cell, sig_figs, comma)}

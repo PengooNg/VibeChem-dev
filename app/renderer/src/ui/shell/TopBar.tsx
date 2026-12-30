@@ -169,7 +169,7 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
       <div className="brutal-bar shrink-0">
         {/* The light has the room the menus leave, so it never crosses a word or a button. */}
         {hasMenuBar() && (
-          <div className="flex">
+          <div className="flex min-w-0">
             <MenuBar />
             <PrismArt />
           </div>

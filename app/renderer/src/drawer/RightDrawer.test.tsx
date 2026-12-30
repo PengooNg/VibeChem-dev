@@ -155,6 +155,16 @@ describe("drawer state", () => {
   });
 });
 
+describe("ink frame", () => {
+  it("is on the open card too, with its tabs on the tray", () => {
+    show();
+    openTab("data");
+    expect(drawer().classList.contains("brutal-box")).toBe(true);
+    expect(drawer().className).not.toContain("shadow-float");
+    expect(screen.getByRole("tablist").parentElement?.classList.contains("brutal-bar")).toBe(true);
+  });
+});
+
 describe("closed", () => {
   it("is a floating strip of four named buttons without a badge", () => {
     show();
@@ -164,6 +174,8 @@ describe("closed", () => {
         .map((b) => b.getAttribute("aria-label")),
     ).toEqual(["Data", "Results", "Docs", "Problems"]);
     expect(drawer().className).toContain("absolute");
+    expect(drawer().classList.contains("brutal-box")).toBe(true);
+    expect(drawer().className).not.toContain("shadow-float");
     expect(document.querySelector("[data-severity]")).toBeNull();
   });
 

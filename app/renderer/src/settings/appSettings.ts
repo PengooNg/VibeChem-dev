@@ -63,7 +63,7 @@ export type Prefs = {
 export const DEFAULT_PREFS: Readonly<Prefs> = {
   decimal_sign: "point",
   sig_figs: 4,
-  density: "comfortable",
+  density: "compact",
   font_size: "medium",
   motion: "system",
   autosave_interval_s: 0,

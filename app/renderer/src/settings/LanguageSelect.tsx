@@ -15,7 +15,7 @@ export function LanguageSelect() {
         onChange={(event) => {
           setLanguage(event.target.value as Language);
         }}
-        className="bg-surface text-foreground focus-visible:outline-focus min-h-8 w-auto min-w-[13rem] cursor-pointer rounded-md border px-2 focus-visible:outline-2 focus-visible:outline-offset-2"
+        className="bg-surface text-foreground focus-visible:outline-focus min-h-8 w-auto min-w-0 max-w-full cursor-pointer rounded-md border px-2 focus-visible:outline-2 focus-visible:outline-offset-2"
       >
         {LANGUAGES.map((lng) => (
           <option key={lng} value={lng} lang={lng}>

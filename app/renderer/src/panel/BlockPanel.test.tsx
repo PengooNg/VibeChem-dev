@@ -379,6 +379,27 @@ describe("BlockPanel", () => {
     expect(document.activeElement).not.toBe(pill);
   });
 
+  it("puts Try several in the row of its setting, and keeps the focus when it opens", async () => {
+    await show("nd_sg");
+    const row = document.querySelector('[data-param-id="window"]');
+    expect(row?.contains(tryBoxes()[0] as HTMLElement)).toBe(true);
+    fireEvent.click(tryBoxes()[0] as HTMLElement);
+    await tick(20);
+    const editor = row?.querySelector<HTMLElement>('[data-try-editor="window"]');
+    expect(editor?.getAttribute("role")).toBe("group");
+    expect(editor?.contains(document.activeElement)).toBe(true);
+  });
+
+  it("has the ink frame and a heading in the display face", async () => {
+    await show("nd_sg");
+    const card = panel() as HTMLElement;
+    expect(card.classList.contains("brutal-box")).toBe(true);
+    expect(card.className).not.toContain("shadow-float");
+    expect(card.querySelector("header")?.classList.contains("brutal-bar")).toBe(true);
+    const title = screen.getByRole("heading", { name: "Savitzky–Golay" });
+    expect(title.classList.contains("font-display")).toBe(true);
+  });
+
   it("shows settings beside the live preview, with the full data", async () => {
     await show("nd_sg");
     expect(within(panel() as HTMLElement).getByRole("region", { name: "Settings" })).toBeTruthy();
@@ -875,6 +896,7 @@ describe("in a window of its own", () => {
     await show("nd_sg", { windowed: true, prepare });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByRole("region", { name: "Savitzky–Golay" }).className).toContain("h-full");
+    expect(document.querySelector(".brutal-box, .brutal-bar")).toBeNull(); // the window has a frame
     for (const name of ["Make the panel larger", "Close the panel"]) {
       expect(screen.queryByRole("button", { name })).toBeNull();
     }

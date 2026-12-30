@@ -6,9 +6,11 @@ import { useTranslation } from "react-i18next";
 import { useAppPrefs } from "@/settings/appSettings";
 
 import { formatMetric } from "./format";
+import { LEDGER_ROW } from "./TableViewer";
 import type { NumberItem, NumbersData } from "./types";
 
 const GRID = "grid grid-cols-[repeat(auto-fit,minmax(min(8.5rem,100%),1fr))] gap-x-4 gap-y-2";
+const LEDGER = "overflow-hidden rounded-md border text-xs";
 
 /** The numbers that answer the question first, with what they mean; the others on request. */
 export function NumbersViewer({ data }: { data: NumbersData }) {
@@ -30,12 +32,22 @@ export function NumbersViewer({ data }: { data: NumbersData }) {
     return unit ? `${shown}\u2009${unit}` : shown;
   };
 
-  const number = (item: NumberItem, large: boolean) => (
+  const tile = (item: NumberItem) => (
     <div key={item.id} className="min-w-0">
       <dt className="text-muted-foreground text-xs break-words">{item.label}</dt>
-      <dd
-        className={`text-foreground font-mono break-words tabular-nums ${large ? "text-base font-semibold" : "text-sm"}`}
-      >
+      <dd className="text-foreground font-mono text-base font-semibold break-words tabular-nums">
+        {text(item)}
+      </dd>
+    </div>
+  );
+  /** A ledger line: the name left, the value flush right. */
+  const line = (item: NumberItem) => (
+    <div
+      key={item.id}
+      className={`flex items-baseline justify-between gap-3 px-2 py-[5px] ${LEDGER_ROW}`}
+    >
+      <dt className="text-muted-foreground min-w-0 break-words">{item.label}</dt>
+      <dd className="text-foreground min-w-0 text-right font-mono break-words tabular-nums">
         {text(item)}
       </dd>
     </div>
@@ -70,8 +82,11 @@ export function NumbersViewer({ data }: { data: NumbersData }) {
           </select>
         </div>
       )}
-      <dl aria-label={t("viewers.numbers.label", { defaultValue: "Key numbers" })} className={GRID}>
-        {first.map((item) => number(item, lead.length > 0))}
+      <dl
+        aria-label={t("viewers.numbers.label", { defaultValue: "Key numbers" })}
+        className={lead.length > 0 ? GRID : LEDGER}
+      >
+        {first.map(lead.length > 0 ? tile : line)}
       </dl>
       {note !== undefined && <p className="text-foreground max-w-prose text-xs">{note}</p>}
       {more.length > 0 && (
@@ -79,8 +94,8 @@ export function NumbersViewer({ data }: { data: NumbersData }) {
           <summary className="text-muted-foreground hover:text-foreground focus-visible:outline-focus min-h-8 w-fit cursor-pointer content-center rounded-sm text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-2">
             {t("viewers.numbers.more")}
           </summary>
-          <dl aria-label={t("viewers.numbers.more")} className={GRID}>
-            {more.map((item) => number(item, false))}
+          <dl aria-label={t("viewers.numbers.more")} className={LEDGER}>
+            {more.map(line)}
           </dl>
         </details>
       )}

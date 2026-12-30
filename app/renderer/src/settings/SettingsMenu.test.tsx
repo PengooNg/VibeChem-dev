@@ -47,6 +47,19 @@ describe("SettingsMenu", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("keeps the name of each quick setting on one line", () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SettingsMenu />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    expect(screen.getByRole("combobox", { name: "CPU cores to use" })).toBeDefined();
+    const name = screen.getByText("CPU cores to use");
+    expect(name.classList).toContain("whitespace-nowrap");
+    expect(name.parentElement?.classList).toContain("grid-cols-[max-content_minmax(0,1fr)]");
+  });
+
   it("grows from its button for the pointer, and is there at once for the keyboard", () => {
     render(
       <QueryClientProvider client={new QueryClient()}>

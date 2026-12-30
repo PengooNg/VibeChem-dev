@@ -6,7 +6,10 @@
 /* Not themed: typography, spacing, radii, motion curves/durations, z-layers. */
 :root {
   --font-ui: "IBM Plex Sans", "IBM Plex Sans JP", system-ui, sans-serif;
+  --font-display:
+    "Space Grotesk Variable", "IBM Plex Sans", "IBM Plex Sans JP", system-ui, sans-serif;
   --font-numbers: "IBM Plex Mono", ui-monospace, monospace;
+  /* The "Serif" font of figures. Learn and Docs read in `--font-ui` (index.css `@theme`). */
   --font-read: "Source Serif 4 Variable", "IBM Plex Sans JP", Georgia, "Times New Roman", serif;
   --space-unit: 4px;
   --radius-card: 6px;
@@ -35,6 +38,9 @@
   --font-ui:
     "IBM Plex Sans", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC",
     "Noto Sans SC", system-ui, sans-serif;
+  --font-display:
+    "Space Grotesk Variable", "IBM Plex Sans", "Microsoft YaHei UI", "Microsoft YaHei",
+    "PingFang SC", "Noto Sans CJK SC", "Noto Sans SC", system-ui, sans-serif;
   --font-read:
     "Source Serif 4 Variable", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC",
     "Noto Sans CJK SC", "Noto Sans SC", serif;

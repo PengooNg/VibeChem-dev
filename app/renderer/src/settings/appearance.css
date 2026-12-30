@@ -18,8 +18,8 @@
   animation-duration: 0.01ms !important;
 }
 
-/* Compact: less room between things. A control keeps the normal unit, so it stays 32 px to hit
-   (UI_GUIDE.md §0 C1). */
+/* Compact, the default: less room between things. A control, and a label that is pressed for its
+   control, keeps the normal unit, so it stays 32 px to hit (UI_GUIDE.md §0 C1). */
 :root[data-density="compact"] {
   --space-unit: 3.5px;
 }
@@ -31,6 +31,9 @@
     select,
     textarea,
     summary,
+    label,
+    [data-slider],
+    [role="slider"],
     [role="option"],
     [role^="menuitem"],
     [role="tab"],

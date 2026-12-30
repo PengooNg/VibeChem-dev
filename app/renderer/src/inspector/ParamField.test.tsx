@@ -65,6 +65,21 @@ describe("ParamField", () => {
     expect(onChange).toHaveBeenCalledWith(21);
   });
 
+  it("has a list of choices on the line of the name, as wide as its longest choice", () => {
+    const onChange = vi.fn();
+    const mode = param("mode", "preprocess.x", {
+      type: "enum",
+      default: "a",
+      choices: ["a", "b"],
+    });
+    show(mode, "a", onChange);
+    const select = screen.getByRole("combobox");
+    expect(select.classList.contains("w-full")).toBe(false);
+    expect(select.closest(".contents")).not.toBeNull();
+    fireEvent.change(select, { target: { value: "1" } });
+    expect(onChange).toHaveBeenCalledWith("b");
+  });
+
   it("keeps a higher seed typed by hand without clamping it to the dice range", () => {
     const onChange = vi.fn();
     show(seedParam, 0, onChange);

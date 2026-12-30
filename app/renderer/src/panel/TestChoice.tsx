@@ -53,8 +53,11 @@ export interface FoldChoice {
 function Labelled(props: { label: string; children: (id: string) => ReactNode }) {
   const id = useId();
   return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <label htmlFor={id} className="text-xs font-medium">
+    <div className="flex min-w-0 flex-wrap items-center gap-x-1.5">
+      <label
+        htmlFor={id}
+        className="flex min-h-8 min-w-0 flex-[1_1_6rem] items-center text-xs font-medium"
+      >
         {props.label}
       </label>
       {props.children(id)}
@@ -73,7 +76,7 @@ function Select<T extends string>(props: {
       {(id) => (
         <select
           id={id}
-          className={cn(FIELD, "w-full cursor-pointer")}
+          className={cn(FIELD, "ml-auto max-w-full min-w-0 cursor-pointer")}
           value={props.value}
           onChange={(event) => {
             const picked = props.options.find(([value]) => value === event.target.value);

@@ -68,7 +68,7 @@ interface ProgressPillProps {
 }
 
 export function ProgressPill({ onFocusNode, onOpenJobs }: ProgressPillProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const hud = useRun((s) => s.hud);
   const nodes = usePipeline((s) => s.nodes);
   const runNodes = useRun((s) => s.nodes);
@@ -156,7 +156,7 @@ export function ProgressPill({ onFocusNode, onOpenJobs }: ProgressPillProps) {
         // never a new text or a wider window.
         <motion.div
           layout
-          layoutDependency={notice}
+          layoutDependency={`${String(notice)}:${i18n.language}`}
           transition={reduced ? INSTANT_TRANSITION : SPRING_MORPH}
           style={{ borderRadius: 16 }}
           className={cn(
@@ -168,7 +168,7 @@ export function ProgressPill({ onFocusNode, onOpenJobs }: ProgressPillProps) {
           <motion.div
             key={notice ? "notice" : "run"}
             layout="position"
-            layoutDependency={notice}
+            layoutDependency={`${String(notice)}:${i18n.language}`}
             transition={reduced ? INSTANT_TRANSITION : SPRING_MORPH}
             className="flex min-w-0 items-center self-stretch"
           >

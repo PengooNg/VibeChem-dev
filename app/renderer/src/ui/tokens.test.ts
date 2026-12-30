@@ -106,6 +106,7 @@ describe("theme tokens", () => {
       "--ease-in-out",
       "--ease-drawer",
       "--z-modal",
+      "--font-display",
       "--font-read",
     ]) {
       expect(root).toContain(name);
@@ -200,6 +201,19 @@ describe("theme tokens", () => {
         ).toBeGreaterThanOrEqual(4.5);
       }
     }
+  });
+
+  it("has a display face with a face behind it for Japanese and Chinese", () => {
+    const list = (selector: string) => token(selector, "--font-display").replace(/\s+/g, " ");
+    expect(list(":root {")).toMatch(/^"Space Grotesk Variable", .*"IBM Plex Sans JP"/);
+    expect(list(":root:lang(zh)")).toMatch(/^"Space Grotesk Variable", .*"Microsoft YaHei"/);
+    expect(list(":root:lang(zh)")).not.toContain("Plex Sans JP");
+  });
+
+  it("reads Learn and Docs in the UI face, and keeps the serif for figures", () => {
+    const index = readFileSync(resolve(import.meta.dirname, "../index.css"), "utf8");
+    expect(index).toMatch(/--font-read: var\(--font-ui\);/);
+    expect(token(":root {", "--font-read")).toMatch(/^"Source Serif 4 Variable"/);
   });
 
   it("moonlight sets color-scheme: dark", () => {

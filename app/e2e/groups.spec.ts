@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /// <reference lib="dom" />
-// app/e2e/groups.spec.ts — T4.13b e2e: group three blocks, run the collapsed group, ungroup with
-// the results kept; a frame and a block note survive save and reload.
+// app/e2e/groups.spec.ts — T4.13b / Phase 7 e2e: group three blocks into an executable group, fold
+// it, run it, unfold and ungroup with the results kept; a block note survives save and reload.
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -16,7 +16,7 @@ const APP_DIR = resolve(import.meta.dirname, "..");
 const GASOLINE_CSV = join(resolve(APP_DIR, ".."), "testdata", "datasets", "gasoline_nir.csv");
 
 interface SavedPipeline {
-  frames: { label: string; node_ids: string[] }[];
+  groups: { group_id: string; kind?: string; members?: string[] }[];
   nodes: { node_id: string; notes?: string | null }[];
 }
 
@@ -126,7 +126,7 @@ async function seed(window: Page, folder: string): Promise<() => Promise<SavedPi
   return () => api<SavedPipeline>(`/projects/${project_id}/pipelines/${made.pipeline_id}`);
 }
 
-test("group three blocks, run the group, ungroup; frame and note survive a reload", async () => {
+test("group three blocks, run the group, ungroup; the note survives a reload", async () => {
   const folder = await mkdtemp(join(tmpdir(), "vibechem-e2e-groups-"));
   const app = await electron.launch({
     args: ["."],
@@ -151,7 +151,7 @@ test("group three blocks, run the group, ungroup; frame and note survive a reloa
     const block = (id: string) => canvas.locator(`.react-flow__node[data-id="${id}"]`);
     await expect(block("nd_sg")).toBeVisible({ timeout: 15_000 });
 
-    // Group the three preprocessing blocks with Ctrl+G; the region carries the group's name.
+    // Group the three preprocessing blocks from the selection bar as an executable "All of" group.
     await block("nd_sg").getByText("Savitzky–Golay").click();
     await block("nd_snv")
       .getByText("SNV")
@@ -159,24 +159,30 @@ test("group three blocks, run the group, ungroup; frame and note survive a reloa
     await block("nd_detrend")
       .getByText("Detrend")
       .click({ modifiers: [modifier] });
-    await window.keyboard.press(`${modifier}+g`);
-    await expect(canvas.getByRole("button", { name: "Group 1", exact: true })).toBeVisible();
+    const bar = window.getByRole("toolbar", { name: "Arrange selected blocks" });
+    await expect(bar).toBeVisible();
+    await bar.getByRole("button", { name: "Groups" }).click();
+    await window.getByRole("menuitem", { name: "All of" }).click();
+    await expect(canvas.getByTestId("exec-group")).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "All of", exact: true })).toBeVisible();
 
-    // Collapsed, it is one block; its Run runs the three blocks.
-    await canvas.getByRole("button", { name: "Collapse group Group 1" }).click();
+    // Folded, it is one block; Run group runs its three members.
+    await canvas.getByRole("button", { name: "All of", exact: true }).click();
     await expect(block("nd_sg")).toHaveCount(0);
-    const group = canvas.getByRole("group", { name: "Group 1", exact: true });
-    await expect(group).toBeVisible();
-    await group.getByRole("button", { name: "Run group Group 1" }).click();
+    const folded = canvas.getByRole("button", { name: "All of, 3 items", exact: true });
+    await expect(folded).toBeVisible();
+    await folded.click({ button: "right" });
+    await window.getByRole("menuitem", { name: "Run group" }).click();
     await expect(window.getByTestId("progress-pill")).toHaveText(/^Done\b/, {
       timeout: 60_000,
     });
 
-    // Ungroup: the blocks are back and still hold their results (same pipeline, same cache keys).
-    await group.getByRole("button", { name: "Expand group Group 1" }).click();
-    await canvas.getByRole("button", { name: "Group 1", exact: true }).click();
-    await window.keyboard.press(`${modifier}+Shift+g`);
-    await expect(canvas.getByRole("button", { name: "Group 1", exact: true })).toHaveCount(0);
+    // Unfold and ungroup: the blocks are back and still hold their results (same pipeline, same
+    // cache keys).
+    await folded.dblclick();
+    await expect(block("nd_sg")).toBeVisible();
+    await canvas.getByRole("button", { name: "Ungroup All of", exact: true }).click();
+    await expect(canvas.getByTestId("exec-group")).toHaveCount(0);
     await expect(block("nd_snv").locator('[data-state="done"]')).toBeVisible();
     await expect(block("nd_detrend").locator('[data-state="done"]')).toBeVisible();
 
@@ -194,9 +200,10 @@ test("group three blocks, run the group, ungroup; frame and note survive a reloa
     await window.reload();
     await clickOpenProject(window);
     await expect(block("nd_snv")).toBeVisible({ timeout: 30_000 });
-    // The engine holds the note across reload.
+    // The engine holds the note across reload and has no group left after ungrouping.
     const saved = await savedPipeline();
     expect(saved.nodes.find((n) => n.node_id === "nd_snv")?.notes).toBe("check the ddof");
+    expect(saved.groups).toEqual([]);
   } finally {
     await app.close();
   }

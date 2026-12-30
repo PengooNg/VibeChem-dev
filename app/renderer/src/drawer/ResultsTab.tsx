@@ -190,11 +190,11 @@ export function ResultsTab() {
     ["compare", t("right_drawer.results.compare", { defaultValue: "Compare models" })],
   ] as const;
   return (
-    <div className="flex min-w-0 flex-col gap-3">
+    <div className="flex min-w-0 flex-col rounded-md border">
       <div
         role="group"
         aria-label={t("right_drawer.results.view", { defaultValue: "Results view" })}
-        className="bg-surface-2 flex gap-0.5 self-start rounded-md p-0.5"
+        className="bg-surface-2 border-border flex w-full gap-1 rounded-t-[5px] border-b p-1"
       >
         {views.map(([id, label]) => (
           <button
@@ -204,9 +204,9 @@ export function ResultsTab() {
             onClick={() => {
               setView(id);
             }}
-            className={`focus-visible:outline-focus min-h-8 cursor-pointer rounded-sm px-3 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 ${
+            className={`focus-visible:outline-focus min-h-8 flex-1 cursor-pointer rounded-[3px] px-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 ${
               view === id
-                ? "bg-surface text-foreground"
+                ? "bg-surface text-foreground shadow-[0_0_0_1px_var(--border)]"
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
@@ -214,7 +214,7 @@ export function ResultsTab() {
           </button>
         ))}
       </div>
-      {view === "block" ? <ThisBlock /> : <Comparison />}
+      <div className="min-w-0 p-2">{view === "block" ? <ThisBlock /> : <Comparison />}</div>
     </div>
   );
 }
