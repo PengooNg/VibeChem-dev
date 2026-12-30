@@ -10,7 +10,9 @@ infinite X or Y (``DATASET_VALUES_NOT_FINITE``, R74) and writes ``data/<dataset_
 pipeline's ``data.dataset`` node names it, unless ``?force=true``).
 
 Files are read by an :class:`ImportJob` in its own thread, and datasets are built and
-written without a lock, so an import never stalls another route (A1, F-01). Work whose
+written without a lock, so an import never stalls another route (A1, F-01). Large files are
+read in a process of their own (:func:`_read_apart`): the reader's long C calls keep the
+interpreter lock, and one small request waits for several of them. Work whose
 project was closed meanwhile is dropped. ``POST …/imports`` waits for its job;
 ``POST …/imports/jobs`` answers at once, and the job is polled and cancelled by its id.
 """
@@ -22,6 +24,7 @@ import logging
 import math
 import re
 import shutil
+import tempfile
 import threading
 import time
 import unicodedata
@@ -30,6 +33,7 @@ from concurrent.futures import CancelledError, Future, InvalidStateError
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
+from types import MappingProxyType
 from typing import Annotated, Any, Literal
 
 import numpy as np
@@ -58,6 +62,7 @@ from vibechem_engine.api.models import (
 )
 from vibechem_engine.api.projects import Session, absolute, invalid
 from vibechem_engine.errors import ApiError
+from vibechem_engine.executor import ProcessExecutor
 from vibechem_engine.formats import load_pipeline
 from vibechem_engine.formats._files import file_sha256
 from vibechem_engine.ids import new_id
@@ -90,6 +95,12 @@ _log = logging.getLogger(__name__)
 IMPORT_NOT_FOUND = "IMPORT_NOT_FOUND"
 PREVIEW_ROWS = 20
 """Rows of ``preview_rows`` in the inspect response."""
+_APART_BYTES = 4 * 1024 * 1024
+"""Files of this size together are read in their own process, which takes 0.3 s to start; smaller
+ones stall a request for some 30 ms at most."""
+_APART_BYTES_EXCEL = 24 * 1024 * 1024
+"""The same for Excel files. They take three times as long to read as text of that size and are
+near the 2 s an import may take, so the start has to be worth it: 19 MB stall a request for 0.16 s."""
 _CATEGORY_MAX_UNIQUE = 0.7  # a text column with more distinct values per value is plain text
 
 
@@ -203,12 +214,71 @@ def _cell(value: Any) -> str:
     return str(value)
 
 
+def _is_large(paths: Sequence[Path]) -> bool:
+    """Whether the files are read in their own process."""
+    excel = all(path.suffix.lower() in (".xlsx", ".xlsm") for path in paths)
+    try:
+        size = sum(path.stat().st_size for path in paths)
+    except OSError:  # the reader reports it
+        return False
+    return size >= (_APART_BYTES_EXCEL if excel else _APART_BYTES)
+
+
+def _read_apart(
+    paths: Sequence[Path],
+    format_hint: str,
+    options: Mapping[str, Any],
+    stopped: Future[Any],
+) -> TableImport:
+    """``read_files`` in a process of its own; ``CancelledError``, and the process is killed, as
+    soon as ``stopped`` is cancelled."""
+
+    # A local function goes to the worker by value: by name, the worker would first import this
+    # module with the whole API, which takes longer than reading the files.
+    def read(paths: list[Path], format_hint: str, options: dict[str, Any]) -> dict[str, Any]:
+        from dataclasses import fields  # noqa: PLC0415
+
+        import numpy as np  # noqa: PLC0415
+
+        from vibechem_core.io import read_files  # noqa: PLC0415
+
+        table = read_files(paths, format_hint, **options)
+        found = {field.name: getattr(table, field.name) for field in fields(table)}
+        # The numbers as one array: a thousand small ones take 0.1 s to send
+        numbers = [values for values in table.columns.values() if values.dtype.kind == "f"]
+        found["columns"] = {
+            name: None if values.dtype.kind == "f" else values
+            for name, values in table.columns.items()
+        }
+        return {**found, "numbers": np.stack(numbers) if numbers else None}
+
+    wake = threading.Event()
+    with ProcessExecutor(1, Path(tempfile.gettempdir())) as pool:  # nothing is shared as a file
+        reading = pool.submit(read, list(paths), format_hint, dict(options))
+        reading.add_done_callback(lambda _: wake.set())
+        stopped.add_done_callback(lambda _: wake.set())
+        wake.wait()
+        if stopped.cancelled():
+            raise CancelledError  # leaving the pool with an error kills its worker
+        found = reading.result()
+    matrix = found.pop("numbers")
+    numbers = iter(() if matrix is None else matrix)
+    columns: dict[str, NDArray[Any]] = {
+        name: next(numbers) if values is None else values
+        for name, values in found.pop("columns").items()
+    }
+    for values in columns.values():
+        values.flags.writeable = False  # as the reader left them; pickling drops the flag
+    return TableImport(columns=MappingProxyType(columns), **found)
+
+
 class ImportJob:
     """Reads the files of one import in a thread: the table, then each file's SHA-256.
 
     ``done`` of ``total`` steps are finished (the table is one step, each hash another).
     :meth:`cancel` ends the job at once for whoever waits in :meth:`result`; the thread
-    stops at the next step and what it read is dropped. :meth:`release` lets go of the result.
+    stops at the next step (large files: at once) and what it read is dropped. :meth:`release`
+    lets go of the result.
     """
 
     # shortcut: reading the table is one step, however many files it has; count files when
@@ -251,7 +321,10 @@ class ImportJob:
 
     def _work(self) -> None:
         try:
-            table = read_files(self._paths, self._format_hint, **self._options)
+            if _is_large(self._paths):
+                table = _read_apart(self._paths, self._format_hint, self._options, self._future)
+            else:
+                table = read_files(self._paths, self._format_hint, **self._options)
             self.done += 1
             source_files: list[dict[str, str]] = []
             for path in self._paths:

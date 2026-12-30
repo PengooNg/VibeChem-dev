@@ -1128,3 +1128,47 @@ describe("a block that stays on the canvas", () => {
     }
   });
 });
+
+describe("folded pills of a block", () => {
+  afterEach(() => {
+    localStorage.clear();
+    usePipeline.setState({ meta: null });
+    usePills.setState({ views: {}, open: [], focus: null });
+  });
+
+  it("are as they were left when the pipeline is opened again", () => {
+    const tried = node("snv", "preprocess.snv", { tryParams: { ddof: [0, 1] } });
+    usePipeline.setState({ meta: { pipeline_id: "ppl_1" } as never, nodes: [tried] });
+    show("snv");
+    const card = () => screen.getByTestId("pill-node").querySelector("button") as HTMLElement;
+    fireEvent.click(card(), { detail: 0 }); // Enter on the card
+    expect(screen.getByTestId("pill-node").dataset["open"]).toBe("true");
+    cleanup();
+    // As after a restart: nothing is held but what this computer has stored.
+    usePills.setState({ views: {}, open: [] });
+    usePipeline.getState().load({
+      pipeline_id: "ppl_1",
+      name: "NIR",
+      revision: 1,
+      format_version: 3,
+      created_at: "2026-12-05T10:00:00Z",
+      updated_at: "2026-12-05T10:00:00Z",
+      groups: [],
+      frames: [],
+      edges: [],
+      nodes: [
+        {
+          node_id: "snv",
+          block_id: "preprocess.snv",
+          block_version: "1.0.0",
+          params: {},
+          label: null,
+          position: { x: 0, y: 0 },
+          try: { ddof: [0, 1] },
+        },
+      ],
+    });
+    show("snv");
+    expect(screen.getByTestId("pill-node").dataset["open"]).toBe("true");
+  });
+});

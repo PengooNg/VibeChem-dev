@@ -4,22 +4,32 @@
 import "@/i18n";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const request = vi.hoisted(() => vi.fn());
+const toastSuccess = vi.hoisted(() => vi.fn());
+const toastError = vi.hoisted(() => vi.fn());
 vi.mock("@/api/client", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getEngineConnection: () => Promise.resolve({ port: 1, token: "t" }),
   request,
 }));
+vi.mock("sonner", () => ({ toast: { success: toastSuccess, error: toastError } }));
 
-import { useProfiles } from "@/hints/profilesState";
+import { emptySettings, useProfiles } from "@/hints/profilesState";
 import { useExecution } from "@/state/execution";
 import { useProject } from "@/state/project";
 
 import { AllSettingsDialog } from "./AllSettingsDialog";
-import { setShowStudentTips, useAllSettings, useAppPrefs } from "./appSettings";
+import {
+  DEFAULT_PREFS,
+  setShowStudentTips,
+  useAllSettings,
+  useAppPrefs,
+  useShowTips,
+} from "./appSettings";
+import { setTheme, useTheme } from "./theme";
 
 const SETTINGS = {
   language: "en",
@@ -55,10 +65,14 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   request.mockReset();
+  toastSuccess.mockClear();
+  toastError.mockClear();
+  delete window.vibechem;
   setShowStudentTips(true);
   useProject.setState({ project: null });
   useExecution.setState({ autoRun: false });
-  useAppPrefs.setState({ decimal_sign: "point" });
+  useProfiles.setState({ list: null, failed: false });
+  useAppPrefs.setState(DEFAULT_PREFS);
   window.localStorage.clear();
 });
 
@@ -234,5 +248,122 @@ describe("All settings", () => {
         { path: { project_id: "prj_1" }, body: { scope: "unused" } },
       ]),
     );
+  });
+
+  it("keeps the autosave interval in the app preferences", () => {
+    open();
+    fireEvent.change(screen.getByRole("combobox", { name: "Autosave" }), {
+      target: { value: "60" },
+    });
+    expect(useAppPrefs.getState().autosave_interval_s).toBe(60);
+  });
+
+  it("edits the default folder, missing value words and profile defaults", async () => {
+    const pickFolder = vi.fn(() => Promise.resolve("/data/lab"));
+    window.vibechem = { pickFolder } as never;
+    useProfiles.setState({
+      list: {
+        profiles: [{ id: "a", name: "Ann", settings: emptySettings() }],
+        activeId: "a",
+      },
+      failed: false,
+    });
+    open();
+    const current = () => useProfiles.getState().list?.profiles[0]?.settings;
+
+    fireEvent.click(screen.getByRole("button", { name: "Choose default folder" }));
+    await vi.waitFor(() => expect(current()?.defaultFolder).toBe("/data/lab"));
+    expect(pickFolder).toHaveBeenCalledWith("Choose default folder");
+    fireEvent.click(screen.getByRole("button", { name: "Clear default folder" }));
+    expect(current()?.defaultFolder).toBeNull();
+
+    const words = screen.getByRole("textbox", { name: "Missing value words" });
+    fireEvent.change(words, { target: { value: "NA, n/d, na, , -" } });
+    fireEvent.blur(words);
+    expect(current()?.importSetups.missingValueWords).toEqual(["NA", "n/d", "-"]);
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Default validation" }), {
+      target: { value: "venetian" },
+    });
+    const folds = screen.getByRole("spinbutton", { name: "Default folds" });
+    fireEvent.change(folds, { target: { value: "7" } });
+    fireEvent.blur(folds);
+    const seed = screen.getByRole("spinbutton", { name: "Default seed" });
+    fireEvent.change(seed, { target: { value: "12" } });
+    fireEvent.blur(seed);
+    expect(current()?.validation).toEqual({ scheme: "venetian", folds: 7, seed: 12 });
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Default figure size" }), {
+      target: { value: "double" },
+    });
+    const dpi = screen.getByRole("spinbutton", { name: "Default figure resolution (DPI)" });
+    fireEvent.change(dpi, { target: { value: "600" } });
+    fireEvent.blur(dpi);
+    fireEvent.change(screen.getByRole("combobox", { name: "Default figure file type" }), {
+      target: { value: "png" },
+    });
+    expect(current()?.figureStyle).toEqual({ journalSize: "double", dpi: 600, fileType: "png" });
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Default report file type" }), {
+      target: { value: "pdf" },
+    });
+    expect(current()?.reports).toEqual({ choices: { type: "pdf" }, templates: [] });
+  });
+
+  it("offers Open logs only with a desktop bridge and says why otherwise", async () => {
+    open();
+    const disabled = screen.getByRole<HTMLButtonElement>("button", { name: "Open logs" });
+    expect(disabled.disabled).toBe(true);
+    expect(screen.getByText("Logs are not available in this build.")).toBeDefined();
+    cleanup();
+
+    const openLogs = vi.fn(() => Promise.resolve());
+    window.vibechem = { openLogs } as never;
+    open();
+    const button = screen.getByRole<HTMLButtonElement>("button", { name: "Open logs" });
+    expect(button.disabled).toBe(false);
+    fireEvent.click(button);
+    await vi.waitFor(() => expect(openLogs).toHaveBeenCalledOnce());
+  });
+
+  it("resets the app settings after confirmation, with an Undo that restores them", async () => {
+    window.vibechem = { setTheme: () => Promise.resolve() } as never;
+    useAppPrefs.setState({
+      decimal_sign: "comma",
+      sig_figs: 6,
+      density: "compact",
+      autosave_interval_s: 60,
+    });
+    setShowStudentTips(false);
+    setTheme("moonlight");
+    open();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset settings…" }));
+    expect(screen.getByText(/Reset appearance, numbers, language/)).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(useAppPrefs.getState().decimal_sign).toBe("comma");
+    expect(useAppPrefs.getState().sig_figs).toBe(6);
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset settings…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    expect(useAppPrefs.getState()).toMatchObject(DEFAULT_PREFS);
+    expect(useAppPrefs.getState().autosave_interval_s).toBe(0);
+    expect(useShowTips.getState().showStudentTips).toBe(true);
+    expect(screen.queryByRole("group", { name: "Reset settings…" })).toBeNull();
+    expect(useTheme.getState().theme).toBe("daylight");
+    const [message, options] = toastSuccess.mock.lastCall as [
+      string,
+      { action: { onClick(): void } },
+    ];
+    expect(message).toBe("Settings reset to defaults.");
+    act(() => {
+      options.action.onClick();
+    });
+    expect(useAppPrefs.getState().decimal_sign).toBe("comma");
+    expect(useAppPrefs.getState().sig_figs).toBe(6);
+    expect(useAppPrefs.getState().density).toBe("compact");
+    expect(useAppPrefs.getState().autosave_interval_s).toBe(60);
+    expect(useShowTips.getState().showStudentTips).toBe(false);
+    expect(useTheme.getState().theme).toBe("moonlight");
   });
 });

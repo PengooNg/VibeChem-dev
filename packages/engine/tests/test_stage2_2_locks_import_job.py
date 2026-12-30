@@ -13,9 +13,12 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import CancelledError, Future, ThreadPoolExecutor
+from dataclasses import fields
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+import psutil
 import pytest
 from fastapi.testclient import TestClient
 
@@ -23,6 +26,8 @@ import vibechem_engine.api.datasets as datasets_module
 import vibechem_engine.api.pipelines as pipelines_module
 import vibechem_engine.api.projects as projects_module
 from vibechem_core.blocks import default_registry
+from vibechem_core.errors import VibeChemError
+from vibechem_core.io import read_files
 from vibechem_engine.api import create_app
 from vibechem_engine.api.datasets import ImportJob
 
@@ -281,6 +286,79 @@ def test_a_cancelled_job_ends_at_once_and_drops_its_result(
     job.join(5)
     assert not hashing.entered.is_set()  # the thread stopped before the next step
     job.cancel()  # again: no effect
+
+
+@pytest.fixture
+def apart(monkeypatch: pytest.MonkeyPatch, gate: InstallGate) -> Gate:
+    """Every file counts as large; the gate is what a read in the engine process would enter."""
+    monkeypatch.setattr(datasets_module, "_APART_BYTES", 0)
+    return gate(datasets_module, "read_files")
+
+
+@pytest.mark.parametrize("text", [CSV, "sample,origin\na,FR\nb,DE\n"], ids=["spectra", "text"])
+def test_large_files_are_read_outside_the_engine_process(
+    tmp_path: Path, apart: Gate, text: str
+) -> None:
+    path = tmp_path / "a.csv"
+    path.write_text(text, encoding="utf-8")
+    job = ImportJob([path], "auto", header_row=1)
+    job.start()
+    table, source_files = job.result()
+    assert not apart.entered.is_set()
+    assert (job.done, job.total, len(source_files)) == (2, 2, 1)
+    expected = read_files([path], header_row=1)
+    for name in (f.name for f in fields(expected) if f.name != "columns"):
+        assert getattr(table, name) == getattr(expected, name), name
+    assert list(table.columns) == list(expected.columns)
+    for name, values in expected.columns.items():
+        assert table.columns[name].dtype == values.dtype
+        np.testing.assert_array_equal(table.columns[name], values)
+        assert not table.columns[name].flags.writeable
+
+
+@pytest.mark.usefixtures("apart")
+def test_errors_of_a_large_file_reach_the_request(engine: Engine, tmp_path: Path) -> None:
+    empty = tmp_path / "empty.csv"
+    empty.write_text("", encoding="utf-8")
+    job = ImportJob([empty], "auto")
+    job.start()
+    with pytest.raises(VibeChemError) as caught:
+        job.result()
+    assert (caught.value.code, caught.value.params["reason"]) == ("IMPORT_FILE_INVALID", "empty")
+    folder = tmp_path / "folder.csv"  # it has a size but cannot be opened
+    folder.mkdir()
+    refused = engine.call("POST", f"{engine.url}/imports", paths=[str(folder)])
+    assert refused.json()["code"] == "REQUEST_INVALID"
+
+
+def test_cancelling_a_large_import_kills_its_process(tmp_path: Path, apart: Gate) -> None:
+    before = set(psutil.Process().children(recursive=True))
+    # 40 MB: seconds of reading, so the cancel always comes before the end
+    path = tmp_path / "big.csv"
+    line = ",".join(["0.123456789"] * 1000)
+    header = ",".join(["sample", *map(str, range(1000))])
+    path.write_text("\n".join([header, *(f"s{i},{line}" for i in range(3500))]), encoding="utf-8")
+    job = ImportJob([path], "auto")
+    job.start()
+    deadline = time.monotonic() + 10
+    while not (started := set(psutil.Process().children(recursive=True)) - before):
+        assert time.monotonic() < deadline, "no process was started"
+        time.sleep(0.005)
+    job.cancel()
+    job.join(10)
+    assert job.done == 0
+    assert not apart.entered.is_set()
+    _, alive = psutil.wait_procs(
+        [p for p in started if "resource_tracker" not in " ".join(_command(p))], timeout=5
+    )
+    assert alive == []
+
+
+def _command(process: psutil.Process) -> list[str]:
+    try:
+        return process.cmdline()
+    except psutil.Error:  # ended already
+        return []
 
 
 def test_closing_the_project_cancels_its_import(

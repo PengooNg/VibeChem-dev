@@ -29,7 +29,11 @@ import { RightDrawer } from "./drawer/RightDrawer";
 import { useDatasets } from "./drawer/useDatasets";
 import { HintPopup } from "./hints/HintPopup";
 import { markUsed } from "./hints/hintsState";
-import { loadProfiles, useActiveProfileSettings } from "./hints/profilesState";
+import {
+  activeProfileSettings,
+  loadProfiles,
+  useActiveProfileSettings,
+} from "./hints/profilesState";
 import { ChangeDataSourceModal } from "./inspector/ChangeDataSourceModal";
 import { ArchiveNotice } from "./jobs/ArchiveNotice";
 import { useLearn } from "./learn/state";
@@ -44,7 +48,7 @@ import { RegionCard } from "./panel/RegionCard";
 import { addSelectedFigure } from "./plots/blockFigure";
 import { FigureComposerModal } from "./plots/FigureComposerModal";
 import { useFigureComposer } from "./plots/figureComposer";
-import type { ReportType } from "./plots/reportExport";
+import { REPORT_TYPES, type ReportType } from "./plots/reportExport";
 import { ReportExportModal } from "./plots/ReportExportModal";
 import {
   EXPORTABLE_MODEL_BLOCKS,
@@ -78,6 +82,7 @@ import {
   VALIDATION_BLOCK,
 } from "./state/pipeline";
 import { ensureProject, saveProject, useProject } from "./state/project";
+import { openRecent, useRecents } from "./state/recents";
 import { useCrashes, useEngineEvents, useRun } from "./state/run";
 import { activate, syncTabs, useTabs } from "./state/tabs";
 import { Button } from "./ui/Button";
@@ -439,6 +444,10 @@ export function App() {
       registerCommandHandler("file.switch_profile", () => {
         useAllSettings.setState({ open: "profile" });
       }),
+      registerCommandHandler("file.open_recent", (context) => {
+        const path = context?.path ?? useRecents.getState().projects[0];
+        if (path !== undefined) return openRecent(path);
+      }),
       registerCommandHandler("help.report_problem", () => {
         setProblemOpen(true);
       }),
@@ -469,11 +478,12 @@ export function App() {
       }),
     [queries, t],
   );
-  // File → Export → Report: opens the report dialog (supports HTML, PDF, Markdown, TXT).
+  // File → Export → Report: opens the report dialog with the profile's default file type.
   useEffect(
     () =>
       registerCommandHandler("file.export_report_html", () => {
-        setReportType("html");
+        const preferred = activeProfileSettings()?.reports.choices["type"];
+        setReportType(REPORT_TYPES.find((type) => type === preferred) ?? "html");
       }),
     [],
   );

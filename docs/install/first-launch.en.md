@@ -1,6 +1,6 @@
 # Install VibeChem and open it the first time
 
-English · [日本語](first-launch.ja.md) · [Tiếng Việt](first-launch.vi.md)
+English · [日本語](first-launch.ja.md) · [Tiếng Việt](first-launch.vi.md) · [简体中文](first-launch.zh.md)
 
 VibeChem's installers are not signed with a paid developer certificate yet, so Windows and macOS warn you the first time. The steps below get you past that warning. Only do this for a file you downloaded from the [VibeChem releases page](https://github.com/PengooNg/VibeChem/releases).
 
@@ -58,10 +58,12 @@ If the message mentions `libfuse.so.2`, install it with `sudo apt install libfus
 
 ## You are in
 
-The first window looks like this. To begin, click **New project** (the page icon at the top left) and choose an empty folder.
+On first start, VibeChem shows its start screen: a **Welcome to VibeChem** card in the middle with **Import data**, **Open project**, **New project**, recent projects and example datasets. The **Blocks** menu is on the left, and the top bar holds the menus (**File**, **Edit**, **View**, **Block**, **Run**, **Window**, **Help** on Windows and Linux) and the **Import data**, **Open**, **Save & Export**, **Auto-run**, **Run**, **CPU/RAM** and **Settings** controls.
 
-![VibeChem's first window: block list on the left, empty canvas, "No project open" at the top](img/first-window.en.png)
+To begin, click **New project** (or choose **File → New project**) and pick an empty folder.
 
-Then click **Import data** in the top bar and pick your spectra file; VibeChem shows a preview and suggests a role for each column. On the empty canvas, **Start from a template** builds a ready pipeline (for example NIR PLS with nested cross-validation) around your data.
+![VibeChem's start screen: block menu on the left, welcome card on the canvas, "No project open" in the title bar](img/first-window.en.png)
 
-You can change the language under the gear icon at the top right.
+The canvas then offers **Start from a template** cards (for example **NIR calibration: PLS with nested CV**). Click **Import data** in the top bar (or **File → Import data**) and choose your spectra files, or drag them onto the window. The Import data window previews each file and suggests a **data type** (**Numerical**, **Ordinal**, **Categorical**, **Text**, **Date / Time**) and a **role** (**Feature**, **Target**, **Factor**, **Sample ID**, **Replicate**, **Metadata**, **Skip**) for every column; change any of them, then click **Import**. The data lands in a **Dataset** block on the canvas, ready to connect to the preprocessing, split, validation and model blocks in the Block menu.
+
+Open the gear icon (**Settings**) at the top right to switch **Theme** between day and night (**Night theme** switch, or **View → Switch between day and night**) and to change **Language** (English, 日本語, Tiếng Việt, 简体中文). Your choice is saved on this computer.

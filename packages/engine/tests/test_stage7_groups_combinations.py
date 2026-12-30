@@ -652,7 +652,7 @@ def test_every_wired_model_is_counted_with_its_own_weight(
     nodes: dict[str, Spec] = {"pls": ("model.pls", {}), "lasso": ("model.lasso", {})}
     wires = ["src pls", "src lasso", "pls val", "lasso val"]
     got = limits_of(_doc(nodes, wires))
-    lasso = 2.4 * 60**0.5
+    lasso = 4 * 60**0.5
     assert got.fits == 12
     assert got.values == pytest.approx((6 * 1 + 6 * lasso) * 60 * 400)
     grouped = limits_of(_doc(nodes, ["src g", "g val"], _group("one_of", "pls lasso")))

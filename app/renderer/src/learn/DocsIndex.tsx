@@ -14,9 +14,12 @@ import { listLearnBlockIds } from "./registry";
 import { LINK } from "./shared";
 import { useLearn } from "./state";
 
+/** Every bundled interface language, Chinese (`zh`) included, is searched in the Docs index. */
+const SEARCH_LANGUAGES = LANGUAGES;
+
 /** The texts of `keys` in every language, so a search finds any of them. */
 function inAllLanguages(ns: "common" | "learn", keys: readonly string[]): string {
-  return LANGUAGES.flatMap((lng) =>
+  return SEARCH_LANGUAGES.flatMap((lng) =>
     keys.map((key) => i18next.t(key, { ns, lng, defaultValue: "" })),
   ).join("\n");
 }

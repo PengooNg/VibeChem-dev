@@ -58,6 +58,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
+import { useReducedMotion } from "motion/react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useShallow } from "zustand/react/shallow";
@@ -89,6 +90,7 @@ import { registerCommandHandler } from "@/state/commands";
 import { explainRunRefusal, startRun, useExecution } from "@/state/execution";
 import { useLibraryPrefs } from "@/state/libraryPrefs";
 import {
+  addGroupInside,
   addSmart,
   addTest,
   anchorWire,
@@ -111,6 +113,7 @@ import {
   setPillView,
   setPillsOpen,
   settingsOf,
+  standsInNest,
   startBatch,
   testTypeOf,
   tiesOf,
@@ -180,7 +183,7 @@ import {
   type GroupMember,
 } from "./stage7/groupCombinations";
 import { issueStatus, type NodeStatus, worstStatus } from "./stage7/nodeStatus";
-import { usePillHover } from "./stage7/pillHover";
+import { hoverPill, leavePill, usePillHover } from "./stage7/pillHover";
 import { type LayoutNode, type Offset, pillNodeSize, solvePillLayout } from "./stage7/pillLayout";
 import { usePortTypes } from "./usePortTypes";
 import { announceWire } from "./wireStart";
@@ -315,6 +318,11 @@ function drawingOf(
       const pills = leaves
         .filter((leaf) => open.has(leaf))
         .map((leaf) => pillCount(nodes.find((n) => n.id === leaf)?.data ?? { blockId: "" }));
+      // So does a folded group inside it, whose pills are its members.
+      for (const inner of groups) {
+        if (inner.folded !== true || !open.has(inner.group_id)) continue;
+        if (parentGroup(inner.group_id, groups) === group) pills.push(inner.members?.length ?? 0);
+      }
       if (pills.length > 0) opened.add(id);
       boxes.push({ id, ...at, width, height, pills: Math.max(0, ...pills) });
     }
@@ -579,6 +587,7 @@ function ExecGroupNode({ id, data }: NodeProps<ExecGroupNodeType>) {
   useEffect(
     () => () => {
       setPillsOpen(id, false);
+      leavePill(id);
     },
     [id, folded],
   );
@@ -588,18 +597,28 @@ function ExecGroupNode({ id, data }: NodeProps<ExecGroupNodeType>) {
   const highlightedGroupIds = useMemo(() => {
     if (hoveredPill === null) return undefined;
     const { nodes: allNodes, edges: allEdges, execGroups: allGroups } = usePipeline.getState();
-    const target = allNodes.find((n) => n.id === hoveredPill.nodeId);
-    if (target?.data.blockId !== VALIDATION_BLOCK) return undefined;
-    return openChoices(hoveredPill.nodeId, {
-      nodes: allNodes,
-      edges: allEdges,
-      execGroups: allGroups,
-    }).groups;
+    const { nodeId } = hoveredPill;
+    // A pill of a folded group is that group's own.
+    if (allGroups.some((g) => g.group_id === nodeId)) return [nodeId];
+    const target = allNodes.find((n) => n.id === nodeId);
+    if (target?.data.blockId === VALIDATION_BLOCK) {
+      return openChoices(nodeId, { nodes: allNodes, edges: allEdges, execGroups: allGroups })
+        .groups;
+    }
+    // A value a block tries belongs to the group the block stands in.
+    const parent = parentGroup(nodeId, allGroups);
+    return parent === null ? undefined : [parent.group_id];
   }, [hoveredPill]);
+  // A group in a pointed out one, or round it, is part of what is pointed out.
   const dimmed =
     highlightedGroupIds !== undefined &&
     highlightedGroupIds.length > 0 &&
-    !highlightedGroupIds.includes(id);
+    !highlightedGroupIds.some(
+      (other) =>
+        other === id ||
+        parentGroup(other, execGroups)?.group_id === id ||
+        parentGroup(id, execGroups)?.group_id === other,
+    );
   return (
     <div
       // A selection elsewhere must not be dragged along with the frame.
@@ -621,6 +640,14 @@ function ExecGroupNode({ id, data }: NodeProps<ExecGroupNodeType>) {
           setPillView(id, next);
         }}
         onOpenChange={onOpenChange}
+        onReorder={(members) => {
+          usePipeline.getState().setExecGroup(id, { members });
+          markGroupStale(id); // the order of an "All of" changes what a run computes
+        }}
+        onHoverMember={(member, over) => {
+          if (over) hoverPill({ nodeId: id, pillId: member, level: 0 });
+          else leavePill(id, member);
+        }}
         zoom={zoom}
         memberSizes={sizes}
         dropTarget={data.drop}
@@ -836,6 +863,26 @@ const useDrawerShown = () => {
   const focusMode = useCanvasView((s) => s.focusMode);
   return isOpen && !focusMode;
 };
+/** How long the drawer is watched as its content arrives, and the pan that clears it, ms. */
+const DRAWER_SETTLE_MS = 1000;
+const DRAWER_PAN_MS = 200;
+/** Room left between the Right drawer and a block moved clear of it, screen px. */
+const DRAWER_CLEAR = 16;
+
+/**
+ * How far the view goes left so that `box` is no longer under the card `drawer`, both in canvas box
+ * px; 0 when it is not under it. Never past the left edge of the canvas.
+ */
+function clearOfDrawer(box: Rect, drawer: Rect): number {
+  const under =
+    box.x < drawer.x + drawer.width &&
+    box.x + box.width > drawer.x &&
+    box.y < drawer.y + drawer.height &&
+    box.y + box.height > drawer.y;
+  if (!under) return 0;
+  return Math.max(0, Math.min(box.x + box.width - (drawer.x - DRAWER_CLEAR), box.x - DRAWER_CLEAR));
+}
+
 /** Whether the drawer reaches down to the minimap; a shorter one leaves it in its corner. */
 const useDrawerOverMinimap = () => {
   const shown = useDrawerShown();
@@ -1557,6 +1604,59 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
     };
   }, []);
 
+  // The drawer opens over the selected block or group: move the view just enough to show it.
+  const drawerShown = useDrawerShown();
+  const wasShown = useRef(drawerShown);
+  const reducedMotion = useReducedMotion() === true;
+  /** Whether the view was moved. */
+  const panClear = useEffectEvent((drawer: HTMLElement): boolean => {
+    const view = flow.current;
+    if (view === null) return false;
+    const picked = view.getNodes().filter((n) => n.selected === true || n.id === pickedGroup);
+    const [node] = picked;
+    if (node === undefined || picked.length > 1) return false;
+    const { x, y, zoom } = view.getViewport();
+    const { width = CARD_WIDTH, height = CARD_HEIGHT } =
+      view.getInternalNode(node.id)?.measured ?? {};
+    const by = clearOfDrawer(
+      {
+        x: node.position.x * zoom + x,
+        y: node.position.y * zoom + y,
+        width: width * zoom,
+        height: height * zoom,
+      },
+      {
+        x: drawer.offsetLeft,
+        y: drawer.offsetTop,
+        width: drawer.offsetWidth,
+        height: drawer.offsetHeight,
+      },
+    );
+    if (by === 0) return false;
+    const still = reducedMotion || document.documentElement.dataset["motion"] === "reduced";
+    void view.setViewport({ x: x - by, y, zoom }, { duration: still ? 0 : DRAWER_PAN_MS });
+    return true;
+  });
+  useEffect(() => {
+    const opened = drawerShown && !wasShown.current;
+    wasShown.current = drawerShown;
+    if (!opened) return;
+    const drawer = document.getElementById("right-drawer-panel")?.closest("aside");
+    if (drawer == null || panClear(drawer)) return;
+    // It grows as its content arrives: look again for a moment.
+    const observer = new ResizeObserver(() => {
+      if (panClear(drawer)) observer.disconnect();
+    });
+    observer.observe(drawer);
+    const stop = setTimeout(() => {
+      observer.disconnect();
+    }, DRAWER_SETTLE_MS);
+    return () => {
+      clearTimeout(stop);
+      observer.disconnect();
+    };
+  }, [drawerShown]);
+
   // A block added without a drop point may land outside the view: bring everything into view then.
   // One that can be seen leaves the view alone, except the first, which a fit centres.
   useEffect(() => {
@@ -1712,8 +1812,10 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
           id,
           type: "execGroup",
           position: { x: frame.x + by.x, y: frame.y + by.y },
-          // Behind its blocks, and a group inside it before it; never raised by a selection.
-          zIndex: group.folded === true ? 0 : id === outer ? -2 : -1,
+          // Behind its blocks, a group inside it before it, and what is dragged before every frame
+          // at rest (a frame is opaque); never raised by a selection.
+          zIndex:
+            group.folded === true ? 0 : (moving === undefined ? -4 : -2) + (id === outer ? 0 : 1),
           selectable: false,
           deletable: false,
           focusable: true,
@@ -1815,6 +1917,34 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
   const joins = (id: string, over: ExecGroup) =>
     parentGroup(id, graph.groups) === over || canJoin(id, over, usePipeline.getState());
 
+  /** Where among `members` of `over` something let go at `point` goes. */
+  const placeAmong = (over: ExecGroup, members: readonly string[], point: XYPosition) => {
+    const axis = over.kind === "one_of" ? "y" : "x";
+    const middle = (member: string) => {
+      const size = sizeOf(member, graph, new Set(room.open));
+      const saved = held?.saved[member] ?? nodes.find((n) => n.id === member)?.position;
+      const { dx = 0, dy = 0 } = drawing.offsets[member] ?? {};
+      const corner = drawing.frames[member] ?? {
+        x: (saved?.x ?? 0) + dx,
+        y: (saved?.y ?? 0) + dy,
+      };
+      return corner[axis] + (axis === "x" ? size.width : size.height) / 2;
+    };
+    return members.filter((m) => middle(m) < point[axis]).length;
+  };
+  /** Why something did not go into `over`: a third level, or blocks that do not fit its kind. */
+  const refusedBy = (over: ExecGroup, isDeep: boolean) =>
+    isDeep
+      ? t("canvas.exec_group.too_deep", {
+          defaultValue: "A group can stand in another one, but not three deep.",
+        })
+      : t(
+          over.kind === "one_of"
+            ? "canvas.exec_group.does_not_fit_one_of"
+            : "canvas.exec_group.does_not_fit",
+          { name: t(`canvas.exec_group.${over.kind}`) },
+        );
+
   /**
    * A block or group let go at `at` (its drawn corner) joins the group under `point`, or leaves its
    * own. The wires of a group stay with the group.
@@ -1835,34 +1965,11 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
       store.setExecGroup(from.group_id, { members: (from.members ?? []).filter((m) => m !== id) });
     }
     if (fits) {
-      const axis = over.kind === "one_of" ? "y" : "x";
-      const middle = (member: string) => {
-        const size = sizeOf(member, graph, new Set(room.open));
-        const saved = held?.saved[member] ?? nodes.find((n) => n.id === member)?.position;
-        const { dx = 0, dy = 0 } = drawing.offsets[member] ?? {};
-        const corner = drawing.frames[member] ?? {
-          x: (saved?.x ?? 0) + dx,
-          y: (saved?.y ?? 0) + dy,
-        };
-        return corner[axis] + (axis === "x" ? size.width : size.height) / 2;
-      };
-      const index = others.filter((m) => middle(m) < point[axis]).length;
-      store.setExecGroup(over.group_id, { members: others.toSpliced(index, 0, id) });
+      store.setExecGroup(over.group_id, {
+        members: others.toSpliced(placeAmong(over, others, point), 0, id),
+      });
     } else if (over !== null && flow.current !== null) {
-      const name = t(`canvas.exec_group.${over.kind}`);
-      refuse(
-        tooDeep(id, over, drawn)
-          ? t("canvas.exec_group.too_deep", {
-              defaultValue: "A group can stand in another one, but not three deep.",
-            })
-          : t(
-              over.kind === "one_of"
-                ? "canvas.exec_group.does_not_fit_one_of"
-                : "canvas.exec_group.does_not_fit",
-              { name },
-            ),
-        flow.current.flowToScreenPosition(point),
-      );
+      refuse(refusedBy(over, tooDeep(id, over, drawn)), flow.current.flowToScreenPosition(point));
     }
 
     // What entered or left a group still does, at a block that is in it now.
@@ -2216,7 +2323,8 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
     const point = flow.current.screenToFlowPosition(client);
     const over = groupUnder("", point);
     const isBlock = blocks?.some((b) => b.block_id === drag.id) === true;
-    if (over === null || !isBlock) {
+    const kind = groupKindOf(drag.id);
+    if (over === null || (!isBlock && kind === null)) {
       setDropOn(null);
       return;
     }
@@ -2227,7 +2335,12 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
       position: point,
       data: { blockId: drag.id },
     };
-    const drop = canJoin("", over, { nodes: [...nodes, added], execGroups }) ? "joins" : "refused";
+    const goes =
+      kind === null
+        ? canJoin("", over, { nodes: [...nodes, added], execGroups })
+        : parentGroup(over.group_id, execGroups) === null &&
+          canBeKind(over.group_id, kind, { nodes, execGroups });
+    const drop = goes ? "joins" : "refused";
     setDropOn((now) =>
       now?.id === over.group_id && now.drop === drop ? now : { id: over.group_id, drop },
     );
@@ -2256,7 +2369,30 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
     const point = flow.current.screenToFlowPosition(client);
     const kind = groupKindOf(entryId);
     if (kind !== null) {
-      addEmptyGroup(kind, point);
+      const over = groupUnder("", point);
+      if (over === null) {
+        addEmptyGroup(kind, point);
+        return;
+      }
+      // Let go on a group, it goes into it, or says why not.
+      const index = placeAmong(over, over.members ?? [], point);
+      startBatch();
+      const made = addGroupInside(kind, over.group_id, index);
+      if (made === null) {
+        const isDeep = parentGroup(over.group_id, execGroups) !== null;
+        refuse(refusedBy(over, isDeep), client);
+      } else {
+        putGroup(made, point);
+        // The host keeps its corner: what is saved is what is drawn, as after a drag into it.
+        const now = usePipeline.getState();
+        const host = now.execGroups.find((g) => g.group_id === over.group_id);
+        const origin = drawing.origins[over.group_id];
+        if (host !== undefined && origin !== undefined) {
+          place(settled(host, { nodes: now.nodes, groups: now.execGroups }, origin));
+          if (leavesOf(host.group_id, now.execGroups).length === 0) putGroup(host.group_id, origin);
+        }
+      }
+      endBatch();
       return;
     }
     useLibraryPrefs.getState().recordRecent(entryId);
@@ -2617,10 +2753,24 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
             // A group of one is no group yet: two of the selected blocks or groups must fit.
             canExecGroup={(kind) => membersOf(kind, chosen, execGroups) >= 2}
             onExecGroup={(kind) => {
-              usePipeline.getState().addExecGroup(
+              const made = usePipeline.getState().addExecGroup(
                 kind,
                 chosen.map((n) => n.id),
               );
+              // Blocks of nested groups stay where they are: say why.
+              const taken = leavesOf(made, usePipeline.getState().execGroups);
+              const deep = chosen.some(
+                (n) => !taken.includes(n.id) && standsInNest(n.id, execGroups),
+              );
+              const box = pane.current?.getBoundingClientRect();
+              if (deep && box !== undefined) {
+                refuse(
+                  t("canvas.exec_group.too_deep", {
+                    defaultValue: "A group can stand in another one, but not three deep.",
+                  }),
+                  { x: box.left + box.width / 2, y: box.top + box.height / 2 },
+                );
+              }
             }}
             onValidate={
               canValidate(chosen, blocks ?? [])

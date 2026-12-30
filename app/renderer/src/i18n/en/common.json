@@ -196,6 +196,7 @@
       },
       "select": {
         "title": "Select samples and ranges",
+        "short_title": "Select data",
         "tip": "Keeps or removes samples and spectral ranges. Use it to leave out confirmed outliers or regions without information.",
         "search": "select, exclude, rows, columns, sample IDs, filter, wavelength range",
         "params": {
@@ -298,7 +299,7 @@
       },
       "transform_columns": {
         "title": "Transform columns",
-        "tip": "Applies a logarithm, square root, power or 1/x to Y or to numeric metadata. Use it when reference values are skewed or follow a curve. The spectra stay the same.",
+        "tip": "Applies a logarithm, square root, power or 1/x to Y or numeric metadata when reference values are skewed or follow a curve. The spectra stay the same.",
         "search": "transform, columns, Y, reference values, metadata, log, log10, ln, logarithm, square root, sqrt, power, exponent, inverse, reciprocal, skew",
         "params": {
           "target": "Apply to",
@@ -507,6 +508,7 @@
       },
       "normalise_reference": {
         "title": "Normalise by reference",
+        "short_title": "Ref. normalise",
         "tip": "Divides every spectrum, point by point, by a reference spectrum you connect. Use it to remove the profile of the lamp, the background or a white reference.",
         "search": "normalise by reference, normalize, pointwise, ratio, background, white reference"
       },
@@ -751,6 +753,7 @@
       },
       "mlr": {
         "title": "Multiple linear regression",
+        "short_title": "MLR",
         "tip": "Predicts reference values from a few selected wavelengths / wavenumbers or band areas, one coefficient each. It needs more samples than variables, so select or cut the variables first.",
         "search": "MLR, multiple linear regression, ordinary least squares, OLS, regression",
         "params": {}
@@ -791,6 +794,7 @@
       },
       "lda": {
         "title": "Linear discriminant analysis",
+        "short_title": "LDA",
         "tip": "Separates classes with straight boundaries. It needs fewer variables than samples; for whole spectra use PCA-LDA or PLS-DA.",
         "search": "LDA, linear discriminant analysis, classification, discriminant",
         "params": {
@@ -807,6 +811,7 @@
       },
       "qda": {
         "title": "Quadratic discriminant analysis",
+        "short_title": "QDA",
         "tip": "Separates classes with curved boundaries, for classes that spread differently. Every class needs more samples than there are variables.",
         "search": "QDA, quadratic discriminant analysis, classification, discriminant",
         "params": {
@@ -838,6 +843,7 @@
       },
       "knn": {
         "title": "k-nearest neighbours",
+        "short_title": "kNN",
         "tip": "Gives each spectrum the class that is most common among the training spectra nearest to it. Simple, and it follows curved class borders; scale the spectra first.",
         "search": "kNN, k-nearest neighbours, classification, distance",
         "params": {
@@ -930,6 +936,7 @@
       },
       "contiguous_blocks": {
         "title": "Contiguous blocks CV",
+        "short_title": "Blocks CV",
         "tip": "Cuts the samples into unbroken blocks, in the order of the table. Use it when neighbouring samples are related, as in a time series.",
         "search": "CV, contiguous blocks, consecutive, cross-validation",
         "params": {
@@ -977,6 +984,7 @@
       },
       "grid_search": {
         "title": "Preprocessing grid search",
+        "short_title": "Grid search",
         "tip": "Tries every combination of the preprocessing steps you list and ranks them. The best score looks better than it is, so report the error from nested cross-validation.",
         "search": "grid search, tuning, optimise, optimize, preprocessing, compare",
         "params": {
@@ -1016,6 +1024,7 @@
       },
       "nested_cv": {
         "title": "Nested cross-validation",
+        "short_title": "Nested CV",
         "tip": "Chooses preprocessing and latent variables on one part of the samples and tests that choice on another. Use it to report an honest error after tuning.",
         "search": "CV, nested, double cross-validation, tuning",
         "params": {
@@ -1186,6 +1195,7 @@
     "split": {
       "kennard_stone": {
         "title": "Kennard–Stone split",
+        "short_title": "Kennard–Stone",
         "tip": "Picks training samples that cover the whole range of spectra evenly; the rest becomes the test set. The test is then easier than with new samples.",
         "search": "KS, Kennard-Stone, train test split, calibration set",
         "params": {
@@ -1457,6 +1467,7 @@
     "stats": {
       "describe": {
         "title": "Descriptive statistics",
+        "short_title": "Describe",
         "tip": "Lists the mean, spread, median and range of a Y column, a metadata column or one wavelength / wavenumber in the spectra, for each group. Use it to know your data before you split or model them.",
         "search": "describe, summary, statistics, mean, standard deviation, median, quartiles, confidence interval, skewness, kurtosis",
         "params": {
@@ -1477,6 +1488,7 @@
       },
       "normality": {
         "title": "Normality and variance tests",
+        "short_title": "Normality",
         "tip": "Checks whether values follow a normal distribution, or whether groups have the same variance. Use it before a t-test or ANOVA.",
         "search": "normality, Shapiro-Wilk, Levene, variance, homogeneity, test",
         "params": {
@@ -1584,7 +1596,7 @@
       },
       "correlation": {
         "title": "Correlation test",
-        "tip": "Tests whether two properties of the samples rise and fall together, for example the signal at one wavelength / wavenumber and the protein content. For the whole spectrum at once, use “$t(blocks.explore.correlation.title)”.",
+        "tip": "Tests whether two sample properties rise and fall together, such as one wavelength's signal and the protein content. For the whole spectrum, use “$t(blocks.explore.correlation.title)”.",
         "search": "correlation, Pearson, Spearman, association, significance, p-value",
         "params": {
           "method.tip": "Pearson looks for a straight line and is sensitive to outliers. Spearman uses only the order of the values, so a curve that keeps rising or falling counts too.",
@@ -2263,7 +2275,12 @@
       "rows": "Rows",
       "add_from_pipeline": "Add panel from pipeline…",
       "no_finished_blocks": "Run a plot or result block to add a panel.",
-      "add_failed": "The panel could not be added: {{reason}}"
+      "add_failed": "The panel could not be added: {{reason}}",
+      "nothing_to_add": "This block has no chart that can be added directly: a figure file holds only lines and points. A heat map over an axis can be added as lines from its result.",
+      "scores": "Scores",
+      "add_rows": "Add to figure as lines, one per row",
+      "add_all": "Add all charts to figure",
+      "left_out": "Charts that stay out, because a figure file holds only lines and points: {{left}}"
     },
     "signal_absorbance": "Absorbance",
     "signal_reflectance": "Reflectance",
@@ -2627,7 +2644,8 @@
     "export": {
       "format_unavailable": "VibeChem cannot save {{format}} files here. Choose another format.",
       "file_name_invalid": "The project holds a file whose name some computers do not accept: “{{file}}”. Rename or remove it in the project folder, then try again.",
-      "too_large": "This project is too large for one file: {{gigabytes}} GB in {{entries, number}} files (at most {{max_gigabytes}} GB and {{max_entries, number}} files). Remove datasets you no longer need, or copy the project folder instead."
+      "too_large": "This project is too large for one file: {{gigabytes}} GB in {{entries, number}} files (at most {{max_gigabytes}} GB and {{max_entries, number}} files). Remove datasets you no longer need, or copy the project folder instead.",
+      "timed_out": "Saving takes longer than expected and may still finish. Look for “{{file}}” in a few minutes before you save again."
     },
     "result": {
       "not_found": "This result is no longer available. Run the pipeline again.",
@@ -2779,7 +2797,41 @@
       "close": "Close",
       "open": "All settings…",
       "advanced": "Advanced",
-      "versions": "Engine {{engine}} · Python {{python}} · {{memory}} GB memory"
+      "versions": "Engine {{engine}} · Python {{python}} · {{memory}} GB memory",
+      "autosave_interval": "Autosave",
+      "autosave_0": "After each change",
+      "autosave_30": "Every 30 seconds",
+      "autosave_60": "Every minute",
+      "autosave_300": "Every 5 minutes",
+      "missing_value_words": "Missing value words",
+      "missing_value_words_help": "Words that mean an empty cell when reading data files, separated by commas.",
+      "app_default": "App default",
+      "only_desktop": "Only available in the desktop app.",
+      "default_folder_pick": "Choose default folder",
+      "profile_defaults": "Profile defaults",
+      "profile_defaults_hint": "Switch to or create a profile to set its defaults.",
+      "default_folder": "Default folder",
+      "not_set": "Not set",
+      "default_folder_choose": "Choose default folder",
+      "choose": "Choose…",
+      "default_folder_clear": "Clear default folder",
+      "clear": "Clear",
+      "validation_scheme": "Default validation",
+      "validation_folds": "Default folds",
+      "validation_seed": "Default seed",
+      "figure_journal": "Default figure size",
+      "figure_dpi": "Default figure resolution (DPI)",
+      "figure_file_type": "Default figure file type",
+      "report_type": "Default report file type",
+      "open_logs_unavailable": "Logs are not available in this build.",
+      "open_logs_failed": "Could not open the logs folder.",
+      "open_logs": "Open logs",
+      "reset": "Reset settings…",
+      "reset_confirm": "Reset appearance, numbers, language, theme, hints and autosave to their defaults?",
+      "reset_done": "Settings reset to defaults.",
+      "reset_undo": "Undo",
+      "reset_button": "Reset",
+      "cancel": "Cancel"
     }
   },
   "shortcuts": {
@@ -2790,7 +2842,6 @@
     "double_click": "Double-click the canvas",
     "space_drag": "Space + drag",
     "add_here": "Add a block there",
-    "group": "Group the selected blocks",
     "ungroup": "Ungroup",
     "escape": "Cancel, close or clear the selection",
     "next_tab": "Next pipeline"
@@ -3059,7 +3110,8 @@
     "export_figure": "Export figures…",
     "popout_panel": "Block panel",
     "bring_all_back": "Bring all windows back",
-    "example_datasets": "Example datasets"
+    "example_datasets": "Example datasets",
+    "open_recent": "Open recent project"
   },
   "diagnostics": {
     "copied": "Diagnostics copied",
@@ -4067,7 +4119,14 @@
     "decimal_sign": "Decimal sign",
     "decimal_point": "Point (.)",
     "decimal_comma": "Comma (,)",
-    "precision": "Precision"
+    "precision": "Precision",
+    "preset": "Saved preset",
+    "preset_none": "None chosen",
+    "preset_name": "Preset name",
+    "preset_save": "Save preset",
+    "preset_update": "Update preset",
+    "preset_delete": "Delete preset",
+    "preset_failed": "The preset could not be saved on this computer."
   },
   "examples": {
     "illustrative": "Illustrative",

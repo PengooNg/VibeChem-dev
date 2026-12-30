@@ -45,8 +45,12 @@ export interface ExecutableGroupFrameProps {
   renderMember?: (member: GroupMember) => ReactNode;
   /** After a run: the member or chain that won, and the way to put it in place of the group. */
   winner?: { label: string; onUse: () => void };
-  /** The groups a Validation pill under the pointer chooses for. */
+  /** The groups of the pill under the pointer: what a test chooses for, or what a value is in. */
   highlightedGroupIds?: readonly string[];
+  /** A pill of the folded group moved: the members in their new order. */
+  onReorder?: (memberIds: string[]) => void;
+  /** The pointer or the focus comes to a pill of the folded group, or leaves it. */
+  onHoverMember?: (memberId: string, over: boolean) => void;
   /** Another part of the pipeline is being pointed out. */
   dimmed?: boolean;
   selected?: boolean;
@@ -225,6 +229,17 @@ export function ExecutableGroupFrame(props: ExecutableGroupFrameProps) {
           view={props.view}
           onViewChange={props.onViewChange}
           onOpenChange={props.onOpenChange}
+          onPillsChange={
+            props.onReorder === undefined
+              ? undefined
+              : (pills) => {
+                  props.onReorder?.(pills.map((pill) => pill.id));
+                }
+          }
+          fixedSet
+          onHoverPill={({ pill }, over) => {
+            props.onHoverMember?.(pill.id, over);
+          }}
           onOpenPanel={() => {
             props.onFoldedChange(false);
           }}
@@ -251,6 +266,8 @@ export function ExecutableGroupFrame(props: ExecutableGroupFrameProps) {
       ? "var(--focus)"
       : "var(--block-split)";
   const isStrong = highlighted || props.selected === true || dropTarget !== undefined;
+  /** Share of the tint in the frame, %. */
+  const fill = dropTarget !== undefined ? 14 : highlighted ? 12 : 6;
   return (
     <div
       {...shared}
@@ -269,7 +286,7 @@ export function ExecutableGroupFrame(props: ExecutableGroupFrameProps) {
           width={width}
           height={height}
           rx={CARD_RADIUS}
-          fill={`color-mix(in oklab, ${tint} ${dropTarget === undefined ? "6" : "14"}%, var(--bg))`}
+          fill={`color-mix(in oklab, ${tint} ${String(fill)}%, var(--bg))`}
           stroke={tint}
           strokeWidth={isStrong ? 2.4 : 1.4}
           // Solid while something is held over it: not told apart by colour alone (C6).

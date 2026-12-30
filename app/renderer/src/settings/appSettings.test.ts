@@ -56,6 +56,7 @@ describe("hydratePrefs", () => {
       density: "compact",
       font_size: "medium",
       motion: "reduced",
+      autosave_interval_s: 0,
     });
     expect(document.documentElement.dataset["motion"]).toBe("reduced");
     expect(localStorage.getItem("vibechem.prefs")).toContain('"motion":"reduced"');
@@ -128,6 +129,7 @@ describe("app preferences", () => {
       density: "comfortable",
       font_size: "medium",
       motion: "system",
+      autosave_interval_s: 0,
     });
   });
 
@@ -244,5 +246,78 @@ describe("the appearance preferences", () => {
     window.dispatchEvent(new StorageEvent("storage", { key: "vibechem.prefs" }));
 
     expect(root.dataset["density"]).toBe("compact");
+  });
+});
+
+describe("autosave interval, logs and reset", () => {
+  it("keeps the autosave interval and turns it into a delay", async () => {
+    const settings = await loadAppSettings();
+    expect(settings.autosaveDelayMs()).toBe(500);
+    settings.setPref("autosave_interval_s", 60);
+    expect(settings.useAppPrefs.getState().autosave_interval_s).toBe(60);
+    expect(settings.autosaveDelayMs()).toBe(60_000);
+    expect(JSON.parse(localStorage.getItem("vibechem.prefs") ?? "{}")).toMatchObject({
+      autosave_interval_s: 60,
+    });
+  });
+
+  it("opens the log folder only when the desktop bridge offers it", async () => {
+    const settings = await loadAppSettings();
+    expect(settings.canOpenLogsFolder()).toBe(false);
+    await expect(settings.openLogsFolder()).resolves.toBe(false);
+
+    const openLogs = vi.fn(() => Promise.resolve());
+    window.vibechem = { openLogs } as never;
+    expect(settings.canOpenLogsFolder()).toBe(true);
+    await expect(settings.openLogsFolder()).resolves.toBe(true);
+    expect(openLogs).toHaveBeenCalledOnce();
+  });
+
+  it("resets the app settings to defaults and restores the snapshot on undo", async () => {
+    const saveSettings = vi.fn(() => Promise.resolve());
+    const setThemeBridge = vi.fn(() => Promise.resolve());
+    window.vibechem = { saveSettings, setTheme: setThemeBridge } as never;
+    const settings = await loadAppSettings();
+    const { setTheme, useTheme } = await import("./theme");
+    const i18n = (await import("@/i18n")).default;
+
+    settings.setPref("decimal_sign", "comma");
+    settings.setPref("sig_figs", 6);
+    settings.setPref("density", "compact");
+    settings.setPref("autosave_interval_s", 30);
+    settings.setShowStudentTips(false);
+    setTheme("moonlight");
+    const { setLanguage } = await import("@/i18n");
+    setLanguage("ja");
+    await vi.waitFor(() => expect(i18n.language).toBe("ja"));
+
+    const before = settings.currentAppSettings();
+    settings.resetAppSettings();
+    expect(settings.useAppPrefs.getState()).toEqual(settings.DEFAULT_PREFS);
+    expect(JSON.parse(localStorage.getItem("vibechem.prefs") ?? "{}")).toEqual(
+      settings.DEFAULT_PREFS,
+    );
+    expect(settings.useShowTips.getState().showStudentTips).toBe(true);
+    expect(useTheme.getState().theme).toBe("daylight");
+    expect(document.documentElement.dataset["theme"]).toBe("daylight");
+    expect(saveSettings).toHaveBeenLastCalledWith({
+      decimal_sign: "point",
+      sig_figs: 4,
+      density: "comfortable",
+      font_size: "medium",
+      motion: "system",
+    });
+    await vi.waitFor(() => expect(i18n.language).toBe("en"));
+
+    settings.restoreAppSettings(before);
+    expect(settings.useAppPrefs.getState()).toMatchObject({
+      decimal_sign: "comma",
+      sig_figs: 6,
+      density: "compact",
+      autosave_interval_s: 30,
+    });
+    expect(settings.useShowTips.getState().showStudentTips).toBe(false);
+    expect(useTheme.getState().theme).toBe("moonlight");
+    await vi.waitFor(() => expect(i18n.language).toBe("ja"));
   });
 });

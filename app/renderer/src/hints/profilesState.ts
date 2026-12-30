@@ -96,9 +96,19 @@ export const useProfiles = create<{ list: ProfileList | null; failed: boolean }>
 
 const activeOf = (list: ProfileList | null) => list?.profiles.find((p) => p.id === list.activeId);
 
+/** The active profile's settings as they are now; `null` without a profile. */
+export function activeProfileSettings(): ProfileSettings | null {
+  return activeOf(useProfiles.getState().list)?.settings ?? null;
+}
+
 /** The active profile's defaults (validation, figure style, …); `null` without a profile. */
 export function useActiveProfileSettings(): ProfileSettings | null {
   return useProfiles((s) => activeOf(s.list)?.settings ?? null);
+}
+
+/** The default folder of the active profile, for pickers that have one; `null` when unset. */
+export function activeDefaultFolder(): string | null {
+  return activeProfileSettings()?.defaultFolder ?? null;
 }
 
 /** Keeps a change in profile `id`, here and in the main process. Never throws. */

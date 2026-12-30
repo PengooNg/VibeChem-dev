@@ -7,7 +7,7 @@ import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
 import { type ReactNode, useContext, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { errorText } from "@/api/errorText";
+import { exportErrorText } from "@/api/exportPoll";
 import { blockName } from "@/drawer/nodes";
 import { addSelectedFigure } from "@/plots/blockFigure";
 import { usePipeline } from "@/state/pipeline";
@@ -16,6 +16,8 @@ import { useRun } from "@/state/run";
 import { Button } from "@/ui/Button";
 import { Slider } from "@/ui/Slider";
 import { cn } from "@/ui/utils";
+import { isFigure } from "@/viewers/figure";
+import { figurePanels } from "@/viewers/FigureViewer";
 
 import {
   computeLivePreflight,
@@ -38,6 +40,7 @@ import {
   panelLetter,
   type PanelLetterStyle,
   RECOMMENDED_FORMATS,
+  samePanel,
   SLIDE,
   useFigureComposer,
 } from "./figureComposer";
@@ -435,6 +438,28 @@ function Preflight({
   );
 }
 
+/** `addSelectedFigure` leaves biplots out: take every panel of the figure it has just read instead. */
+function addWholeFigure(
+  queries: QueryClient,
+  nodeId: string,
+  t: ReturnType<typeof useTranslation>["t"],
+): void {
+  const projectId = useProject.getState().project?.project_id;
+  const pipelineId = usePipeline.getState().meta?.pipeline_id;
+  const answer = queries.getQueryData<{
+    outputs: readonly { port_type: string; result_key: string }[];
+  }>(["outputs", projectId, pipelineId, nodeId]);
+  const key = answer?.outputs.find((output) => output.port_type === "Figure")?.result_key;
+  const figure: unknown = queries.getQueryData(["viewer-figure", projectId, key]);
+  if (!isFigure(figure)) return;
+  const whole = figurePanels(figure, t).panels;
+  const { panels, clearPanels, addPanel } = useFigureComposer.getState();
+  // A chart that came from elsewhere meanwhile stays.
+  if (!panels.every((panel) => whole.some((other) => samePanel(panel, other)))) return;
+  clearPanels();
+  for (const panel of whole) addPanel(panel);
+}
+
 /** Add the primary plot of one finished block to the composer, temporarily selecting it. */
 async function addNodeToFigure(
   queries: QueryClient,
@@ -449,6 +474,7 @@ async function addNodeToFigure(
   );
   try {
     await addSelectedFigure(queries, t);
+    addWholeFigure(queries, nodeId, t);
   } finally {
     const now = usePipeline.getState();
     if (now.nodes.some((node) => node.id === nodeId)) {
@@ -474,6 +500,7 @@ function EmptyFigure() {
   const stale = useProject((state) => state.checked?.staleNodes);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
+  const [nothing, setNothing] = useState(false);
   const available = nodes.filter(
     (node) => runs[node.id]?.state === "done" && stale?.includes(node.id) !== true,
   );
@@ -506,7 +533,11 @@ function EmptyFigure() {
             if (nodeId === "") return;
             setBusy(true);
             setFailed(null);
+            setNothing(false);
             void addNodeToFigure(queries, nodeId, t)
+              .then(() => {
+                setNothing(useFigureComposer.getState().panels.length === 0);
+              })
               .catch((error: unknown) => {
                 setFailed(error instanceof Error ? error.message : String(error));
               })
@@ -525,6 +556,14 @@ function EmptyFigure() {
             </option>
           ))}
         </select>
+      )}
+      {nothing && (
+        <p role="status" className="text-xs">
+          {t("plots.figure.nothing_to_add", {
+            defaultValue:
+              "This block has no chart that can be added directly: a figure file holds only lines and points. A heat map over an axis can be added as lines from its result.",
+          })}
+        </p>
       )}
       {failed !== null && (
         <p role="alert" className="text-state-error text-xs">
@@ -921,7 +960,7 @@ export function FigureComposerTab() {
             )}
           >
             {"error" in result
-              ? errorText(result.error, t)
+              ? exportErrorText(result.error, t)
               : t("predict.saved_model", { file: result.path })}
           </p>
         )}

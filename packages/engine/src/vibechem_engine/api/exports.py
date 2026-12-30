@@ -100,6 +100,7 @@ EXPORT_FILE_NAME_INVALID = "EXPORT_FILE_NAME_INVALID"
 EXPORT_TOO_LARGE = "EXPORT_TOO_LARGE"
 PROJECT_PATH_NOT_WRITABLE = "PROJECT_PATH_NOT_WRITABLE"
 LINKED_FILES_SKIPPED = "LINKED_FILES_SKIPPED"  # preflight warning of a .vcz (R144 d)
+MAX_FINISHED = 100  # finished exports whose status can still be asked for (R144)
 _MAX_NAME_BYTES = 510 if os.name == "nt" else 255  # 255 UTF-16 units, or 255 bytes
 
 
@@ -312,7 +313,8 @@ def _write_project_vcz(
 
 
 class Exports:
-    """In-memory registry of exports of this engine session."""
+    """In-memory registry of the exports of this engine session: every one that still runs,
+    and the last ``MAX_FINISHED`` finished ones."""
 
     def __init__(self, hub: EventHub) -> None:
         self._hub = hub
@@ -373,6 +375,9 @@ class Exports:
                                  {"detail": str(err)})  # fmt: skip
             except VibeChemError as err:
                 error = _problem(422, err.code, err.code, dict(err.params))
+            except RequestValidationError as err:  # e.g. a result without a predictions table
+                error = _problem(422, REQUEST_INVALID, "The export cannot be written",
+                                 {"detail": str(err.errors()[0]["msg"])})  # fmt: skip
             except Exception as err:  # noqa: BLE001 — worker thread boundary; never leave job stuck running
                 _log.exception("export %s crashed", export_id)
                 error = _problem(500, ENGINE_INTERNAL_ERROR, "Export failed unexpectedly",
@@ -381,6 +386,11 @@ class Exports:
             with self._lock:
                 job.status, job.error = status, error
                 job.preflight = preflight if error is None else None
+                # the finished ones stand in the order they finished: the oldest go first
+                self._jobs[export_id] = self._jobs.pop(export_id)
+                finished = [k for k, j in self._jobs.items() if j.status in ("succeeded", "failed")]
+                for old in finished[:-MAX_FINISHED]:
+                    del self._jobs[old]
             self._hub.publish(
                 "export.finished",
                 {"export_id": export_id, "status": status,
@@ -419,6 +429,23 @@ def _result_value(
     if state is None:
         raise ApiError(404, RESULT_NOT_FOUND, "Unknown result", {"result_key": key})
     return decode(state)
+
+
+def _write_columns(
+    path: Path, columns: list[tuple[str, NDArray[Any]]], fmt: Literal["csv", "xlsx"]
+) -> None:
+    """:func:`write_table`; a table that the file type cannot hold (too many columns, two of
+    one name, a control character in Excel) is ``REQUEST_INVALID``, not an engine error."""
+    refused: tuple[type[Exception], ...] = (ValueError,)
+    if fmt == "xlsx":  # loaded only for Excel: it is slow
+        from openpyxl.utils.exceptions import IllegalCharacterError  # noqa: PLC0415
+
+        refused = (ValueError, IllegalCharacterError)
+    try:
+        write_table(path, columns, fmt)
+    except refused as err:
+        detail = str(err)[:200]
+        raise ApiError(422, REQUEST_INVALID, "The table cannot be written", {"detail": detail}) from err  # fmt: skip
 
 
 def _dataset_columns(path: Path, dataset_id: str) -> list[tuple[str, NDArray[Any]]]:
@@ -576,7 +603,7 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
                     path, project_id, str(result_key), producer, runs, cap_bytes
                 )
                 columns = data_columns(value, None)
-            write_table(out_path, columns, fmt)
+            _write_columns(out_path, columns, fmt)
 
         return exports.start(project_id, out_path, write)
 

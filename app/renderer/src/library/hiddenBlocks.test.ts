@@ -8,15 +8,10 @@ const list = (...ids: string[]) =>
   listedBlocks(ids.map((block_id) => ({ block_id }))).map((b) => b.block_id);
 
 describe("listedBlocks", () => {
-  it("leaves out the 17 blocks that a newer one replaces, not ISO 12099 or Compare", () => {
-    expect(HIDDEN_BLOCKS.size).toBe(17);
-    const kept = [
-      "preprocess.scale",
-      "validate.validation",
-      "validate.iso12099",
-      "validate.compare",
-      "model.pls",
-    ];
+  it("leaves out the 18 retired blocks, not the Validation block or ISO 12099", () => {
+    expect(HIDDEN_BLOCKS.size).toBe(18);
+    expect(HIDDEN_BLOCKS.has("validate.compare")).toBe(true);
+    const kept = ["preprocess.scale", "validate.validation", "validate.iso12099", "model.pls"];
     expect(list(...kept, ...HIDDEN_BLOCKS)).toEqual(kept);
   });
 

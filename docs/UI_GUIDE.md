@@ -11,7 +11,7 @@ Checked by the `audit-ui` skill (machine checks: C1–C5, C7, C9, C10, C13, C16)
 - **C2 Concentric radii.** A boxed element inside a padded rounded box uses `R_inner = R_outer − padding` (minimum 2 px). Tokens: `--radius-card` 6 px, `--radius-control` 4 px, `--radius-inner` 2 px. Inside the Neo-Brutal TopBar + Block Library L-frame, boxes and controls use 3–4 px corners (§1.3). Never the same radius on parent and child.
 - **C3 Numbers.** Every number that changes or is compared uses JetBrains Mono or `tabular-nums`: timers, counters, parameter values, metrics, shapes ("120 × 1,557"), axis read-outs. Timers have a fixed width (`ch`). Units after a thin space (`12 nm`, `1 650 cm⁻¹`); `×` for shapes; minus sign `−`.
 - **C4 Surfaces.** Panels and nodes separate by `--surface` steps and 1 px `--border` hairlines only. Elevation (`--shadow-float`) only on floating layers: popover, menu, tooltip, drag preview, refusal note, floating bar. Rings (0 blur: focus, selection) and inset shadows (class edge) are not elevation. Dark mode floating layers add `inset 0 1px 0 rgb(255 255 255 / 0.04)`.
-- **C5 Neutrals.** Greys come from the active theme's neutral tokens (§2.1 warm ramp; §1.2 lists the two themes). No `#000000` or `#808080`, no greys outside the active theme's ramp. *Accepted by Quan, 2026-12-06 (T4.06r change 2).* *Exception, Quan 2026-12-30:* the Neo-Brutal TopBar + MenuBar + Block Library L-frame draws its lines and hard shadows in `#000000` at night (Style A Midnight Ink, `--brutal-ink`, §1.3).
+- **C5 Neutrals.** Greys come from the active theme's neutral tokens (§2.1 Day & Night ramp; §1.2 lists the two themes). No `#000000` or `#808080`, no greys outside the active theme's ramp. *Accepted by Quan, 2026-12-06 (T4.06r change 2).* *Exception, Quan 2026-12-30:* the Neo-Brutal TopBar + MenuBar + Block Library L-frame draws its lines and hard shadows in `#000000` at night (Style A Midnight Ink, `--brutal-ink`, §1.3).
 - **C6 Colour = meaning.** As §1.2 and §2: hues only for class, state and data; never colour alone (shape, ring style or text too).
 - **C7 Motion.** Tokens: `--dur-1` 120 ms (hover, press, focus), `--dur-2` 180 ms (popover, menu, tooltip enter), `--dur-3` 240 ms (panel, dock). Exit = 0.7 × enter. Enter and exit `--ease-out: cubic-bezier(0.23, 1, 0.32, 1)` (ease-out on exits too, matching `tokens.css`); on-screen movement `--ease-in-out: cubic-bezier(0.77, 0, 0.175, 1)`, drawer `--ease-drawer: cubic-bezier(0.32, 0.72, 0, 1)`. No bounce or overshoot. Buttons press with `active:scale-[0.98]`; never nodes or draggable rows. Chrome transitions ≤ 300 ms; longer motion only in Learn animations (`data-motion="explain"`). Under `prefers-reduced-motion` or the app's Motion: reduced setting (`:root[data-motion="reduced"]`) nothing loops or slides: state shows statically (queued ring still, progress arc still drawn); Learn animations show the end frame with step buttons. Only motion marked `data-motion="essential"` may run. Loops on the canvas are slow and linear: queued-ring dashes one turn per 4.8 s, running-edge dashes 0.6 s per 12 px; both stop under `prefers-reduced-motion`.
 - **C8 Hover intent.** Library tooltip and Learn popover open after 400 ms of rest, at once on keyboard focus; close after a 150 ms grace; moving the pointer into the popover keeps it open (Radix hoverable content with its pointer grace area). A fast sweep opens nothing. Dragging an entry closes and suppresses it. `Esc` closes. One transient surface at a time.
@@ -94,39 +94,41 @@ Components read tokens only. Contrast is checked per theme (`app/renderer/src/ui
   - **Motion:** Chrome transitions `<= 300 ms`, no bounce/overshoot, zero animation on keyboard-initiated actions, curves `cubic-bezier(0.23,1,0.32,1)` (ease-out, enters and exits), `cubic-bezier(0.32,0.72,0,1)` (drawer), `cubic-bezier(0.77,0,0.175,1)` (on-screen movement).
 - **Prototype gate (`plan_phase7.md` §14.2):** All visible UI changes go into one single interactive `app-prototype.html` and receive Quan's explicit approval before Stage 3–10 `ui/` code begins.
 
-### 2.1 Neutrals (UI chrome) — A+B warm ramp
-*Accepted by Quan, 2026-12-06 (T4.06r change 2).* Values from §1.1; was Tailwind zinc.
-| Token | Light | Dark | Use |
+### 2.1 Neutrals (UI chrome) — Phase 7 Day & Night
+*Supersedes the A+B warm ramp (Quan, 2026-12-20; `plan_phase7.md` §1–§11; `app/renderer/src/ui/tokens.css`).* Same token names in both themes; contrast checked per theme (`ui/tokens.test.ts`).
+| Token | Day (`daylight`) | Night (`moonlight`) | Use |
 |---|---|---|---|
-| `--bg` | `#FAF8F3` | `#191714` | App background, canvas |
-| `--surface` | `#FFFDF8` | `#221F1B` | Panels, blocks, cards |
-| `--surface-2` | `#F3EFE6` | `#2C2823` | Hover, inputs, table stripes |
-| `--border` | `#E6E0D4` | `#3B362F` | Hairlines (1px) |
-| `--node-border` | `#D6CEBF` | `#4E483F` | Block node border (§2.3 for state and selection borders) |
-| `--text` | `#1F1D1A` | `#EEE9DF` | Primary text |
-| `--text-muted` | `#6E675C` | `#A89F90` | Labels, secondary text |
-| `--primary` | `#24427A` | `#8FA8D8` | Primary buttons, running arc (ink blue) |
-| `--focus` | `#24427A` | `#8FA8D8` | Focus ring only (selection uses `--node-border-selected`, §2.3) |
+| `--bg` | `#F7F8F8` | `#111113` | App background, canvas |
+| `--surface` | `#FFFFFF` | `#18181B` | Panels, blocks, cards |
+| `--surface-2` | `#F2F5F5` | `#222226` | Resting fills: inputs, table headings, troughs |
+| `--hover` | `#EBF4F5` | `#25292C` | Pointer hover (§2.1.1) |
+| `--selected` | `#D9EBED` | `#1D3438` | Chosen or open item (§2.1.1) |
+| `--border` | `#DFE3E4` | `#2C2C31` | Hairlines (1 px) |
+| `--node-border` | `#CDD2D3` | `#3A3A40` | Block node border (§2.3 for state and selection borders) |
+| `--text` | `#18181B` | `#F4F4F5` | Primary text |
+| `--text-muted` | `#52525B` | `#A1A1AA` | Labels, secondary text |
+| `--primary` | `#0F6E7A` | `#3FB2BE` | Primary buttons, running arc (teal accent) |
+| `--focus` | `#0F6E7A` | `#3FB2BE` | Focus ring only (selection uses `--node-border-selected`, §2.3) |
 
 #### 2.1.1 Hover and selected
 *Added 2026-12-29 (T7.12 cp4).* What lies under the pointer uses `--hover`, what is chosen or open uses `--selected`: a breath of the accent, never a grey on white. `--surface-2` is only a resting fill (inputs, table headings, troughs). Both keep `--text`, `--text-muted`, `--primary` and `--state-error` at ≥ 4.5:1 (`ui/tokens.test.ts`). An outline button also darkens its hairline; a filled button mixes 12 % of `--text` into its colour instead of fading. In a menu the entry under the pointer has the tint alone; the focus ring is for the keyboard.
 
 ### 2.2 Block classes (glyph tint only — never a stripe or a block fill)
-*Accepted by Quan, 2026-12-06 (T4.06r change 3).* The class stripe is removed; class = the glyph's tint, 10 hues at equal OKLCH lightness (L 0.55 / C 0.125 light, L 0.76 / C 0.115 dark; ≥ 4.1:1 light, ≥ 7.2:1 dark on `--surface`).
-| Class | Light | Dark | |
+*Accepted by Quan, 2026-12-06 (T4.06r change 3); values synced to Phase 7 tokens (`app/renderer/src/ui/tokens.css`).* The class stripe is removed; class = the glyph's tint, 10 hues at equal OKLCH lightness (≥ 4.5:1 light, ≥ 7.2:1 dark on `--surface`).
+| Class | Day (`--block-*`) | Night (`--block-*`) | |
 |---|---|---|---|
-| Data | `#0479B2` | `#67BBF3` | sky |
-| Explore, Plot | `#7D5EAF` | `#BCA0EF` | violet |
-| Preprocess | `#008874` | `#4AC9B4` | teal |
-| Split & Validate | `#9B6500` | `#DCA657` | amber |
-| Select | `#A64F7C` | `#E892BB` | pink |
-| Model | `#556CBA` | `#95ADFB` | indigo |
-| Transfer (calibration/domain) | `#AD5434` | `#EF9778` | orange |
-| Statistics | `#508130` | `#91C276` | lime |
-| Imaging (hyperspectral) | `#008499` | `#40C5D9` | cyan |
-| Deploy & Report | `#667384` | `#A5B2C4` | slate |
+| Data | `#0369A1` | `#67BBF3` | sky |
+| Explore, Plot | `#6E42AE` | `#BCA0EF` | violet |
+| Preprocess | `#147553` | `#4AC9B4` | teal |
+| Split & Validate | `#8A5600` | `#E0AE5A` | amber |
+| Select | `#9D2F6A` | `#EC97C0` | pink |
+| Model | `#4350C7` | `#95ADFB` | indigo |
+| Transfer (calibration/domain) | `#A54322` | `#F0997A` | orange |
+| Statistics | `#3D6D22` | `#94C778` | lime |
+| Imaging (hyperspectral) | `#0B6E80` | `#4EC4D1` | cyan |
+| Deploy & Report | `#4F5D6D` | `#A1A1AA` | slate |
 
-> 10 hues is the upper limit. Equal lightness makes some pairs collapse under colour-vision deficiency (R92 a), so class is always also shown by the glyph, the library group and the tooltip, never by colour alone. Final class names follow the card-sort study (S2).
+> 10 hues is the upper limit. Equal lightness makes some pairs collapse under colour-vision deficiency (R92 a), so class is always also shown by the glyph, the library group and the tooltip, never by colour alone. Final class names follow the card-sort study (S2). Block-menu section headers use their `--banner-*` colour with white text (§1.3).
 
 ### 2.3 Run states (F-02)
 *Since Phase 7 (§1.3, `plan_phase7.md` §6.2, §6.4; `app/renderer/src/canvas/BlockWidget.tsx`). This replaces the state ring of T4.06r: the symbol has no ring.* A state is never carried by colour alone: it has a shape (outline, badge icon) and a text (C6).
@@ -225,41 +227,34 @@ Spacing unit 4px. Radius 6 px (cards), 4 px (controls), 2 px inner (§0 C2); ins
 
 ## 6. Components (libraries and versions: TECH_STACK.md §1.5)
 - **Slider** (`ui/Slider.tsx`, the only one; 2026-12-29; v1.0 variants): 4 px track filled up to the thumb, 32 px to hit, − and + at its sides on the line of the track; the value is shown once, its ends below. **Ruler & Diamond** on the Import Feature range; **Capsule Handle** everywhere else; both use **Spring Detent** motion (thumb grows 10 % on hover and 15 % while held). The strip under a plot (`PlotRangeSlider`) and the spectrum pickers share the capsule thumb and spring settle; region-selection blocks use the **4C region brush** (§2.4).
-- **Block anatomy:** node symbol (glyph in the class tint, 24 px at near zoom) in its state ring (§2.3) · title · 1-line parameter summary ("SG · w=15 · d=1") · named ports. No class stripe (A+B, 2026-12-06). The symbol of a computing block is a button: on hover it becomes Run, or Stop while running (§2.3).
+- **Block card anatomy (v1.0, §1.3):** `112 × 58 px` card (`15 px` radius, flat 1 px border), 24 px glyph in its class tint + centred short name (using `blocks.<block>.short_title` when defined, otherwise the full title; the full title stays in the tooltip), and at near zoom one line of parameter/result detail. No class stripe and no state ring; `fitted = true` keeps the quiet tooltip note "refits on training rows". The symbol of a computing block is a button: on hover it becomes Run, or Stop while running (§2.3). Clicking the card folds/opens its pills; double-click or Enter opens the Block panel.
+- **Pills and tags:** parameter and test pills sit under the card and open by hover intent or a click (PillNodeShell); DC-16 allows a quiet floating target micro-tag (`Y: octane`) beneath model cards and a `"Test part"` chip on Split test consumers (§1.3).
 - **Port names:** general words wherever the block is not spectral-specific: model inputs, splits and CV use `x` and `y`; data sources `x`, `y` or `data`; only spectral preprocessing keeps `spectra` (Quan, 2026-12-06).
-- **Ports (F-07):** small shapes on left (inputs) and right (outputs), drawn **half inside the node**: the shape's centre sits on the border line, at every zoom level (revised by Quan, 2026-12-06; was wholly outside, 2026-12-05). Shape encodes port type (● spectra/table, ◆ model, ◇ transform (`diamond_outline`), ▲ split/folds, ■ results, ⬢ image cube). The shape is the connection handle; its hit area reaches 7 px past the shape to each side (3 px above and below when a side has several ports, 7 px when it has one), and a connection snaps to the nearest compatible port within 32 px of the visible shape's centre, never to the edge of the hidden hit area (§0 C1; Quan, 2026-12-06). The drawn shape size is unchanged. Hover shows port name and type. Required inputs that are unconnected show a hollow red ring.
-- **Edges:** 1.5px neutral lines; label with the port name when a block has more than one output.
-- **Inspector:** generated from the block's parameter schema (DATA_MODEL.md §5); defaults; "Advanced" collapsible; "Reset to default"; inline validation; "Learn more" link; optional custom panel for special blocks (ARCHITECTURE.md ADR-005).
+- **Ports and arcs (v1.0, supersedes port shapes):** one smooth arc per side (`6 px` outside the card, `24 px` grab width up to `38` canvas px) with centred `7.8 px` dots (radius `3.9 px`). Each dot is the connection handle; its hit zone stays ≥ 24 × 16 screen px at every zoom and never overlaps a neighbour (§0 C1). The handle snaps to the nearest compatible dot. Wired dots are filled (`--text-muted`, or `--focus` while a compatible target is hovered); unwired dots are outlined. Hover shows the port name and type. Required inputs that are missing are reported by the Locked state with actionable text (§2.3).
+- **Edges:** solid `1.6 px` wires in neutral tint, drawn behind cards; hover shows the port name when a block has more than one output; a refused drop explains why at the pointer.
+- **Block panel (Stage 6.1):** bottom-centre panel with settings beside the live preview/last result (one at a time in a narrow, low window); follows the selected node; primary (`essential`) settings above "More settings"; settings whose values are in the data are picked from the data at the input; 3B flat tabs with an inline expandable help hint; "?" opens Docs; Expand enlarges or pops out; optional custom panel for special blocks (ARCHITECTURE.md ADR-005).
 - **Leakage-safe badge (F-42):** green-outline chip on validation blocks; amber with explanation if unsafe.
 
-### 6.1 Block widget proposals (decided in the Phase 4 glyph/widget step, 👤)
-- **Semantic zoom, three levels** *(variants decided by Quan, 2026-12-05)*: far (canvas zoom 50 % and below, 25 % included) = **Chip circle** (56 px) with glyph + state ring · middle (75 %) = **Chip pill** with glyph + title · near (100 %) = **Stripe** with + parameter summary, port labels and sparkline. Switch points: zoom ≥ 0.875 near, ≥ 0.625 middle, below far. Keeps a 200-block canvas readable.
-- **Output sparkline:** at near zoom or on hover, a 2-line mini-plot of the mean output spectrum (or score/metric for non-spectral outputs).
-- **Fit marker:** a small corner notch on blocks with `fitted = true` (MSC, scaling, PLS …), explained by its tooltip — teaches which steps are refitted per fold.
-- **State by the ring around the glyph (§2.3) + border, never by a node fill;** running = progress arc on the ring.
-- **Container blocks:** nested CV / grid search drawn as a framed group around its sub-pipeline, fold count on the frame. Port-type decision made (DATA_MODEL.md §4.7 point 2: no container nodes, format v1 without frames), so the frame is a drawing only; not built in T4.06. *Revise 261206:* pipeline format v2 (DATA_MODEL proposal; T4.13a/T4.13b) adds groups, frames and notes; the engine flattens groups before compiling.
-- Fixed node width (proposal 176 px); height grows with port count.
+### 6.1 Semantic zoom and card states (v1.0, §1.3)
+- **Zoom tiers** (`app/renderer/src/canvas/cardLook.ts`): far (`< 0.55` zoom) = glyph + status badge only (name stays screen-reader only) · middle (`0.55`–`1.15`) = glyph + name · near (`> 1.15`) = also one line of detail (parameter summary, dataset shape or last result). The older Chip circle / Chip pill / Stripe proposal is retired.
+- **Status by badge, never by ring or fill** (§2.3): Running arc on manual runs, Wait for Run play badge, Warning triangle, Locked red lock with text; finished and never-run nodes carry no badge. Progress always comes from `run.progress` / `node.progress` (C16).
+- **Groups and notes** (§1.3, pipeline format v3): executable groups (`best_of`, `one_of`, `all_of`) and visual frames are real pipeline structures; free canvas notes (text and arrow) are edited in place. The old preview-only frame and fitted-notch/sparkline sketch are retired.
 
-### 6.2 Block widget (T4.04g contact sheet) — decided by Quan, 2026-12-05
-Built in `app/renderer/src/canvas/BlockWidget.tsx`; contact sheet `app/renderer/contact-sheet.html` shows it at canvas zoom 50 / 75 / 100 %.
-- **Class edge:** removed by the A+B pick (2026-12-06; deleted in T4.06d). The node border is one colour per state (§2.3): `--node-border`, `--node-border-done`, `--state-error`; selected = `--node-border-selected` plus a 0-blur 1 px ring.
-- **Near (100 %): Stripe** (name kept; no stripe since 2026-12-06) — §6 anatomy: symbol in its state ring, title, summary, one row per port with its name, sparkline.
-- **Middle (75 %): Chip pill** — symbol in its state ring, title (no class edge since 2026-12-06).
-- **Far (50 % and below): Chip circle** — 56 px circle, glyph in its state ring (on `error` the thin blocked sign takes the ring's place, over the slightly blurred glyph, §2.3); the ring is drawn on every node, unconnected ones too; Run/Stop on hover works at this zoom, with a hidden hit area 32 screen px tall that reaches past the node above and below, never over the ports (§0 C1 exception). The ring is the main layer: the circle's border shows only when the node is selected, so it never overlaps the ring (Quan, 2026-12-06).
-- **Zoom-out keeps the node's proportions (Quan, 2026-12-06).** Every part of a node scales with the canvas zoom except the port shapes; ratios between node parts never change. Port centres sit on the border line at every zoom: at near zoom on their row centres, at middle and far zoom at (i + ½) / n of the node height on each side, independent of the drawn port size, so ports never drift along or off the edge, nor relative to each other.
-- **Port scale curve:** drawn port size on screen = 10 px × √zoom (10 px at 100 %, 8.7 px at 75 %, 7.1 px at 50 %, 5 px at 25 %), applied around the port's own centre (a counter-scale of 1/√zoom inside the zoomed node). The hit area stays ≥ 24 × 16 screen px at every zoom (§0 C1, §6), counter-scaled the same way. Audit: the T4.06r port check measures |port centre − border line| ≤ 0.5 px, middle/far fraction error ≤ 1 px, and the drawn size per zoom (prototype: 0 / 0.13 / 0.25 px; 10 / 8.66 / 7.07 px).
-- **Ports:** §6 shapes, half inside the node (2026-12-06); `Transform` = A, `diamond_outline` (DATA_MODEL §4.7 point 1). The Tile variant and the B/C `Transform` candidates are dropped.
-- **Known issues:** the fit notch shares the top-right corner with the long-title truncation at middle zoom; a block with more than two ports on one side stacks them past the pill's height at middle zoom.
+### 6.2 Block card geometry (v1.0, `app/renderer/src/canvas/nodeGeometry.ts`)
+- **Card:** `112 × 58 px` with `15 px` corner radius; flat 1 px border (`--node-border`, `--node-border-done` on done, `--node-border-selected` when selected). The card outline doubles as the manual-run progress arc; no class edge.
+- **Arcs and dots:** arcs sit `6 px` outside the card corners and sides; dots have radius `3.9 px` (`7.8 px` diameter) spaced `14 px` at most along the arc, staying within the central 76 % of the arc. Dots glide to new positions when ports fold (180 ms `--ease-out`, none under reduced motion).
+- **Wires:** solid `1.6 px` paths behind cards; the last/first `14 px` at each dot is not clickable so the dot starts a new wire. Hover/label behaviour follows §6.
+- **Zoom:** every part scales with the canvas; the four status badges, port dots and angles stay proportional at every zoom. Known issue: long titles truncate in the middle at middle zoom, so blocks with a long name define a concise `short_title`.
 
 ## 7. Student tooltips (F-08)
 - Trigger: hover or keyboard focus, 400 ms delay; never on touch-and-hold of the canvas.
 - Content: ≤ 2 sentences — *what it does* + *when to use it*; optional typical value ("Window 11–21 points is common for NIR").
-- "Learn more" opens the **Learn popover → Learn tab** (below).
+- "Learn more" opens the **Learn popover → Docs tab** (below).
 - Style: `--surface` card, `--border`, 12px IBM Plex Sans, max width 280px, no colour except a class-tinted glyph.
-- Settings → "Show tips for students" (default on); expert mode hides them.
-- All tooltip text in EN/JA/VI; stored as i18n keys referenced by the block definition, not hard-coded in components. EN source text is edited with ux-copy and Humanizer.
+- Settings → "Show tooltips" (default on); "All settings…" hides them in expert use.
+- All tooltip text in EN/JA/VI/ZH; stored as i18n keys referenced by the block definition, not hard-coded in components. EN source text is edited with ux-copy and Humanizer.
 - **Learn popover** (blocks with Learn content; others keep the plain tooltip): opens by hover intent (§0 C8); width `min(20rem, calc(100vw - 1rem))`; 2A origin-aware scale+fade at 180 ms `--ease-out`, instant on keyboard focus and reduced motion. Content order: title · class · one sentence · *animation slot (Quan's design; hidden while empty)* · one practical use · "Learn more".
-- **Learn tab** in the right dock (§5) is a documentation browser: an index of all pages grouped by family with search, family "which one should I use?" pages, one page per method, Back/Forward (also Alt+Left/Right) and All pages. A method page's sections, in this order, **unnumbered** (Taste Skill bans decorative section numbers): *Animation* (*Quan's design; hidden while empty*) → *What it does* → *When to use it* → *What each setting changes* (the visible label and the effect; no default, range or unit, the control shows them) → *Watch out* → *Formula* (KaTeX, every symbol defined) → *References* (from the block's `references` only, F-75; never invented), the last two folded away. The effect text is also the tooltip of the setting's label in the block panel (`params.<id>.tip`): at most 2 sentences. There is no Intuition section. Opening it never changes viewport, zoom or selection (§0 C11).
+- **Docs tab** in the Right drawer (§5) is a documentation browser: an index of all pages grouped by family with search across EN/JA/VI/ZH, family "which one should I use?" pages, one page per method, Back/Forward (also Alt+Left/Right) and All pages. A method page's sections, in this order, **unnumbered** (Taste Skill bans decorative section numbers): *Animation* (*Quan's design; hidden while empty*) → *What it does* → *When to use it* → *What each setting changes* (the visible label and the effect; no default, range or unit, the control shows them) → *Watch out* → *Formula* (KaTeX, every symbol defined) → *References* (from the block's `references` only, F-75; never invented), the last two folded away. The effect text is also the tooltip of the setting's label in the block panel (`params.<id>.tip`): at most 2 sentences. There is no Intuition section. Opening it never changes viewport, zoom or selection (§0 C11).
 - Learn content lives in the renderer (`app/renderer/src/learn/`), i18n namespace `learn`; it loads lazily per block.
 
 ### 7.1 Learn animations — reserved for Quan

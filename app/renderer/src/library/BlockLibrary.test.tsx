@@ -359,7 +359,7 @@ describe("BlockLibrary", () => {
     expect(useLibraryPrefs.getState().collapsedSections).toEqual(["groups"]);
   });
 
-  it("lists Validation, ISO 12099 and Compare, and the tests as entries of their own (DC-15)", async () => {
+  it("lists Validation, ISO 12099 and the tests, not the retired Compare block (DC-15)", async () => {
     request.mockResolvedValue({
       blocks: [
         ...BLOCKS,
@@ -373,7 +373,8 @@ describe("BlockLibrary", () => {
     renderLibrary();
     const section = await screen.findByRole("region", { name: "Validate" });
     const titles = [...section.querySelectorAll("li")].map((li) => li.textContent);
-    expect(titles).toHaveLength(3 + 7);
+    expect(titles).toHaveLength(2 + 7);
+    expect(titles.some((title) => /compare/i.test(title ?? ""))).toBe(false);
     for (const title of [
       "k-fold CV",
       "Repeated k-fold",

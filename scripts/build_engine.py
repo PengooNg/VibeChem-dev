@@ -87,7 +87,6 @@ LICENSES = BUILD / "licenses"
 NANOBIND_LICENSE = REPO / "packages" / "native" / "third_party" / "nanobind" / "LICENSE"
 LICENCE_NAME = re.compile(r"(LICEN[CS]E|COPYING|NOTICE)", re.IGNORECASE)
 NPM_SOURCE_SUFFIXES = {".ts", ".tsx", ".css"}
-NPM_IMPORT = re.compile(r"""(?:\bfrom|\bimport|@import)\s*\(?\s*["']([^"'./\s][^"'\s]*)["']""")
 
 
 def native_extension() -> Path:
@@ -229,12 +228,121 @@ def python_licence_files(dist: importlib.metadata.Distribution) -> list[tuple[Pa
     ]
 
 
+def bundle_licence_files(bundle: Path) -> list[tuple[Path, Path]]:
+    """``(source, path under ``python/``)`` of licences vendored inside the frozen bundle beyond
+    the installed distributions: nested ``*.dist-info`` folders and vendored package licences
+    such as those in ``sklearn/externals`` (R128)."""
+    internal = bundle / "_internal"
+    files: list[tuple[Path, Path]] = []
+    for path in sorted(internal.rglob("*")):
+        if not path.is_file():
+            continue
+        rel = path.relative_to(internal)
+        if len(rel.parts) < 2 or rel.parts[0].endswith(".dist-info"):
+            continue  # top-level distributions are copied by python_dists
+        info_at = next(
+            (i for i, part in enumerate(rel.parts[:-1]) if part.endswith(".dist-info")), None
+        )
+        if info_at is None:
+            if LICENCE_NAME.search(path.name):
+                files.append((path, rel))
+            continue
+        inside = rel.parts[info_at + 1 :]
+        if (inside and inside[0] == "licenses") or LICENCE_NAME.search(path.name):
+            files.append((path, rel))
+    return files
+
+
 def cpython_licence() -> Path:
     """CPython's ``LICENSE.txt`` (the bundle ships the interpreter)."""
     for folder in (Path(sys.base_prefix), Path(sysconfig.get_path("stdlib"))):
         if (folder / "LICENSE.txt").is_file():
             return folder / "LICENSE.txt"
     raise SystemExit(f"CPython's LICENSE.txt not found under {sys.base_prefix}")
+
+
+def _npm_tokens(text: str) -> list[tuple[str, str]]:
+    """Tokens of JS/TS/CSS source, with comments skipped and strings kept whole (R128)."""
+    tokens: list[tuple[str, str]] = []
+    i = 0
+    n = len(text)
+    while i < n:
+        char = text[i]
+        if char.isspace():
+            i += 1
+        elif text.startswith("//", i):
+            end = text.find("\n", i + 2)
+            i = n if end < 0 else end + 1
+        elif text.startswith("/*", i):
+            end = text.find("*/", i + 2)
+            i = n if end < 0 else end + 2
+        elif char in "\"'":
+            quote = char
+            j = i + 1
+            chars: list[str] = []
+            while j < n and text[j] != quote:
+                if text[j] == "\\" and j + 1 < n:
+                    chars.append(text[j + 1])
+                    j += 2
+                else:
+                    chars.append(text[j])
+                    j += 1
+            tokens.append(("string", "".join(chars)))
+            i = j + 1
+        elif char == "`":
+            depth = 0
+            j = i + 1
+            while j < n:
+                if text[j] == "\\":
+                    j += 2
+                    continue
+                if text[j] == "`" and depth == 0:
+                    j += 1
+                    break
+                if text.startswith("${", j):
+                    depth += 1
+                    j += 2
+                    continue
+                if text[j] == "{" and depth > 0:
+                    depth += 1
+                elif text[j] == "}" and depth > 0:
+                    depth -= 1
+                j += 1
+            tokens.append(("template", text[i:j]))
+            i = j
+        elif char.isalpha() or char in "_$@":
+            j = i + 1
+            while j < n and (text[j].isalnum() or text[j] in "_$-"):
+                j += 1
+            tokens.append(("ident", text[i:j]))
+            i = j
+        else:
+            tokens.append(("punct", char))
+            i += 1
+    return tokens
+
+
+def npm_specifiers(text: str) -> list[str]:
+    """Module specifiers of JS/TS imports, dynamic imports and CSS ``@import`` rules."""
+    tokens = _npm_tokens(text)
+    found: list[str] = []
+    for i, (kind, value) in enumerate(tokens):
+        if kind != "ident":
+            continue
+        if value == "from" and i + 1 < len(tokens) and tokens[i + 1][0] == "string":
+            found.append(tokens[i + 1][1])
+        elif value == "import":
+            if i + 1 < len(tokens) and tokens[i + 1][0] == "string":
+                found.append(tokens[i + 1][1])
+            elif (
+                i + 2 < len(tokens)
+                and tokens[i + 1] == ("punct", "(")
+                and tokens[i + 2][0] == "string"
+            ):
+                found.append(tokens[i + 2][1])
+        elif value == "@import" and i + 1 < len(tokens) and tokens[i + 1][0] == "string":
+            found.append(tokens[i + 1][1])
+    return found
 
 
 def npm_roots(sources: list[Path]) -> set[str]:
@@ -244,9 +352,13 @@ def npm_roots(sources: list[Path]) -> set[str]:
         for path in folder.rglob("*"):
             if path.suffix not in NPM_SOURCE_SUFFIXES or ".test." in path.name:
                 continue
-            for spec in NPM_IMPORT.findall(path.read_text(encoding="utf-8")):
-                if spec.startswith(("node:", "@/")) or spec == "electron":
-                    continue  # Node built-ins, the renderer alias, Electron (licensed by electron-builder)
+            for spec in npm_specifiers(path.read_text(encoding="utf-8")):
+                if spec.startswith(("node:", "./", "../", "/", "@/")) or spec in (
+                    ".",
+                    "..",
+                    "electron",
+                ):
+                    continue  # Node built-ins, relative paths, the renderer alias, Electron (electron-builder)
                 parts = spec.split("/")
                 names.add("/".join(parts[:2]) if spec.startswith("@") else parts[0])
     return names
@@ -261,6 +373,11 @@ def npm_package(name: str, start: Path) -> Path:
     raise SystemExit(f"npm package {name} not found from {start}; run `pnpm --dir app install`")
 
 
+def _installed_dependency(dep: str, folder: Path) -> bool:
+    """Whether ``dep`` is installed as Node resolves it from ``folder``."""
+    return any((base / "node_modules" / dep).is_dir() for base in (folder, *folder.parents))
+
+
 def npm_packages(roots: set[str], app: Path) -> dict[Path, dict[str, Any]]:
     """Folder → ``package.json`` of ``roots`` and their run-time dependencies."""
     found: dict[Path, dict[str, Any]] = {}
@@ -272,10 +389,14 @@ def npm_packages(roots: set[str], app: Path) -> dict[Path, dict[str, Any]]:
             continue
         found[folder] = manifest = json.loads((folder / "package.json").read_text("utf-8"))
         todo += [(dep, folder) for dep in manifest.get("dependencies", {})]
-        todo += [  # optional ones only when installed for this platform
+        # Optional and peer dependencies only when they are installed (R128).
+        todo += [
             (dep, folder)
-            for dep in manifest.get("optionalDependencies", {})
-            if any((b / "node_modules" / dep).is_dir() for b in (folder, *folder.parents))
+            for dep in (
+                *manifest.get("optionalDependencies", {}),
+                *manifest.get("peerDependencies", {}),
+            )
+            if _installed_dependency(dep, folder)
         ]
     return found
 
@@ -321,6 +442,8 @@ def collect_licenses(
         files = python_licence_files(dist)
         missing += [] if files else [f"python {label}"]
         copies += [(src, dest / "python" / label / rel) for src, rel in files]
+    if bundle is not None:
+        copies += [(src, dest / "python" / rel) for src, rel in bundle_licence_files(bundle)]
     roots = npm_roots([app / "main", app / "renderer" / "src"])
     for folder, manifest in npm_packages(roots, app).items():
         label = f"{manifest['name'].replace('/', '+')}-{manifest['version']}"

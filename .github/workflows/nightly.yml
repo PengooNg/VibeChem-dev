@@ -3,7 +3,8 @@
 # Skeleton from T0.06: full check.py (incl. slow tests) on Windows, macOS arm64,
 # macOS Intel and Linux; Electron e2e tests on Windows, macOS and Linux (T0.10). Later steps
 # add their jobs here: installers incl. macOS Intel (T0.11), speed limits
-# (scripts/bench.py). ci.yml also runs the e2e tests on every PR (job `check`).
+# (scripts/bench.py), weights of the computation limits (scripts/measure_limits.py). ci.yml
+# also runs the e2e tests on every PR (job `check`).
 # Any failed, cancelled or timed-out job opens (or comments on) one `S2` issue.
 name: nightly
 
@@ -161,9 +162,40 @@ jobs:
         run: |
           uv run --no-sync python scripts/bench.py --check --repeats 2 | tee -a "$GITHUB_STEP_SUMMARY"
 
+  limits:
+    name: limits (${{ matrix.ref }})
+    needs: refs
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: ${{ fromJSON(needs.refs.outputs.refs) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.ref }}
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - name: Install Python workspace
+        shell: bash
+        run: bash scripts/uv_sync.sh
+      # Weights are ratios to a PLS fit timed beside each block, so the runner's speed does not
+      # matter. One OS, that of the committed measurement; one job, so nothing runs beside it.
+      - name: measure_limits.py (weights of the computation limits)
+        if: hashFiles('scripts/measure_limits.py') != '' # not on `main` before Phase 7 is merged
+        shell: bash # -eo pipefail: a weight that is off must not be hidden by tee
+        run: |
+          uv run --no-sync python scripts/measure_limits.py --verify --out limits.csv | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: limits-${{ strategy.job-index }}
+          path: limits.csv
+          retention-days: 14
+
   report:
     name: open S2 issue on failure
-    needs: [refs, check, e2e, bench]
+    needs: [refs, check, e2e, bench, limits]
     # cancelled() alone is only a whole-run cancel; a job that hits timeout-minutes is a cancelled need.
     if: always() && !inputs.ref && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
     runs-on: ubuntu-latest

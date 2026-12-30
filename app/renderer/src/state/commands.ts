@@ -47,6 +47,7 @@ import {
 import { openProjectArchive, useArchive } from "./openAt";
 import { endBatch, type PipelineNode, startBatch, usePipeline } from "./pipeline";
 import { ensureProject, newProject, openProject, saveProject, useProject } from "./project";
+import { useRecents } from "./recents";
 
 export type MenuId = "file" | "edit" | "view" | "block" | "run" | "window" | "help";
 
@@ -58,6 +59,8 @@ export interface CommandContext {
   cores?: number;
   /** `help.example_data` */
   example?: ExampleDatasetId;
+  /** `file.open_recent`: the project folder to open; the newest recent one when absent. */
+  path?: string;
 }
 type Handler = (context?: CommandContext) => unknown;
 type TextEdit = "undo" | "redo" | "cut" | "copy" | "paste" | "selectAll" | "delete";
@@ -130,6 +133,7 @@ export function commandState() {
     autoRun,
     focusMode,
     openPopouts: poppedOutKinds(),
+    recentProjects: useRecents.getState().projects,
     undo: pastStates.length > 0 ? step(pastStates.at(-1), now) : null,
     redo: futureStates.length > 0 ? step(now, futureStates.at(-1)) : null,
     canUndo: pastStates.length > 0,
@@ -378,6 +382,14 @@ const DEFINITIONS = {
     defaultLabel: "Open project",
     shortcut: { display: "Ctrl/⌘+O", accelerator: "CmdOrCtrl+O" },
     execute: () => openProject(i18n.t("project.pick_open")),
+  },
+  // App registers this one: it opens the named recent project, else the newest one.
+  "file.open_recent": {
+    menu: "file",
+    labelKey: "app_menu.open_recent",
+    defaultLabel: "Open recent project",
+    when: (s, context) =>
+      context?.path === undefined ? s.recentProjects.length > 0 : context.path.length > 0,
   },
   "file.open_archive": {
     menu: "file",
@@ -907,7 +919,7 @@ const ARRANGE: readonly unknown[] = ["align-left", "align-top", "distribute-h", 
 export function runMenuCommand(message: unknown): void {
   if (typeof message !== "object" || message === null) return;
   if (document.querySelector('[aria-modal="true"]') !== null) return;
-  const { id, how, cores, example, keys } = message as Record<string, unknown>;
+  const { id, how, cores, example, keys, path } = message as Record<string, unknown>;
   if (typeof id !== "string" || !Object.hasOwn(COMMANDS, id)) return;
   const { menu, text } = COMMANDS[id as CommandId];
   // C12: a key typed in a field runs no canvas command; a pick in the menu does.
@@ -917,6 +929,7 @@ export function runMenuCommand(message: unknown): void {
     ...(ARRANGE.includes(how) ? { how: how as Arrange } : {}),
     ...(typeof cores === "number" ? { cores } : {}),
     ...(typeof example === "string" ? { example: example as ExampleDatasetId } : {}),
+    ...(typeof path === "string" ? { path } : {}),
   });
 }
 
@@ -987,6 +1000,7 @@ export function useMenuCommandBridge(): void {
       useCommands,
       useDrawer,
       usePanel,
+      useRecents,
     ];
     stops.push(...stores.map((store) => store.subscribe(schedule)));
     const events = ["focusin", "focusout", "selectionchange"];

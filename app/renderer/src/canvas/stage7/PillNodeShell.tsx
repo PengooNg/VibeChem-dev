@@ -7,7 +7,8 @@
 // plain card. The canvas node puts its port handles in `children`.
 //
 // A click on a pill picks it, a double click opens its panel. Dragging one does what Alt + arrows do:
-// the pills show the outcome on the way, and it counts once the pill is let go.
+// the pills show the outcome on the way, sliding to their new places, and it counts once the pill is
+// let go.
 import { X } from "lucide-react";
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from "motion/react";
 import {
@@ -16,6 +17,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -79,6 +81,8 @@ export interface PillNodeShellProps {
   onHoverPill?: (pill: FlatPill<ShellPill>, over: boolean) => void;
   /** Pills moved, nested or removed. */
   onPillsChange?: (pills: readonly ShellPill[]) => void;
+  /** The pills can be moved, but none removed: they are not the node's to lose. */
+  fixedSet?: boolean;
   /** Ctrl/⌘ + D: the copy gets the id `duplicatePill` gives it. */
   onDuplicatePill?: (pillId: string) => void;
   /** The "+" at the lower edge; nothing when there is nothing more to add. */
@@ -104,6 +108,8 @@ const CLICK_MS = 220;
 const DRAG_THRESHOLD_PX = 3;
 /** A pill pressed and moved further than this is dragged. */
 const PILL_DRAG_PX = 4;
+/** How a pill gets to its new place while one is dragged: `--dur-1` and `--ease-in-out` (C7). */
+const SLIDE = { duration: 120, easing: "cubic-bezier(0.77, 0, 0.175, 1)" };
 const FOCUS_RING = "focus-visible:outline-focus focus-visible:outline-2";
 
 /** Folder-tree lines left of a pill: ├ or └, one step further in for an inner pill. */
@@ -127,8 +133,32 @@ function TreeLines({ level, last, first }: { level: 0 | 1; last: boolean; first:
   );
 }
 
+/**
+ * Slides a row from where it was to where it is now, while `slides`. In card px, so the zoom of the
+ * canvas does not matter. A key moves it without (UI_GUIDE.md §1.3).
+ */
+function useSlide(place: number, slides: boolean) {
+  const row = useRef<HTMLLIElement>(null);
+  const was = useRef(place);
+  useLayoutEffect(() => {
+    const by = was.current - place;
+    was.current = place;
+    if (by === 0 || !slides || document.documentElement.dataset["motion"] === "reduced") return;
+    row.current?.animate?.(
+      [{ translate: `0 ${String(by * PILL_HEIGHT)}px` }, { translate: "0 0" }],
+      SLIDE,
+    );
+  }, [place, slides]);
+  return row;
+}
+
 function PillRow(props: {
   flat: FlatPill<ShellPill>;
+  /** Its row, from the top. */
+  place: number;
+  /** A pill is being dragged: rows that change places slide there. */
+  slides: boolean;
+  fixedSet: boolean;
   first: boolean;
   /** No top-level pill follows. */
   last: boolean;
@@ -149,8 +179,10 @@ function PillRow(props: {
   const { progress } = pill;
   const value =
     progress === undefined ? pill.value : `${String(progress.done)} / ${String(progress.total)}`;
+  const row = useSlide(props.place, props.slides);
   return (
     <li
+      ref={row}
       data-dragged={props.dragged || undefined}
       className="group/pill data-dragged:bg-surface-2 relative flex items-center rounded-md"
       style={{ height: PILL_HEIGHT }}
@@ -167,9 +199,11 @@ function PillRow(props: {
         data-level={level}
         aria-current={props.picked ? "true" : undefined}
         aria-keyshortcuts={
-          props.editable
-            ? "Alt+ArrowUp Alt+ArrowDown Alt+ArrowRight Alt+ArrowLeft Control+D Delete"
-            : undefined
+          !props.editable
+            ? undefined
+            : props.fixedSet
+              ? "Alt+ArrowUp Alt+ArrowDown"
+              : "Alt+ArrowUp Alt+ArrowDown Alt+ArrowRight Alt+ArrowLeft Control+D Delete"
         }
         onClick={props.onClick}
         onDoubleClick={props.onDoubleClick}
@@ -369,6 +403,7 @@ export function PillNodeShell(props: PillNodeShellProps) {
       openPanel(id);
       return;
     }
+    if (action === "remove" && props.fixedSet === true) return;
     const edited = applyPillKey(pills, id, action);
     if (edited === pills) return;
     if (action === "duplicate") {
@@ -466,7 +501,7 @@ export function PillNodeShell(props: PillNodeShellProps) {
   const onRemove = ({ pill, level }: FlatPill<ShellPill>) => {
     const { onPillsChange } = props;
     // The last test stays; a value can go, and so can a test inside another one.
-    if (onPillsChange === undefined) return undefined;
+    if (onPillsChange === undefined || props.fixedSet === true) return undefined;
     if (pill.type !== "value" && level === 0 && pills.length < 2) return undefined;
     return () => {
       onPillsChange(applyPillKey(pills, pill.id, "remove"));
@@ -598,6 +633,9 @@ export function PillNodeShell(props: PillNodeShellProps) {
             <PillRow
               key={item.pill.id}
               flat={item}
+              place={i}
+              slides={drag !== null && !reduced}
+              fixedSet={props.fixedSet === true}
               first={i === 0}
               last={i >= lastTop}
               picked={props.picked === item.pill.id}
@@ -614,7 +652,8 @@ export function PillNodeShell(props: PillNodeShellProps) {
                 onPillPress(event, item.pill.id);
               }}
               onHover={(over) => {
-                props.onHoverPill?.(item, over);
+                // Pills that slide past the pointer while one is dragged are not pointed at.
+                if (drag === null || drag.id === item.pill.id) props.onHoverPill?.(item, over);
               }}
               onRemove={onRemove(item)}
               onKeyDown={(event) => {

@@ -25,6 +25,7 @@ import {
 import { useExecution } from "./execution";
 import { usePipeline } from "./pipeline";
 import { useProject } from "./project";
+import { useRecents } from "./recents";
 
 const requestMock = vi.hoisted(() => vi.fn());
 
@@ -93,6 +94,7 @@ beforeEach(() => {
   });
   useDrawer.setState({ poppedOut: [] });
   usePanel.setState({ poppedOut: false, nodeId: null, open: false });
+  useRecents.setState({ projects: [], files: [] });
 });
 
 afterEach(() => {
@@ -377,8 +379,15 @@ describe("registry", () => {
       "help.example_data:polymer_raman",
       "help.example_data:nir_transfer",
     ]);
-    expect(commands.sort()).toEqual(Object.keys(COMMANDS).sort());
+    // The recent-projects entry is wired to the page's recent list and not yet in main/menu.ts.
+    const pageOnly = new Set<CommandId>(["file.open_recent"]);
+    expect(commands.sort()).toEqual(
+      Object.keys(COMMANDS)
+        .filter((id) => !pageOnly.has(id as CommandId))
+        .sort(),
+    );
     for (const c of Object.values(COMMANDS)) {
+      if (pageOnly.has(c.id)) continue;
       expect(native.get(c.id)?.label, c.id).toBe(c.defaultLabel);
       // Redo is Ctrl+Y in the Windows and Linux menus.
       if (c.shortcut !== undefined && c.id !== "edit.redo") {
@@ -536,6 +545,24 @@ describe("registry", () => {
       stop();
       expect(COMMANDS[id].isEnabled(), id).toBe(false);
     }
+  });
+
+  it("enables opening a recent project from the list or a named path", () => {
+    const handler = vi.fn();
+    const stop = registerCommandHandler("file.open_recent", handler);
+    expect(COMMANDS["file.open_recent"].isEnabled()).toBe(false);
+    expect(dispatchCommand("file.open_recent")).toBe(false);
+
+    useRecents.setState({ projects: ["/lab/honey"] });
+    expect(COMMANDS["file.open_recent"].isEnabled()).toBe(true);
+    expect(dispatchCommand("file.open_recent")).toBe(true);
+    expect(handler).toHaveBeenLastCalledWith(undefined);
+    expect(dispatchCommand("file.open_recent", { path: "/lab/oil" })).toBe(true);
+    expect(handler).toHaveBeenLastCalledWith({ path: "/lab/oil" });
+    runMenuCommand({ id: "file.open_recent", path: "/lab/ice" });
+    expect(handler).toHaveBeenLastCalledWith({ path: "/lab/ice" });
+    stop();
+    expect(COMMANDS["file.open_recent"].isEnabled()).toBe(false);
   });
 
   it("enables Example data once a handler is registered", () => {

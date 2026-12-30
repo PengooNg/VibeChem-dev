@@ -196,6 +196,7 @@
       },
       "select": {
         "title": "选择样品和区间",
+        "short_title": "选择数据",
         "tip": "保留或去除样品和光谱区间。用于排除已确认的异常样品或没有信息的区域。",
         "search": "选择, 排除, 行, 列, 样品 ID, 筛选, 波长区间, select, exclude, rows, columns, sample IDs, filter, wavelength range",
         "params": {
@@ -298,7 +299,7 @@
       },
       "transform_columns": {
         "title": "列变换",
-        "tip": "对 Y 或数值型元数据取对数、平方根、幂或 1/x。当参考值分布偏斜或呈曲线关系时使用。光谱保持不变。",
+        "tip": "当参考值分布偏斜或呈曲线关系时，对 Y 或数值型元数据取对数、平方根、幂或 1/x。光谱保持不变。",
         "search": "变换, 列, Y, 参考值, 元数据, 对数, 自然对数, 平方根, 幂, 指数, 倒数, 偏斜, transform, columns, reference values, metadata, log, log10, ln, logarithm, square root, sqrt, power, exponent, inverse, reciprocal, skew",
         "params": {
           "target": "作用对象",
@@ -507,6 +508,7 @@
       },
       "normalise_reference": {
         "title": "参比归一化",
+        "short_title": "参比归一化",
         "tip": "将每条光谱逐点除以您连接的参比光谱。用于去除光源、背景或白板参比的轮廓。",
         "search": "参比归一化, 归一化, 逐点, 比值, 背景, 白板, normalise by reference, normalize, pointwise, ratio, background, white reference"
       },
@@ -751,6 +753,7 @@
       },
       "mlr": {
         "title": "多元线性回归",
+        "short_title": "MLR",
         "tip": "由少数选定的波长 / 波数或谱带面积预测参考值，每个变量一个系数。样品数必须多于变量数，因此请先选择或截取变量。",
         "search": "MLR, 多元线性回归, 普通最小二乘, 回归, multiple linear regression, ordinary least squares, OLS, regression",
         "params": {}
@@ -791,6 +794,7 @@
       },
       "lda": {
         "title": "线性判别分析",
+        "short_title": "LDA",
         "tip": "用直线边界区分类别。变量数应少于样品数；处理整条光谱请用 PCA-LDA 或 PLS-DA。",
         "search": "LDA, 线性判别分析, 分类, 判别, linear discriminant analysis, classification, discriminant",
         "params": {
@@ -807,6 +811,7 @@
       },
       "qda": {
         "title": "二次判别分析",
+        "short_title": "QDA",
         "tip": "用弯曲边界区分离散程度不同的类别。每个类别的样品数都必须多于变量数。",
         "search": "QDA, 二次判别分析, 分类, 判别, quadratic discriminant analysis, classification, discriminant",
         "params": {
@@ -838,6 +843,7 @@
       },
       "knn": {
         "title": "k 近邻",
+        "short_title": "kNN",
         "tip": "把每条光谱归为与它最近的训练光谱中最常见的类别。方法简单，也能适应弯曲的边界；请先对光谱做标度化。",
         "search": "kNN, k 近邻, 分类, 距离, k-nearest neighbours, classification, distance",
         "params": {
@@ -930,6 +936,7 @@
       },
       "contiguous_blocks": {
         "title": "连续块交叉验证",
+        "short_title": "连续块 CV",
         "tip": "按表中顺序把样品切成连续的几段。适用于相邻样品彼此相关的情况，例如时间序列。",
         "search": "CV, 连续块, 交叉验证, contiguous blocks, consecutive, cross-validation",
         "params": {
@@ -977,6 +984,7 @@
       },
       "grid_search": {
         "title": "预处理网格搜索",
+        "short_title": "网格搜索",
         "tip": "尝试您列出的所有预处理组合并排名。最佳结果看起来会比实际更好，因此请报告嵌套交叉验证的误差。",
         "search": "网格搜索, 调参, 优化, 预处理, 比较, grid search, tuning, optimise, optimize, preprocessing, compare",
         "params": {
@@ -1016,6 +1024,7 @@
       },
       "nested_cv": {
         "title": "嵌套交叉验证",
+        "short_title": "嵌套 CV",
         "tip": "在一部分样品上选择预处理和潜变量，再用另一部分检验这一选择。用来在调整设置后报告可信的误差。",
         "search": "CV, 嵌套, 双重交叉验证, 调参, nested, double cross-validation, tuning",
         "params": {
@@ -1186,6 +1195,7 @@
     "split": {
       "kennard_stone": {
         "title": "Kennard–Stone 划分",
+        "short_title": "Kennard–Stone",
         "tip": "选取均匀覆盖整个光谱范围的训练样品，其余作为测试集。因此这样的测试比面对新样品时更容易。",
         "search": "KS, 训练测试划分, 校正集, Kennard-Stone, train test split, calibration set",
         "params": {
@@ -1457,6 +1467,7 @@
     "stats": {
       "describe": {
         "title": "描述性统计",
+        "short_title": "描述统计",
         "tip": "按组列出某个 Y 列、元数据列或光谱上某一波长 / 波数的均值、离散程度、中位数和范围。用于在划分或建模之前了解数据。",
         "search": "描述, 汇总, 统计, 均值, 标准差, 中位数, 四分位数, 置信区间, 偏度, 峰度, describe, summary, statistics, mean, standard deviation, median, quartiles, confidence interval, skewness, kurtosis",
         "params": {
@@ -1477,6 +1488,7 @@
       },
       "normality": {
         "title": "正态性与方差检验",
+        "short_title": "正态性检验",
         "tip": "检查数值是否服从正态分布，或各组方差是否相等。在 t 检验或方差分析之前使用。",
         "search": "正态性, 方差, 齐性, 检验, normality, Shapiro-Wilk, Levene, variance, homogeneity, test",
         "params": {
@@ -1584,7 +1596,7 @@
       },
       "correlation": {
         "title": "相关性检验",
-        "tip": "检验样品的两个性质是否同升同降，例如某一波长 / 波数的信号与蛋白质含量。如需一次分析整条光谱，请使用“$t(blocks.explore.correlation.title)”。",
+        "tip": "检验样品的两个性质是否同升同降，例如某一波长 / 波数的信号与蛋白质含量。如需分析整条光谱，请使用“$t(blocks.explore.correlation.title)”。",
         "search": "相关性, 关联, 显著性, p 值, correlation, Pearson, Spearman, association, significance, p-value",
         "params": {
           "method.tip": "Pearson 寻找直线关系，对异常值敏感。Spearman 只使用数值的秩次，因此也能识别持续上升或下降的曲线关系。",
@@ -2263,7 +2275,12 @@
       "rows": "行",
       "add_from_pipeline": "从流程添加面板…",
       "no_finished_blocks": "请运行绘图或结果模块以添加面板。",
-      "add_failed": "无法添加面板：{{reason}}"
+      "add_failed": "无法添加面板：{{reason}}",
+      "nothing_to_add": "此模块没有可直接添加的图表：图件仅支持折线和散点。带坐标轴的热图可在结果中按行以折线形式添加。",
+      "scores": "得分",
+      "add_rows": "按行以折线添加到图件",
+      "add_all": "将所有图表添加到图件",
+      "left_out": "因图件仅支持折线和散点而被跳过的图表：{{left}}"
     },
     "signal_absorbance": "吸光度",
     "signal_reflectance": "反射率",
@@ -2627,7 +2644,8 @@
     "export": {
       "format_unavailable": "VibeChem 无法在此保存 {{format}} 文件。请选择其他格式。",
       "file_name_invalid": "项目中有一个文件的名称在某些计算机上无法使用：“{{file}}”。请在项目文件夹中重命名或删除该文件，然后重试。",
-      "too_large": "此项目过大，无法保存为一个文件：{{gigabytes}} GB、{{entries, number}} 个文件（上限 {{max_gigabytes}} GB、{{max_entries, number}} 个文件）。请删除不再需要的数据集，或直接复制项目文件夹。"
+      "too_large": "此项目过大，无法保存为一个文件：{{gigabytes}} GB、{{entries, number}} 个文件（上限 {{max_gigabytes}} GB、{{max_entries, number}} 个文件）。请删除不再需要的数据集，或直接复制项目文件夹。",
+      "timed_out": "保存耗时超出预期，但仍可能完成。请几分钟后查看“{{file}}”再决定是否重试。"
     },
     "result": {
       "not_found": "此结果已不可用。请重新运行流程。",
@@ -2779,7 +2797,41 @@
       "close": "关闭",
       "open": "全部设置…",
       "advanced": "高级",
-      "versions": "引擎 {{engine}} · Python {{python}} · 内存 {{memory}} GB"
+      "versions": "引擎 {{engine}} · Python {{python}} · 内存 {{memory}} GB",
+      "autosave_interval": "自动保存",
+      "autosave_0": "每次更改后",
+      "autosave_30": "每 30 秒",
+      "autosave_60": "每分钟",
+      "autosave_300": "每 5 分钟",
+      "missing_value_words": "缺失值标记词",
+      "missing_value_words_help": "读取数据文件时视为空单元格的词语，以逗号分隔。",
+      "app_default": "应用默认",
+      "only_desktop": "仅桌面版可用。",
+      "default_folder_pick": "选择默认文件夹",
+      "profile_defaults": "配置文件默认值",
+      "profile_defaults_hint": "切换或创建配置文件以设置其默认值。",
+      "default_folder": "默认文件夹",
+      "not_set": "未设置",
+      "default_folder_choose": "选择默认文件夹",
+      "choose": "选择…",
+      "default_folder_clear": "清除默认文件夹",
+      "clear": "清除",
+      "validation_scheme": "默认验证",
+      "validation_folds": "默认折数",
+      "validation_seed": "默认随机种子",
+      "figure_journal": "默认图表尺寸",
+      "figure_dpi": "默认图表分辨率 (DPI)",
+      "figure_file_type": "默认图表文件格式",
+      "report_type": "默认报告文件格式",
+      "open_logs_unavailable": "此版本无法打开日志。",
+      "open_logs_failed": "无法打开日志文件夹。",
+      "open_logs": "打开日志",
+      "reset": "重置设置…",
+      "reset_confirm": "是否将外观、数值、语言、主题、提示和自动保存重置为默认值？",
+      "reset_done": "设置已重置为默认值。",
+      "reset_undo": "撤销",
+      "reset_button": "重置",
+      "cancel": "取消"
     }
   },
   "shortcuts": {
@@ -2790,7 +2842,6 @@
     "double_click": "双击画布",
     "space_drag": "空格 + 拖动",
     "add_here": "在该处添加模块",
-    "group": "将所选模块编组",
     "ungroup": "取消编组",
     "escape": "取消、关闭或清除选择",
     "next_tab": "下一个流程"
@@ -3059,7 +3110,8 @@
     "export_figure": "导出图片…",
     "popout_panel": "模块面板",
     "bring_all_back": "将所有窗口移回",
-    "example_datasets": "示例数据集"
+    "example_datasets": "示例数据集",
+    "open_recent": "打开最近项目"
   },
   "diagnostics": {
     "copied": "诊断信息已复制",
@@ -4067,7 +4119,14 @@
     "decimal_sign": "小数分隔符",
     "decimal_point": "点号 (.)",
     "decimal_comma": "逗号 (,)",
-    "precision": "精度"
+    "precision": "精度",
+    "preset": "已保存预设",
+    "preset_none": "未选择",
+    "preset_name": "预设名称",
+    "preset_save": "保存预设",
+    "preset_update": "更新预设",
+    "preset_delete": "删除预设",
+    "preset_failed": "无法在此电脑上保存预设。"
   },
   "examples": {
     "illustrative": "示意数据",

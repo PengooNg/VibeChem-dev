@@ -141,6 +141,11 @@ _SPA: Step = ("select.spa", {"n_segments": 3, "max_variables": 6})
         pytest.param((_SNV, _CUT, _AUTOSCALE, _PLS), id="snv-cut-autoscale-pls"),
         pytest.param((("select.vip", _FIXED), _PLS), id="vip-pls"),
         pytest.param((("select.vip", _FIXED), _PCR), id="vip-pcr"),
+        pytest.param((_SNV, ("select.vip", _FIXED), _PLS), id="snv-vip-pls"),
+        pytest.param(
+            (_SNV, ("select.cars", {**_FIXED, "n_segments": 3, "n_runs": 5}), _PLS),
+            id="snv-cars-pls",
+        ),
         pytest.param((_CUT, _SPA, _MLR), id="cut-spa-mlr"),
         pytest.param((("select.selectivity_ratio", _FIXED), _PLS), id="selectivity_ratio-pls"),
         pytest.param((("select.jackknife", {**_FIXED, "n_segments": 5}), _PLS), id="jackknife-pls"),
@@ -193,6 +198,29 @@ def test_cut_and_selection_are_replayed_on_new_raw_spectra(tmp_path: Path) -> No
 
     np.testing.assert_allclose(got.table["y_pred_octane"], want["y_pred_octane"], rtol=0, atol=1e-9)
     assert got.summary["n_samples"] == 15
+
+
+def test_snv_and_cars_are_replayed_on_new_raw_spectra(tmp_path: Path) -> None:
+    """SNV -> CARS -> PLS by hand on unseen rows: CARS draws in ``fit`` only, so the package
+    must keep the variables of its training draw."""
+    train, new = _gasoline(), _gasoline(45, 60)
+    cars: Step = ("select.cars", {**_FIXED, "n_segments": 3, "n_runs": 5})
+    package = _saved(_doc(_SNV, cars, _PLS), train, tmp_path, seed=5)
+    got = predict(package, new)
+
+    states = {s.block_id: st for s, st in zip(package.manifest.states, package.states, strict=True)}
+    keep = states["select.cars"].arrays["keep"]
+    assert 0 < keep.size < train.X.shape[1]
+
+    def snv(X: Any) -> Any:
+        return (X - X.mean(axis=1, keepdims=True)) / X.std(axis=1, ddof=1, keepdims=True)
+
+    pls = PLS()
+    params = PLSParams(n_components=3, n_components_mode="fixed")
+    axis = Axis(train.axis.values[keep], "nm")
+    x_train, x_new = (d.with_X(snv(d.X)[:, keep], axis=axis) for d in (train, new))
+    want = pls.apply(x_new, params, pls.fit(x_train, params))
+    np.testing.assert_allclose(got.table["y_pred_octane"], want["y_pred_octane"], rtol=0, atol=1e-9)
 
 
 def test_axis_drift_inside_the_tolerance_does_not_move_a_cut_boundary(tmp_path: Path) -> None:

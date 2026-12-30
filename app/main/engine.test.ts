@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/main/engine.test.ts
 // @vitest-environment node
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   devEngineCommand,
@@ -13,11 +15,13 @@ import {
   type EngineCrash,
   type EngineStatus,
   type HealthCheck,
+  openEngineLog,
   packagedEngineCommand,
   parseListeningLine,
   pingEngine,
   startEngine,
   superviseEngine,
+  SUPERVISOR_LOG,
 } from "./engine";
 
 describe("engine commands", () => {
@@ -218,7 +222,9 @@ describe("pingEngine", () => {
       await expect(pingEngine(connection, 1000)).resolves.toBe(true);
       expect(asked).toBe("/api/v1/health Bearer t");
       silent = true;
-      await expect(pingEngine(connection, 50)).resolves.toBe(false);
+      const missed = vi.fn();
+      await expect(pingEngine(connection, 50, missed)).resolves.toBe(false);
+      expect(missed).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("TimeoutError"));
     } finally {
       server.closeAllConnections();
       server.close();
@@ -366,4 +372,156 @@ describe("the block that was running when the engine crashed (plan_phase7.md §1
     await crash();
     expect(seen).toEqual([["failed", pls(1, false)]]);
   });
+});
+
+describe("the supervisor log (R109 c, R124 b)", () => {
+  let folder = "";
+  beforeEach(() => {
+    folder = mkdtempSync(join(tmpdir(), "vibechem-log-"));
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    rmSync(folder, { recursive: true, force: true });
+  });
+  const lines = (name = SUPERVISOR_LOG) =>
+    readFileSync(join(folder, name), "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line) as Record<string, string>);
+
+  it("keeps the engine's life and its stderr, without the token", async () => {
+    const script = [
+      "console.error('starting 光谱');",
+      "console.log(JSON.stringify({ event: 'engine.listening', port: 1, token: 'sekret' }));",
+      "setTimeout(() => { console.error('last words, sekret'); process.exit(7); }, 200);",
+    ].join(" ");
+    const engine = startEngine({
+      file: process.execPath,
+      args: ["-e", script],
+      cwd: process.cwd(),
+      env: { ...process.env, VIBECHEM_LOG_DIR: folder },
+    });
+    await engine.connection;
+    await engine.exited;
+    await vi.waitFor(() => {
+      expect(lines().map((line) => line["message"])).toContain("last words, [hidden]");
+    });
+    const found = lines();
+    expect(Object.keys(found[0] ?? {})).toEqual(["time", "level", "logger", "message"]);
+    const of = (logger: string) =>
+      found.filter((line) => line["logger"] === logger).map((line) => line["message"]);
+    expect(of("engine.stderr")).toEqual(["starting 光谱", "last words, [hidden]"]);
+    expect(of("engine.supervisor")).toEqual([
+      `engine started, process ${String(engine.pid)}`,
+      "engine is listening",
+      "engine exited with code 7",
+    ]);
+    expect(readFileSync(join(folder, SUPERVISOR_LOG), "utf8")).not.toContain("sekret");
+    // Still on this process's stderr, for a terminal.
+    expect(console.error).toHaveBeenCalledWith("last words, [hidden]");
+  });
+
+  it("says why an engine that cannot be started did not start", async () => {
+    const engine = startEngine({
+      file: join(folder, "no-such-engine"),
+      args: [],
+      cwd: folder,
+      env: { VIBECHEM_LOG_DIR: folder },
+    });
+    await expect(engine.connection).rejects.toThrow("ENOENT");
+    await engine.exited;
+    expect(lines().at(-1)?.["message"]).toContain("ENOENT");
+  });
+
+  it("says why the engine was restarted and when it was given up", async () => {
+    const said: string[] = [];
+    const made: ReturnType<typeof fakeEngine>[] = [];
+    const health: HealthCheck = {
+      ping: (_connection, missed) => {
+        missed?.("TimeoutError: too slow");
+        return Promise.resolve(false);
+      },
+      intervalMs: 1,
+      failures: 2,
+    };
+    const supervised = superviseEngine(
+      () => {
+        const fake = fakeEngine(made.length + 1);
+        made.push(fake);
+        return { ...fake.engine, log: (_level, message) => said.push(message) };
+      },
+      () => undefined,
+      1,
+      undefined,
+      health,
+    );
+    supervised.reportActiveNode("nd_1", "PLS");
+    made[0]?.up();
+    await vi.waitFor(() => expect(made).toHaveLength(2));
+    made[1]?.die();
+    await tick();
+    expect(said).toEqual([
+      "no answer to a health check (1 of 2): TimeoutError: too slow",
+      "no answer to a health check (2 of 2): TimeoutError: too slow",
+      "the engine does not answer; ending it",
+      "the engine ended while block nd_1 was running; restart 1 of 1",
+      "the engine ended; not restarted again",
+    ]);
+  });
+
+  it("rotates, and keeps a bounded number of files", () => {
+    const log = openEngineLog(folder, 1_000, 2);
+    for (let i = 0; i < 60; i++) log.write("info", "engine.stderr", `line ${String(i)}`);
+    const files = readdirSync(folder).sort();
+    expect(files).toEqual([SUPERVISOR_LOG, `${SUPERVISOR_LOG}.1`, `${SUPERVISOR_LOG}.2`]);
+    for (const name of files) expect(statSync(join(folder, name)).size).toBeLessThanOrEqual(1_000);
+    expect(lines().at(-1)?.["message"]).toBe("line 59");
+    log.write("info", "engine.stderr", "x".repeat(50_000));
+    expect(lines().at(-1)?.["message"]).toHaveLength(8_000);
+  });
+
+  it.each([
+    ["Authorization: Bearer abc.def-1", "Authorization: Bearer [hidden]"],
+    ["GET /ws?token=abc&x=1", "GET /ws?token=[hidden]&x=1"],
+    [
+      '{"event": "engine.listening", "token": "abc"}',
+      '{"event": "engine.listening", "token": "[hidden]"}',
+    ],
+  ])("hides a credential it was not told about: %s", (text, clean) => {
+    expect(openEngineLog(undefined).redact(text)).toBe(clean);
+  });
+
+  it("goes on without a folder it can write to, and says so once", () => {
+    const blocker = join(folder, "file");
+    writeFileSync(blocker, "not a folder");
+    const log = openEngineLog(join(blocker, "logs"));
+    log.write("info", "engine.supervisor", "one");
+    log.write("info", "engine.supervisor", "two");
+    expect(console.error).toHaveBeenCalledOnce();
+  });
+
+  it("reports the exit although a child of the engine still holds its stderr", async () => {
+    const orphan = "setTimeout(() => {}, 20000)";
+    const parent = [
+      'const { spawn } = require("node:child_process");',
+      `const c = spawn(process.execPath, ["-e", ${JSON.stringify(orphan)}], { stdio: ["ignore", "ignore", "inherit"], detached: true });`,
+      "console.log(JSON.stringify({ event: 'engine.listening', port: c.pid, token: 't0ken' }));",
+      "c.unref();",
+      "setTimeout(() => process.exit(1), 200);",
+    ].join(" ");
+    const engine = startEngine({
+      file: process.execPath,
+      args: ["-e", parent],
+      cwd: process.cwd(),
+      env: { ...process.env, VIBECHEM_LOG_DIR: folder },
+    });
+    const { port: orphanPid } = await engine.connection;
+    try {
+      await engine.exited;
+      expect(lines().at(-1)?.["message"]).toBe("engine exited with code 1");
+    } finally {
+      process.kill(orphanPid);
+    }
+  }, 10_000);
 });

@@ -5,7 +5,10 @@
 // VIBECHEM_DEV=1 (T0.10). Packaged app: the PyInstaller engine bundle that electron-builder
 // copies into the app's resources (T0.11). `superviseEngine` restarts it after a crash (F-84, T4.11)
 // or when it stops answering (T5.01), and names the block that was running (plan_phase7.md §12.6).
+// Both write what happens to the engine, and its stderr, to a file in the log folder: the packaged
+// app has no console (R109 c, R124 b).
 import { type ChildProcess, spawn } from "node:child_process";
+import { appendFileSync, mkdirSync, renameSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 
@@ -18,6 +21,86 @@ export interface EngineConnection {
 // A first launch of the frozen engine can be slow (virus scanners check its files); the
 // installer smoke test allows the same 120 s (scripts/smoke_engine.py).
 const START_TIMEOUT_MS = 120_000;
+
+/** Lives beside `engine.log`, which only the engine writes; it has the same JSON lines. */
+export const SUPERVISOR_LOG = "engine-supervisor.log";
+const LOG_MAX_BYTES = 1024 * 1024;
+const LOG_BACKUPS = 3;
+const LOG_MAX_CHARS = 8_000; // of one message
+/** How long the last words of an ended engine are waited for. */
+const STDERR_GRACE_MS = 1_000;
+
+type LogLevel = "info" | "warning" | "error";
+
+/** Where the main process writes about the engine. */
+export interface EngineLog {
+  write(level: LogLevel, logger: string, message: string): void;
+  /** `text` without the session token or any other credential. */
+  redact(text: string): string;
+  /** From now on `secret` is left out of every message. */
+  hide(secret: string): void;
+}
+
+/**
+ * The supervisor log in `folder` (`undefined`: nothing is written to disk). At `maxBytes` it
+ * becomes `.1`, `.1` becomes `.2`, and so on; the oldest of `backups` files is overwritten. Writes
+ * are synchronous, so the last line before a crash is on disk. A folder that cannot be written is
+ * reported once and never stops the app.
+ */
+export function openEngineLog(
+  folder: string | undefined,
+  maxBytes: number = LOG_MAX_BYTES,
+  backups: number = LOG_BACKUPS,
+): EngineLog {
+  const secrets = new Set<string>();
+  let reported = false;
+  const redact = (text: string): string => {
+    let clean = text;
+    for (const secret of secrets) clean = clean.replaceAll(secret, "[hidden]");
+    return clean.replace(/(\bBearer\s+|\btoken["']?\s*[=:]\s*["']?)[^\s"'&,}]+/gi, "$1[hidden]");
+  };
+  const append = (file: string, line: string): void => {
+    const size = statSync(file, { throwIfNoEntry: false })?.size ?? 0;
+    if (size > 0 && size + Buffer.byteLength(line) > maxBytes) {
+      for (let i = backups; i > 0; i--) {
+        const from = i === 1 ? file : `${file}.${String(i - 1)}`;
+        if (statSync(from, { throwIfNoEntry: false }) !== undefined) {
+          renameSync(from, `${file}.${String(i)}`);
+        }
+      }
+    }
+    appendFileSync(file, line);
+  };
+  return {
+    redact,
+    hide: (secret) => {
+      if (secret !== "") secrets.add(secret);
+    },
+    write: (level, logger, message) => {
+      if (folder === undefined || folder === "") return;
+      const entry = {
+        time: new Date().toISOString(),
+        level,
+        logger,
+        message: redact(message).slice(0, LOG_MAX_CHARS),
+      };
+      try {
+        mkdirSync(folder, { recursive: true });
+        append(join(folder, SUPERVISOR_LOG), `${JSON.stringify(entry)}\n`);
+      } catch (error) {
+        if (!reported) console.error("[engine] the supervisor log cannot be written", error);
+        reported = true;
+      }
+    },
+  };
+}
+
+/** An error and what caused it, in one line (`fetch` hides the reason in `cause`). */
+function reasonOf(error: unknown): string {
+  if (!(error instanceof Error)) return String(error);
+  const cause = error.cause === undefined ? "" : ` (${reasonOf(error.cause)})`;
+  return `${error.name}: ${error.message}${cause}`;
+}
 
 /** Parse one stdout line; returns the connection for an `engine.listening` event, else null. */
 export function parseListeningLine(line: string): EngineConnection | null {
@@ -90,21 +173,35 @@ export interface Engine {
   stop(): void;
   /** Ends the process without asking it: a hung or suspended one ignores `stop()`. */
   kill(): void;
+  /** Writes an event about this engine to the supervisor log. */
+  log?(level: LogLevel, message: string): void;
 }
 
 /** Start the engine; `connection` resolves when it announces port + token. */
 export function startEngine(command: EngineCommand): Engine {
-  // Step 1: spawn the engine; stderr (uvicorn logs) goes to this process's stderr.
+  // Step 1: spawn the engine; its stderr goes to the supervisor log and to this process's stderr.
+  const log = openEngineLog(command.env["VIBECHEM_LOG_DIR"]);
+  const note = (level: LogLevel, message: string): void => {
+    log.write(level, "engine.supervisor", message);
+  };
   const child: ChildProcess = spawn(command.file, command.args, {
     cwd: command.cwd,
     env: command.env,
-    stdio: ["ignore", "pipe", "inherit"],
+    stdio: ["ignore", "pipe", "pipe"],
     windowsHide: true,
   });
+  if (child.pid !== undefined) note("info", `engine started, process ${String(child.pid)}`);
+  if (child.stderr !== null) {
+    createInterface({ input: child.stderr }).on("line", (line) => {
+      log.write("info", "engine.stderr", line);
+      console.error(log.redact(line));
+    });
+  }
 
   // Step 2: wait for the one `engine.listening` line, or fail on exit/timeout.
   const connection = new Promise<EngineConnection>((resolve, reject) => {
     const timer = setTimeout(() => {
+      note("error", `engine did not start within ${String(START_TIMEOUT_MS / 1000)} s; ending it`);
       child.kill("SIGKILL"); // don't leave a late or hung engine behind
       reject(new Error(`engine did not start within ${START_TIMEOUT_MS / 1000} s`));
     }, START_TIMEOUT_MS);
@@ -112,8 +209,10 @@ export function startEngine(command: EngineCommand): Engine {
       clearTimeout(timer);
       reject(error);
     });
-    child.once("exit", (code) => {
+    child.once("exit", (code, signal) => {
       clearTimeout(timer);
+      const how = signal === null ? `code ${String(code)}` : `signal ${signal}`;
+      note(code === 0 ? "info" : "warning", `engine exited with ${how}`);
       // Before the announcement this rejects; after it, the promise is settled and only the log
       // remains (`superviseEngine` decides about a restart).
       console.error(`[engine] exited with code ${String(code)}`);
@@ -124,6 +223,8 @@ export function startEngine(command: EngineCommand): Engine {
       const announced = parseListeningLine(line);
       if (announced !== null) {
         clearTimeout(timer);
+        log.hide(announced.token);
+        note("info", "engine is listening");
         resolve(announced);
       }
     });
@@ -133,9 +234,12 @@ export function startEngine(command: EngineCommand): Engine {
     // `exit`, not `close`: a worker that outlives a crashed engine keeps stdout open (R104).
     child.once("exit", () => {
       child.stdout?.destroy();
+      // Its last words (a traceback) can still be in the pipe, which a worker may keep open too.
+      setTimeout(() => child.stderr?.destroy(), STDERR_GRACE_MS).unref();
       resolve();
     });
     child.on("error", (error) => {
+      note("error", `engine process: ${reasonOf(error)}`);
       // Only a process that was never spawned has no `exit` to wait for; a failed kill does.
       if (child.pid === undefined) resolve();
       else console.error("[engine]", error);
@@ -152,12 +256,14 @@ export function startEngine(command: EngineCommand): Engine {
     kill: () => {
       if (child.exitCode === null) child.kill("SIGKILL");
     },
+    log: note,
   };
 }
 
 /** How the supervisor finds an engine that is alive but no longer answers. */
 export interface HealthCheck {
-  ping(connection: EngineConnection): Promise<boolean>;
+  /** `missed` gets the reason when there is no answer. */
+  ping(connection: EngineConnection, missed?: (reason: string) => void): Promise<boolean>;
   intervalMs: number;
   /** Missed checks in a row before the engine is killed. */
   failures: number;
@@ -172,6 +278,7 @@ const HEALTH_TIMEOUT_MS = 5_000;
 export async function pingEngine(
   { port, token }: EngineConnection,
   timeoutMs: number = HEALTH_TIMEOUT_MS,
+  missed?: (reason: string) => void,
 ): Promise<boolean> {
   try {
     const response = await fetch(`http://127.0.0.1:${String(port)}/api/v1/health`, {
@@ -180,13 +287,14 @@ export async function pingEngine(
     });
     await response.arrayBuffer(); // frees the socket
     return true;
-  } catch {
+  } catch (error) {
+    missed?.(reasonOf(error));
     return false;
   }
 }
 
 export const ENGINE_HEALTH: HealthCheck = {
-  ping: pingEngine,
+  ping: (connection, missed) => pingEngine(connection, HEALTH_TIMEOUT_MS, missed),
   intervalMs: HEALTH_INTERVAL_MS,
   failures: 3,
 };
@@ -244,6 +352,7 @@ export function superviseEngine(
       await prepare?.(connection);
     } catch (error) {
       console.error("[engine] the saved settings were not applied", error);
+      engine.log?.("error", `the saved settings were not applied: ${reasonOf(error)}`);
     }
     return connection;
   };
@@ -289,13 +398,21 @@ export function superviseEngine(
       await new Promise((resolve) => setTimeout(resolve, health.intervalMs));
       if (!running()) return;
       const asked = Date.now();
-      const answered = await health.ping(connection);
+      let reason = "no reason given";
+      const answered = await health.ping(connection, (why) => {
+        reason = why;
+      });
       if (!running()) return;
       missed = answered ? 0 : missed + 1;
       if (answered) silentSince = 0;
-      else if (missed === 1) silentSince = asked;
+      else {
+        if (missed === 1) silentSince = asked;
+        const count = `${String(missed)} of ${String(health.failures)}`;
+        engine.log?.("warning", `no answer to a health check (${count}): ${reason}`);
+      }
       if (missed >= health.failures) {
         console.error(`[engine] no answer to ${String(missed)} health checks; restarting it`);
+        engine.log?.("error", "the engine does not answer; ending it");
         engine.kill();
         return;
       }
@@ -318,13 +435,17 @@ export function superviseEngine(
       if (upSince > 0 && (silentSince || Date.now()) - upSince >= stableMs) restarts = 0;
       upSince = 0;
       silentSince = 0;
+      const during = active === null ? "" : ` while block ${active.nodeId} was running`;
       blame();
       restarts += 1;
       if (restarts > maxRestarts) {
         gaveUp = true; // its port is dead: connection() must say so, not hand it out
+        engine.log?.("error", `the engine ended${during}; not restarted again`);
         notify("failed");
         return;
       }
+      const attempt = `${String(restarts)} of ${String(maxRestarts)}`;
+      engine.log?.("warning", `the engine ended${during}; restart ${attempt}`);
       notify("restarting");
       restarted = true;
       current = start();
@@ -338,6 +459,7 @@ export function superviseEngine(
       gaveUp ? Promise.reject(new Error("the engine could not be restarted")) : ready,
     stop: () => {
       stopped = true;
+      current.log?.("info", "the app stops the engine");
       current.stop();
     },
     crash: () => {

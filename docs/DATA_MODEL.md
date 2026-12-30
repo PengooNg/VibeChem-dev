@@ -512,20 +512,20 @@ The canvas autosaves with `PUT` (debounced ~500 ms). Saving never runs anything;
     "nd_b": {
       "fits": null, "values": null, "fits_limit": null, "values_limit": null,
       "memory_bytes": 201326592, "free_memory": 9123456789,
-      "wait_reason": null, "auto_run_eligible": true
+      "wait_reason": null
     },
     "nd_c": {
       "fits": 2500, "values": 123456789, "fits_limit": 1000, "values_limit": 100000000,
       "memory_bytes": 201326592, "free_memory": 9123456789,
-      "wait_reason": "fits", "auto_run_eligible": false
+      "wait_reason": "fits"
     }
   }
 }
 ```
 Leakage problems are `error` severity — a leaky pipeline cannot run (F-42).
-*(Proposed T4.01b.)* `leakage_safe` is true only when the leakage rules ran and found nothing: a graph error (unknown block or port, type mismatch, missing input, cycle) stops the check, so `leakage_safe` is then false. `stale_nodes`: the nodes whose outputs route says `stale` *(proposed T4.02c)*. `est_s`: map of `node_id` to estimated compute seconds from the dataset shape and block cost model, or `null` when unknown *(T4.02d; kept for compatibility: auto-run no longer reads it, `limits` below decides, §9.3)*. Issues also cover R50 and R71: `PIPELINE_BLOCK_UNKNOWN`, `PIPELINE_PORT_UNKNOWN`, `PIPELINE_CONVERSION_UNSUPPORTED`, `PIPELINE_BLOCK_VERSION_MISMATCH` (errors), `PIPELINE_BLOCK_VERSION_CHANGED` (warning). `POST …/pipelines` accepts the ids listed by `GET /templates` as `template_id`. `PUT` without `If-Match` → `422 REQUEST_INVALID` (`location` `header.if-match`); its body is checked as a pipeline file (§6.3, `PIPELINE_FILE_INVALID`), its `pipeline_id` must be the path's; the engine sets `revision` + 1, keeps `created_at` and sets `updated_at`.
+*(Proposed T4.01b.)* `leakage_safe` is true only when the leakage rules ran and found nothing: a graph error (unknown block or port, type mismatch, missing input, cycle) stops the check, so `leakage_safe` is then false. `stale_nodes`: the nodes whose outputs route says `stale` *(proposed T4.02c)*. `est_s`: map of `node_id` to estimated compute seconds from the dataset shape and block cost model, or `null` when unknown *(T4.02d; the canvas uses it for the block's run estimate; auto-run no longer reads it — `limits` below decides, §9.3)*. Issues also cover R50 and R71: `PIPELINE_BLOCK_UNKNOWN`, `PIPELINE_PORT_UNKNOWN`, `PIPELINE_CONVERSION_UNSUPPORTED`, `PIPELINE_BLOCK_VERSION_MISMATCH` (errors), `PIPELINE_BLOCK_VERSION_CHANGED` (warning). `POST …/pipelines` accepts the ids listed by `GET /templates` as `template_id`. `PUT` without `If-Match` → `422 REQUEST_INVALID` (`location` `header.if-match`); its body is checked as a pipeline file (§6.3, `PIPELINE_FILE_INVALID`), its `pipeline_id` must be the path's; the engine sets `revision` + 1, keeps `created_at` and sets `updated_at`.
 
-**`Validation.limits`** *(Stage 7, ADR-014, §9.3; `NodeLimitsOut`)*: for every node, what it would compute and why it waits for Run. Each entry has `fits` (estimated model fits), `values` (`fits × n × p × weight`), `fits_limit` and `values_limit` (the preset-scaled bounds; `null` where no limit applies), `memory_bytes` (estimated working memory or `null`), `free_memory` (available memory at validation time), `wait_reason` (`"fits" | "values" | "memory" | "unknown" | null`) and `auto_run_eligible` (`true` when `wait_reason` is `null`, derived by the engine). A node waits for Run when `fits > fits_limit`, `values > values_limit` or it needs more than half of `free_memory`; the auto lane selects nodes with `auto_run_eligible: true` that honour `nodes[].auto_run_override` (`auto` | `always` | `wait`), `nodes[].auto_run` and the `auto_run_limit` preset (`low` 0.5×, `medium` 1×, `high` 2×, `unlimited` no fits/values limit but memory still applies). A `validate.validation` node counts all tests and the `try`/group combinations on the way to each model.
+**`Validation.limits`** *(Stage 7, ADR-014, §9.3; `NodeLimitsOut`)*: for every node, what it would compute and why it waits for Run. Each entry has `fits` (estimated model fits), `values` (`fits × n × p × weight`), `fits_limit` and `values_limit` (the preset-scaled bounds; `null` where no limit applies), `memory_bytes` (estimated working memory or `null`), `free_memory` (available memory at validation time), `wait_reason` (`"fits" | "values" | "memory" | "unknown" | null`); `auto_run_eligible` is not an API field — clients derive it as `wait_reason === null`. A node waits for Run when `fits > fits_limit`, `values > values_limit` or it needs more than half of `free_memory`; the auto lane selects nodes whose `wait_reason` is `null` that honour `nodes[].auto_run_override` (`auto` | `always` | `wait`), `nodes[].auto_run` and the `auto_run_limit` preset (`low` 0.5×, `medium` 1×, `high` 2×, `unlimited` no fits/values limit but memory still applies). A `validate.validation` node counts all tests and the `try`/group combinations on the way to each model.
 
 **`GET …/pipelines/{id}/nodes/{node_id}/outputs`** → `200`
 ```json
@@ -556,7 +556,7 @@ Leakage problems are `error` severity — a leaky pipeline cannot run (F-42).
 ```
 - `targets`: node ids to compute (plus everything upstream that is stale); `[]` = whole pipeline. The engine cuts the pipeline to the targets and their ancestors before it compiles it; an unknown id is `422 REQUEST_INVALID` *(T4.02b)*.
 - `mode`: `incremental` (use cache) | `full` (ignore cache: every task runs; results are still keyed and stored).
-- `lane` *(T4.02d, ADR-011)*: `manual` (default) | `auto`. `auto` runs only stale/uncomputed nodes that are eligible (`auto_run = true`, or `auto_run = null` within the deterministic `fits` / `values` limits and free memory: `limits[node].auto_run_eligible`, §2.6, §9.3; the `est_s <= 2` rule of T4.02d is retired), always with cache reuse; a new `auto` run cancels and replaces an active `auto` run (never `409 RUN_ALREADY_ACTIVE`); a `manual` run cancels an active `auto` run and starts cleanly; concurrent `manual` runs return `409 RUN_ALREADY_ACTIVE`. Results and cache keys are identical across lanes.
+- `lane` *(T4.02d, ADR-011)*: `manual` (default) | `auto`. `auto` runs only stale/uncomputed nodes that are eligible (`auto_run = true`, or `auto_run = null` within the deterministic `fits` / `values` limits and free memory: `limits[node].wait_reason === null`, §2.6, §9.3; the `est_s <= 2` rule of T4.02d is retired, and `est_s` no longer controls auto-run), always with cache reuse; a new `auto` run cancels and replaces an active `auto` run (never `409 RUN_ALREADY_ACTIVE`); a `manual` run cancels an active `auto` run and starts cleanly; concurrent `manual` runs return `409 RUN_ALREADY_ACTIVE`. Results and cache keys are identical across lanes.
 - `cores`, `seed`: `null` = use settings.
 
 Response:
@@ -1340,7 +1340,7 @@ Source: `revise_261206` plan, approved by Quan 2026-12-06 (Q1, Q2). Each item is
 
 ### 8.2 Block cost and estimates (T4.02d) — *landed in §2.3, §2.6 (T4.02d)*
 - New block metadata field `cost`: `"light" | "heavy"`. Heavy = fits a model, or loops over folds, searches, permutations or bootstrap. Light = the rest.
-- `POST …/validate` (§2.6) returns per node `est_s`: estimated seconds from the data shape and the block's cost model; `null` when unknown. A light block with `est_s` > 2 counts as heavy for auto-run. *(This rule is replaced by §9.3; `est_s` stays in the body for compatibility.)*
+- `POST …/validate` (§2.6) returns per node `est_s`: estimated seconds from the data shape and the block's cost model; `null` when unknown. A light block with `est_s` > 2 counts as heavy for auto-run. *(Auto-run uses §9.3; `est_s` stays in the response for the canvas run estimate.)*
 
 ### 8.3 Auto-run lane (T4.02d) — *landed in §2.7, ADR-011 (T4.02d)*
 - Run request (§2.7) keeps `mode`: `"incremental" | "full"` (cache policy) and gains `lane`: `"manual" | "auto"` (default `"manual"`, Quan Option A 2026-12-08).
@@ -1380,7 +1380,7 @@ Each contract below lands in its named Phase 7 stage and supersedes the matching
 
 ### 9.3 Fixed computation limits replacing `est_s` (Stage 2.5 / ADR-014)
 - Each repeating/slow block declares multiplying parameters, `fits(params, n, p)`, and a measured `weight` (`scripts/measure_limits.py`).
-- `POST …/validate` returns deterministic `fits` and `values = fits × n × p × weight` alongside per-block `fits_limit` and global `100_000_000` values threshold (replacing wall-clock `est_s` and static `cost="heavy"`).
+- `POST …/validate` returns deterministic `fits` and `values = fits × n × p × weight` alongside per-block `fits_limit` and global `100_000_000` values threshold (replacing wall-clock `est_s` for auto-run decisions and static `cost="heavy"`).
 
 ### 9.4 Block parameter UI metadata (Stage 6.3 / §5)
 - `BlockDetail.params[]` adds optional `essential: bool` (primary controls above "More settings"), `control: "slider" | "segmented" | "range_on_spectrum" | "column_picker" | null`, and `preview: bool` (supports live side-by-side preview).

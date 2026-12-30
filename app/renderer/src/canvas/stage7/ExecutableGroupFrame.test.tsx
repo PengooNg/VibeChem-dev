@@ -336,3 +336,58 @@ describe("ExecutableGroupFrame", () => {
     expect(screen.getByTestId("exec-group").className).toContain("opacity-40");
   });
 });
+
+describe("the pills of a folded group", () => {
+  const folded = (more: Partial<ComponentProps<typeof ExecutableGroupFrame>>) =>
+    render(
+      <ExecutableGroupFrame
+        group={group("all_of", [SNV, MSC])}
+        folded
+        onFoldedChange={vi.fn()}
+        view="open"
+        onViewChange={vi.fn()}
+        {...more}
+      />,
+    );
+  const pill = (id: string) => document.querySelector(`[data-pill="${id}"]`) as HTMLElement;
+
+  it("give the members in their new order, and never lose one", () => {
+    const onReorder = vi.fn();
+    folded({ onReorder });
+    fireEvent.keyDown(pill("snv"), { key: "Delete" });
+    expect(onReorder).not.toHaveBeenCalled();
+    fireEvent.keyDown(pill("snv"), { key: "ArrowDown", altKey: true });
+    expect(onReorder).toHaveBeenCalledWith(["msc", "snv"]);
+    fireEvent.pointerDown(pill("msc"), { button: 0, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(window, { clientX: 0, clientY: -30 });
+    fireEvent.pointerUp(window);
+    expect(onReorder).toHaveBeenLastCalledWith(["msc", "snv"]);
+  });
+
+  it("cannot be moved where nothing takes the new order", () => {
+    folded({});
+    expect(pill("snv").getAttribute("aria-keyshortcuts")).toBeNull();
+  });
+
+  it("say which member is pointed at, by pointer or focus", () => {
+    const onHoverMember = vi.fn();
+    folded({ onHoverMember });
+    fireEvent.pointerEnter(pill("msc").closest("li") as HTMLElement);
+    fireEvent.pointerLeave(pill("msc").closest("li") as HTMLElement);
+    fireEvent.focus(pill("snv"));
+    expect(onHoverMember.mock.calls).toEqual([
+      ["msc", true],
+      ["msc", false],
+      ["snv", true],
+    ]);
+  });
+
+  it("fill the frame more when it is pointed out", () => {
+    const fill = () => document.querySelector("[data-frame]")?.getAttribute("fill");
+    folded({ folded: false, highlightedGroupIds: ["all_of"] });
+    expect(fill()).toContain("12%");
+    cleanup();
+    folded({ folded: false });
+    expect(fill()).toContain("6%");
+  });
+});

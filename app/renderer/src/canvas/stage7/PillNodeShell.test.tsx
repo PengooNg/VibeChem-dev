@@ -522,3 +522,73 @@ describe("states", () => {
     expect(cardBadges()).toEqual([]);
   });
 });
+
+describe("pills that slide while one is dragged", () => {
+  const slide = vi.fn();
+  beforeEach(() => {
+    slide.mockClear();
+    (HTMLElement.prototype as { animate?: unknown }).animate = slide;
+  });
+  afterEach(() => {
+    delete (HTMLElement.prototype as { animate?: unknown }).animate;
+    delete document.documentElement.dataset["motion"];
+  });
+  const dragUp = () => {
+    fireEvent.pointerDown(pill("perm"), { button: 0, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(window, { clientX: 100, clientY: 70 });
+    fireEvent.pointerUp(window);
+  };
+
+  it("slides the rows that change places from where they were", () => {
+    show({ view: "open" });
+    dragUp();
+    expect(slide).toHaveBeenCalledTimes(2);
+    const from = (slide.mock.calls as [Keyframe[]][]).map(([frames]) => frames[0]?.translate);
+    expect(from.sort()).toEqual(["0 -28px", "0 28px"]);
+  });
+
+  it.each(["system", "app"])("jumps with reduced motion (%s)", (setting) => {
+    if (setting === "system") spy.reduced = true;
+    else document.documentElement.dataset["motion"] = "reduced";
+    show({ view: "open" });
+    dragUp();
+    expect(drawnPills()).toEqual(["outer", "inner", "perm", "second"]);
+    expect(slide).not.toHaveBeenCalled();
+  });
+
+  it("does not slide for a key", () => {
+    show({ view: "open" });
+    fireEvent.keyDown(pill("perm"), { key: "ArrowUp", altKey: true });
+    expect(drawnPills()).toEqual(["outer", "inner", "perm", "second"]);
+    expect(slide).not.toHaveBeenCalled();
+  });
+
+  it("points at the dragged pill only, not at those that pass under the pointer", () => {
+    const onHoverPill = vi.fn();
+    show({ view: "open", onHoverPill });
+    fireEvent.pointerDown(pill("perm"), { button: 0, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(window, { clientX: 100, clientY: 70 });
+    fireEvent.pointerEnter(pill("second").closest("li") as HTMLElement);
+    expect(onHoverPill).not.toHaveBeenCalled();
+    fireEvent.pointerEnter(pill("perm").closest("li") as HTMLElement);
+    expect(onHoverPill).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a fixed set of pills", () => {
+  const VALUES: readonly ShellPill[] = [
+    { id: "a", type: "value", label: "SNV" },
+    { id: "b", type: "value", label: "MSC" },
+  ];
+
+  it("can be moved, but none removed or copied", () => {
+    const { edits } = show({ view: "open", pills: VALUES, fixedSet: true });
+    expect(shell().querySelector("[data-remove]")).toBeNull();
+    expect(pill("a").getAttribute("aria-keyshortcuts")).toBe("Alt+ArrowUp Alt+ArrowDown");
+    fireEvent.keyDown(pill("a"), { key: "Delete" });
+    fireEvent.keyDown(pill("a"), { key: "d", ctrlKey: true });
+    expect(edits).not.toHaveBeenCalled();
+    fireEvent.keyDown(pill("a"), { key: "ArrowDown", altKey: true });
+    expect(drawnPills()).toEqual(["b", "a"]);
+  });
+});

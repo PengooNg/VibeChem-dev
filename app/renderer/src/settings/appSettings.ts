@@ -12,9 +12,10 @@ import { useEffect } from "react";
 import { create } from "zustand";
 
 import { getEngineConnection, request, type Schemas } from "@/api/client";
+import i18n, { type Language, LANGUAGES, setLanguage } from "@/i18n";
 import { useEngineStatus } from "@/state/engineStatus";
 
-import { useTheme } from "./theme";
+import { setTheme, type Theme, useTheme } from "./theme";
 
 const KEY = "vibechem.showStudentTips";
 
@@ -51,18 +52,21 @@ export const PREF_OPTIONS = {
   density: ["comfortable", "compact"],
   font_size: ["small", "medium", "large"],
   motion: ["system", "reduced"],
+  /** Seconds; 0 is the usual debounce after each change (DATA_MODEL.md §2.2). */
+  autosave_interval_s: [0, 30, 60, 300],
 } as const;
 
 export type Prefs = {
   [K in keyof typeof PREF_OPTIONS]: (typeof PREF_OPTIONS)[K][number];
 };
 
-const DEFAULT_PREFS: Prefs = {
+export const DEFAULT_PREFS: Readonly<Prefs> = {
   decimal_sign: "point",
   sig_figs: 4,
   density: "comfortable",
   font_size: "medium",
   motion: "system",
+  autosave_interval_s: 0,
 };
 
 const PREFS_KEY = "vibechem.prefs";
@@ -87,14 +91,37 @@ function initialPrefs(): Prefs {
 
 export const useAppPrefs = create<Prefs>()(() => initialPrefs());
 
-export function setPref<K extends keyof Prefs>(name: K, value: Prefs[K]): void {
-  useAppPrefs.setState({ [name]: value } as Partial<Prefs>);
+function persistPrefs(): void {
   try {
     window.localStorage.setItem(PREFS_KEY, JSON.stringify(useAppPrefs.getState()));
   } catch {
     // Private or broken storage: keep the in-memory value and carry on.
   }
+}
+
+export function setPref<K extends keyof Prefs>(name: K, value: Prefs[K]): void {
+  useAppPrefs.setState({ [name]: value } as Partial<Prefs>);
+  persistPrefs();
   keepOnThisMachine({ [name]: value });
+}
+
+/** The debounce the canvas autosave should wait for, in milliseconds. */
+export function autosaveDelayMs(interval = useAppPrefs.getState().autosave_interval_s): number {
+  return interval === 0 ? 500 : interval * 1000;
+}
+
+/** Whether the desktop bridge can open the folder with the engine logs. */
+export function canOpenLogsFolder(): boolean {
+  const bridge = window.vibechem as { openLogs?: unknown } | undefined;
+  return typeof bridge?.openLogs === "function";
+}
+
+/** Open the engine log folder through the preload bridge; false when it is absent. */
+export async function openLogsFolder(): Promise<boolean> {
+  const bridge = window.vibechem as { openLogs?: () => unknown } | undefined;
+  if (typeof bridge?.openLogs !== "function") return false;
+  await bridge.openLogs();
+  return true;
 }
 
 /**
@@ -113,7 +140,7 @@ export async function hydratePrefs(): Promise<void> {
         now[name as keyof Prefs] === before[name as keyof Prefs],
     );
     useAppPrefs.setState(Object.fromEntries(kept.map(([name]) => [name, saved[name]])));
-    window.localStorage.setItem(PREFS_KEY, JSON.stringify(useAppPrefs.getState()));
+    persistPrefs();
   } catch (error) {
     console.error("[settings] could not read the kept settings", error);
   }
@@ -159,8 +186,13 @@ type ComputingSettings = Partial<Pick<EngineSettings, (typeof COMPUTING)[number]
 let known: EngineSettings | undefined;
 
 function keepOnThisMachine(changed: ComputingSettings | Partial<Prefs>): void {
+  // The autosave interval stays in the renderer's own storage until main/settings.ts accepts it.
+  const kept = Object.fromEntries(
+    Object.entries(changed).filter(([name]) => name !== "autosave_interval_s"),
+  );
+  if (Object.keys(kept).length === 0) return;
   // Absent in a plain browser: computing settings then last as long as the engine.
-  window.vibechem?.saveSettings?.(changed).catch((error: unknown) => {
+  window.vibechem?.saveSettings?.(kept).catch((error: unknown) => {
     console.error("[settings] could not keep the settings", error);
   });
 }
@@ -208,6 +240,62 @@ export async function syncSettingsToEngine(queries?: QueryClient): Promise<void>
   } catch (error) {
     console.error("[settings] could not push the saved choices to the engine", error);
   }
+}
+
+/** What "Reset settings" changes, kept so that Undo restores it exactly. */
+export interface AppSettingsSnapshot {
+  prefs: Prefs;
+  showStudentTips: boolean;
+  theme: Theme;
+  language: Language;
+}
+
+function currentLanguage(): Language {
+  return LANGUAGES.find((language) => language === i18n.language) ?? "en";
+}
+
+/** The current app-owned settings, for an undo of "Reset settings". */
+export function currentAppSettings(): AppSettingsSnapshot {
+  return {
+    prefs: { ...useAppPrefs.getState() },
+    showStudentTips: useShowTips.getState().showStudentTips,
+    theme: useTheme.getState().theme,
+    language: currentLanguage(),
+  };
+}
+
+/** The first-start theme: what the operating system asks for, light where unknown. */
+function defaultTheme(): Theme {
+  try {
+    return typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-color-scheme: dark)").matches
+      ? "moonlight"
+      : "daylight";
+  } catch {
+    return "daylight";
+  }
+}
+
+/** Put the app-owned settings back to defaults; returns the values to restore on Undo. */
+export function resetAppSettings(): AppSettingsSnapshot {
+  const before = currentAppSettings();
+  useAppPrefs.setState({ ...DEFAULT_PREFS });
+  persistPrefs();
+  keepOnThisMachine({ ...DEFAULT_PREFS });
+  setShowStudentTips(true);
+  setTheme(defaultTheme());
+  setLanguage("en");
+  return before;
+}
+
+/** Undo of `resetAppSettings`. */
+export function restoreAppSettings(snapshot: AppSettingsSnapshot): void {
+  useAppPrefs.setState({ ...snapshot.prefs });
+  persistPrefs();
+  keepOnThisMachine({ ...snapshot.prefs });
+  setShowStudentTips(snapshot.showStudentTips);
+  setTheme(snapshot.theme);
+  setLanguage(snapshot.language);
 }
 
 /**

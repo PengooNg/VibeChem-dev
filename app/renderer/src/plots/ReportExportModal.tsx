@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 
 import { getEngineConnection, request } from "@/api/client";
 import { errorText } from "@/api/errorText";
+import { exportErrorText } from "@/api/exportPoll";
 import { type Language, LANGUAGES } from "@/i18n";
 import { useAppPrefs } from "@/settings/appSettings";
 import { uiLanguage } from "@/state/execution";
@@ -19,13 +20,16 @@ import { cn } from "@/ui/utils";
 import { OptionCheck } from "./PlotOptions";
 import {
   previewReport,
+  readReportPresets,
   REPORT_TYPES,
   type ReportChoices,
   type ReportForm,
   type ReportNumberFormat,
+  type ReportPreset,
   type ReportScope,
   type ReportType,
   saveReport,
+  writeReportPresets,
 } from "./reportExport";
 
 /** Texts of the dialog in the language of the app. */
@@ -191,6 +195,10 @@ function Choices({
     is: { html: string } | { error: Error };
   } | null>(null);
   const [shownHtml, setShownHtml] = useState<string | null>(null);
+  const [presets, setPresets] = useState(readReportPresets);
+  /** As typed, or as chosen from the list. */
+  const [presetName, setPresetName] = useState("");
+  const [presetFailed, setPresetFailed] = useState(false);
   const [result, setResult] = useState<{ path: string } | { error: Error } | null>(null);
   const choices = useMemo<ReportChoices>(
     () => ({
@@ -235,11 +243,21 @@ function Choices({
   const previewHtml = settled !== null && !("error" in settled) ? settled.html : shownHtml;
   const refreshing = settled === null && shownHtml !== null;
 
+  // A dialog that goes away, with its project, waits for no export any more.
+  const waiting = useRef<AbortController | null>(null);
+  useEffect(
+    () => () => {
+      waiting.current?.abort();
+    },
+    [],
+  );
   const save = async () => {
     onSavingChange(true);
     setResult(null);
+    const controller = new AbortController();
+    waiting.current = controller;
     try {
-      const path = await saveReport(text.title, choices);
+      const path = await saveReport(text.title, choices, controller.signal);
       if (path !== null) setResult({ path });
     } catch (error) {
       setResult({ error: error as Error });
@@ -247,6 +265,40 @@ function Choices({
       onSavingChange(false);
     }
   };
+
+  const applyPreset = ({ name, choices: saved }: ReportPreset) => {
+    const { scope, form, type, language, number_format, precision, decimal_sign, ...shown } = saved;
+    setPresetName(name);
+    // Without the blocks it asks for, the scope stays as it is.
+    if (Object.hasOwn(scopes, scope)) setScope(scope);
+    setForm(form);
+    setType(type);
+    setLanguage(language);
+    setNumberFormat(number_format);
+    setPrecision(precision);
+    setDecimalSign(decimal_sign);
+    setInclude(shown);
+  };
+  const keepPresets = (next: ReportPreset[], name: string) => {
+    const kept = writeReportPresets(next);
+    setPresetFailed(!kept);
+    if (!kept) return;
+    setPresets(next);
+    setPresetName(name);
+  };
+  const savePreset = () => {
+    const name = presetName.trim();
+    const saved: Partial<ReportChoices> = { ...choices };
+    delete saved.nodeIds;
+    const others = presets.filter((preset) => preset.name !== name);
+    keepPresets(
+      [...others, { name, choices: saved as ReportPreset["choices"] }].sort((a, b) =>
+        a.name.localeCompare(b.name),
+      ),
+      name,
+    );
+  };
+  const known = presets.some((preset) => preset.name === presetName.trim());
 
   const typeName = (value: ReportType) =>
     t(`report_export.type_${value}`, { defaultValue: TYPE_FALLBACK[value] });
@@ -388,6 +440,62 @@ function Choices({
               setType(next as ReportType);
             }}
           />
+          <div className="flex flex-col gap-2 border-t pt-3">
+            {presets.length > 0 && (
+              <Choice
+                label={t("report_export.preset", { defaultValue: "Saved preset" })}
+                value={known ? presetName.trim() : ""}
+                options={{
+                  "": t("report_export.preset_none", { defaultValue: "None chosen" }),
+                  ...Object.fromEntries(presets.map(({ name }) => [name, name])),
+                }}
+                onChange={(next) => {
+                  const chosen = presets.find((preset) => preset.name === next);
+                  if (chosen === undefined) setPresetName("");
+                  else applyPreset(chosen);
+                }}
+              />
+            )}
+            <label className="text-muted-foreground flex min-w-0 flex-col gap-1 text-xs">
+              {t("report_export.preset_name", { defaultValue: "Preset name" })}
+              <input
+                type="text"
+                maxLength={60}
+                value={presetName}
+                onChange={(event) => {
+                  setPresetName(event.target.value);
+                }}
+                className="bg-surface-2 text-foreground focus-visible:outline-focus h-8 w-full min-w-0 rounded-md border px-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2"
+              />
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <Button className="text-xs" disabled={presetName.trim() === ""} onClick={savePreset}>
+                {known
+                  ? t("report_export.preset_update", { defaultValue: "Update preset" })
+                  : t("report_export.preset_save", { defaultValue: "Save preset" })}
+              </Button>
+              {known && (
+                <Button
+                  className="text-xs"
+                  onClick={() => {
+                    keepPresets(
+                      presets.filter((preset) => preset.name !== presetName.trim()),
+                      "",
+                    );
+                  }}
+                >
+                  {t("report_export.preset_delete", { defaultValue: "Delete preset" })}
+                </Button>
+              )}
+            </div>
+            {presetFailed && (
+              <p role="alert" className="text-state-error text-xs">
+                {t("report_export.preset_failed", {
+                  defaultValue: "The preset could not be saved on this computer.",
+                })}
+              </p>
+            )}
+          </div>
         </div>
         <div className="flex h-[clamp(16rem,66vh,50rem)] min-w-0 flex-col rounded-md border">
           {!hasFinished ? (
@@ -438,7 +546,7 @@ function Choices({
             )}
           >
             {"error" in result
-              ? errorText(result.error, t)
+              ? exportErrorText(result.error, t)
               : t("predict.saved_model", { file: result.path })}
           </p>
         )}

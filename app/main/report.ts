@@ -7,7 +7,7 @@ import type { WebPreferences } from "electron";
 
 import { WEB_PREFERENCES } from "./security";
 
-/** A print that takes longer than this is given up. */
+/** Loading and printing one report together may take this long. */
 export const PRINT_TIMEOUT_MS = 60_000;
 
 export interface ReportFs {
@@ -47,6 +47,9 @@ export function createReportPrinter(options: {
   let pending: { dir: string; html: string } | null = null;
   /** How to give up each print under way. */
   const printing = new Set<(reason: unknown) => void>();
+  /** Counts the discards: a folder made after one belongs to nobody. */
+  let discards = 0;
+  const cancelled = () => new Error("report:print-pdf: cancelled");
 
   /** A folder that cannot be removed stays in the temp directory: not a failed export. */
   const remove = async ({ dir }: { dir: string }): Promise<void> => {
@@ -83,13 +86,19 @@ export function createReportPrinter(options: {
   };
 
   const discard = async (): Promise<void> => {
-    for (const giveUp of printing) giveUp(new Error("report:print-pdf: cancelled"));
+    discards += 1;
+    for (const giveUp of printing) giveUp(cancelled());
     await drop();
   };
 
   const tempPath = async (): Promise<string> => {
+    const before = discards;
     await drop();
     const dir = await fs.mkdtemp(join(options.tmp, "vibechem-report-"));
+    if (discards !== before) {
+      await remove({ dir }); // the app quit meanwhile: nothing would remove it later
+      throw cancelled();
+    }
     const html = join(dir, "report.html");
     pending = { dir, html };
     return html;
@@ -100,6 +109,7 @@ export function createReportPrinter(options: {
     if (report === null) throw new Error("report:print-pdf: no report was prepared");
     if (!(await fs.exists(report.html)))
       throw new Error("report:print-pdf: report HTML is missing");
+    if (pending !== report) throw cancelled(); // discarded meanwhile: open no window
     if (typeof pdfPath !== "string" || !isAbsolute(pdfPath)) {
       throw new Error("report:print-pdf: target must be an absolute path");
     }
@@ -125,22 +135,27 @@ export function createReportPrinter(options: {
           .loadFile(report.html)
           .then(() => window.printToPDF({ printBackground: true, pageSize: "A4" })),
       );
+      if (pdf.byteLength === 0) throw new Error("report:print-pdf: the printed PDF is empty");
       const temporary = `${pdfPath}.tmp`;
       try {
         await fs.writeFile(temporary, pdf);
         await fs.rename(temporary, pdfPath);
       } catch (error) {
-        await fs.rm(temporary, { recursive: false, force: true }); // never leave a half-written file
+        // Never leave a half-written file; the first error is the one to report.
+        await fs.rm(temporary, { recursive: false, force: true }).catch((left: unknown) => {
+          console.warn("[report] temporary PDF not removed", left);
+        });
         throw error;
       }
     } finally {
       try {
         window.close();
-      } finally {
-        // Only this report: a newer one may have been prepared while this one printed.
-        if (pending === report) pending = null;
-        await remove(report);
+      } catch (error) {
+        console.warn("[report] hidden window not closed", error); // it may be gone already on quit
       }
+      // Only this report: a newer one may have been prepared while this one printed.
+      if (pending === report) pending = null;
+      await remove(report);
     }
   };
 

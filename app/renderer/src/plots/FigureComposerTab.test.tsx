@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/plots/FigureComposerTab.test.tsx
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useProfiles } from "@/hints/profilesState";
 import i18n from "@/i18n";
+import { usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
+import { EMPTY, useRun } from "@/state/run";
 
 import { type FigurePanel, useFigureComposer } from "./figureComposer";
 import { FigureComposerModal } from "./FigureComposerModal";
@@ -75,6 +78,78 @@ describe("without a chart", () => {
     expect(hint).not.toContain("{{");
     expect(screen.queryByRole("slider")).toBeNull();
     expect(screen.queryByRole("button")).toBeNull();
+  });
+});
+
+describe("adding a block of the pipeline", () => {
+  const points = { type: "points", panel: 0, name: "", x: [1, 2], y: [3, 4], rows: [0, 1] };
+  const vectors = { type: "vectors", panel: 0, names: ["oil"], loadings: [[1, 0]] };
+  const biplot = { kind: "linear_projection", title: "Biplot", series: [points, vectors] };
+  const line = {
+    kind: "line",
+    title: "Line",
+    series: [{ type: "line", panel: 0, name: "", x: [1, 2], y: [1, 2] }],
+  };
+  const heatmap = {
+    kind: "heatmap",
+    series: [{ type: "heatmap", panel: 0, x: [1, 2], y: ["s"], z: [[1, 2]] }],
+  };
+
+  /** Choose the one finished block, whose stored figure is this. */
+  async function add(figure: object) {
+    usePipeline.setState({
+      meta: { pipeline_id: "ppl_1" } as never,
+      nodes: [
+        {
+          id: "nd_1",
+          type: "library",
+          position: { x: 0, y: 0 },
+          data: { blockId: "plot.combine" },
+        },
+      ],
+    });
+    useRun.setState({ ...EMPTY, nodes: { nd_1: { state: "done", warning: false, stored: true } } });
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+    client.setQueryData(["outputs", "prj_1", "ppl_1", "nd_1"], {
+      outputs: [{ port_id: "figure", port_type: "Figure", result_key: "rk_1" }],
+    });
+    client.setQueryData(["viewer-figure", "prj_1", "rk_1"], figure);
+    render(
+      <QueryClientProvider client={client}>
+        <FigureComposerTab />
+      </QueryClientProvider>,
+    );
+    await act(async () => {
+      fireEvent.change(screen.getByRole("combobox", { name: /Add panel from pipeline/ }), {
+        target: { value: "nd_1" },
+      });
+      await Promise.resolve();
+    });
+  }
+  afterEach(() => {
+    usePipeline.setState({ meta: null, nodes: [] });
+    useRun.setState({ ...EMPTY });
+  });
+
+  it("takes a biplot", async () => {
+    await add(biplot);
+    await screen.findByRole("button", { name: /^Save figure as/ });
+    expect(store().panels).toMatchObject([
+      { kind: "scatter", title: "Biplot", series: [{ x: [1, 2], y: [3, 4] }, { label: "oil" }] },
+    ]);
+  });
+
+  it("takes every chart of a combined figure once, in its order", async () => {
+    const series = [biplot, line].map((figure, panel) => ({ type: "figure", panel, figure }));
+    await add({ kind: "combined", series });
+    await screen.findByRole("button", { name: /^Save figure as/ });
+    expect(store().panels.map((item) => item.title)).toEqual(["Biplot", "Line"]);
+  });
+
+  it("says why nothing was added for a heat map", async () => {
+    await add(heatmap);
+    expect((await screen.findByRole("status")).textContent).toContain("only lines and points");
+    expect(store().panels).toEqual([]);
   });
 });
 

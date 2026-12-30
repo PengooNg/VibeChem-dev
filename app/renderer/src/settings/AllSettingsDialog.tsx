@@ -7,14 +7,22 @@ import * as Dialog from "@radix-ui/react-dialog";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
-import { type ReactNode, type Ref, useId, useRef } from "react";
+import { type ReactNode, type Ref, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
 
 import { getEngineConnection, request } from "@/api/client";
 import { errorText } from "@/api/errorText";
 import { ProfileSettingsSection, ShowHintsAgain } from "@/hints/ProfileSettingsSection";
+import {
+  patchActiveProfile,
+  type ProfileSettings,
+  useActiveProfileSettings,
+} from "@/hints/profilesState";
 import { formatGb } from "@/jobs/format";
 import { CoresControl } from "@/jobs/JobsPanel";
+import { JOURNAL_PRESETS } from "@/plots/figureComposer";
+import { REPORT_TYPES } from "@/plots/reportExport";
 import { useExecution } from "@/state/execution";
 import { useProject } from "@/state/project";
 import { Button } from "@/ui/Button";
@@ -22,9 +30,13 @@ import { Switch } from "@/ui/Switch";
 
 import {
   type AutoRunLimit,
+  canOpenLogsFolder,
   type EngineSettings,
+  openLogsFolder,
   PREF_OPTIONS,
   type Prefs,
+  resetAppSettings,
+  restoreAppSettings,
   setPref,
   useAllSettings,
   useAppPrefs,
@@ -41,6 +53,32 @@ const CACHE_CAPS = [1, 2, 5, 10, 20, 50].map((gib) => gib * GIB);
 const LIMITS: readonly AutoRunLimit[] = ["low", "medium", "high", "unlimited"];
 const CONTROL =
   "bg-surface text-foreground focus-visible:outline-focus rounded-md border px-2 tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
+const VALIDATION_SCHEMES = [
+  "kfold",
+  "venetian",
+  "contiguous",
+  "loo",
+  "repeated_kfold",
+  "group_kfold",
+  "monte_carlo",
+] as const;
+const SCHEME_FALLBACK: Record<(typeof VALIDATION_SCHEMES)[number], string> = {
+  kfold: "k-fold CV",
+  venetian: "Venetian blinds",
+  contiguous: "Contiguous blocks",
+  loo: "Leave-one-out",
+  repeated_kfold: "Repeated k-fold",
+  group_kfold: "Group k-fold",
+  monte_carlo: "Monte Carlo",
+};
+const FIGURE_FORMATS = ["tiff", "pdf", "eps", "svg", "png"] as const;
+const FIGURE_TEMPLATES = ["single", "one_and_half", "double"] as const;
+const AUTOSAVE_LABEL: Record<Prefs["autosave_interval_s"], string> = {
+  0: "After each change",
+  30: "Every 30 seconds",
+  60: "Every minute",
+  300: "Every 5 minutes",
+};
 
 export function AutoRunToggle() {
   const { t } = useTranslation();
@@ -369,6 +407,400 @@ function About() {
   );
 }
 
+/** The words of a settings text field: comma- or newline-separated, trimmed, case-insensitively unique. */
+function parseWords(text: string): string[] {
+  const words: string[] = [];
+  const seen = new Set<string>();
+  for (const part of text.split(/[,\n]/)) {
+    const word = part.trim();
+    const key = word.toLowerCase();
+    if (word === "" || seen.has(key)) continue;
+    seen.add(key);
+    words.push(word);
+  }
+  return words;
+}
+
+/** An optional whole number: empty removes the value, an invalid value goes back to the saved one. */
+function OptionalNumberInput({
+  label,
+  value,
+  min,
+  onChange,
+}: {
+  label: string;
+  value: number | undefined;
+  min: number;
+  onChange: (value: number | undefined) => void;
+}) {
+  return (
+    <label className="text-muted-foreground flex flex-wrap items-center justify-between gap-2">
+      {label}
+      <input
+        key={value ?? "unset"}
+        type="number"
+        min={min}
+        step={1}
+        defaultValue={value ?? ""}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") event.currentTarget.blur();
+        }}
+        onBlur={(event) => {
+          const input = event.currentTarget;
+          if (input.value.trim() === "") {
+            if (value !== undefined) onChange(undefined);
+            return;
+          }
+          const next = Number(input.value);
+          if (!Number.isSafeInteger(next) || next < min) {
+            input.value = value === undefined ? "" : String(value);
+            return;
+          }
+          if (next !== value) onChange(next);
+        }}
+        className={`${CONTROL} h-8 w-[13rem]`}
+      />
+    </label>
+  );
+}
+
+/** The active profile's import words for missing cells; stored in `importSetups.missingValueWords`. */
+function MissingValueWords({ settings }: { settings: ProfileSettings }) {
+  const { t } = useTranslation();
+  const importSetups = settings.importSetups ?? {
+    columnPresets: {},
+    missingValueWords: [],
+    decimal: null,
+  };
+  const words = importSetups.missingValueWords ?? [];
+  const saved = words.join("\n");
+  const commit = (input: HTMLInputElement) => {
+    const next = parseWords(input.value);
+    input.value = next.join(", ");
+    const same = next.length === words.length && next.every((word, index) => word === words[index]);
+    if (!same) patchActiveProfile({ importSetups: { ...importSetups, missingValueWords: next } });
+  };
+  return (
+    <>
+      <label className="text-muted-foreground flex flex-wrap items-center justify-between gap-2">
+        {t("settings.all.missing_value_words", { defaultValue: "Missing value words" })}
+        <input
+          key={saved}
+          type="text"
+          defaultValue={words.join(", ")}
+          onBlur={(event) => {
+            commit(event.currentTarget);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.currentTarget.blur();
+          }}
+          className={`${CONTROL} h-8 w-[13rem] text-left`}
+        />
+      </label>
+      <p className="text-muted-foreground text-xs">
+        {t("settings.all.missing_value_words_help", {
+          defaultValue:
+            "Words that mean an empty cell when reading data files, separated by commas.",
+        })}
+      </p>
+    </>
+  );
+}
+
+/** The defaults of the active profile: import rules, validation, figures and reports. */
+function ProfileDefaultsForm({ settings }: { settings: ProfileSettings }) {
+  const { t } = useTranslation();
+  const validation = settings.validation ?? {};
+  const figureStyle = settings.figureStyle ?? {};
+  const reports = settings.reports ?? { choices: {}, templates: [] };
+  const savedReportType = reports.choices["type"];
+  const reportTypeValue = typeof savedReportType === "string" ? savedReportType : "";
+  const defaultText = t("settings.all.app_default", { defaultValue: "App default" });
+  const desktopOnly = t("settings.all.only_desktop", {
+    defaultValue: "Only available in the desktop app.",
+  });
+  const updateValidation = (patch: ProfileSettings["validation"]) => {
+    const scheme = "scheme" in patch ? patch.scheme : validation.scheme;
+    const folds = "folds" in patch ? patch.folds : validation.folds;
+    const seed = "seed" in patch ? patch.seed : validation.seed;
+    patchActiveProfile({
+      validation: {
+        ...(scheme === undefined ? {} : { scheme }),
+        ...(folds === undefined ? {} : { folds }),
+        ...(seed === undefined ? {} : { seed }),
+      },
+    });
+  };
+  const updateFigure = (patch: ProfileSettings["figureStyle"]) => {
+    const journalSize = "journalSize" in patch ? patch.journalSize : figureStyle.journalSize;
+    const font = "font" in patch ? patch.font : figureStyle.font;
+    const palette = "palette" in patch ? patch.palette : figureStyle.palette;
+    const dpi = "dpi" in patch ? patch.dpi : figureStyle.dpi;
+    const fileType = "fileType" in patch ? patch.fileType : figureStyle.fileType;
+    patchActiveProfile({
+      figureStyle: {
+        ...(journalSize === undefined ? {} : { journalSize }),
+        ...(font === undefined ? {} : { font }),
+        ...(palette === undefined ? {} : { palette }),
+        ...(dpi === undefined ? {} : { dpi }),
+        ...(fileType === undefined ? {} : { fileType }),
+      },
+    });
+  };
+  const updateReportType = (type: string) => {
+    const choices = { ...reports.choices };
+    if (type === "") delete choices["type"];
+    else choices["type"] = type;
+    patchActiveProfile({ reports: { ...reports, choices } });
+  };
+  const pickDefaultFolder = async () => {
+    try {
+      const picked = await window.vibechem?.pickFolder(
+        t("settings.all.default_folder_pick", { defaultValue: "Choose default folder" }),
+      );
+      if (picked != null) patchActiveProfile({ defaultFolder: picked });
+    } catch (error) {
+      console.error("[settings] default folder not chosen", error);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-2 border-t pt-3">
+      <h4 className="text-[13px] font-semibold">
+        {t("settings.all.profile_defaults", { defaultValue: "Profile defaults" })}
+      </h4>
+      <div className="text-muted-foreground flex flex-wrap items-center justify-between gap-2">
+        <span>{t("settings.all.default_folder", { defaultValue: "Default folder" })}</span>
+        <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+          <span className="max-w-48 truncate" title={settings.defaultFolder ?? undefined}>
+            {settings.defaultFolder ?? t("settings.all.not_set", { defaultValue: "Not set" })}
+          </span>
+          <Button
+            aria-label={t("settings.all.default_folder_choose", {
+              defaultValue: "Choose default folder",
+            })}
+            disabled={window.vibechem?.pickFolder === undefined}
+            title={window.vibechem?.pickFolder === undefined ? desktopOnly : undefined}
+            onClick={() => {
+              void pickDefaultFolder();
+            }}
+          >
+            {t("settings.all.choose", { defaultValue: "Choose…" })}
+          </Button>
+          {settings.defaultFolder !== null && (
+            <Button
+              aria-label={t("settings.all.default_folder_clear", {
+                defaultValue: "Clear default folder",
+              })}
+              onClick={() => {
+                patchActiveProfile({ defaultFolder: null });
+              }}
+            >
+              {t("settings.all.clear", { defaultValue: "Clear" })}
+            </Button>
+          )}
+        </div>
+      </div>
+      <MissingValueWords settings={settings} />
+      <Select<string>
+        label={t("settings.all.validation_scheme", { defaultValue: "Default validation" })}
+        value={validation.scheme ?? ""}
+        options={["", ...VALIDATION_SCHEMES]}
+        text={(value) =>
+          value === ""
+            ? defaultText
+            : t(`panel.validation.kind.${value}`, {
+                defaultValue: SCHEME_FALLBACK[value as keyof typeof SCHEME_FALLBACK] ?? value,
+              })
+        }
+        onChange={(value) => {
+          const next = { ...validation };
+          if (value === "") delete next.scheme;
+          else next.scheme = value;
+          patchActiveProfile({ validation: next });
+        }}
+      />
+      <OptionalNumberInput
+        label={t("settings.all.validation_folds", { defaultValue: "Default folds" })}
+        value={validation.folds}
+        min={2}
+        onChange={(folds) => {
+          updateValidation({ folds });
+        }}
+      />
+      <OptionalNumberInput
+        label={t("settings.all.validation_seed", { defaultValue: "Default seed" })}
+        value={validation.seed}
+        min={0}
+        onChange={(seed) => {
+          updateValidation({ seed });
+        }}
+      />
+      <Select<string>
+        label={t("settings.all.figure_journal", { defaultValue: "Default figure size" })}
+        value={figureStyle.journalSize ?? ""}
+        options={["", ...FIGURE_TEMPLATES, ...Object.keys(JOURNAL_PRESETS)]}
+        text={(value) => {
+          if (value === "") return defaultText;
+          if (value === "single") {
+            return t("plots.figure.size.one", { defaultValue: "Single column" });
+          }
+          if (value === "one_and_half") {
+            return t("plots.figure.size.middle", { defaultValue: "1.5 columns" });
+          }
+          if (value === "double")
+            return t("plots.figure.size.two", { defaultValue: "Two columns" });
+          return JOURNAL_PRESETS[value]?.label ?? value;
+        }}
+        onChange={(value) => {
+          updateFigure({ journalSize: value === "" ? undefined : value });
+        }}
+      />
+      <OptionalNumberInput
+        label={t("settings.all.figure_dpi", {
+          defaultValue: "Default figure resolution (DPI)",
+        })}
+        value={figureStyle.dpi}
+        min={1}
+        onChange={(dpi) => {
+          updateFigure({ dpi });
+        }}
+      />
+      <Select<string>
+        label={t("settings.all.figure_file_type", { defaultValue: "Default figure file type" })}
+        value={figureStyle.fileType ?? ""}
+        options={["", ...FIGURE_FORMATS]}
+        text={(value) => (value === "" ? defaultText : value.toUpperCase())}
+        onChange={(value) => {
+          updateFigure({ fileType: value === "" ? undefined : value });
+        }}
+      />
+      <Select<string>
+        label={t("settings.all.report_type", { defaultValue: "Default report file type" })}
+        value={reportTypeValue}
+        options={["", ...REPORT_TYPES]}
+        text={(value) =>
+          value === ""
+            ? defaultText
+            : t(`report_export.type_${value}`, { defaultValue: value.toUpperCase() })
+        }
+        onChange={updateReportType}
+      />
+    </div>
+  );
+}
+
+function ProfileDefaults() {
+  const { t } = useTranslation();
+  const settings = useActiveProfileSettings();
+  if (settings === null) {
+    return (
+      <p className="text-muted-foreground">
+        {t("settings.all.profile_defaults_hint", {
+          defaultValue: "Switch to or create a profile to set its defaults.",
+        })}
+      </p>
+    );
+  }
+  return <ProfileDefaultsForm settings={settings} />;
+}
+
+/** Opens the engine log folder through the desktop bridge; says why when that is absent. */
+function OpenLogsButton() {
+  const { t } = useTranslation();
+  const available = canOpenLogsFolder();
+  const reason = t("settings.all.open_logs_unavailable", {
+    defaultValue: "Logs are not available in this build.",
+  });
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button
+        disabled={!available}
+        title={available ? undefined : reason}
+        onClick={() => {
+          void openLogsFolder().then(
+            (opened) => {
+              if (!opened) toast.error(reason);
+            },
+            (error: unknown) => {
+              console.error("[settings] logs folder not opened", error);
+              toast.error(
+                t("settings.all.open_logs_failed", {
+                  defaultValue: "Could not open the logs folder.",
+                }),
+              );
+            },
+          );
+        }}
+      >
+        {t("settings.all.open_logs", { defaultValue: "Open logs" })}
+      </Button>
+      {!available && <span className="text-muted-foreground text-xs">{reason}</span>}
+    </div>
+  );
+}
+
+/** Resets the app-owned settings after a confirmation, with an Undo that puts them all back. */
+function ResetSettings() {
+  const { t } = useTranslation();
+  const [confirming, setConfirming] = useState(false);
+  if (!confirming) {
+    return (
+      <Button
+        className="self-start"
+        onClick={() => {
+          setConfirming(true);
+        }}
+      >
+        {t("settings.all.reset", { defaultValue: "Reset settings…" })}
+      </Button>
+    );
+  }
+  return (
+    <div
+      role="group"
+      aria-label={t("settings.all.reset", { defaultValue: "Reset settings…" })}
+      className="flex flex-col gap-2 rounded-md border p-2"
+    >
+      <p className="text-muted-foreground">
+        {t("settings.all.reset_confirm", {
+          defaultValue:
+            "Reset appearance, numbers, language, theme, hints and autosave to their defaults?",
+        })}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          className="text-state-error"
+          onClick={() => {
+            const before = resetAppSettings();
+            setConfirming(false);
+            toast.success(
+              t("settings.all.reset_done", { defaultValue: "Settings reset to defaults." }),
+              {
+                action: {
+                  label: t("settings.all.reset_undo", { defaultValue: "Undo" }),
+                  onClick: () => {
+                    restoreAppSettings(before);
+                  },
+                },
+              },
+            );
+          }}
+        >
+          {t("settings.all.reset_button", { defaultValue: "Reset" })}
+        </Button>
+        <Button
+          onClick={() => {
+            setConfirming(false);
+          }}
+        >
+          {t("settings.all.cancel", { defaultValue: "Cancel" })}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 /** What the numbers of a result look like with these settings. */
 const SAMPLE = 12.3456789;
 
@@ -430,11 +862,27 @@ function Sections({ profileRef }: { profileRef: Ref<HTMLElement> }) {
       </Section>
       <Section title={t("settings.all.computing")}>
         <Computing />
+        <Row>
+          <Select<Prefs["autosave_interval_s"]>
+            label={t("settings.all.autosave_interval", { defaultValue: "Autosave" })}
+            value={prefs.autosave_interval_s}
+            options={PREF_OPTIONS.autosave_interval_s}
+            text={(value) =>
+              t(`settings.all.autosave_${String(value)}`, {
+                defaultValue: AUTOSAVE_LABEL[value],
+              })
+            }
+            onChange={(value) => {
+              setPref("autosave_interval_s", value);
+            }}
+          />
+        </Row>
       </Section>
       <Section ref={profileRef} title={t("settings.all.profile")}>
         <Row>
           <ProfileSettingsSection />
         </Row>
+        <ProfileDefaults />
       </Section>
       <Section title={t("settings.all.updates")}>
         <Row>
@@ -444,6 +892,8 @@ function Sections({ profileRef }: { profileRef: Ref<HTMLElement> }) {
       </Section>
       <Section title={t("settings.all.advanced", { defaultValue: "Advanced" })}>
         <About />
+        <OpenLogsButton />
+        <ResetSettings />
       </Section>
     </>
   );
