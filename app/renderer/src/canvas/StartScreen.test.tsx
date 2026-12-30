@@ -11,6 +11,7 @@ import { EngineRequestError, type ExampleDatasetInfo } from "@/api/client";
 import { notifyDatasetsChanged } from "@/data/importData";
 import { BLOCK_DRAG_TYPE } from "@/library/dragType";
 import { usePipeline } from "@/state/pipeline";
+import { useRecents } from "@/state/recents";
 
 import { StartScreen, type StartScreenProps } from "./StartScreen";
 
@@ -137,7 +138,10 @@ describe("StartScreen without a project", () => {
     fireEvent.click(screen.getByRole("button", { name: "New project" }));
     fireEvent.click(screen.getByRole("button", { name: "Open project" }));
     expect(dispatch.mock.calls).toEqual([["file.new_project"], ["file.open_project"]]);
-    fireEvent.click(screen.getByRole("button", { name: "Import data" }));
+    const importButton = screen.getByRole("button", { name: "Import data" });
+    expect(importButton.classList).toContain("bg-(--block-data)");
+    expect(importButton.classList).not.toContain("bg-primary");
+    fireEvent.click(importButton);
     expect(onImport).toHaveBeenCalledOnce();
     for (const button of examples()) fireEvent.click(button);
     expect(onExampleData.mock.calls).toEqual([
@@ -166,9 +170,29 @@ describe("StartScreen without a project", () => {
     expect(cards).toHaveLength(EXAMPLE_DATASETS.length);
     for (const [i, { title, nSamples, nVariables, synthetic }] of EXAMPLE_DATASETS.entries()) {
       expect(cards[i]?.startsWith(title)).toBe(true);
-      expect(cards[i]).toContain(`${String(nSamples)} × ${String(nVariables)}`);
+      expect(cards[i]).toContain(
+        `${String(nSamples)} spectra with ${String(nVariables)} variables`,
+      );
       expect(cards[i]?.includes("Illustrative")).toBe(synthetic);
     }
+  });
+});
+
+describe("recent projects", () => {
+  afterEach(() => {
+    useRecents.setState({ projects: [] });
+  });
+
+  it("are listed by name and folder while no project is open", () => {
+    useRecents.setState({ projects: ["C:/lab/Honey NIR", "C:/lab/Oil"] });
+    show({ projectId: undefined });
+    const list = screen.getByRole("list", { name: "Recent projects" });
+    const rows = within(list).getAllByRole("button");
+    expect(rows.map((row) => row.textContent)).toEqual(["Honey NIRC:/lab", "OilC:/lab"]);
+    expect(rows[0]?.title).toBe("C:/lab/Honey NIR");
+    cleanup();
+    show();
+    expect(screen.queryByRole("list", { name: "Recent projects" })).toBeNull();
   });
 });
 

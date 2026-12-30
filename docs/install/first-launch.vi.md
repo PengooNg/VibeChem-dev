@@ -1,6 +1,6 @@
 # Cài VibeChem và mở lần đầu
 
-[English](first-launch.en.md) · [日本語](first-launch.ja.md) · Tiếng Việt
+[English](first-launch.en.md) · [日本語](first-launch.ja.md) · Tiếng Việt · [简体中文](first-launch.zh.md)
 
 Bộ cài của VibeChem chưa được ký bằng chứng chỉ nhà phát triển trả phí, nên Windows và macOS sẽ cảnh báo ở lần mở đầu tiên. Các bước dưới đây giúp bạn vượt qua cảnh báo đó. Chỉ làm vậy với tệp bạn tải từ [trang phát hành của VibeChem](https://github.com/PengooNg/VibeChem/releases).
 
@@ -58,10 +58,12 @@ Nếu thông báo lỗi nhắc đến `libfuse.so.2`, hãy cài bằng `sudo apt
 
 ## Vậy là xong
 
-Cửa sổ đầu tiên trông như dưới đây. Để bắt đầu, bấm **Dự án mới** (biểu tượng trang giấy ở góc trên bên trái) và chọn một thư mục trống.
+Lần mở đầu tiên, VibeChem hiện màn hình bắt đầu: thẻ **Chào mừng đến với VibeChem** ở giữa với **Nhập dữ liệu**, **Mở dự án**, **Dự án mới**, các dự án gần đây và bộ dữ liệu mẫu. Menu **Khối** nằm bên trái; thanh trên cùng có các menu (**Tệp**, **Chỉnh sửa**, **Xem**, **Khối**, **Chạy**, **Cửa sổ**, **Trợ giúp** trên Windows và Linux) cùng các nút **Nhập dữ liệu**, **Mở**, **Lưu & Xuất**, **Tự động chạy**, **Chạy**, **CPU/RAM** và **Cài đặt**.
 
-![Cửa sổ đầu tiên của VibeChem: danh sách khối bên trái, vùng vẽ trống, dòng "Chưa mở dự án" phía trên](img/first-window.vi.png)
+Để bắt đầu, bấm **Dự án mới** (hoặc chọn **Tệp → Dự án mới**) và chọn một thư mục trống.
 
-Tiếp theo, bấm **Nhập dữ liệu** trên thanh trên cùng và chọn tệp phổ của bạn; VibeChem hiện bản xem trước và gợi ý vai trò cho từng cột. Trên vùng vẽ trống, **Bắt đầu từ mẫu** tạo sẵn một quy trình (ví dụ NIR PLS với kiểm định chéo lồng nhau) quanh dữ liệu của bạn.
+![Màn hình bắt đầu của VibeChem: menu khối bên trái, thẻ chào mừng trên vùng vẽ, dòng "Chưa mở dự án" trên thanh tiêu đề](img/first-window.vi.png)
 
-Bạn có thể đổi ngôn ngữ ở biểu tượng bánh răng góc trên bên phải.
+Vùng vẽ sau đó hiện các thẻ **Bắt đầu từ pipeline mẫu** (ví dụ **Hiệu chuẩn NIR: PLS với kiểm định chéo lồng nhau**). Bấm **Nhập dữ liệu** trên thanh trên cùng (hoặc **Tệp → Nhập dữ liệu**) và chọn các tệp phổ, hoặc kéo thả chúng vào cửa sổ. Cửa sổ Nhập dữ liệu xem trước từng tệp và gợi ý **kiểu dữ liệu** (**Dạng số**, **Thứ bậc**, **Phân loại**, **Văn bản**, **Ngày / Giờ**) cùng **vai trò** (**Đặc trưng**, **Mục tiêu**, **Yếu tố**, **Mã mẫu**, **Mẫu lặp**, **Thông tin mẫu**, **Bỏ qua**) cho mọi cột; bạn có thể sửa, rồi bấm **Nhập**. Dữ liệu đi vào khối **Bộ dữ liệu** trên vùng vẽ, sẵn sàng nối với các khối tiền xử lý, chia dữ liệu, kiểm định và mô hình trong menu Khối.
+
+Mở biểu tượng bánh răng (**Cài đặt**) ở góc trên bên phải để chuyển **Giao diện** giữa ngày và đêm (công tắc **Giao diện ban đêm**, hoặc **Xem → Chuyển giữa ngày và đêm**) và đổi **Ngôn ngữ** (English, 日本語, Tiếng Việt, 简体中文). Lựa chọn của bạn được lưu trên máy tính này.

@@ -55,8 +55,11 @@ test("changing one parameter re-runs only that block and what follows it", async
 
     const state = (id: string, value: string) =>
       nodeOnCanvas(window, id).locator(`[data-state="${value}"]`);
-    const points = blockPanel(window).locator('[data-param-id="window"] input[type="text"]');
-    await inspect(window, nodeOnCanvas(window, "nd_sg").getByText("Savitzky–Golay"), points);
+    const windowParam = blockPanel(window).locator('[data-param-id="window"]');
+    const readout = windowParam.locator('button[title="Click to type a value"]');
+    await inspect(window, nodeOnCanvas(window, "nd_sg").getByText("Savitzky–Golay"), readout);
+    await readout.click();
+    const points = windowParam.locator('input[type="text"]');
     await points.fill("15");
     await points.press("Enter");
     await expect(state("nd_sg", "stale")).toBeVisible();

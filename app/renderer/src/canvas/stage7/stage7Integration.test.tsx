@@ -21,6 +21,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import type { BlockSummary } from "@/library/useBlocks";
 import { BlockLibrary } from "@/library/BlockLibrary";
+import { BLOCK_DRAG_TYPE } from "@/library/dragType";
 import { BlockPanel } from "@/panel/BlockPanel";
 import { usePanel } from "@/panel/panelState";
 import { useExecution } from "@/state/execution";
@@ -376,7 +377,7 @@ describe("pills on the canvas", () => {
     withValidation();
     await showCanvas();
     const val = within(drawn("nd_3"));
-    fireEvent.click(val.getByLabelText("Add inner folds to 5-fold"));
+    fireEvent.click(val.getByLabelText("Add inner: 5-fold"));
     expect(find("nd_3")?.data.tests).toEqual([
       {
         id: "t1",
@@ -1085,13 +1086,15 @@ describe("the panel of Validation", () => {
       target: { value: "loo" },
     });
     expect(find("nd_5")?.data.tests).toEqual([{ id: "t1", type: "loo", params: {} }]);
-    fireEvent.click(screen.getByRole("button", { name: "Add 5 folds inside" }));
+    const [addInner] = screen.getAllByRole("button", { name: "Add inner" });
+    if (addInner === undefined) throw new Error("expected Add inner button");
+    fireEvent.click(addInner);
     expect(find("nd_5")?.data.tests?.[0]?.["inner"]).toEqual({
       id: "t2",
       type: "kfold",
       params: { k: 5 },
     });
-    expect(screen.queryByRole("button", { name: "Add 5 folds inside" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add inner" })).toBeNull();
   });
 
   it("adds, moves, nests and removes tests, each as one step of Undo", async () => {
@@ -1105,7 +1108,7 @@ describe("the panel of Validation", () => {
       );
     const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
     const add = async (name: string) => {
-      fireEvent.pointerDown(button("Add test"), { button: 0 });
+      fireEvent.pointerDown(button("Add outer"), { button: 0 });
       fireEvent.click(await screen.findByRole("menuitem", { name }));
     };
     expect(button("Remove").disabled).toBe(true); // the only test
@@ -1116,13 +1119,21 @@ describe("the panel of Validation", () => {
     expect(button("Move down").disabled).toBe(true);
     fireEvent.click(button("Move up"));
     expect(types()).toEqual(["test_set>kfold", "kfold"]);
-    fireEvent.click(button("Remove inner folds"));
+    fireEvent.click(button("Remove inner"));
     expect(types()).toEqual(["test_set", "kfold"]);
-    expect(screen.getByText("Test set cannot choose — add folds inside.")).toBeDefined();
-    fireEvent.click(button("Add inner folds"));
+    expect(screen.getByText("Test set cannot tune — add inner folds.")).toBeDefined();
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "Change the tests" })).getByRole("button", {
+        name: "Add inner",
+      }),
+    );
     expect(types()).toEqual(["test_set>kfold", "kfold"]);
     await add("Permutation");
-    expect(screen.queryByRole("button", { name: "Add inner folds" })).toBeNull();
+    expect(
+      within(screen.getByRole("group", { name: "Change the tests" })).queryByRole("button", {
+        name: "Add inner",
+      }),
+    ).toBeNull();
     fireEvent.click(button("Remove"));
     expect(types()).toEqual(["test_set>kfold", "kfold"]);
     expect(undoSteps()).toBe(6);
@@ -1137,7 +1148,7 @@ describe("the panel of Validation", () => {
       ]);
     });
     await showPanel();
-    expect(screen.getByTestId("fold-plan").textContent).toMatch(/^4 folds will run\. 25 % of/);
+    expect(screen.getByTestId("fold-plan").textContent).toMatch(/^4 folds will run\. 25% held out/);
   });
 
   it("shows the test set beside the folds, from the samples the model gets", async () => {
@@ -1196,11 +1207,11 @@ describe("the panel of Validation", () => {
     usePipeline.setState({ execGroups: [] });
     checked({ limits: { nd_5: LIMITS } }); // 5 folds and the final fit
     await showPanel();
-    expect(screen.queryByText(/Press Run to start it/)).toBeNull();
+    expect(screen.queryByText(/click Run to start/)).toBeNull();
     act(() => {
       checked({ limits: { nd_5: { ...LIMITS, fits: 5000, wait_reason: "fits" } } });
     });
-    expect(screen.getByText(/Press Run to start it/)).toBeDefined();
+    expect(screen.getByText(/click Run to start/)).toBeDefined();
   });
 
   it("lists the winner with the folds that agree, and uses it", async () => {
@@ -1228,5 +1239,141 @@ describe("the panel of Validation", () => {
     fireEvent.click(screen.getByRole("button", { name: "Use this: MSC" }));
     expect(state().execGroups).toEqual([]);
     expect(find("nd_2")).toBeUndefined();
+  });
+});
+
+describe("finishing the canvas", () => {
+  const SNV = (id: string, x: number, y = 0, data = {}) => node(id, "preprocess.snv", x, y, data);
+  const nested = (folded = false): ExecGroup[] => [
+    best(["nd_2", "grp_2"]),
+    { group_id: "grp_2", kind: "one_of", members: ["nd_3", "nd_4"], folded },
+  ];
+  const three = [SNV("nd_2", 0), SNV("nd_3", 200), SNV("nd_4", 200, 100)];
+  const z = (id: string) => Number(drawn(id).style.zIndex);
+  const frame = (id: string) =>
+    drawn(id).querySelector<HTMLElement>("[data-testid=exec-group]") as HTMLElement;
+
+  /** A library entry over, or let go on, the canvas at `at`, window px. */
+  function entry(type: "dragOver" | "drop", id: string, at: { x: number; y: number }) {
+    const pane = document.querySelector(".react-flow") as HTMLElement;
+    const dataTransfer = { getData: () => id, types: [BLOCK_DRAG_TYPE] };
+    const event = createEvent[type](pane, { dataTransfer });
+    Object.defineProperties(event, { clientX: { value: at.x }, clientY: { value: at.y } });
+    fireEvent(pane, event);
+  }
+  /** A point of the canvas in window px. */
+  const onScreen = (x: number, y: number) => {
+    const view = document.querySelector<HTMLElement>(".react-flow__viewport")?.style.transform;
+    const [, tx = 0, ty = 0, zoom = 1] = (
+      /translate\((-?[\d.]+)px,\s*(-?[\d.]+)px\) scale\(([\d.]+)\)/.exec(view ?? "") ?? []
+    ).map(Number);
+    return { x: x * zoom + tx, y: y * zoom + ty };
+  };
+  const inside = (id: string) => {
+    const [x = 0, y = 0] = at(id) ?? [];
+    return onScreen(x + 4, y + 4);
+  };
+
+  it("draws a group inside another one over it, and both behind the blocks", async () => {
+    draw(three, [], nested());
+    await showCanvas();
+    expect(z("grp_1")).toBeLessThan(z("grp_2"));
+    expect(z("grp_2")).toBeLessThan(0);
+  });
+
+  it("puts a group kind from the library into the group it is let go on", async () => {
+    draw([SNV("nd_2", 0), SNV("nd_3", 200)], [], [best(["nd_2", "nd_3"])]);
+    await showCanvas();
+    const corner = at("grp_1");
+    entry("drop", "group:one_of", inside("grp_1"));
+    const [outer, inner] = state().execGroups;
+    expect(inner?.kind).toBe("one_of");
+    expect(outer?.members).toContain(inner?.group_id);
+    expect(undoSteps()).toBe(1);
+    await waitFor(() => {
+      expect(frame(inner?.group_id ?? "")).toBeDefined();
+    });
+    expect(at("grp_1")).toEqual(corner); // the frame it went into has not moved
+  });
+
+  it("refuses a third level from the library, and says so", async () => {
+    draw(three, [], nested());
+    await showCanvas();
+    entry("drop", "group:best_of", inside("grp_2"));
+    expect(state().execGroups).toHaveLength(2);
+    expect(screen.getByText(/but not three deep/)).toBeDefined();
+  });
+
+  it("says why blocks of nested groups stay out of a new group", async () => {
+    draw([...three, SNV("nd_5", 600), SNV("nd_6", 800)], [], nested());
+    await showCanvas();
+    act(() => {
+      usePipeline.setState((s) => ({ nodes: s.nodes.map((n) => ({ ...n, selected: true })) }));
+    });
+    const bar = await screen.findByRole("toolbar", { name: /selected/i });
+    fireEvent.keyDown(within(bar).getByRole("button", { name: "Groups" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Best of" }));
+    expect(state().execGroups.at(-1)?.members).toEqual(["nd_5", "nd_6"]);
+    expect(screen.getByText(/but not three deep/)).toBeDefined();
+  });
+
+  it("makes room for the open pills of a folded group inside a group", async () => {
+    draw([...three, SNV("nd_6", 0, 90)], [], nested(true));
+    await showCanvas();
+    const before = at("nd_6");
+    act(() => {
+      usePills.setState({ views: { grp_2: "open" } });
+    });
+    await waitFor(() => {
+      expect(at("nd_6")?.[1]).toBeGreaterThan(before?.[1] ?? 0);
+    });
+  });
+
+  it("moves the members of a folded group by their pills, as one step of Undo", async () => {
+    draw(three, [], [best(["nd_2", "nd_3", "nd_4"], { folded: true })]);
+    usePills.setState({ views: { grp_1: "open" } });
+    await showCanvas();
+    const first = drawn("grp_1").querySelector<HTMLElement>('[data-pill="nd_2"]') as HTMLElement;
+    fireEvent.keyDown(first, { key: "ArrowDown", altKey: true });
+    expect(state().execGroups[0]?.members).toEqual(["nd_3", "nd_2", "nd_4"]);
+    expect(undoSteps()).toBe(1);
+  });
+
+  it("points out the group of the pill under the pointer, and those in and round it", async () => {
+    const other: ExecGroup = { group_id: "grp_9", kind: "best_of", members: ["nd_5", "nd_6"] };
+    const tried = { tryParams: { ddof: [0, 1] } };
+    draw(
+      [SNV("nd_2", 0), SNV("nd_3", 200, 0, tried), SNV("nd_4", 200, 100)].concat(
+        SNV("nd_5", 600, 400),
+        SNV("nd_6", 800, 400),
+      ),
+      [],
+      [...nested(), other],
+    );
+    await showCanvas();
+    const pill = drawn("nd_3").querySelector('[data-pill="ddof"]')?.closest("li") as HTMLElement;
+    fireEvent.pointerEnter(pill);
+    expect(frame("grp_2").dataset["highlighted"]).toBe("true");
+    expect(frame("grp_1").dataset["dimmed"]).toBe("false");
+    expect(frame("grp_9").dataset["dimmed"]).toBe("true");
+    fireEvent.pointerLeave(pill);
+    expect(frame("grp_9").dataset["dimmed"]).toBe("false");
+  });
+
+  it("points out a folded group by its own pills", async () => {
+    draw(
+      [...three, SNV("nd_5", 600, 400), SNV("nd_6", 800, 400)],
+      [],
+      [
+        best(["nd_2", "nd_3"], { folded: true }),
+        { group_id: "grp_9", kind: "best_of", members: ["nd_5", "nd_6"] },
+      ],
+    );
+    usePills.setState({ views: { grp_1: "open" } });
+    await showCanvas();
+    const pill = drawn("grp_1").querySelector('[data-pill="nd_2"]')?.closest("li") as HTMLElement;
+    fireEvent.pointerEnter(pill);
+    expect(frame("grp_1").dataset["highlighted"]).toBe("true");
+    expect(frame("grp_9").dataset["dimmed"]).toBe("true");
   });
 });

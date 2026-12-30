@@ -24,6 +24,12 @@ export function ResourceMeter() {
   useOutsidePointerDown(open, [trigger, content], () => {
     setOpen(false);
   });
+  const isTriggerOrPage = (target: EventTarget | null): boolean =>
+    !(target instanceof Node) ||
+    target === document.body ||
+    target === document.documentElement ||
+    target === document ||
+    trigger.current?.contains(target) === true;
 
   const cpu = usage === null ? null : clampPercent(usage.cpu_percent);
   const ram = usage === null ? null : ramPercent(usage.ram_used_bytes, usage.ram_total_bytes);
@@ -62,8 +68,8 @@ export function ResourceMeter() {
             title={
               warn ? `${t("meter.group_label")}: ${t("meter.high_suffix")}` : t("meter.group_label")
             }
-            className={`hover:bg-surface-2 focus-visible:outline-focus h-8 cursor-pointer space-x-2 rounded-md border px-2 text-xs whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 ${
-              warn ? "border-state-warning" : "border-transparent"
+            className={`brutal-quiet hover:bg-hover focus-visible:outline-focus h-8 cursor-pointer space-x-2 rounded-md px-2 text-xs whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 ${
+              warn ? "border-state-warning" : ""
             }`}
           >
             {parts.map(({ id, label, percent, high }, i) => (
@@ -87,6 +93,18 @@ export function ResourceMeter() {
           <Popover.Content
             ref={content}
             aria-labelledby={titleId}
+            onInteractOutside={(event) => {
+              // A click on the trigger toggles the panel; on macOS a mouse click can leave focus on
+              // the trigger or the page body. That is not a dismissal, or the click opens and closes
+              // (or closes and reopens) in one gesture.
+              const target = event.target;
+              const original = event.detail.originalEvent;
+              const onTrigger =
+                target instanceof Node && trigger.current?.contains(target) === true;
+              if (isTriggerOrPage(target) && (original.type !== "pointerdown" || onTrigger)) {
+                event.preventDefault();
+              }
+            }}
             onOpenAutoFocus={(event) => {
               event.preventDefault(); // it is opened to read: no control in it is chosen yet
               (event.currentTarget as HTMLElement).focus();
@@ -96,7 +114,7 @@ export function ResourceMeter() {
             align="end"
             sideOffset={6}
             collisionPadding={8}
-            className="bg-surface text-foreground shadow-float z-(--z-popover) max-h-(--radix-popover-content-available-height) w-[min(24rem,calc(100vw-1rem))] overflow-y-auto rounded-lg border p-1 outline-none"
+            className="popover-pop bg-surface text-foreground shadow-float z-(--z-popover) max-h-(--radix-popover-content-available-height) w-[min(24rem,calc(100vw-1rem))] overflow-y-auto rounded-lg border p-1 outline-none"
           >
             <div className="flex flex-col gap-2 p-2 text-xs">
               <h3 id={titleId} className="font-semibold">

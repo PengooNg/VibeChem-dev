@@ -289,4 +289,21 @@ describe("importRefusalText", () => {
     expect(say("body", "something new")).toMatch(/^The files cannot be read with these settings/);
     expect(say("cores", "x")).toBeNull();
   });
+
+  it("explains a role refusal by its detail before the general sentence", () => {
+    const say = (detail: string) => importRefusalText("roles", detail, i18next.getFixedT("en"));
+    expect(say("sample_ids must be unique")).toBe(
+      "Some sample IDs appear more than once. Fix the duplicate IDs or choose a different Sample ID column.",
+    );
+    expect(say("axis values must be strictly monotonic")).toBe(
+      "Variable axis values must strictly increase or decrease without duplicates. Check the column order or headers.",
+    );
+    expect(say("A column has more than one role")).toBe(
+      "A column has been assigned more than one role. Give each column a single role.",
+    );
+    expect(say("could not convert string to float: 'Peak1'")).toBe(
+      "Variable column headers could not be read as numeric axis values.",
+    );
+    expect(say("something else")).toMatch(/^The chosen roles do not fit this file/);
+  });
 });

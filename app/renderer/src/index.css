@@ -9,6 +9,8 @@
 @import "@fontsource/ibm-plex-sans-jp/600.css";
 @import "@fontsource/ibm-plex-mono/400.css";
 @import "@fontsource/ibm-plex-mono/500.css";
+@import "@fontsource-variable/space-grotesk";
+/* Only the "Serif" font of figures (plots/figureStyle.ts). */
 @import "@fontsource-variable/source-serif-4";
 @import "./ui/tokens.css";
 
@@ -57,6 +59,8 @@
   --color-ring: var(--ring);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
+  --color-hover: var(--hover);
+  --color-selected: var(--selected);
   --color-titlebar: var(--titlebar);
   --color-titlebar-foreground: var(--titlebar-fg);
   --color-focus: var(--focus);
@@ -69,7 +73,9 @@
   --color-node-border-selected: var(--node-border-selected);
   --font-sans: var(--font-ui);
   --font-mono: var(--font-numbers);
-  --font-read: var(--font-read);
+  --font-display: var(--font-display);
+  /* Reading text is sans like the rest (Font D); the token `--font-read` is the serif of figures. */
+  --font-read: var(--font-ui);
   --spacing: var(--space-unit);
   --radius-md: var(--radius-control);
   --radius-lg: var(--radius-card);
@@ -88,11 +94,25 @@
   body {
     @apply bg-background text-foreground font-sans text-sm;
   }
+  /* Headings have the display face; the 12 px ones are labels and stay in the UI face. */
+  :is(h1, h2, h3):not(.text-xs) {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+  }
   /* Cursor map (plan_phase7.md §4): editable text only; disabled and read-only fields keep theirs. */
   input:read-write,
   textarea:read-write {
     cursor: text;
   }
+}
+
+.font-display {
+  letter-spacing: -0.02em;
+}
+/* Compact reading text is 14 / 21 px; the 13 px notes (captions, references) stay as they are. */
+:root[data-density="compact"] :is(.prose, .font-read:not(.text-\[13px\])) {
+  font-size: 0.875rem;
+  line-height: 1.5;
 }
 
 /* Block card (plan_phase7.md §6.2, §6.4). A run without a known share sweeps a quarter of the outline
@@ -274,36 +294,43 @@
   app-region: no-drag;
 }
 
-/* The light of the bars (ui/shell/BarArt.tsx). The beam runs in the gap under the menus. The prism
-   stands above CPU and RAM, whose distance from the right edge never changes. Only transforms move,
-   so the graphics card does the work and nothing is laid out or painted again. */
+/* The light of the bars (ui/shell/BarArt.tsx). It fills what the menus leave of their row; a row too
+   full for it has none. The prism keeps its distance from the right edge. Only transforms move, so
+   the graphics card does the work and nothing is laid out or painted again. */
 .prism-art {
-  --beam-y: 36px;
-  --prism-x: calc(100% - 118px);
-  position: absolute;
-  inset: 0 0 auto;
-  height: 76px;
+  --beam-y: 50%;
+  --prism-x: calc(100% - 124px);
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 32px;
   overflow: hidden;
   pointer-events: none;
+  container-type: inline-size;
+}
+@container (width < 200px) {
+  .prism-art > * {
+    display: none;
+  }
 }
 .prism-beam {
   position: absolute;
-  top: calc(var(--beam-y) - 2px);
-  left: 0;
-  width: var(--prism-x);
-  height: 4px;
-  background: var(--beam);
-  box-shadow: 0 0 4px var(--beam-glow);
+  top: calc(var(--beam-y) - 0.75px);
+  left: 16px;
+  width: calc(var(--prism-x) - 24px);
+  height: 1.5px;
+  background: linear-gradient(to right, transparent, var(--beam) 160px);
+  filter: drop-shadow(0 0 3px var(--beam-glow));
 }
 .prism-ray {
   position: absolute;
   top: calc(var(--beam-y) - 0.75px);
   left: var(--prism-x);
-  width: 140px;
+  width: 116px;
   height: 1.5px;
   overflow: hidden;
   transform-origin: 0 50%;
-  opacity: 0.7;
+  opacity: 0.75;
 }
 /* Light that has just left the prism: it draws out, stays a while, and its end follows. */
 .prism-ray::before {
@@ -314,10 +341,10 @@
 }
 .prism-glass {
   position: absolute;
-  top: 12px;
-  left: calc(var(--prism-x) - 22px);
-  width: 44px;
-  height: 38px;
+  top: calc(var(--beam-y) - 14px);
+  left: calc(var(--prism-x) - 14px);
+  width: 28px;
+  height: 24px;
   fill: var(--prism-fill);
   stroke: var(--prism-edge);
   stroke-width: 1.25;
@@ -342,16 +369,181 @@
   }
 }
 
-/* Menus grow from their trigger (ui/SplitButton.tsx); Radix waits for the exit to end. */
+/* The block menu (library/BlockLibrary.tsx, UI_GUIDE.md §1.3): ink lines, hard shadows, no blur.
+   `.brutal-box` and `.brutal-bar` also frame the Block panel and the Right drawer. */
+.brutal-tray {
+  background: var(--brutal-tray);
+  border-right: var(--brutal-line) solid var(--brutal-ink);
+}
+.brutal-box,
+.brutal-control {
+  background: var(--brutal-surface);
+  border: var(--brutal-line) solid var(--brutal-ink);
+  border-radius: 4px;
+  box-shadow: var(--brutal-offset) var(--brutal-offset) 0 var(--brutal-ink);
+}
+.brutal-control {
+  border-radius: 3px;
+}
+.brutal-header {
+  background: var(--section);
+  color: #ffffff;
+}
+.brutal-header:not([aria-disabled="true"]):hover {
+  background: color-mix(in oklab, var(--section) 86%, #000000);
+}
+/* The line under an open header belongs to the rows, so a closed section ends with its header. */
+.brutal-rows {
+  border-top: var(--brutal-line) solid var(--brutal-ink);
+  padding: 4px;
+}
+.brutal-row {
+  border: 1.5px solid transparent;
+  border-radius: 3px;
+}
+.brutal-row:is(:hover, :has(:focus-visible)) {
+  background: var(--hover);
+  border-color: var(--brutal-ink);
+  box-shadow: 2px 2px 0 var(--brutal-ink);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="reduced"]) :is(.brutal-row, button.brutal-control) {
+    transition:
+      translate 90ms var(--ease-out),
+      box-shadow 90ms var(--ease-out),
+      background-color 90ms var(--ease-out);
+  }
+  :root:not([data-motion="reduced"]) .brutal-row:is(:hover, :has(:focus-visible)) {
+    translate: -1px -1px;
+  }
+  :root:not([data-motion="reduced"]) .brutal-row:active {
+    translate: 1px 1px;
+  }
+  :root:not([data-motion="reduced"]) button.brutal-control:enabled:active {
+    translate: 2px 2px;
+  }
+}
+/* Pressed down onto its shadow. */
+.brutal-row:active,
+button.brutal-control:enabled:active {
+  box-shadow: 0 0 0 var(--brutal-ink);
+}
+
+/* "Try several" in the row of a setting (panel/FieldRow.tsx): a chip beside the name, 24 px drawn and
+   32 px to hit; once it is on, its editor has a line of its own below the control. */
+.try-slot:has(> [data-try-editor]:not([role])) {
+  order: -1;
+}
+/* Alone on a line it keeps the 32 px, so it takes no clicks from the "?" above. */
+.try-slot > [data-try-editor]:not([role]) {
+  align-items: center;
+  min-height: 32px;
+}
+.try-slot:has(> [role="group"]) {
+  flex-basis: 100%;
+  margin-top: 4px;
+}
+.try-slot > [data-try-editor]:not([role]) > button {
+  position: relative;
+  min-height: 24px;
+  margin-left: 0;
+  padding-inline: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+.try-slot > [data-try-editor]:not([role]) > button::after {
+  content: "";
+  position: absolute;
+  inset: -5px -1px; /* from inside its border */
+}
+.try-slot > [data-try-editor]:not([role]) > button:active {
+  color: var(--primary);
+  border-color: var(--primary);
+}
+.try-slot > [role="group"] {
+  border: 1px solid var(--primary);
+}
+.try-slot > [role="group"] > :first-child > [aria-hidden] {
+  color: var(--primary);
+}
+
+/* The bars above it (ui/shell/TopBar.tsx) are the other arm of the same frame: one tray for the menu
+   names and the ribbon, one ink line under both. Only the buttons stand up from it. */
+.brutal-bar {
+  background: var(--brutal-tray);
+  border-bottom: var(--brutal-line) solid var(--brutal-ink);
+}
+.brutal-btn {
+  border: var(--brutal-line) solid var(--brutal-ink);
+}
+.brutal-btn,
+.brutal-split {
+  box-shadow: 2px 2px 0 var(--brutal-ink);
+}
+/* The two halves of a split button share one shadow, and the line between them. */
+.brutal-split > .brutal-btn {
+  box-shadow: none;
+}
+.brutal-split > .brutal-btn + .brutal-btn {
+  border-left: 0;
+}
+/* Pressed down onto its shadow; a button that is off lies flat. */
+.brutal-btn:is(:active, :disabled),
+.brutal-split:has(> button:enabled:active),
+.brutal-split:has(> button:first-child:disabled) {
+  box-shadow: 0 0 0 var(--brutal-ink);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="reduced"]) :is(.brutal-btn, .brutal-split) {
+    transition:
+      translate 90ms var(--ease-out),
+      box-shadow 90ms var(--ease-out),
+      background-color 90ms var(--ease-out);
+  }
+  :root:not([data-motion="reduced"]) .brutal-btn:enabled:active,
+  :root:not([data-motion="reduced"]) .brutal-split:has(> button:enabled:active) {
+    translate: 2px 2px;
+  }
+  /* The halves move with the whole. */
+  :root:not([data-motion="reduced"]) .brutal-split > .brutal-btn:enabled:active {
+    translate: none;
+  }
+}
+/* Menu names, CPU and RAM: flat on the tray until the pointer or their menu picks them out. In a
+   layer, so that a warning can colour the line. */
+@layer components {
+  .brutal-quiet {
+    border: var(--brutal-line) solid transparent;
+  }
+  .brutal-quiet:is(:hover, [data-state="open"]) {
+    border-color: var(--brutal-ink);
+  }
+}
+
+/* The entry under the pointer is marked by its tint alone; the ring is for the keyboard (C13). */
+[role^="menuitem"][data-highlighted]:hover {
+  outline: none;
+}
+
+/* What floats grows from its trigger (Radix gives the origin, and waits for the exit to end). The
+   exit takes 0.7 of the entrance (C7). `data-instant`: the keyboard did it, so nothing moves. */
 .menu-pop {
   transform-origin: var(--radix-dropdown-menu-content-transform-origin);
 }
+.popover-pop {
+  transform-origin: var(
+    --radix-popover-content-transform-origin,
+    var(--radix-hover-card-content-transform-origin)
+  );
+}
 @media (prefers-reduced-motion: no-preference) {
-  .menu-pop[data-state="open"] {
+  :root:not([data-motion="reduced"])
+    :is(.menu-pop, .popover-pop)[data-state="open"]:not([data-instant]) {
     animation: menu-pop-in var(--dur-2) var(--ease-out);
   }
-  .menu-pop[data-state="closed"] {
-    animation: menu-pop-out var(--dur-2) var(--ease-out) forwards;
+  :root:not([data-motion="reduced"])
+    :is(.menu-pop, .popover-pop)[data-state="closed"]:not([data-instant]) {
+    animation: menu-pop-out calc(var(--dur-2) * 0.7) var(--ease-out) forwards;
   }
 }
 @keyframes menu-pop-in {

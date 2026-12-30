@@ -94,16 +94,34 @@ def test_npm_roots_reads_imports_but_not_tests_aliases_or_builtins(tmp_path: Pat
     }
 
 
-def test_npm_packages_follows_dependencies_like_node(tmp_path: Path) -> None:
+def test_npm_roots_ignores_imports_in_comments_and_strings(tmp_path: Path) -> None:
+    (tmp_path / "a.tsx").write_text(
+        '// import x from "comment-pkg";\n'
+        '/* import "block-comment-pkg";\n'
+        '   from "another-comment-pkg"; */\n'
+        "const text = 'import \"string-pkg\"';\n"
+        'const note = `from "template-pkg"`;\n'
+        'import real from "real-pkg";\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "s.css").write_text(
+        '/* @import "css-comment-pkg"; */\n@import "@fontsource/ibm-plex-sans/400.css";\n',
+        "utf-8",
+    )
+    assert build_engine.npm_roots([tmp_path]) == {"real-pkg", "@fontsource/ibm-plex-sans"}
+
+
+def test_npm_packages_follows_dependencies_and_installed_peers_like_node(tmp_path: Path) -> None:
     app = tmp_path / "app"
     # pnpm layout: a dependency sits next to the package in .pnpm/<id>/node_modules
     store = app / "node_modules" / ".pnpm" / "a@1"
-    _npm(store, "a", {"b": "1"})
+    _npm(store, "a", {"b": "1"}, peerDependencies={"peer-ok": "1", "peer-missing": "1"})
     _npm(store, "b", {"c": "1"}, optionalDependencies={"not-installed": "1"})
     _npm(app, "c")  # found further up, as Node does
+    _npm(app, "peer-ok")  # a peer that is installed is followed too
     _npm(app, "unused")
     found = build_engine.npm_packages({"a"}, store)
-    assert sorted(m["name"] for m in found.values()) == ["a", "b", "c"]
+    assert sorted(m["name"] for m in found.values()) == ["a", "b", "c", "peer-ok"]
 
 
 def test_collect_licenses_copies_texts_and_notices_and_refuses_missing(
@@ -134,6 +152,55 @@ def test_collect_licenses_copies_texts_and_notices_and_refuses_missing(
     with pytest.raises(SystemExit, match=r"npm c-1\.0\.0"):
         build_engine.collect_licenses(dest, app)
     assert (dest / "LICENSE").is_file()  # a refused run leaves the earlier folder alone
+
+
+def test_collect_licenses_copies_vendored_bundle_licences(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app = tmp_path / "app"
+    (app / "main").mkdir(parents=True)
+    (app / "renderer" / "src").mkdir(parents=True)
+    bundle = tmp_path / "vibechem-engine"
+    internal = bundle / "_internal"
+    vendored = {
+        "setuptools/_vendor/packaging-24.2.dist-info/LICENSE": "MIT vendored",
+        "setuptools/_vendor/packaging-24.2.dist-info/licenses/THIRD_PARTY.txt": "third party",
+        "sklearn/externals/array_api_compat/LICENSE": "BSD vendored",
+        "sklearn/externals/array_api_compat/code.py": "not a licence",
+        "numpy-2.5.5.dist-info/licenses/numpy/LICENSE.txt": "handled by python_dists",
+    }
+    for name, text in vendored.items():
+        path = internal / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def _no_modules(_bundle: object) -> set[str]:
+        return set()
+
+    def _no_dists(_modules: object = ()) -> list[object]:
+        return []
+
+    monkeypatch.setattr(build_engine, "frozen_modules", _no_modules)
+    monkeypatch.setattr(build_engine, "python_dists", _no_dists)
+    dest = tmp_path / "out"
+
+    build_engine.collect_licenses(dest, app, bundle)
+
+    python = dest / "python"
+    assert (python / "setuptools" / "_vendor" / "packaging-24.2.dist-info" / "LICENSE").read_text(
+        "utf-8"
+    ) == "MIT vendored"
+    assert (
+        python
+        / "setuptools"
+        / "_vendor"
+        / "packaging-24.2.dist-info"
+        / "licenses"
+        / "THIRD_PARTY.txt"
+    ).is_file()
+    assert (python / "sklearn" / "externals" / "array_api_compat" / "LICENSE").is_file()
+    assert not (python / "sklearn" / "externals" / "array_api_compat" / "code.py").exists()
+    assert not (python / "numpy-2.5.5.dist-info").exists()  # python_dists owns top-level dists
 
 
 def test_pyinstaller_args_collect_pybaselines_submodules() -> None:

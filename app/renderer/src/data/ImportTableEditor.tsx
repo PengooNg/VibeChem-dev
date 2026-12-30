@@ -1,59 +1,106 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/data/ImportTableEditor.tsx — the first rows of the file as the editor of its
-// column roles: a role per column (by colour and word), what the column holds, and the spectral
-// columns folded into one with a line per row.
-import { Calendar, Hash, Tag, ToggleLeft, Type, type LucideIcon } from "lucide-react";
-import { type CSSProperties, memo, type MouseEvent, useMemo, useState } from "react";
+// column roles: what each column holds (its data type) above what it is used for (its role), and the
+// spectral columns folded into one with a line per row. A skipped column is grey from top to bottom.
+import { ChevronDown, Trash2 } from "lucide-react";
+import {
+  type ComponentProps,
+  memo,
+  type MouseEvent,
+  type ReactNode,
+  useMemo,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 
 import { cn } from "@/ui/utils";
 
+import { RoleChip, TypeGlyph } from "./ColumnMarks";
 import {
+  allowsType,
+  autoDataType,
   axisLabel,
   type ColumnRole,
-  type ColumnType,
   columnType,
   countColumns,
+  DATA_TYPES,
+  type DataType,
+  dataTypeOf,
   type Draft,
   effectiveRole,
+  holdsNumbers,
   NUMERIC_ROLES,
   type Range,
+  removeRange,
+  setDataType,
   setRoles,
   SINGLE_ROLES,
 } from "./importData";
 
-/** Roles as the menus list them. */
+/** Roles as the menus list them: what a model works with, then the rest. */
 const MENU_ROLES = [
   "features",
   "y",
-  "class_label",
-  "sample_id",
-  "group_id",
   "factor",
+  "group_id",
+  "sample_id",
   "info",
   "skip",
 ] as const satisfies readonly ColumnRole[];
 
-/** Existing Day and Night colours (ui/tokens.css), one per role; the word beside them says the same. */
-const ROLE_COLOUR: Readonly<Record<ColumnRole, string>> = {
-  sample_id: "var(--block-data)",
-  group_id: "var(--block-split)",
-  factor: "var(--block-select)",
+/** The thin line over a column, in the colour of its chip; the hues are the brighter ones at night. */
+const ROLE_LINE: Readonly<Record<ColumnRole, string>> = {
   features: "var(--block-preprocess)",
   y: "var(--block-model)",
-  class_label: "var(--block-model)",
-  info: "var(--block-deploy)",
-  skip: "var(--border)",
+  factor: "var(--block-explore)",
+  group_id: "var(--role-replicate)",
+  sample_id: "var(--role-id)",
+  info: "var(--role-info)",
+  skip: "var(--role-skip)",
 };
 
-/** What a column holds, with an icon beside the word as an extra cue. */
-const TYPE_ICON: Readonly<Record<ColumnType, LucideIcon>> = {
-  number: Hash,
-  category: Tag,
-  text: Type,
-  boolean: ToggleLeft,
-  date: Calendar,
-};
+/** What a skipped column looks like: its text and its lines step back, its role stays readable. */
+const DIMMED = "opacity-60 dark:opacity-50"; // the least that keeps 4.5:1
+
+/**
+ * One line of a heading: a 24 px place for the mark, then the words. The data type and the role
+ * share it, so that their words start at the same pixel.
+ */
+function MarkRow({ mark, children }: { mark: ReactNode; children: ReactNode }) {
+  return (
+    <span className="relative flex h-8 w-full items-center">
+      <span
+        aria-hidden
+        className="pointer-events-none absolute left-1.5 z-10 inline-flex w-6 justify-center"
+      >
+        {mark}
+      </span>
+      {children}
+    </span>
+  );
+}
+/** Where the words start in a `MarkRow`. */
+const MARK_TEXT = "h-8 w-full pl-9 text-xs font-medium";
+
+/** A list of choices with the app's own arrow: the browser's moves the words. */
+function MarkSelect({ mark, ...select }: { mark: ReactNode } & ComponentProps<"select">) {
+  return (
+    <MarkRow mark={mark}>
+      <select
+        className={cn(
+          MARK_TEXT,
+          "bg-surface text-foreground hover:bg-hover focus-visible:outline-focus cursor-pointer appearance-none rounded-md border pr-7 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-surface",
+        )}
+        {...select}
+      />
+      <ChevronDown
+        aria-hidden
+        size={12}
+        className="text-muted-foreground pointer-events-none absolute right-2"
+      />
+    </MarkRow>
+  );
+}
 
 /** Neighbouring columns of one role that fold: any run of features, else a long run of axis values. */
 const FOLD_FEATURES = 2;
@@ -161,11 +208,14 @@ const Sparkline = memo(function Sparkline({
   path,
   bands,
   label,
+  skipped = false,
 }: {
   path: string;
   /** `start,width;…` in view units: text, so that an unchanged one does not draw again. */
   bands: string;
   label: string;
+  /** Its columns are left out: a grey line. */
+  skipped?: boolean;
 }) {
   return (
     <svg
@@ -173,7 +223,7 @@ const Sparkline = memo(function Sparkline({
       aria-label={label}
       viewBox={`0 0 ${String(VIEW.width)} ${String(VIEW.height)}`}
       preserveAspectRatio="none"
-      className="block h-5 w-full min-w-28"
+      className={cn("block h-5 w-full min-w-28", skipped && "opacity-40")}
     >
       {bands.split(";").map((band, i) => {
         const [x, width] = band.split(",");
@@ -191,7 +241,7 @@ const Sparkline = memo(function Sparkline({
       <path
         d={path}
         fill="none"
-        stroke="var(--block-preprocess)"
+        stroke={skipped ? "var(--text-muted)" : "var(--block-preprocess)"}
         strokeWidth={1.4}
         vectorEffect="non-scaling-stroke"
       />
@@ -237,12 +287,27 @@ export function ImportTableEditor({
       ),
     [cells, rows],
   );
+  const extra = useMemo(
+    () =>
+      ranges.slice(1).map((range) => ({
+        range,
+        paths: sparklines(rows, range.from, range.to),
+        bands: bandsOf([range], range.from, range.to),
+      })),
+    [ranges, rows],
+  );
 
   const span = (from: number, to: number) =>
     Array.from({ length: to - from + 1 }, (_, i) => from + i);
   const nameAt = (index: number) => axisLabel(columns[index]?.name ?? "");
   const label = ({ from, to }: Cell) =>
     from === to ? nameAt(from) : `${nameAt(from)} … ${nameAt(to)}`;
+  const roleOf = (cell: Cell): ColumnRole => {
+    if (!cell.folded) return effectiveRole(draft, cell.from);
+    const indices = span(cell.from, cell.to);
+    return indices.map((i) => effectiveRole(draft, i)).find((r) => r !== "skip") ?? "skip";
+  };
+  const primary = ranges.length > 1 ? ranges[0] : undefined;
 
   /** Select a column, or with Shift everything from the last one clicked to it. */
   const select = (cell: Cell, shift: boolean) => {
@@ -262,14 +327,11 @@ export function ImportTableEditor({
   const assign = (indices: readonly number[], role: string) => {
     onChange((d) => setRoles(d, indices, role as ColumnRole));
   };
-  const typeName = (type: ColumnType): string =>
-    ({
-      number: t("import.type.number", { defaultValue: "number" }),
-      category: t("import.type.category", { defaultValue: "category" }),
-      text: t("import.type.text", { defaultValue: "text" }),
-      boolean: t("import.type.boolean", { defaultValue: "yes/no" }),
-      date: t("import.type.date", { defaultValue: "date" }),
-    })[type];
+  const typeName = (type: DataType): string => t(`import.type.${type}`);
+  const roleName = (role: ColumnRole): string =>
+    role === "factor"
+      ? t("import.column_role.factor", { defaultValue: "Factor" })
+      : t(`import.column_role.${role}`);
 
   /** The options that fit one column, or several at once. */
   const roleOptions = (count: number, numeric: boolean) =>
@@ -282,39 +344,67 @@ export function ImportTableEditor({
           (count > 1 && SINGLE_ROLES.includes(role)) || (NUMERIC_ROLES.includes(role) && !numeric)
         }
       >
-        {t(`import.column_role.${role}`)}
+        {roleName(role)}
       </option>
     ));
 
-  const roleSelect = (cell: Cell) => {
+  const typeSelect = (cell: Cell, role: ColumnRole) => {
     const indices = span(cell.from, cell.to);
-    const role = cell.folded
-      ? (indices.map((i) => effectiveRole(draft, i)).find((r) => r !== "skip") ?? "skip")
-      : effectiveRole(draft, cell.from);
+    const type = dataTypeOf(draft, cell.from);
+    // A spectrum folded into one column stays a spectrum: one column of it can be told apart alone.
+    const spectrum = indices.length > 1 && role === "features";
     return (
-      <select
+      <MarkSelect
+        mark={
+          <span className={cn("inline-flex", role === "skip" && DIMMED)}>
+            <TypeGlyph type={type} />
+          </span>
+        }
+        aria-label={t("import.table.type_of", { name: label(cell) })}
+        title={t(`import.type_tip.${type}`)}
+        value={type}
+        disabled={role === "skip"}
+        onChange={(event) => {
+          const next = event.target.value as DataType;
+          onChange((d) => setDataType(d, indices, next));
+        }}
+      >
+        {DATA_TYPES.map((option) => (
+          <option
+            key={option}
+            value={option}
+            title={t(`import.type_tip.${option}`)}
+            disabled={
+              !allowsType(preview, cell.from, option) ||
+              (spectrum && option !== "numerical" && option !== "ordinal")
+            }
+          >
+            {typeName(option)}
+          </option>
+        ))}
+      </MarkSelect>
+    );
+  };
+
+  const roleSelect = (cell: Cell, role: ColumnRole) => {
+    const indices = span(cell.from, cell.to);
+    return (
+      <MarkSelect
+        mark={<RoleChip role={role} />}
         aria-label={label(cell)}
         title={t(`import.role_tip.${role}`)}
         value={role}
-        style={{ "--role": ROLE_COLOUR[role] } as CSSProperties}
-        className={cn(
-          "text-foreground focus-visible:outline-focus h-8 cursor-pointer rounded-md border px-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2",
-          "border-(--role) bg-[color-mix(in_oklab,var(--role)_14%,var(--surface))]",
-          role === "skip" && "bg-surface-2 text-muted-foreground",
-        )}
         onChange={(event) => {
           assign(indices, event.target.value);
         }}
       >
-        {roleOptions(indices.length, columnType(preview, cell.from) === "number")}
-      </select>
+        {roleOptions(indices.length, holdsNumbers(draft, cell.from))}
+      </MarkSelect>
     );
   };
 
-  /** What a column holds, in one line, and what is wrong with it, if anything. */
+  /** The values of a column in one line, and what is wrong with them, if anything. */
   const facts = ({ from, to, folded }: Cell) => {
-    const type = columnType(preview, from);
-    const TypeIcon = TYPE_ICON[type];
     const role = effectiveRole(draft, from);
     const own = preview.column_stats?.slice(from, to + 1) ?? [];
     const [stat] = own;
@@ -329,7 +419,10 @@ export function ImportTableEditor({
           })
         : null;
     const range =
-      type === "number" && stat !== undefined && stat.min !== null && stat.max !== null
+      dataTypeOf(draft, from) === "numerical" &&
+      stat !== undefined &&
+      stat.min !== null &&
+      stat.max !== null
         ? `${short(stat.min)} – ${short(stat.max)}`
         : null;
     // Repeated IDs, an empty column and gaps in Y are said above the table, with what to do.
@@ -343,10 +436,6 @@ export function ImportTableEditor({
     ];
     return (
       <div className="flex flex-col gap-0.5 font-normal whitespace-nowrap tabular-nums">
-        <span className="inline-flex items-center gap-1">
-          <TypeIcon aria-hidden size={12} className="text-muted-foreground shrink-0" />
-          <span>{typeName(type)}</span>
-        </span>
         <span className="text-muted-foreground min-h-4">
           {folded
             ? t("import.table.folded", { count: countColumns(preview, from, to) })
@@ -370,7 +459,7 @@ export function ImportTableEditor({
   };
 
   const button =
-    "text-foreground hover:bg-surface-2 focus-visible:outline-focus min-h-8 w-fit cursor-pointer rounded-md border px-2 text-xs font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2";
+    "bg-surface text-foreground hover:bg-hover hover:border-node-border focus-visible:outline-focus min-h-8 w-fit cursor-pointer rounded-md border px-2 text-xs font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2";
 
   return (
     <section aria-label={t("import.columns")} className="flex min-h-64 flex-col gap-1.5">
@@ -396,7 +485,7 @@ export function ImportTableEditor({
               </option>
               {roleOptions(
                 selected.size,
-                [...selected].some((i) => columnType(preview, i) === "number"),
+                [...selected].some((i) => holdsNumbers(draft, i)),
               )}
             </select>
             <button
@@ -424,13 +513,23 @@ export function ImportTableEditor({
               <td className="bg-surface-2 border-b" />
               {cells.map((cell) => {
                 const name = label(cell);
+                const role = roleOf(cell);
+                const skipped = role === "skip";
+                const auto = dataTypeOf(draft, cell.from) === autoDataType(preview, cell.from);
+                const showsPrimary =
+                  primary !== undefined &&
+                  role === "features" &&
+                  cell.from <= primary.from &&
+                  cell.to >= primary.from;
                 return (
                   <th
                     key={cell.from}
                     scope="col"
                     title={cell.folded ? name : columns[cell.from]?.name}
+                    data-skipped={skipped || undefined}
+                    style={{ borderTopColor: ROLE_LINE[role] }}
                     className={cn(
-                      "border-b border-l px-2 py-1 text-left align-top",
+                      "min-w-40 border-t-2 border-b border-l px-2 py-1 text-left align-top",
                       selected.has(cell.from)
                         ? "bg-[color-mix(in_oklab,var(--focus)_15%,var(--surface))]"
                         : "bg-surface-2",
@@ -457,13 +556,36 @@ export function ImportTableEditor({
                         className={cn(
                           "max-w-40 truncate font-semibold",
                           isAxisValue(columns[cell.from]?.name ?? "") && "tabular-nums",
+                          skipped && DIMMED,
                         )}
                       >
                         {name}
                       </span>
+                      {auto && (
+                        <span
+                          data-auto-type
+                          title={t("import.table.auto_tip")}
+                          className={cn(
+                            "bg-surface text-muted-foreground ml-auto shrink-0 rounded-md border px-1.5 text-[11px] leading-4 font-normal",
+                            skipped && cn(DIMMED, "text-foreground"),
+                          )}
+                        >
+                          {t("import.table.auto")}
+                        </span>
+                      )}
                     </label>
-                    {roleSelect(cell)}
-                    <div className="mt-1">{facts(cell)}</div>
+                    {showsPrimary && primary?.named === true && (
+                      <span data-primary-range className="block pb-1 font-medium">
+                        {primary.name}
+                      </span>
+                    )}
+                    <div className="flex flex-col gap-1">
+                      {typeSelect(cell, role)}
+                      {roleSelect(cell, role)}
+                    </div>
+                    <div className={cn("mt-1", skipped && cn(DIMMED, "[&_*]:text-foreground"))}>
+                      {facts(cell)}
+                    </div>
                     {cell.run !== undefined && (
                       <button
                         type="button"
@@ -504,6 +626,56 @@ export function ImportTableEditor({
                   </th>
                 );
               })}
+              {ranges.slice(1).map((range) => (
+                <th
+                  key={`range-${String(range.id)}`}
+                  scope="col"
+                  data-range-preview={range.id}
+                  style={{ borderTopColor: ROLE_LINE.features }}
+                  className="bg-surface-2 min-w-40 border-t-2 border-b border-l px-2 py-1 text-left align-top"
+                >
+                  <div className="flex min-h-8 items-center gap-2">
+                    <span className="max-w-28 truncate font-semibold">{range.name}</span>
+                    <button
+                      type="button"
+                      aria-label={t("import.ranges.remove", { name: range.name })}
+                      title={t("import.ranges.remove", { name: range.name })}
+                      className="text-muted-foreground hover:text-foreground hover:bg-hover focus-visible:outline-focus inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
+                      onClick={() => {
+                        onChange((d) => removeRange(d, range.id));
+                      }}
+                    >
+                      <Trash2 aria-hidden size={14} />
+                    </button>
+                  </div>
+                  {/* A copy of columns that stand on the left: their type and role are set there. */}
+                  <div className="flex flex-col gap-1">
+                    {(
+                      [
+                        [
+                          <TypeGlyph key="type" type={dataTypeOf(draft, range.from)} />,
+                          typeName(dataTypeOf(draft, range.from)),
+                        ],
+                        [<RoleChip key="role" role="features" />, t("import.column_role.features")],
+                      ] as const
+                    ).map(([mark, words]) => (
+                      <MarkRow key={mark.key} mark={mark}>
+                        <span
+                          className={cn(MARK_TEXT, "flex items-center border border-transparent")}
+                        >
+                          {words}
+                        </span>
+                      </MarkRow>
+                    ))}
+                  </div>
+                  {/* An automatic name already says them; the count is beside the range's slider. */}
+                  {range.named && (
+                    <span className="text-muted-foreground font-normal tabular-nums">
+                      {nameAt(range.from)} … {nameAt(range.to)}
+                    </span>
+                  )}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
@@ -516,11 +688,18 @@ export function ImportTableEditor({
                   {r + 1}
                 </th>
                 {cells.map((cell) => {
-                  const left = effectiveRole(draft, cell.from) === "skip";
+                  const skipped = roleOf(cell) === "skip";
+                  // Not in use, said to a screen reader too; its own words stay in the heading.
+                  const off = skipped ? { "aria-disabled": true } : {};
                   if (cell.folded) {
                     return (
-                      <td key={cell.from} className="border-b border-l px-2 py-1">
+                      <td
+                        key={cell.from}
+                        {...off}
+                        className={cn("border-b border-l px-2 py-1", skipped && "bg-surface-2")}
+                      >
                         <Sparkline
+                          skipped={skipped}
                           path={paths.get(cell.from)?.[r] ?? ""}
                           bands={bandsOf(ranges, cell.from, cell.to)}
                           label={t("import.table.spectrum", {
@@ -535,16 +714,34 @@ export function ImportTableEditor({
                     <td
                       key={cell.from}
                       title={row[cell.from]}
+                      {...off}
                       className={cn(
                         "max-w-40 truncate border-b border-l px-2 py-1",
                         columnType(preview, cell.from) === "number" && "font-mono tabular-nums",
-                        left && "bg-surface-2 text-muted-foreground",
+                        skipped && "bg-surface-2 text-muted-foreground",
                       )}
                     >
-                      {row[cell.from]}
+                      {/* The cell keeps its lines; only what it holds steps back. */}
+                      {skipped ? (
+                        <span className="opacity-45">{row[cell.from]}</span>
+                      ) : (
+                        row[cell.from]
+                      )}
                     </td>
                   );
                 })}
+                {extra.map(({ range, paths: rangePaths, bands }) => (
+                  <td key={`range-${String(range.id)}`} className="border-b border-l px-2 py-1">
+                    <Sparkline
+                      path={rangePaths[r] ?? ""}
+                      bands={bands}
+                      label={t("import.table.spectrum", {
+                        row: r + 1,
+                        range: range.name,
+                      })}
+                    />
+                  </td>
+                ))}
               </tr>
             ))}
           </tbody>

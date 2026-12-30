@@ -73,9 +73,9 @@ function PortButton(props: {
       onPointerDown={props.onPointerDown}
       onPointerUp={props.onPointerUp}
       className={cn(
-        "select-none focus-visible:outline-focus hover:bg-surface-2 flex size-full min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 focus-visible:outline-2 focus-visible:-outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-transparent",
+        "select-none focus-visible:outline-focus hover:bg-hover flex size-full min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 focus-visible:outline-2 focus-visible:-outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-transparent",
         side === "source" ? "text-right" : "flex-row-reverse text-left",
-        props.armed && "bg-surface-2 outline-focus outline-2 -outline-offset-2",
+        props.armed && "bg-selected outline-focus outline-2 -outline-offset-2",
       )}
     >
       <span className="min-w-0 flex-1">

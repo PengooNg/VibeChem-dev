@@ -51,11 +51,25 @@ export function optionText(param: UiParam, choice: unknown, t: TFunction): strin
   return t(`${param.label_key}.options.${raw}`, { defaultValue: raw });
 }
 
-/** A typed number, or `null`; takes the typographic minus sign the app prints. */
+/** One comma between figures, and no point: `0,5`, `,5`, `1,5e3`. */
+const DECIMAL_COMMA = /^([-+]?)(\d*),(\d+)(e[-+]?\d+)?$/i;
+
+/**
+ * A typed number, or `null`; takes the typographic minus sign the app prints, and a decimal comma.
+ * `1,300` may mean 1300 or 1.3: it is refused, so the field marks it instead of guessing. `0,300` and
+ * `1301,500` can only be decimals, as no group of thousands begins with 0 or has four figures.
+ */
 export function parseNumber(text: string): number | null {
   const trimmed = text.trim().replaceAll("\u2212", "-");
-  const value = Number(trimmed);
-  return trimmed === "" || !Number.isFinite(value) ? null : value;
+  const [, sign = "", whole = "", part = "", power = ""] = DECIMAL_COMMA.exec(trimmed) ?? [];
+  const mayBeThousands = part.length === 3 && /^[1-9]\d{0,2}$/.test(whole);
+  // Any other comma is left in, and `Number` refuses it.
+  const plain =
+    part === "" || mayBeThousands
+      ? trimmed
+      : `${sign}${whole === "" ? "0" : whole}.${part}${power}`;
+  const value = Number(plain);
+  return plain === "" || !Number.isFinite(value) ? null : value;
 }
 
 const isOdd = (n: number) => Math.abs(n) % 2 === 1;
@@ -200,6 +214,8 @@ export interface Track {
   min: number;
   max: number;
   step: number;
+  /** Equal steps are equal factors: the track is logarithmic. */
+  log?: true;
   /** Where a value sits on the track. */
   toTrack: (value: number) => number;
   /** The value at a place on the track. */
@@ -232,6 +248,7 @@ export function sliderTrack(param: NumberParam, facts: InputFacts = {}): Track |
   return {
     min: low,
     max: high,
+    log: true,
     // Whole steps from end to end, else the slider stops short of its upper end.
     step: (high - low) / Math.max(1, Math.round((high - low) / LOG_STEP)),
     toTrack: (value) => Math.log10(clamp(value, min, max)),

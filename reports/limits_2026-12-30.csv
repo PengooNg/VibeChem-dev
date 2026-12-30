@@ -1,0 +1,112 @@
+block,data,n,p,setting,fits,seconds,weight,million_values
+model.pls,gasoline_nir,60,401,n_components=20; n_components_mode=search_max,1,0.000747,1.000,0.024060
+model.ridge,gasoline_nir,60,401,default,1,0.000481,0.639,0.024060
+model.pcr,gasoline_nir,60,401,default,1,0.001238,1.692,0.024060
+model.lasso,gasoline_nir,60,401,default,1,0.039486,53.648,0.447283
+model.elastic_net,gasoline_nir,60,401,default,1,0.002062,2.724,0.447283
+select.vip,gasoline_nir,60,401,default,1,0.007497,10.101,0.192480
+select.selectivity_ratio,gasoline_nir,60,401,default,1,0.007167,9.877,0.178555
+select.jackknife,gasoline_nir,60,401,default,1,0.012082,16.952,0.302844
+select.cars,gasoline_nir,60,401,n_runs=50,1,0.178936,251.752,2.917120
+select.ipls,gasoline_nir,60,401,n_intervals=20,1,0.441515,609.868,14.307652
+select.spa,gasoline_nir,60,401,default,1,0.266487,366.512,15.436896
+validate.cv,gasoline_nir,60,401,model.pls; folds=5,6,0.011227,2.501,0.144360
+validate.permutation,gasoline_nir,60,401,model.pls; folds=5; n_permutations=20,101,0.114097,1.449,2.430060
+validate.grid_search,gasoline_nir,60,401,model.pls; folds=5; combinations=2,11,0.025711,3.079,0.264660
+validate.nested_cv,gasoline_nir,60,401,model.pls; folds=5; combinations=2,66,0.140098,2.780,1.587960
+validate.validation,gasoline_nir,60,401,model.pls; folds=5,6,0.014879,3.101,0.144360
+explore.pca,gasoline_nir,60,401,default,1,0.001306,1.646,0.024060
+explore.hierarchical,gasoline_nir,60,401,default,1,0.000773,1.003,0.024060
+explore.kmeans,gasoline_nir,60,401,default,1,0.004923,6.698,0.024060
+model.pls,olive_oil_ftir,120,570,n_components=20; n_components_mode=search_max,1,0.001114,1.000,0.068400
+model.knn,olive_oil_ftir,120,570,default,1,0.000979,0.883,0.068400
+model.simca,olive_oil_ftir,120,570,default,1,0.027797,25.531,0.396720
+model.plsda,olive_oil_ftir,120,570,default,1,0.017894,16.526,0.684000
+model.lda,olive_oil_ftir,120,570,default,1,0.005029,4.717,0.136800
+model.pca_lda,olive_oil_ftir,120,570,default,1,0.008981,8.456,0.547200
+explore.pca,olive_oil_ftir,120,570,default,1,0.004394,4.086,0.068400
+explore.hierarchical,olive_oil_ftir,120,570,default,1,0.002283,2.120,0.068400
+explore.kmeans,olive_oil_ftir,120,570,default,1,0.005843,5.394,0.068400
+model.pls,synthetic,60,5,n_components=20; n_components_mode=search_max,1,0.000223,1.000,0.000300
+model.qda,synthetic,60,5,default,1,0.000428,1.931,0.000600
+model.pls,synthetic,60,30,n_components=20; n_components_mode=search_max,1,0.000499,1.000,0.001800
+model.mlr,synthetic,60,30,default,1,0.000392,0.802,0.002178
+model.pls,synthetic,60,400,n_components=20; n_components_mode=search_max,1,0.000774,1.000,0.024000
+model.ridge,synthetic,60,400,default,1,0.000481,0.639,0.024000
+model.knn,synthetic,60,400,default,1,0.000831,1.113,0.024000
+model.simca,synthetic,60,400,default,1,0.015703,20.783,0.139200
+model.pcr,synthetic,60,400,default,1,0.001290,1.735,0.024000
+model.plsda,synthetic,60,400,default,1,0.006960,9.233,0.240000
+model.lda,synthetic,60,400,default,1,0.001627,2.145,0.048000
+model.pca_lda,synthetic,60,400,default,1,0.005230,7.003,0.192000
+model.lasso,synthetic,60,400,default,1,0.014458,18.684,0.446168
+model.elastic_net,synthetic,60,400,default,1,0.018465,23.944,0.446168
+select.vip,synthetic,60,400,default,1,0.007456,10.094,0.192000
+select.selectivity_ratio,synthetic,60,400,default,1,0.007309,9.695,0.178110
+select.jackknife,synthetic,60,400,default,1,0.013116,17.027,0.302089
+select.cars,synthetic,60,400,n_runs=50,1,0.189879,248.824,2.909845
+select.ipls,synthetic,60,400,n_intervals=20,1,0.878292,1170.518,14.271972
+select.spa,synthetic,60,400,default,1,0.256371,333.229,15.360000
+validate.cv,synthetic,60,400,model.pls; folds=5,6,0.011006,2.332,0.144000
+validate.permutation,synthetic,60,400,model.pls; folds=5; n_permutations=20,101,0.112937,1.458,2.424000
+validate.grid_search,synthetic,60,400,model.pls; folds=5; combinations=2,11,0.023567,2.849,0.264000
+validate.nested_cv,synthetic,60,400,model.pls; folds=5; combinations=2,66,0.137004,2.822,1.584000
+validate.validation,synthetic,60,400,model.pls; folds=5,6,0.014363,3.296,0.144000
+explore.pca,synthetic,60,400,default,1,0.001292,1.759,0.024000
+explore.hierarchical,synthetic,60,400,default,1,0.000785,1.073,0.024000
+explore.kmeans,synthetic,60,400,default,1,0.003634,4.916,0.024000
+model.pls,synthetic,500,41,n_components=20; n_components_mode=search_max,1,0.000749,1.000,0.020500
+model.qda,synthetic,500,41,default,1,0.001190,1.633,0.041000
+model.pls,synthetic,500,250,n_components=20; n_components_mode=search_max,1,0.001372,1.000,0.125000
+model.mlr,synthetic,500,250,default,1,0.015171,11.063,0.824791
+model.pls,synthetic,500,1500,n_components=20; n_components_mode=search_max,1,0.018680,1.000,0.750000
+model.ridge,synthetic,500,1500,default,1,0.016251,0.890,0.750000
+model.knn,synthetic,500,1500,default,1,0.008814,0.489,0.750000
+model.simca,synthetic,500,1500,default,1,0.072886,4.020,4.350000
+model.pcr,synthetic,500,1500,default,1,0.106538,5.905,4.687500
+model.plsda,synthetic,500,1500,default,1,0.221999,12.347,9.820928
+model.lda,synthetic,500,1500,default,1,0.114405,6.356,4.687500
+model.pca_lda,synthetic,500,1500,default,1,0.110521,6.167,6.000000
+model.lasso,synthetic,500,1500,default,1,1.223512,66.949,40.249224
+model.elastic_net,synthetic,500,1500,default,1,1.246095,67.073,40.249224
+select.vip,synthetic,500,1500,default,1,0.202015,8.517,6.000000
+select.selectivity_ratio,synthetic,500,1500,default,1,0.214466,9.061,7.650000
+select.jackknife,synthetic,500,1500,default,1,0.364286,20.052,12.975000
+select.cars,synthetic,500,1500,n_runs=50,1,0.635262,34.770,31.500000
+select.ipls,synthetic,500,1500,n_intervals=20,1,6.967784,376.259,262.500000
+select.spa,synthetic,500,1500,default,1,3.682971,198.493,1800.000000
+validate.cv,synthetic,500,1500,model.pls; folds=5,6,0.170716,1.549,4.500000
+validate.permutation,synthetic,500,1500,model.pls; folds=5; n_permutations=20,101,2.496953,1.377,75.750000
+validate.grid_search,synthetic,500,1500,model.pls; folds=5; combinations=2,11,0.420392,2.081,8.250000
+validate.nested_cv,synthetic,500,1500,model.pls; folds=5; combinations=2,66,1.775715,1.435,49.500000
+validate.validation,synthetic,500,1500,model.pls; folds=5,6,0.204157,1.886,4.500000
+explore.pca,synthetic,500,1500,default,1,0.102550,5.646,0.750000
+explore.hierarchical,synthetic,500,1500,default,1,0.062600,3.355,0.750000
+explore.kmeans,synthetic,500,1500,default,1,0.157267,8.318,0.750000
+model.pls,synthetic,2000,166,n_components=20; n_components_mode=search_max,1,0.007844,1.000,0.332000
+model.qda,synthetic,2000,166,default,1,0.020537,2.704,0.688900
+model.pls,synthetic,2000,1000,n_components=20; n_components_mode=search_max,1,0.049127,1.000,2.000000
+model.mlr,synthetic,2000,1000,default,1,0.661299,13.354,40.004792
+model.pls,synthetic,2000,2000,n_components=20; n_components_mode=search_max,1,0.111003,1.000,4.000000
+model.ridge,synthetic,2000,2000,default,1,0.248954,2.240,6.666667
+model.knn,synthetic,2000,2000,default,1,0.089986,0.797,4.000000
+model.simca,synthetic,2000,2000,default,1,0.790999,6.916,23.200000
+model.pcr,synthetic,2000,2000,default,1,2.618398,23.709,100.000000
+model.plsda,synthetic,2000,2000,default,1,15.083768,140.558,419.026241
+model.lda,synthetic,2000,2000,default,1,2.567754,23.778,100.000000
+model.pca_lda,synthetic,2000,2000,default,1,2.706513,25.173,100.000000
+model.lasso,synthetic,2000,2000,default,1,15.524846,136.883,429.325052
+model.elastic_net,synthetic,2000,2000,default,1,15.266054,122.341,429.325052
+select.vip,synthetic,2000,2000,default,1,1.282770,10.231,32.000000
+select.selectivity_ratio,synthetic,2000,2000,default,1,1.285110,9.039,50.230692
+select.jackknife,synthetic,2000,2000,default,1,2.328017,15.874,85.195193
+select.cars,synthetic,2000,2000,n_runs=50,1,2.899483,24.692,84.000000
+select.spa,synthetic,2000,2000,default,1,18.533367,171.606,12800.000000
+validate.cv,synthetic,2000,2000,model.pls; folds=5,6,0.951113,1.421,24.000000
+validate.permutation,synthetic,2000,2000,model.pls; folds=5; n_permutations=20,101,18.340771,1.562,404.000000
+validate.grid_search,synthetic,2000,2000,model.pls; folds=5; combinations=2,11,3.174454,1.896,44.000000
+validate.nested_cv,synthetic,2000,2000,model.pls; folds=5; combinations=2,66,14.898352,1.272,264.000000
+validate.validation,synthetic,2000,2000,model.pls; folds=5,6,1.702926,1.687,24.000000
+explore.pca,synthetic,2000,2000,default,1,3.369012,21.097,4.000000
+explore.hierarchical,synthetic,2000,2000,default,1,1.500244,9.194,4.000000
+explore.kmeans,synthetic,2000,2000,default,1,2.245798,12.996,4.000000

@@ -969,3 +969,87 @@ describe("connections behind block cards", () => {
     expect(edgesRule).not.toMatch(/z-index:\s*[1-9]/);
   });
 });
+
+describe("the Right drawer over the selected block", () => {
+  const view = () => {
+    const [, x, y, zoom] = (
+      /translate\(([-\d.]+)px, ?([-\d.]+)px\) scale\(([\d.]+)\)/.exec(
+        document.querySelector<HTMLElement>(".react-flow__viewport")?.style.transform ?? "",
+      ) ?? []
+    ).map(Number);
+    return { x: x ?? 0, y: y ?? 0, zoom: zoom ?? 1 };
+  };
+  const settle = () => act(() => new Promise((done) => setTimeout(done, 400)));
+  /** The open card, as App.tsx puts it: at the right of a canvas 1200 px wide. */
+  let drawer: HTMLElement;
+  const BOX = { offsetLeft: 724, offsetTop: 12, offsetWidth: 464, offsetHeight: 500 };
+  beforeEach(() => {
+    drawer = document.createElement("aside");
+    drawer.innerHTML = '<div id="right-drawer-panel"></div>';
+    for (const [key, value] of Object.entries(BOX)) {
+      Object.defineProperty(drawer, key, { value });
+    }
+    document.body.append(drawer);
+  });
+  afterEach(() => {
+    drawer.remove();
+    useDrawer.getState().close();
+    delete document.documentElement.dataset["motion"];
+  });
+
+  /**
+   * Two blocks, fitted by the canvas when it opens: the right one then lies where the drawer comes,
+   * the left one does not. `selected`: how many of them, the one at `first` first.
+   */
+  async function show(selected = 1, first = 800) {
+    draw(
+      [
+        [first, 100],
+        [800 - first, 100],
+      ],
+      selected,
+    );
+    render(<SkeletonCanvas />);
+    await waitFor(() => {
+      expect(view().zoom).not.toBe(1);
+    });
+    await settle();
+    return view();
+  }
+  const open = () => {
+    act(() => {
+      useDrawer.getState().openTab("data");
+    });
+  };
+  /** How far left the view goes: the right block ends at 980 canvas px, 16 px clear of the drawer. */
+  const cleared = (before: ReturnType<typeof view>) => BOX.offsetLeft - 16 - 980 * before.zoom;
+
+  it("moves the view left just enough to clear it", async () => {
+    const before = await show();
+    open();
+    await waitFor(() => {
+      expect(view().x).toBeCloseTo(cleared(before), 3);
+    });
+    expect(view().y).toBeCloseTo(before.y, 3);
+    expect(view().zoom).toBeCloseTo(before.zoom, 5);
+  });
+
+  it.each([
+    ["the block is left of it", 1, 0],
+    ["no block is selected", 0, 800],
+    ["several blocks are selected", 2, 800],
+  ])("leaves the view alone when %s", async (_, selected, first) => {
+    const before = await show(selected, first);
+    open();
+    await settle();
+    expect(view()).toEqual(before);
+  });
+
+  it("jumps with reduced motion", async () => {
+    document.documentElement.dataset["motion"] = "reduced";
+    const before = await show();
+    open();
+    // At once: no frame of a pan is waited for.
+    expect(view().x).toBeCloseTo(cleared(before), 3);
+  });
+});

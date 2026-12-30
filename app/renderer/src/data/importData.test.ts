@@ -11,16 +11,25 @@ import { type PipelineNode, usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 
 import {
+  autoDataType,
+  classFactor,
   closeImport,
   commitImport,
+  type Draft,
   importErrorText,
   openImportModal,
+  parseRangeValue,
   type Pending,
+  type Preview,
   readAgain,
   removePath,
   type Settings,
   settingsOf,
+  setDataType,
   setReadOptions,
+  setRoles,
+  snapRangeIndex,
+  suggestDraft,
   useImport,
 } from "./importData";
 
@@ -28,6 +37,7 @@ interface Call {
   method: string;
   route: string;
   importId: string | undefined;
+  body?: { roles?: object; column_types?: object } | undefined;
 }
 /** The engine: answers a call, or throws. Tests replace it. */
 const engine = vi.hoisted(() => ({
@@ -41,9 +51,9 @@ vi.mock("@/api/client", async (importOriginal) => ({
     _c: unknown,
     method: string,
     route: string,
-    options: { path: { import_id?: string } },
+    options: { path: { import_id?: string }; body?: Call["body"] },
   ) => {
-    const call = { method, route, importId: options.path.import_id };
+    const call = { method, route, importId: options.path.import_id, body: options.body };
     engine.calls.push(call);
     await Promise.resolve();
     return engine.answer(call);
@@ -162,6 +172,171 @@ describe("commitImport", () => {
     expect(datasets()).toEqual({ nd_1: undefined, nd_2: "ds_new" });
     // The new dataset has one output: the ports of the old one go.
     expect(usePipeline.getState().nodes[1]?.data.params).toEqual({ dataset_id: "ds_new" });
+  });
+});
+
+describe("data types and the factor role", () => {
+  const COLUMNS = ["Id", "Grade", "Class", "Dose", "Farm"];
+  const types = ["text", "number", "category", "number", "category"];
+  const preview = (change: object = {}) =>
+    ({
+      import_id: "imp_1",
+      n_rows: 12,
+      n_columns: 5,
+      columns: COLUMNS,
+      preview_rows: [["a", "1", "x", "0.5", "N"]],
+      suggested_roles: {
+        sample_id: "Id",
+        group_id: null,
+        y: ["Dose"],
+        class_label: "Class",
+        metadata: ["Grade", "Farm"],
+        spectral_columns: null,
+      },
+      warnings: [],
+      column_stats: COLUMNS.map((name, i) => ({
+        name,
+        inferred_type: types[i],
+        n_missing: 0,
+        n_unique: 3,
+        min: name === "Grade" ? 1 : 0.5,
+        max: name === "Grade" ? 3 : 2.5,
+        problems: [],
+        ...change,
+      })),
+    }) as unknown as Preview;
+  const roles = (draft: Draft) => draft.columns.map((c) => c.role);
+
+  it("tells a short scale of whole numbers from a measurement", () => {
+    const found = (p: Preview) => COLUMNS.map((_, i) => autoDataType(p, i));
+    expect(found(preview())).toEqual([
+      "text",
+      "ordinal",
+      "categorical",
+      "numerical",
+      "categorical",
+    ]);
+    // Every value once is a count or a measurement, not a scale; 1 … 3 in halves is neither.
+    expect(found({ ...preview(), n_rows: 3 })[1]).toBe("numerical");
+    expect(found({ ...preview(), preview_rows: [["a", "1.5", "x", "0.5", "N"]] })[1]).toBe(
+      "numerical",
+    );
+    expect(found(preview({ n_unique: 2 }))[1]).toBe("numerical");
+  });
+
+  it("takes the class the reader suggests for a factor, like the others", () => {
+    expect(roles(suggestDraft(preview()))).toEqual(["sample_id", "info", "factor", "y", "factor"]);
+  });
+
+  it("sends the first factor as the class and the others as factors, no column twice", async () => {
+    const sentBody = async (draft: Draft) => {
+      engine.calls.length = 0;
+      const pending = { ...PENDING, drafts: { "": draft } };
+      await commitImport(pending, settingsOf(pending));
+      return engine.calls.find((c) => c.route.endsWith("/commit"))?.body;
+    };
+    const sent = async (draft: Draft) => (await sentBody(draft))?.roles;
+    const draft = suggestDraft(preview());
+    expect(await sent(draft)).toMatchObject({
+      class_label: "Class",
+      factors: ["Farm"],
+      metadata: ["Farm", "Grade"],
+      info: ["Grade"],
+    });
+    const one = await sent(setRoles(draft, [2], "skip"));
+    expect(one).toMatchObject({ class_label: "Farm", metadata: ["Grade"] });
+    expect(one).not.toHaveProperty("factors");
+    expect(await sent(setRoles(draft, [2, 4], "skip"))).toMatchObject({ class_label: null });
+
+    const typed = setDataType(draft, [4], "text");
+    expect((await sentBody(typed))?.column_types).toEqual({ Farm: "text" });
+    expect((await sentBody(draft))?.column_types).toBeUndefined();
+  });
+
+  it("prefers the reader's class column, then a class-like name, over the first Factor", async () => {
+    const body = {
+      ...preview(),
+      columns: ["Id", "Farm", "Class", "Dose"],
+      n_columns: 4,
+      preview_rows: [["a", "N", "x", "0.5"]],
+      suggested_roles: {
+        sample_id: "Id",
+        group_id: null,
+        y: ["Dose"],
+        class_label: "Class",
+        metadata: ["Farm"],
+        spectral_columns: null,
+      },
+      column_stats: ["Id", "Farm", "Class", "Dose"].map((name) => ({
+        name,
+        inferred_type: name === "Id" ? "text" : name === "Dose" ? "number" : "category",
+        n_missing: 0,
+        n_unique: 3,
+        min: null,
+        max: null,
+        duplicate_count: 0,
+        problems: [],
+      })),
+    } as unknown as Preview;
+    const draft = suggestDraft(body);
+    expect(draft.columns.map((c) => c.role)).toEqual(["sample_id", "factor", "factor", "y"]);
+    expect(
+      await (async () => {
+        engine.calls.length = 0;
+        const pending = { ...PENDING, drafts: { "": draft } };
+        await commitImport(pending, settingsOf(pending));
+        return engine.calls.find((c) => c.route.endsWith("/commit"))?.body?.roles;
+      })(),
+    ).toMatchObject({ class_label: "Class", factors: ["Farm"] });
+    expect(classFactor(["Farm", "Origin"], null)).toBe("Origin");
+    expect(classFactor(["Farm", "Variety"], "Farm")).toBe("Farm");
+    expect(classFactor(["Farm", "Crop"], null)).toBe("Farm");
+  });
+});
+
+describe("snapRangeIndex", () => {
+  const columns = [
+    { name: "Sample" },
+    { name: "Octane" },
+    { name: "900" },
+    { name: "902" },
+    { name: "904" },
+    { name: "Peak_A" },
+    { name: "Peak_B" },
+  ];
+
+  it("snaps a typed number to the nearest numeric header inside the range", () => {
+    expect(snapRangeIndex(columns, 2, 4, "901.9")).toBe(3);
+    expect(snapRangeIndex(columns, 2, 4, "903.1")).toBe(4);
+    expect(snapRangeIndex(columns, 2, 4, "1000")).toBe(4);
+    expect(snapRangeIndex(columns, 2, 4, "10")).toBe(2);
+    expect(snapRangeIndex(columns, 2, 4, "904.0")).toBe(4);
+  });
+
+  it("matches non-numeric headers case-insensitively", () => {
+    expect(snapRangeIndex(columns, 5, 6, "peak_a")).toBe(5);
+    expect(snapRangeIndex(columns, 5, 6, " PEAK_B ")).toBe(6);
+    expect(snapRangeIndex(columns, 5, 6, "Peak_C")).toBeNull();
+  });
+
+  it("ignores columns outside the range and rejects empty input", () => {
+    expect(snapRangeIndex(columns, 2, 3, "904")).toBe(3);
+    expect(snapRangeIndex(columns, 2, 4, "  ")).toBeNull();
+    expect(snapRangeIndex(columns, 4, 2, "902")).toBeNull();
+    expect(snapRangeIndex(columns, 5, 6, "902")).toBeNull();
+  });
+
+  it("accepts decimal commas and keeps a thousands comma safe unless comma mode is on", () => {
+    expect(parseRangeValue("1301,5")).toBe(1301.5);
+    expect(parseRangeValue("0,987")).toBe(0.987);
+    expect(parseRangeValue("1,300")).toBe(1300);
+    expect(parseRangeValue("1,300", ",")).toBe(1.3);
+    expect(parseRangeValue("1.300,5", ",")).toBe(1300.5);
+    expect(snapRangeIndex(columns, 2, 4, "901,9")).toBe(3);
+    expect(snapRangeIndex(columns, 2, 4, "903,1")).toBe(4);
+    const small = [{ name: "1" }, { name: "2" }, { name: "902" }];
+    expect(snapRangeIndex(small, 0, 2, "1,300")).toBe(2);
+    expect(snapRangeIndex(small, 0, 2, "1,300", ",")).toBe(0);
   });
 });
 

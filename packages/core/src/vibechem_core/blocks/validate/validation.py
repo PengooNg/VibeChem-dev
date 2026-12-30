@@ -323,7 +323,7 @@ def _joined(a: NDArray[np.intp], b: NDArray[np.intp]) -> NDArray[np.intp]:
 
 
 def _column_folds(spectra: SpectralDataset, params: FromColumnParams) -> FoldSet:
-    """One fold per value of a metadata column (sorted labels). The folds are the user's, so
+    """One fold per value of a metadata or class column (sorted labels). The folds are the user's, so
     a replicate in two of them is an error, not a silent change."""
 
     def refuse(constraint: str) -> ParamError:
@@ -332,7 +332,7 @@ def _column_folds(spectra: SpectralDataset, params: FromColumnParams) -> FoldSet
             {"param_id": "column", "reason": "constraint", "constraint": constraint},
         )
 
-    values = (spectra.metadata or {}).get(params.column)
+    values = spectra.label_columns().get(params.column)
     if values is None:
         raise refuse("a metadata column")
     labels = np.asarray([metadata_label(v, "column") for v in values.tolist()])

@@ -7,16 +7,22 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import threading
 import time
 import zipfile
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
+import numpy as np
 import pytest
 
 import vibechem_engine.api.exports as exports_module
 import vibechem_engine.formats.archive as archive_module
+from vibechem_core.data import Results
 from vibechem_core.errors import message_key
+from vibechem_engine.api.events import EventHub
+from vibechem_engine.api.results import data_columns
+from vibechem_engine.errors import ApiError
 from vibechem_engine.project import SUBFOLDERS
 
 from .test_datasets import Project, check_error
@@ -402,3 +408,79 @@ def test_an_export_without_project_json_does_not_blame_a_file_name(
     assert (done["error"]["status"], done["error"]["code"]) == (422, "PROJECT_FILE_INVALID")
     assert done["error"]["params"] == {"reason": "entry", "entry": "project.json"}
     assert not [f for f in tmp_path.iterdir() if f.suffix in (".vcz", ".tmp")]
+
+
+# --- R144: bounded export list, typed table errors --------------------------------------------
+
+
+def _finish(exports: exports_module.Exports, export_id: str) -> dict[str, Any]:
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        job = exports.get("prj", export_id)
+        if job["status"] in ("succeeded", "failed"):
+            return job
+        time.sleep(0.002)
+    raise AssertionError(f"export {export_id} did not finish")
+
+
+def test_old_finished_exports_are_forgotten_and_running_ones_are_not(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(exports_module, "MAX_FINISHED", 3)
+    exports = exports_module.Exports(EventHub())
+    go = threading.Event()
+
+    def slow() -> None:
+        assert go.wait(10)
+
+    running = exports.start("prj", tmp_path / "slow", slow)["export_id"]
+    done: list[str] = []
+    for i in range(6):
+        done.append(exports.start("prj", tmp_path / str(i), lambda: None)["export_id"])
+        _finish(exports, done[-1])
+
+    assert exports.get("prj", running)["status"] in ("queued", "running")  # the oldest of all
+    for old in done[:3]:
+        with pytest.raises(ApiError) as raised:
+            exports.get("prj", old)
+        assert raised.value.status == 404
+    assert [exports.get("prj", new)["status"] for new in done[3:]] == ["succeeded"] * 3
+    go.set()
+    assert _finish(exports, running)["status"] == "succeeded"  # it has just finished: kept
+    assert len(exports._jobs) == 3  # pyright: ignore[reportPrivateUsage]
+
+
+@pytest.mark.parametrize(
+    ("columns", "fmt", "detail"),
+    [
+        ([("a", np.arange(2)), ("a", np.arange(2))], "csv", "Duplicate column names"),
+        ([("a", np.array(["x\x01"]))], "xlsx", "cannot be used in worksheets"),
+        ([(str(i), np.arange(1)) for i in range(16_385)], "xlsx", "at most 16,384 columns"),
+    ],
+    ids=["duplicate-names", "control-character", "too-wide"],
+)
+def test_a_table_the_file_cannot_hold_is_a_coded_error(
+    columns: Any, fmt: Literal["csv", "xlsx"], detail: str, tmp_path: Path
+) -> None:
+    exports = exports_module.Exports(EventHub())
+    out = tmp_path / f"t.{fmt}"
+
+    def write() -> None:
+        exports_module._write_columns(out, columns, fmt)  # pyright: ignore[reportPrivateUsage]
+
+    job = _finish(exports, exports.start("prj", out, write)["export_id"])
+    assert job["status"] == "failed"
+    assert (job["error"]["status"], job["error"]["code"]) == (422, "REQUEST_INVALID")
+    assert detail in job["error"]["params"]["detail"]
+    assert list(tmp_path.iterdir()) == []  # no half-written file
+
+
+def test_a_result_without_a_table_is_a_coded_error(tmp_path: Path) -> None:
+    exports = exports_module.Exports(EventHub())
+
+    def write() -> None:
+        data_columns(Results(kind="statistics", metrics={}), None)
+
+    job = _finish(exports, exports.start("prj", tmp_path / "r.csv", write)["export_id"])
+    assert (job["error"]["status"], job["error"]["code"]) == (422, "REQUEST_INVALID")
+    assert "no predictions table" in job["error"]["params"]["detail"]

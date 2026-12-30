@@ -2,7 +2,7 @@
 // app/renderer/src/jobs/ResourceMeter.test.tsx — unit tests with recorded `system.usage` events
 // (TASKS.md T4.09c): initial state, GPU, no GPU, memory almost full, formatting.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import i18n from "@/i18n";
@@ -111,6 +111,12 @@ describe("ResourceMeter component", () => {
     expect(chip().querySelector("button, svg, [style]")).toBeNull();
   });
 
+  it("uses a translucent hover so the bar art shows through", () => {
+    render(<ResourceMeter />);
+    expect(chip().classList).toContain("hover:bg-hover");
+    expect(chip().classList).not.toContain("hover:bg-surface-2");
+  });
+
   it("stands out when the CPU, memory or GPU is almost full", () => {
     useSystemUsage.setState({ usage: HIGH_LOAD });
     render(<ResourceMeter />);
@@ -120,6 +126,68 @@ describe("ResourceMeter component", () => {
     expect(chip().getAttribute("aria-label")).toBe(
       "System resources: CPU 94% RAM 94% GPU 91% (almost full)",
     );
+  });
+
+  it("closes when its trigger is clicked again, also when focus lands on the page body", async () => {
+    useSystemUsage.setState({ usage: WITH_GPU });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ResourceMeter />
+      </QueryClientProvider>,
+    );
+    const button = chip();
+    fireEvent.click(button);
+    const popover = screen.getByRole("dialog", { name: "System resources" });
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    // A mouse click on macOS does not focus the button: the focused panel blurs and focus falls to
+    // the page body before the click. That must not dismiss the panel, or the trigger reopens it.
+    fireEvent.pointerDown(button);
+    fireEvent.focusOut(popover);
+    fireEvent.focusIn(document.body);
+    expect(screen.getByRole("dialog", { name: "System resources" })).toBe(popover);
+    fireEvent.click(button);
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "System resources" })).toBeNull();
+    });
+    expect(popover.isConnected).toBe(false);
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("keeps open when focus lands on the trigger or page body, closes on an outside press or Escape", async () => {
+    useSystemUsage.setState({ usage: WITH_GPU });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ResourceMeter />
+      </QueryClientProvider>,
+    );
+    const button = chip();
+    fireEvent.click(button);
+    const popover = screen.getByRole("dialog", { name: "System resources" });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    fireEvent.focusOut(popover);
+    fireEvent.focusIn(button);
+    expect(screen.getByRole("dialog", { name: "System resources" })).toBe(popover);
+    fireEvent.focusOut(popover);
+    fireEvent.focusIn(document.body);
+    expect(screen.getByRole("dialog", { name: "System resources" })).toBe(popover);
+    fireEvent.pointerDown(document.body);
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "System resources" })).toBeNull();
+    });
+
+    fireEvent.click(button);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    fireEvent.keyDown(screen.getByRole("dialog", { name: "System resources" }), { key: "Escape" });
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "System resources" })).toBeNull();
+    });
   });
 
   it("opens the usage, the cores and the runs; Escape closes it and returns the focus", async () => {

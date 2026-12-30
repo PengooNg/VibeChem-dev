@@ -60,7 +60,7 @@ function WireLabel(props: {
           "nodrag nopan bg-surface text-foreground shadow-float absolute top-0 left-0 w-max max-w-80 origin-top-left rounded-lg border px-2.5 py-1 text-left text-xs",
           onPress === undefined
             ? "pointer-events-none"
-            : "hover:bg-surface-2 pointer-events-auto cursor-pointer",
+            : "hover:bg-hover pointer-events-auto cursor-pointer",
         )}
         style={{
           // Of one size at every zoom, centred above the middle of the wire.

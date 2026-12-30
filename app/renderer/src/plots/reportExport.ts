@@ -5,7 +5,7 @@ import i18next from "i18next";
 
 import { EngineRequestError, getEngineConnection, request } from "@/api/client";
 import { pollExport } from "@/api/exportPoll";
-import type { Language } from "@/i18n";
+import { type Language, LANGUAGES } from "@/i18n";
 import { safeFileName } from "@/state/execution";
 import { usePipeline } from "@/state/pipeline";
 import { flush, useProject } from "@/state/project";
@@ -33,6 +33,69 @@ export interface ReportChoices {
   include_plots: boolean;
   include_versions: boolean;
   include_seed: boolean;
+}
+
+/** What a saved preset holds: every choice but the blocks, which belong to one pipeline. */
+export type ReportPresetChoices = Omit<ReportChoices, "nodeIds">;
+export interface ReportPreset {
+  name: string;
+  choices: ReportPresetChoices;
+}
+
+const PRESETS_KEY = "vibechem.reportPresets";
+
+/** The values each choice can take; a stored preset with any other one is not offered. */
+const PRESET_VALUES: { [K in keyof ReportPresetChoices]: (value: unknown) => boolean } = {
+  scope: oneOf(["project", "pipeline", "selected_blocks", "single_block"]),
+  form: oneOf(["summary", "full", "methods_text"]),
+  type: oneOf(REPORT_TYPES),
+  language: oneOf(LANGUAGES),
+  number_format: oneOf(["sigfigs", "decimals"]),
+  precision: (value) => Number.isInteger(value) && Number(value) >= 0 && Number(value) <= 15,
+  decimal_sign: oneOf([".", ","]),
+  include_canvas_image: oneOf([true, false]),
+  include_settings: oneOf([true, false]),
+  include_warnings: oneOf([true, false]),
+  include_tables: oneOf([true, false]),
+  include_plots: oneOf([true, false]),
+  include_versions: oneOf([true, false]),
+  include_seed: oneOf([true, false]),
+};
+
+function oneOf(values: readonly unknown[]): (value: unknown) => boolean {
+  return (value) => values.includes(value);
+}
+
+function isPreset(value: unknown): value is ReportPreset {
+  const { name, choices } = Object(value) as Partial<ReportPreset>;
+  const given = Object(choices) as Record<string, unknown>;
+  return (
+    typeof name === "string" &&
+    name !== "" &&
+    Object.entries(PRESET_VALUES).every(([key, allowed]) => allowed(given[key]))
+  );
+}
+
+/** The presets kept on this machine, by name; damaged ones are left out. */
+export function readReportPresets(): ReportPreset[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(PRESETS_KEY) ?? "[]");
+    return Array.isArray(saved) ? saved.filter(isPreset) : [];
+  } catch (error) {
+    console.warn("[report] saved presets not read", error);
+    return [];
+  }
+}
+
+/** Keeps exactly these presets; `false` when this machine's storage refuses them. */
+export function writeReportPresets(presets: readonly ReportPreset[]): boolean {
+  try {
+    localStorage.setItem(PRESETS_KEY, JSON.stringify(presets));
+    return true;
+  } catch (error) {
+    console.warn("[report] presets not saved", error);
+    return false;
+  }
 }
 
 /** The sections of the texts that a report names things from. */
@@ -123,8 +186,15 @@ export async function previewReport(choices: ReportChoices): Promise<string> {
   return html;
 }
 
-/** Ask where to save the report and write it; its path, or `null` when the user cancels. */
-export async function saveReport(title: string, choices: ReportChoices): Promise<string | null> {
+/**
+ * Ask where to save the report and write it; its path, or `null` when the user cancels. `signal` ends
+ * the wait for the engine.
+ */
+export async function saveReport(
+  title: string,
+  choices: ReportChoices,
+  signal?: AbortSignal,
+): Promise<string | null> {
   const bridge = window.vibechem;
   if (bridge === undefined) throw new EngineRequestError(0);
   const { type } = choices;
@@ -146,7 +216,7 @@ export async function saveReport(title: string, choices: ReportChoices): Promise
         options: reportOptions(choices),
       },
     });
-    return pollExport(connection, projectId, job);
+    return pollExport(connection, projectId, job, { signal });
   };
   if (type !== "pdf") return write(target);
 

@@ -25,9 +25,19 @@ const PREVIEW_DATA_BLOCKS = new Set([
   "data.transform_columns",
 ]);
 
-/** The blocks the preview route accepts (§2.8): never a model or a validation block. */
+/**
+ * The preview route refuses a plot block (§2.8). Its preview is the figure of its last run, which
+ * auto-run draws again after every change, so nothing is ever asked for.
+ */
+const isPlot = (blockId: string): boolean => blockId.startsWith("plot.");
+
+/** The blocks with a live preview: those the preview route accepts (§2.8), and the plots. */
 export function hasLivePreview(blockId: string): boolean {
-  return PREVIEW_CLASSES.some((c) => blockId.startsWith(c)) || PREVIEW_DATA_BLOCKS.has(blockId);
+  return (
+    PREVIEW_CLASSES.some((c) => blockId.startsWith(c)) ||
+    PREVIEW_DATA_BLOCKS.has(blockId) ||
+    isPlot(blockId)
+  );
 }
 
 /**
@@ -72,7 +82,10 @@ export interface LivePreviewState {
   loading: boolean;
   /** The preview on screen has been out of date for `HOLD_MS`: draw it pale. */
   staleDimmed: boolean;
-  /** Show the stored output of the run instead: it has these parameters and all the data. */
+  /**
+   * Show the stored output of the run instead: it has these parameters and all the data. Always so
+   * for a plot with its input connected.
+   */
   fromRun: boolean;
   error: Error | null;
 }
@@ -115,11 +128,12 @@ export function useLivePreview(options: LivePreviewOptions): LivePreviewState {
   // On opening there is no preview yet: ask for one, the run stored only the "after" half.
   const fromRun =
     active &&
-    !dragging &&
-    !current &&
-    onScreen !== null &&
-    computedParams !== null &&
-    JSON.stringify(computedParams) === paramsKey;
+    (isPlot(blockId) ||
+      (!dragging &&
+        !current &&
+        onScreen !== null &&
+        computedParams !== null &&
+        JSON.stringify(computedParams) === paramsKey));
   const wanted = active && valid && !current && !fromRun;
   const error = wanted && failed?.requestKey === requestKey ? failed.error : null;
   const loading = wanted && error === null;

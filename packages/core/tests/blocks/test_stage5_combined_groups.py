@@ -16,6 +16,7 @@ from vibechem_core.blocks.data.average import Average, AverageParams
 from vibechem_core.blocks.explore.snr import SNR, SNRParams
 from vibechem_core.blocks.split import combined_group_labels
 from vibechem_core.blocks.split.by_group import ByGroupParams, SplitByGroup
+from vibechem_core.blocks.stats._common import extract_group_labels
 from vibechem_core.blocks.validate.folds import (
     GroupKFold,
     GroupKFoldParams,
@@ -99,6 +100,17 @@ def _assert_no_leak(folds: FoldSet, labels: list[str]) -> None:
 
 
 # The shared helper ------------------------------------------------------------------
+
+
+def test_the_class_column_is_found_by_its_own_name_like_a_factor() -> None:
+    """The import window sends the first factor as the class column (DATA_MODEL.md §9.2)."""
+    data = _dataset(classes=CULTIVAR)
+    assert combined_group_labels(data, "cls, Farm") == COMBINED
+    assert extract_group_labels(data, "metadata", "cls") == CULTIVAR
+    assert list(data.label_columns()) == ["Cultivar", "Farm", "cls"]
+    assert "cls" not in _dataset().label_columns()
+    with pytest.raises(ParamError):
+        combined_group_labels(_dataset(), "cls, Farm")
 
 
 @pytest.mark.parametrize("column", ["Cultivar, Farm", "Cultivar,Farm", " Cultivar ,, Farm, "])

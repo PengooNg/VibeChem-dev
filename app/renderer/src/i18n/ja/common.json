@@ -32,7 +32,8 @@
       "no_selection": "先にブロック、グループ、フレームを選択してください。"
     },
     "stopped_notice": "停止しました。自動実行はオフになりました。",
-    "turn_back_on": "オンに戻す"
+    "turn_back_on": "オンに戻す",
+    "stopped_pill": "停止済み · 自動実行オフ"
   },
   "hud": {
     "pipeline": "パイプライン",
@@ -96,7 +97,7 @@
       "choose_dataset": "データセットを読み込むか選択してください"
     },
     "pill": {
-      "add_inner": "{{name}} に内側のフォールドを追加",
+      "add_inner": "内側を追加: {{name}}",
       "card_one": "{{name}}、{{count}} 項目",
       "card_other": "{{name}}、{{count}} 項目",
       "more_one": "ほか {{count}} 件",
@@ -164,7 +165,13 @@
     },
     "drop_files": "ここにファイルをドロップして読み込む",
     "test_set_twice": "検証ブロックに置けるテストセットは 1 つだけです。",
-    "test_refused": "テストは検証ブロックまたはモデルにドロップしてください。"
+    "test_refused": "テストは検証ブロックまたはモデルにドロップしてください。",
+    "tag": {
+      "target_y": "Y · {{name}}",
+      "target_class": "クラス · {{name}}",
+      "test_part": "テスト部分",
+      "test_part_tip": "このブロックは分割のテスト部分を読み込みます。"
+    }
   },
   "state": {
     "part_failed": "VibeChem の不具合のため、この部分を表示できません。作業内容は失われていません。「ヘルプ」→「問題を報告」からお知らせください。",
@@ -189,6 +196,7 @@
       },
       "select": {
         "title": "サンプルと範囲の選択",
+        "short_title": "データ選択",
         "tip": "サンプルやスペクトル範囲を残す、または除きます。確認済みの外れ値や、情報のない領域を外すときに使います。",
         "search": "select, exclude, rows, columns, 選択, 除外, 行, 列, サンプルID",
         "params": {
@@ -291,7 +299,7 @@
       },
       "transform_columns": {
         "title": "列の変換",
-        "tip": "Y または数値のメタデータに、対数、平方根、べき乗、逆数を適用します。参照値の分布が偏っているときや、関係が曲線のときに使います。スペクトルは変わりません。",
+        "tip": "参照値の分布が偏っているときや関係が曲線のときに、Y または数値のメタデータへ対数、平方根、べき乗、逆数を適用します。スペクトルは変わりません。",
         "search": "transform, log10, ln, sqrt, 変換, 列, 参照値, メタデータ, 対数, 自然対数, 平方根, べき乗, 指数, 逆数, 歪み",
         "params": {
           "target": "適用先",
@@ -500,6 +508,7 @@
       },
       "normalise_reference": {
         "title": "参照スペクトルで正規化",
+        "short_title": "参照で正規化",
         "tip": "各スペクトルを、接続した参照スペクトルで点ごとに割ります。光源、バックグラウンド、白色標準の形を取り除くときに使います。",
         "search": "基準スペクトルで正規化, normalize, 点ごと, 比, バックグラウンド, 白色基準"
       },
@@ -744,6 +753,7 @@
       },
       "mlr": {
         "title": "重回帰分析 (MLR)",
+        "short_title": "MLR",
         "tip": "選んだ少数の波長 / 波数やバンド面積から、係数を 1 つずつ使って参照値を予測します。変数より多くのサンプルが必要なので、先に変数を選択するか、範囲を切り出します。",
         "search": "MLR, 重回帰, 最小二乗法, OLS, 回帰",
         "params": {}
@@ -784,6 +794,7 @@
       },
       "lda": {
         "title": "線形判別分析 (LDA)",
+        "short_title": "LDA",
         "tip": "直線の境界でクラスを分けます。変数はサンプルより少ない必要があります。スペクトル全体には PCA-LDA か PLS-DA を使います。",
         "search": "LDA, 線形判別分析, 分類, 判別",
         "params": {
@@ -800,6 +811,7 @@
       },
       "qda": {
         "title": "二次判別分析 (QDA)",
+        "short_title": "QDA",
         "tip": "曲がった境界でクラスを分けます。ばらつき方がクラスごとに違うときに使います。どのクラスにも変数より多いサンプルが必要です。",
         "search": "QDA, 二次判別分析, 分類, 判別",
         "params": {
@@ -831,6 +843,7 @@
       },
       "knn": {
         "title": "k 近傍法 (kNN)",
+        "short_title": "kNN",
         "tip": "最も近い訓練スペクトルの中で一番多いクラスを割り当てます。簡単で、曲がったクラス境界にも対応します。先にスペクトルのスケールをそろえてください。",
         "search": "kNN, k 近傍法, 分類, 距離",
         "params": {
@@ -923,6 +936,7 @@
       },
       "contiguous_blocks": {
         "title": "連続ブロック交差検証",
+        "short_title": "連続ブロック CV",
         "tip": "表の並び順のまま、サンプルを連続したブロックに区切ります。時系列のように、隣り合うサンプルに関連があるときに使います。",
         "search": "CV, 連続ブロック, 交差検証",
         "params": {
@@ -970,6 +984,7 @@
       },
       "grid_search": {
         "title": "前処理グリッドサーチ",
+        "short_title": "グリッドサーチ",
         "tip": "指定した前処理のすべての組み合わせを試し、順位をつけます。最良の値は実際より良く見えるので、報告にはネスト交差検証の誤差を使ってください。",
         "search": "グリッドサーチ, チューニング, 最適化, 前処理, 比較",
         "params": {
@@ -1009,6 +1024,7 @@
       },
       "nested_cv": {
         "title": "ネスト交差検証",
+        "short_title": "ネスト CV",
         "tip": "サンプルの一部で前処理と潜在変数を選び、その選択を別の部分でテストします。設定を選んだ後の偏りのない誤差を報告するときに使います。",
         "search": "CV, ネスト, 二重交差検証, チューニング",
         "params": {
@@ -1179,6 +1195,7 @@
     "split": {
       "kennard_stone": {
         "title": "Kennard–Stone 分割",
+        "short_title": "Kennard–Stone",
         "tip": "スペクトルの全範囲を均等に覆うように訓練サンプルを選び、残りをテストセットにします。そのためテストは、新しいサンプルの場合より易しくなります。",
         "search": "KS, Kennard-Stone, 訓練, テスト, 分割",
         "params": {
@@ -1450,6 +1467,7 @@
     "stats": {
       "describe": {
         "title": "記述統計",
+        "short_title": "記述統計",
         "tip": "Y の列、メタデータ列、またはスペクトルの 1 点について、平均、ばらつき、中央値、範囲をグループごとに一覧にします。分割やモデル作成の前にデータを把握するために使います。",
         "search": "記述統計, 要約, 統計, 平均, 標準偏差, 中央値, 四分位数, 信頼区間, 歪度, 尖度",
         "params": {
@@ -1470,6 +1488,7 @@
       },
       "normality": {
         "title": "正規性と分散の検定",
+        "short_title": "正規性の検定",
         "tip": "値が正規分布に従うか、またはグループの分散が等しいかを調べます。t 検定や分散分析の前に使います。",
         "search": "正規性, Shapiro-Wilk, Levene, 分散, 等質性, 検定",
         "params": {
@@ -1577,7 +1596,7 @@
       },
       "correlation": {
         "title": "相関検定",
-        "tip": "サンプルの 2 つの性質が一緒に増減するかを検定します（例：ある波長 / 波数の信号とタンパク質含量）。スペクトル全体を一度に調べるには「$t(blocks.explore.correlation.title)」を使ってください。",
+        "tip": "サンプルの 2 つの性質が一緒に増減するかを検定します（例：ある波長 / 波数の信号とタンパク質含量）。スペクトル全体は「$t(blocks.explore.correlation.title)」で調べてください。",
         "search": "相関, ピアソン, Pearson, スピアマン, Spearman, 関連, 有意性, p 値",
         "params": {
           "method.tip": "ピアソンは直線的な関係を調べ、外れ値の影響を受けやすい方法です。スピアマンは値の順位だけを使うため、増え続ける（または減り続ける）曲線の関係も捉えます。",
@@ -2162,7 +2181,8 @@
         "roc_curve": "ROC 曲線",
         "permutation": "置換検定",
         "selection_stability": "選ばれた変数",
-        "pca_variance": "PCA 説明分散"
+        "pca_variance": "PCA 説明分散",
+        "heatmap": "ヒートマップ"
       },
       "summary_variance": "{{title}}: {{components}} 成分。累積説明分散は {{cumulative}}。"
     },
@@ -2255,7 +2275,12 @@
       "rows": "行数",
       "add_from_pipeline": "パイプラインからパネルを追加…",
       "no_finished_blocks": "グラフまたは結果ブロックを実行すると、パネルを追加できます。",
-      "add_failed": "パネルを追加できませんでした：{{reason}}"
+      "add_failed": "パネルを追加できませんでした：{{reason}}",
+      "nothing_to_add": "このブロックには直接追加できるグラフがありません。図ファイルは線と点のみに対応しています。軸付きヒートマップは結果から行ごとの線として追加できます。",
+      "scores": "スコア",
+      "add_rows": "行ごとの線として図に追加",
+      "add_all": "すべてのグラフを図に追加",
+      "left_out": "図ファイルは線と点のみ対応のため除外されたグラフ: {{left}}"
     },
     "signal_absorbance": "吸光度",
     "signal_reflectance": "反射率",
@@ -2589,7 +2614,11 @@
         "roles": "選んだ役割がこのファイルに合いません。サンプル ID の重複、波長の順序の乱れ、役割が 2 つある列がないか確認してください。",
         "paths": "ファイルを開けません。ほかのプログラムで開いているか、移動または削除された可能性があります。そのプログラムで閉じるか、ファイルを選び直してください。",
         "body": "この設定ではファイルを読み込めません。読み込み方の設定を変えて、もう一度お試しください。",
-        "ranges": "このファイルに合わないスペクトル範囲があります。各範囲に数値の列を 2 つ、左の列を先に選んでください。"
+        "ranges": "このファイルに合わないスペクトル範囲があります。各範囲に数値の列を 2 つ、左の列を先に選んでください。",
+        "roles_duplicate_ids": "重複したサンプルIDがあります。IDを修正するか別のサンプルID列を選んでください。",
+        "roles_axis_order": "変数の軸値は重複なく単調増加または単調減少である必要があります。列の順序や見出しを確認してください。",
+        "roles_overlap": "1つの列に複数の役割が割り当てられています。列ごとに1つの役割を設定してください。",
+        "roles_non_numeric_axis": "変数列の見出しを数値の軸値として読み取れませんでした。"
       }
     },
     "dataset": {
@@ -2615,7 +2644,8 @@
     "export": {
       "format_unavailable": "ここでは {{format}} ファイルを保存できません。別の形式を選んでください。",
       "file_name_invalid": "プロジェクトに、一部のコンピューターで使えない名前のファイルがあります：「{{file}}」。プロジェクトのフォルダーで名前を変えるか削除してから、もう一度お試しください。",
-      "too_large": "このプロジェクトは大きすぎて 1 つのファイルにできません。{{gigabytes}} GB、{{entries, number}} ファイルあります（上限 {{max_gigabytes}} GB、{{max_entries, number}} ファイル）。不要なデータセットを削除するか、代わりにプロジェクトのフォルダーをコピーしてください。"
+      "too_large": "このプロジェクトは大きすぎて 1 つのファイルにできません。{{gigabytes}} GB、{{entries, number}} ファイルあります（上限 {{max_gigabytes}} GB、{{max_entries, number}} ファイル）。不要なデータセットを削除するか、代わりにプロジェクトのフォルダーをコピーしてください。",
+      "timed_out": "保存に通常より時間がかかっていますが、完了する場合があります。再保存する前に数分後「{{file}}」を確認してください。"
     },
     "result": {
       "not_found": "この結果はもう利用できません。パイプラインをもう一度実行してください。",
@@ -2660,14 +2690,16 @@
       "all_of": "中のブロックをすべて、必ずこの順序で使います。"
     },
     "test": {
-      "kfold": "5 分割交差検証",
+      "kfold": "k分割交差検証",
       "repeated_kfold": "反復 k 分割",
       "group_kfold": "グループ k 分割",
       "loo": "一個抜き",
       "monte_carlo": "モンテカルロ",
       "test_set": "テストセット",
       "permutation": "置換検定"
-    }
+    },
+    "collapse_all": "すべて折りたたむ",
+    "expand_all": "すべて展開"
   },
   "project": {
     "none": "プロジェクト未選択",
@@ -2758,14 +2790,49 @@
       "motion": "アニメーション",
       "decimal_sign": "小数点",
       "computing": "計算",
-      "help": "ヘルプ",
+      "categories": "設定カテゴリ",
+      "updates_nav": "更新",
       "updates": "更新とプライバシー",
       "privacy_note": "データはこの PC に残ります。アプリがネットワークを使うのは更新確認だけです。",
       "title": "すべての設定",
       "close": "閉じる",
       "open": "すべての設定…",
       "advanced": "詳細設定",
-      "versions": "エンジン {{engine}} · Python {{python}} · メモリ {{memory}} GB"
+      "versions": "エンジン {{engine}} · Python {{python}} · メモリ {{memory}} GB",
+      "autosave_interval": "自動保存",
+      "autosave_0": "変更ごと",
+      "autosave_30": "30秒ごと",
+      "autosave_60": "1分ごと",
+      "autosave_300": "5分ごと",
+      "missing_value_words": "欠損値として扱う語",
+      "missing_value_words_help": "データ読込時に空セルとみなす語をカンマ区切りで指定します。",
+      "app_default": "アプリの既定",
+      "only_desktop": "デスクトップアプリでのみ利用できます。",
+      "default_folder_pick": "既定フォルダーを選択",
+      "profile_defaults": "プロファイルの既定値",
+      "profile_defaults_hint": "既定値を設定するにはプロファイルを切り替えるか作成してください。",
+      "default_folder": "既定フォルダー",
+      "not_set": "未設定",
+      "default_folder_choose": "既定フォルダーを選択",
+      "choose": "選択…",
+      "default_folder_clear": "既定フォルダーをクリア",
+      "clear": "クリア",
+      "validation_scheme": "既定の検証",
+      "validation_folds": "既定の分割数",
+      "validation_seed": "既定のシード",
+      "figure_journal": "既定の図サイズ",
+      "figure_dpi": "既定の解像度 (DPI)",
+      "figure_file_type": "既定の図ファイル形式",
+      "report_type": "既定のレポート形式",
+      "open_logs_unavailable": "このビルドではログを開けません。",
+      "open_logs_failed": "ログフォルダーを開けませんでした。",
+      "open_logs": "ログを開く",
+      "reset": "設定をリセット…",
+      "reset_confirm": "外観、数値、言語、テーマ、ヒント、自動保存を既定値に戻しますか？",
+      "reset_done": "設定を既定値に戻しました。",
+      "reset_undo": "元に戻す",
+      "reset_button": "リセット",
+      "cancel": "キャンセル"
     }
   },
   "shortcuts": {
@@ -2776,7 +2843,6 @@
     "double_click": "キャンバスをダブルクリック",
     "space_drag": "Space + ドラッグ",
     "add_here": "その場所にブロックを追加",
-    "group": "選択したブロックをグループ化",
     "ungroup": "グループ解除",
     "escape": "取り消す、閉じる、選択を解除",
     "next_tab": "次のパイプライン"
@@ -2906,9 +2972,6 @@
     "empty": "キャンバス上のブロックを選択すると設定が表示されます。",
     "loading": "設定を読み込み中…",
     "no_params": "このブロックには設定項目がありません。",
-    "reset_default": "既定値に戻す",
-    "reset_field": "{{name}} を既定値に戻す",
-    "reset_to": "{{value}} に戻す",
     "on": "オン",
     "off": "オフ",
     "unit_points": "点",
@@ -2948,7 +3011,10 @@
     "help_unit": "単位",
     "try_free": "1 回のフィットで全 LV を試す",
     "try_times": "×{{n, number}} 個の値",
-    "try_shortened": "{{total, number}} 個のうち {{n, number}} 個の値（最初と最後を含む）を残しました。"
+    "try_shortened": "{{total, number}} 個のうち {{n, number}} 個の値（最初と最後を含む）を残しました。",
+    "decrease": "減らす",
+    "increase": "増やす",
+    "click_to_edit": "クリックして値を入力"
   },
   "jobs": {
     "title": "実行履歴",
@@ -3045,7 +3111,8 @@
     "export_figure": "図を書き出し…",
     "popout_panel": "ブロックパネル",
     "bring_all_back": "ウィンドウをすべて元に戻す",
-    "example_datasets": "サンプルデータセット"
+    "example_datasets": "サンプルデータセット",
+    "open_recent": "最近のプロジェクトを開く"
   },
   "diagnostics": {
     "copied": "診断情報をコピーしました",
@@ -3161,8 +3228,8 @@
       "ranges_other": "{{count, number}} サンプル、{{ranges, number}} 範囲の {{variables, number}} 変数。",
       "samples_one": "{{count, number}} サンプル。",
       "samples_other": "{{count, number}} サンプル。",
-      "y_one": "参照値 (Y)：{{names}}。",
-      "y_other": "参照値 (Y)：{{names}}。",
+      "y_one": "目的変数 (Y)：{{names}}。",
+      "y_other": "目的変数 (Y)：{{names}}。",
       "class": "クラス：{{names}}。",
       "more": "ほか {{count, number}} 件",
       "missing": "{{count}} 件欠測"
@@ -3179,24 +3246,25 @@
       "drop": "自動の提案に戻す"
     },
     "ranges": {
-      "title": "スペクトル範囲",
+      "title": "特徴量の範囲",
       "name": "範囲の名前",
       "name_tip": "データセットブロックには、範囲ごとにこの名前の出力ができます。",
-      "add_tip": "スペクトルの一部だけの出力を、データセットブロックに追加します。",
+      "add_tip": "データセットブロックに別の特徴量範囲の出力を追加します。",
       "first": "開始",
       "last": "終了",
       "variables_one": "{{count, number}} 変数",
       "variables_other": "{{count, number}} 変数",
       "add": "範囲を追加",
       "remove": "範囲 {{name}} を削除",
-      "none": "少なくとも 1 列に「スペクトル (X)」を選んでください。",
+      "none": "少なくとも1列に「特徴量」を選んでください。",
       "unnamed": "すべての範囲に名前を付けてください。",
-      "duplicate": "同じ名前の範囲が 2 つあります。一方の名前を変えてください。"
+      "duplicate": "同じ名前の範囲が 2 つあります。一方の名前を変えてください。",
+      "decrease": "{{label}} を減らす",
+      "increase": "{{label}} を増やす"
     },
     "column_role": {
-      "features": "スペクトル (X)",
-      "y": "参照値 (Y)",
-      "class_label": "クラス",
+      "features": "特徴量",
+      "y": "目的変数",
       "sample_id": "サンプル ID",
       "group_id": "反復測定",
       "factor": "因子",
@@ -3204,12 +3272,11 @@
       "skip": "使わない"
     },
     "role_tip": {
-      "features": "スペクトルの 1 つの波長 / 波数で測定した信号です。",
+      "features": "X として使う測定変数（波長、波数、特徴量など）。",
       "y": "スペクトルから予測する数値です。例：タンパク質含量。",
-      "class_label": "スペクトルから予測するクラスです。例：品種、産地。",
       "sample_id": "各サンプルの名前です。",
       "group_id": "複数の行で同じ値なら、同じサンプルを繰り返し測定したものです。検証では一緒に扱われます。",
-      "factor": "比較やグループ分けに使う条件です。例：農場、年度。",
+      "factor": "各サンプルが属するグループです。例：品種、農場、年度。最初のこの列は、分類ブロックが予測するクラスにもなります。",
       "info": "ラベルや色分けのためにサンプルとともに保存します。モデルでは使いません。",
       "skip": "この列は読み込みません。"
     },
@@ -3229,17 +3296,33 @@
       "fold": "列を隠す",
       "show_more": "さらに表示（残り {{count, number}} 列）",
       "spectrum": "{{row}} 行目のスペクトル、{{range}}",
-      "missing_pct": "{{pct}}% 欠測"
+      "missing_pct": "{{pct}}% 欠測",
+      "auto": "自動",
+      "auto_tip": "ファイルから判定したデータ型です。変更できます。",
+      "type_of": "{{name}} のデータ型"
     },
     "read_in": "{{seconds}} 秒で読み取りました",
     "type": {
-      "boolean": "はい/いいえ",
-      "category": "カテゴリ",
-      "date": "日付",
-      "number": "数値",
-      "text": "文字列"
+      "numerical": "数値",
+      "ordinal": "順序",
+      "categorical": "カテゴリ",
+      "text": "文字列",
+      "datetime": "日付・時刻"
     },
-    "drop_here": "ここにファイルをドロップして読み込む"
+    "drop_here": "ここにファイルをドロップして読み込む",
+    "from_folder": "フォルダーを読み込む…",
+    "from_paste": "表を貼り付ける",
+    "pick_folder": "スペクトルのあるフォルダーを選択",
+    "recent_files": "最近使ったファイル",
+    "folder_empty": "このフォルダーには VibeChem が読み込めるデータファイルがありません。ファイルが直接入っているフォルダーを選んでください。",
+    "paste_empty": "貼り付けられる表がありません。先に Excel で、列名の行を含めてセルをコピーしてください。",
+    "type_tip": {
+      "numerical": "測定した数値です。例：タンパク質含量、吸光度。",
+      "ordinal": "順番のある段階です。例：等級 1、2、3 や低・中・高。",
+      "categorical": "順番のない少数の名前です。例：品種、農場、はい/いいえ。",
+      "text": "自由な文字です。例：サンプル名、備考。",
+      "datetime": "日付または時刻です。"
+    }
   },
   "metrics": {
     "undefined": "計算できません",
@@ -3422,7 +3505,10 @@
     "save_failed": "保存に失敗しました",
     "show_in_folder": "フォルダーで表示",
     "folder_not_shown": "フォルダーを開けませんでした。移動または削除された可能性があります。",
-    "save_untitled": "このプロジェクトはまだ保存されていません。クリックして保存先のフォルダーを選んでください。"
+    "save_untitled": "このプロジェクトはまだ保存されていません。クリックして保存先のフォルダーを選んでください。",
+    "project": "プロジェクト",
+    "project_name": "プロジェクト名",
+    "rename": "名前を変更"
   },
   "topbar": {
     "import_menu": "データを取り込むその他の方法",
@@ -3431,15 +3517,14 @@
     "open": "開く",
     "open_menu": "その他のプロジェクト操作",
     "save_export": "保存と書き出し",
-    "save_menu": "保存と書き出しのオプション",
-    "to_day": "昼のテーマに切り替え",
-    "to_night": "夜のテーマに切り替え"
+    "save_menu": "保存と書き出しのオプション"
   },
   "start": {
     "welcome": "VibeChem へようこそ",
     "welcome_hint": "プロジェクトは、データ、パイプライン、結果をまとめて保存するフォルダーです。",
     "data": "データから始める",
-    "datasets": "このプロジェクトのデータを使う"
+    "datasets": "このプロジェクトのデータを使う",
+    "recent": "最近使ったプロジェクト"
   },
   "right_drawer": {
     "title": "データと結果",
@@ -3464,7 +3549,8 @@
       "sort": {
         "name": "名前",
         "type": "種類",
-        "size": "サイズ"
+        "size": "サイズ",
+        "missing": "欠損値"
       },
       "descending": "降順",
       "datasets": "データセット",
@@ -3809,7 +3895,8 @@
       "add": "範囲を追加",
       "draw": "スペクトル上をドラッグしても選べます",
       "remove": "範囲 {{n}} を削除",
-      "overlap": "範囲 {{a}} と {{b}} が重なっています。重なった部分は 1 回だけ使われます。"
+      "overlap": "範囲 {{a}} と {{b}} が重なっています。重なった部分は 1 回だけ使われます。",
+      "move": "範囲 {{n}} を移動"
     },
     "column": {
       "none": "列を選択",
@@ -3842,7 +3929,7 @@
     },
     "validation": {
       "map_note_one": "1 列が 1 サンプルです。",
-      "map_note": "1 行が 1 フォールド、1 列が 1 サンプルです。",
+      "map_note": "行: 分割 · 列: サンプル",
       "train": "訓練",
       "val": "検証",
       "test": "テスト",
@@ -3851,7 +3938,7 @@
       "more_folds_other": "ほか {{count, number}} フォールド",
       "choose_column": "列を選択",
       "column": "列",
-      "share": "テストに使うサンプルの割合",
+      "share": "テスト割合",
       "use_this": "これを使う",
       "agreement": "{{folds, number}} フォールド中 {{chosen, number}} フォールドで選択",
       "combination": "組み合わせ",
@@ -3863,9 +3950,9 @@
       "best": "最良",
       "use_named": "これを使う：{{name}}",
       "from_column": "列から",
-      "same_folds": "同じフォールドで最良の組み合わせの選択と評価を行うため、誤差がやや良く見えます。内側のフォールドを追加してください。",
-      "add_inner": "内側に 5 フォールドを追加",
-      "waits": "計算量が多いため、自動では始まりません。「実行」を押すと始まります。",
+      "same_folds": "同じ分割で選択と評価を行います。内側分割を追加してください。",
+      "add_inner": "内側を追加",
+      "waits": "大きな計算です。実行を押して開始してください。",
       "test_method": "テストセット",
       "scheme": "CV スキーム",
       "tests": "テスト",
@@ -3878,7 +3965,7 @@
       "runs_itself_other": "このデータでは最大 {{count, number}} ラウンドまで自動実行します。",
       "group_column": "グループ列",
       "kind": {
-        "kfold": "5 分割交差検証",
+        "kfold": "k分割交差検証",
         "repeated_kfold": "反復 k 分割交差検証",
         "group_kfold": "グループ k 分割交差検証",
         "venetian": "ベネチアンブラインド交差検証",
@@ -3893,23 +3980,26 @@
       "move_up": "上へ移動",
       "move_down": "下へ移動",
       "edit_tests": "テストを変更",
-      "add_test": "テストを追加",
-      "remove_inner": "内側のフォールドを削除",
-      "nest_inner": "内側のフォールドを追加",
-      "last_test": "検証にはテストが 1 つ必要です。",
+      "add_test": "外側を追加",
+      "remove_inner": "内側を削除",
+      "nest_inner": "内側を追加",
+      "last_test": "テストを1つ以上残してください。",
       "remove_test": "削除",
-      "plan_folds_data": "フォールド数はデータによって決まります。",
+      "plan_folds_data": "分割数はデータに依存します。",
       "plan_folds_one": "{{count, number}} フォールドを実行します。",
       "plan_folds_other": "{{count, number}} フォールドを実行します。",
-      "plan_test_column": "どのサンプルがテストセットかを列で指定します。",
-      "plan_test": "サンプルの {{share, number}} % をテストセットとして取り分けます。",
-      "plan_sketch": "概略図です。実行すると、ここに自分のサンプルが表示されます。",
-      "test_set_chooses": "テストセットは選択に使えません。内側のフォールドを追加してください。"
+      "plan_test_column": "列からテストセットを決めます。",
+      "plan_test": "{{share, number}}% をテスト用に確保します。",
+      "plan_sketch": "プレビュー（実行後に更新）",
+      "test_set_chooses": "テストセットでは選択できません。内側分割を追加してください。",
+      "fold_count_one": "{{count, number}} 分割",
+      "fold_count_other": "{{count, number}} 分割"
     },
     "try_several": "複数の値を試す",
     "previewing": "プレビュー中",
     "try_no_validation": "値はまだ選ばれていません。検証を追加してください。",
-    "add_validation": "検証を追加"
+    "add_validation": "検証を追加",
+    "reset_all": "設定をリセット"
   },
   "ports": {
     "figure": "図"
@@ -4030,7 +4120,14 @@
     "decimal_sign": "小数点の記号",
     "decimal_point": "ピリオド (.)",
     "decimal_comma": "カンマ (,)",
-    "precision": "精度"
+    "precision": "精度",
+    "preset": "保存済みプリセット",
+    "preset_none": "未選択",
+    "preset_name": "プリセット名",
+    "preset_save": "プリセットを保存",
+    "preset_update": "プリセットを更新",
+    "preset_delete": "プリセットを削除",
+    "preset_failed": "このコンピューターにプリセットを保存できませんでした。"
   },
   "examples": {
     "illustrative": "説明用",

@@ -3,11 +3,14 @@
 """The engine log file: rotating JSON lines (ARCHITECTURE.md "Monitoring", DATA_MODEL.md §1).
 
 The desktop app names the folder in ``VIBECHEM_LOG_DIR``. Without it nothing is
-written to disk and logging stays as it was.
+written to disk and logging stays as it was. The app keeps the engine's stderr in a file
+of its own (``app/main/engine.ts``), so what is said there is not lost when ``engine.log``
+cannot be opened (R124 b).
 """
 
 from __future__ import annotations
 
+import io
 import json
 import logging
 import sys
@@ -41,8 +44,16 @@ def setup_logging(log_dir: Path, *, max_bytes: int = MAX_BYTES, backups: int = B
     """Send every log record to ``log_dir/engine.log`` and to stderr.
 
     Returns ``False``, after saying why on stderr, when the file cannot be opened:
-    a missing log must not stop the engine.
+    a missing log must not stop the engine, and its records still go to stderr.
     """
+    pipe: object = sys.stderr
+    if isinstance(pipe, io.TextIOWrapper):  # the app reads it as UTF-8
+        pipe.reconfigure(encoding="utf-8", errors="backslashreplace")
+    stderr = logging.StreamHandler()
+    stderr.setFormatter(logging.Formatter("%(levelname)s %(name)s: %(message)s"))
+    root = logging.getLogger()
+    root.addHandler(stderr)
+    root.setLevel(logging.INFO)
     try:
         log_dir.mkdir(parents=True, exist_ok=True)
         file = RotatingFileHandler(
@@ -56,12 +67,7 @@ def setup_logging(log_dir: Path, *, max_bytes: int = MAX_BYTES, backups: int = B
         sys.stderr.write(f"no engine log file in {log_dir}: {error}\n")
         return False
     file.setFormatter(_JsonLines())
-    stderr = logging.StreamHandler()
-    stderr.setFormatter(logging.Formatter("%(levelname)s %(name)s: %(message)s"))
-    root = logging.getLogger()
     root.addHandler(file)
-    root.addHandler(stderr)
-    root.setLevel(logging.INFO)
     # shortcut: loky workers do not write here (their errors come back as run errors); give them
     # a QueueHandler if their warnings are ever needed in the file.
     return True

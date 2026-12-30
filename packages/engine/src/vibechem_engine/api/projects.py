@@ -26,7 +26,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Response
 from fastapi.exceptions import RequestValidationError
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from vibechem_engine.api.models import ProjectManifest, UnpackedProject, documented
 from vibechem_engine.api.routes import Settings, default_settings
@@ -60,6 +60,13 @@ class CreateProject(OpenProject):
     create_subfolder: bool = False
     """If ``path`` holds files, create the project in a new folder in it, named after
     ``name``, instead of refusing it."""
+
+
+class RenameProject(BaseModel):
+    """``PATCH /projects/{project_id}`` body."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 
 
 class UnpackProject(OpenProject):
@@ -239,6 +246,14 @@ def make_projects_router(session: Session) -> APIRouter:
     def get(project_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
         with session.lock:
             return _manifest(*session.opened(project_id))
+
+    @router.patch("/projects/{project_id}", **documented(ProjectManifest))
+    def rename(  # pyright: ignore[reportUnusedFunction]
+        project_id: str, body: RenameProject
+    ) -> dict[str, Any]:
+        with session.files:
+            path, _ = session.opened(project_id)
+            return _manifest(path, session.save(name=body.name))
 
     @router.post("/projects/{project_id}/close", status_code=204)
     def close(project_id: str) -> Response:  # pyright: ignore[reportUnusedFunction]

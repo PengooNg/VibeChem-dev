@@ -279,10 +279,9 @@ describe("fields that know their block", () => {
     expect(paramsOf("data")).toEqual({ dataset_id: next });
   });
 
-  it("clears them on Reset to default too", async () => {
+  it("has no per-field reset button: resetting is done once per panel", async () => {
     draw("data");
     usePipeline.getState().setParam("data", "dataset_id", "ds_2");
-    usePipeline.getState().setParam("data", "output_ports", "nir,ch");
     render(
       <ParamField
         nodeId={null}
@@ -292,14 +291,11 @@ describe("fields that know their block", () => {
         engineErrors={[]}
         engineWarnings={[]}
         onChange={vi.fn()}
-        onReset={() => {
-          usePipeline.getState().resetParam("data", "dataset_id");
-        }}
+        onReset={vi.fn()}
       />,
     );
     await screen.findByText(/^ds_1/);
-    fireEvent.click(screen.getByRole("button", { name: /^Reset/ }));
-    expect(paramsOf("data")).toEqual({ dataset_id: "" });
+    expect(screen.queryByRole("button", { name: /^Reset/ })).toBeNull();
   });
 
   it("changes the right block when two in a group's panel show the same dataset", async () => {

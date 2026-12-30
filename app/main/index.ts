@@ -45,6 +45,7 @@ import {
   superviseEngine,
 } from "./engine";
 import { EXAMPLE_DATASETS, type ExampleDatasetId, prepareExampleData } from "./exampleData";
+import { clearPastedTables, DATA_EXTENSIONS, dataFilesIn, writePastedTable } from "./importSources";
 import {
   ABOUT_CREDITS,
   citeStrings,
@@ -519,32 +520,7 @@ void app.whenReady().then(() => {
           filters: [
             {
               name: typeof filterName === "string" ? filterName : "Data files",
-              extensions: [
-                "csv",
-                "tsv",
-                "tab",
-                "txt",
-                "dpt",
-                "xlsx",
-                "xlsm",
-                "jdx",
-                "dx",
-                "jcamp",
-                "spc",
-                "spa",
-                "sp",
-                "wdf",
-                "0",
-                "1",
-                "2",
-                "3",
-                "4",
-                "5",
-                "6",
-                "7",
-                "8",
-                "9",
-              ],
+              extensions: DATA_EXTENSIONS,
             },
             {
               name: typeof allFilesFilterName === "string" ? allFilesFilterName : "All files",
@@ -797,6 +773,18 @@ void app.whenReady().then(() => {
   handle("example:prepare", (_event, id) =>
     prepareExampleData(userData, id as ExampleDatasetId | undefined),
   );
+  // The other ways to bring in data: a folder of spectra, a copied table.
+  void clearPastedTables(userData).catch((error: unknown) => {
+    console.error("[import] old pasted tables not removed", error);
+  });
+  handle("data:pick-folder", async (event, title) => {
+    const folder = await pickPaths(event, {
+      ...(typeof title === "string" ? { title } : {}),
+      properties: ["openDirectory"],
+    });
+    return typeof folder === "string" ? dataFilesIn(folder) : null;
+  });
+  handle("data:paste-table", async () => writePastedTable(userData, await clipboard.readText()));
   handle("project:create-scratch", () => createScratchProject(userData));
   handle("project:adopt-scratch", (_event, from, to) =>
     adoptScratchProject(from as string, to as string, userData),

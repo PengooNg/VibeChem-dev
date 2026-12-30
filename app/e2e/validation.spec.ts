@@ -74,9 +74,15 @@ test("a missing wire is named, then metrics show without scrolling and the valid
       .catch(() => undefined);
 
     const dock = blockPanel(window);
+    const ncv = nodeOnCanvas(window, "nd_ncv");
+    // The card shows the short title; the full name stays in its tooltip.
+    await expect(ncv.getByTestId("block-widget")).toHaveAttribute(
+      "title",
+      /Nested cross-validation/,
+    );
     await inspect(
       window,
-      nodeOnCanvas(window, "nd_ncv").getByText("Nested cross-validation"),
+      ncv.getByText("Nested CV", { exact: true }),
       dock.getByText("Prediction error (RMSECV)"),
     );
 

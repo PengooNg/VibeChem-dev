@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import threading
+import warnings
 from collections.abc import Mapping
 from dataclasses import replace
 from pathlib import Path
@@ -20,16 +21,17 @@ import numpy as np
 import pytest
 from sklearn.cross_decomposition import PLSRegression  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 
-from vibechem_core.block import BLOCK_INPUT_REQUIREMENT_MISSING, State
+from vibechem_core.block import BLOCK_INPUT_REQUIREMENT_MISSING, Block, State, port
 from vibechem_core.blocks import default_registry
 from vibechem_core.blocks.model.pls import PLS, PLSParams
 from vibechem_core.blocks.preprocess.scaling import Autoscale
 from vibechem_core.blocks.validate import ValidationBlock, ValidationFolds
 from vibechem_core.blocks.validate.compare import ModelComparison, ModelComparisonParams
 from vibechem_core.data import Axis, FoldSet, Results, SpectralDataset
-from vibechem_core.errors import ParamError, VibeChemError
+from vibechem_core.errors import ParamError, VibeChemError, VibeChemWarning
 from vibechem_core.reference_datasets import load_reference_dataset
 from vibechem_core.registry import Registry
+from vibechem_engine import runners as runners_module
 from vibechem_engine.cache import ResultCache
 from vibechem_engine.compiler import (
     PIPELINE_FOLDS_SOURCE_MISMATCH,
@@ -633,3 +635,102 @@ def test_events_and_cancel() -> None:
     run = _run(_node([K5, PERM]), emit=stop, cancel=cancel)
     assert run.status == "cancelled"
     assert "val:run" not in run.outputs
+
+
+# --- R139: warnings of folds and candidates ---------------------------------------------------
+
+
+class _WarnRows(Block):
+    """Passes spectra through; warns with the number of rows it saw, so only a fold can raise
+    the warning of a fold."""
+
+    block_id = "preprocess.warn_rows"
+    version = "1.0.0"
+    icon = "glyph-dummy"
+    fitted = False
+    inputs = (port("spectra", "Spectra"),)
+    outputs = (port("spectra", "Spectra"),)
+
+    def apply(self, *, spectra: SpectralDataset, params: Any) -> SpectralDataset:  # noqa: ARG002
+        warnings.warn(VibeChemWarning("TEST_ROWS", {"n": spectra.n_samples}), stacklevel=2)
+        return spectra
+
+
+def _warned(run: PipelineRun, node_id: str) -> list[int]:
+    return [
+        cast(int, w.params["n"])
+        for w in run.outputs[f"{node_id}:run"].warnings
+        if isinstance(w, VibeChemWarning) and w.code == "TEST_ROWS"
+    ]
+
+
+_SPACE: dict[str, Any] = {
+    "search_space": [[None, {"block_id": "preprocess.warn_rows", "params": {}}]]
+}
+_INNER_K5: dict[str, Any] = {"inner_folds": {"block_id": "validate.kfold", "params": {"k": 5}}}
+
+
+@pytest.mark.parametrize(
+    ("block_id", "params", "rows"),
+    [
+        # 50 rows in 5 folds: 40 to fit on and 10 to predict
+        ("validate.cv", {}, {40, 10}),
+        ("validate.permutation", {"n_permutations": 9}, {40, 10}),
+        # the candidate's fit on all rows too
+        ("validate.grid_search", _SPACE, {50, 40, 10}),
+        # inner folds of the 40 rows: 32 and 8
+        ("validate.nested_cv", {**_SPACE, **_INNER_K5}, {40, 32, 8}),
+        ("validate.validation", {"tests": [K5]}, {40, 10}),
+        # the test set holds 15 rows back: the refit on 35, their inner folds 28 and 7
+        ("validate.validation", {"tests": [HELD]}, {35, 28, 7}),
+    ],
+    ids=["cv", "permutation", "grid_search", "nested_cv", "validation", "validation-test_set"],
+)
+def test_warnings_of_folds_and_candidates_reach_the_node_and_survive_the_cache(
+    block_id: str, params: dict[str, Any], rows: set[int], tmp_path: Path
+) -> None:
+    registry = _registry()
+    registry.register(_WarnRows)
+    searches = "search_space" in params
+    nodes: list[Node] = [
+        ("src", "data.dataset", {"dataset_id": "d"}),
+        *([] if searches else [("pre", "preprocess.warn_rows", {})]),
+        ("pls", "model.pls", FIXED),
+        ("val", block_id, params),
+    ]
+    first = "pls" if searches else "pre"
+    wires: list[Wire] = [("src", "spectra", first, "spectra"), ("pls", "model", "val", "model")]
+    if not searches:
+        wires.append(("pre", "spectra", "pls", "spectra"))
+    if block_id != "validate.validation":
+        nodes.append(("folds", "validate.kfold", {"k": 5}))
+        wires += [("src", "spectra", "folds", "spectra"), ("folds", "folds", "val", "folds")]
+    doc = _doc(nodes, wires)
+    cache = ResultCache(tmp_path / "cache", 1 << 28)
+
+    def run() -> PipelineRun:
+        compiled = compile_pipeline(doc, registry)
+        assert not [i for i in compiled.issues if i.severity == "error"], compiled.issues
+        done = run_pipeline(
+            compiled, doc, registry, {"src": {"spectra": _data()}}, ThreadExecutor(),
+            root_seed=11, cache=cache, source_keys={"src": {"spectra": KEY}},
+        )  # fmt: skip
+        assert done.status == "succeeded", dict(done.errors)
+        return done
+
+    fresh, again = run(), run()
+    assert rows <= set(_warned(fresh, "val"))
+    assert len(_warned(fresh, "val")) == len(set(_warned(fresh, "val")))  # each once
+    assert "val:run" not in fresh.cached
+    assert "val:run" in again.cached
+    assert _warned(again, "val") == _warned(fresh, "val")
+
+
+def test_a_search_lists_a_bounded_number_of_warnings_of_one_code(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    many = [VibeChemWarning("TEST_ROWS", {"n": n}) for n in range(30)]
+    other = VibeChemWarning("TEST_OTHER")
+    kept = runners_module._capped([*many, other, *many], "val")  # pyright: ignore[reportPrivateUsage]
+    assert kept == (*many[:20], other)
+    assert "val: 10 more TEST_ROWS warnings not listed" in caplog.text

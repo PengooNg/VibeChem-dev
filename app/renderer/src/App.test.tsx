@@ -7,6 +7,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { EngineRequestError } from "./api/client";
 import { App } from "./App";
 import { closeImport, openChangeDataSource, useImport } from "./data/importData";
+import { emptySettings, useProfiles } from "./hints/profilesState";
 import { LANGUAGES, resources } from "./i18n";
 import { useDrawer } from "./drawer/drawerState";
 import { usePanel } from "./panel/panelState";
@@ -17,6 +18,7 @@ import { COMMANDS, dispatchCommand } from "./state/commands";
 import { useExecution } from "./state/execution";
 import { usePipeline } from "./state/pipeline";
 import { useProject } from "./state/project";
+import { useRecents } from "./state/recents";
 import { useRun } from "./state/run";
 import { useTabs } from "./state/tabs";
 
@@ -31,30 +33,48 @@ const engine = vi.hoisted(() => ({
   outputs: [] as object[],
   figure: {} as object,
 }));
+const request = vi.hoisted(() => vi.fn());
 vi.mock("./api/client", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getEngineConnection: () => Promise.resolve({ port: 1, token: "t" }),
-  request: (_connection: unknown, _method: unknown, route: string) =>
-    Promise.resolve(
-      route === "/api/v1/projects/open"
-        ? engine.opened
-        : route === "/api/v1/projects/{project_id}/pipelines"
-          ? { pipelines: [] }
-          : route === "/api/v1/projects/{project_id}/datasets"
-            ? { datasets: engine.datasets }
-            : route === "/api/v1/templates"
-              ? { templates: [], warnings: [] }
-              : route === "/api/v1/port-types"
-                ? { port_types: [], compatibility: [] }
-                : route === "/api/v1/blocks/{block_id}"
-                  ? { block_id: "model.pls", title_key: "x", inputs: [], outputs: [], params: [] }
-                  : route.endsWith("/outputs")
-                    ? { outputs: engine.outputs }
-                    : route.endsWith("/figure")
-                      ? engine.figure
-                      : { blocks: engine.blocks },
-    ),
+  request,
 }));
+request.mockImplementation((_connection: unknown, method: unknown, route: string) => {
+  if (method === "post" && route === "/api/v1/projects/{project_id}/pipelines") {
+    return Promise.resolve({
+      format_version: 3,
+      pipeline_id: "ppl_rec",
+      name: "pipeline",
+      revision: 0,
+      nodes: [],
+      edges: [],
+      groups: [],
+      frames: [],
+      annotations: [],
+      created_at: "2026-12-30T00:00:00Z",
+      updated_at: "2026-12-30T00:00:00Z",
+    });
+  }
+  return Promise.resolve(
+    route === "/api/v1/projects/open"
+      ? engine.opened
+      : route === "/api/v1/projects/{project_id}/pipelines"
+        ? { pipelines: [] }
+        : route === "/api/v1/projects/{project_id}/datasets"
+          ? { datasets: engine.datasets }
+          : route === "/api/v1/templates"
+            ? { templates: [], warnings: [] }
+            : route === "/api/v1/port-types"
+              ? { port_types: [], compatibility: [] }
+              : route === "/api/v1/blocks/{block_id}"
+                ? { block_id: "model.pls", title_key: "x", inputs: [], outputs: [], params: [] }
+                : route.endsWith("/outputs")
+                  ? { outputs: engine.outputs }
+                  : route.endsWith("/figure")
+                    ? engine.figure
+                    : { blocks: engine.blocks },
+  );
+});
 
 const libraryBlock = (id: string, blockClass: string) => ({
   block_id: id,
@@ -101,6 +121,7 @@ beforeAll(() => {
 
 afterEach(() => {
   cleanup();
+  request.mockClear();
   engine.datasets = [];
   engine.blocks = [];
   engine.opened = null;
@@ -108,6 +129,9 @@ afterEach(() => {
   useCanvasView.setState({ focusMode: false, region: null });
   useDrawer.setState(useDrawer.getInitialState(), true);
   usePanel.setState({ open: false, nodeId: null, poppedOut: false });
+  useProfiles.setState({ list: null, failed: false });
+  useRecents.setState({ projects: [], files: [] });
+  useTabs.setState(useTabs.getInitialState(), true);
   usePipeline.setState({
     meta: null,
     nodes: [],
@@ -257,7 +281,7 @@ describe("App", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Permutation" }));
     const tests = () => usePipeline.getState().nodes.map((n) => n.data.tests);
     expect(tests()).toEqual([[{ id: "t1", type: "permutation" }]]);
-    fireEvent.click(screen.getByRole("button", { name: "5-fold CV" }));
+    fireEvent.click(screen.getByRole("button", { name: "k-fold CV" }));
     expect(tests()).toEqual([
       [
         { id: "t1", type: "permutation" },
@@ -535,6 +559,60 @@ describe("App", () => {
       dispatchCommand("help.report_problem");
     });
     expect(await screen.findByRole("dialog", { name: "Report a problem" })).toBeTruthy();
+  });
+
+  it("opens the newest recent project from file.open_recent", async () => {
+    engine.opened = { project_id: "prj_rec", path: "/projects/rec", name: "rec" };
+    useRecents.setState({ projects: ["/projects/rec"] });
+    renderApp();
+    act(() => {
+      expect(dispatchCommand("file.open_recent")).toBe(true);
+    });
+    await waitFor(() => expect(useProject.getState().project?.project_id).toBe("prj_rec"));
+    expect(request).toHaveBeenCalledWith(expect.anything(), "post", "/api/v1/projects/open", {
+      body: { path: "/projects/rec" },
+    });
+  });
+
+  it("opens Export report with the active profile's default file type", () => {
+    useProfiles.setState({
+      list: {
+        profiles: [
+          {
+            id: "a",
+            name: "Ann",
+            settings: {
+              ...emptySettings(),
+              reports: { choices: { type: "pdf" }, templates: [] },
+            },
+          },
+        ],
+        activeId: "a",
+      },
+      failed: false,
+    });
+    useProject.setState({ project: { project_id: "prj_1" } as never });
+    renderApp();
+    act(() => {
+      usePipeline.setState({
+        meta: { pipeline_id: "ppl_1" } as never,
+        nodes: [
+          {
+            id: "nd_1",
+            type: "library",
+            position: { x: 0, y: 0 },
+            data: { blockId: "data.dataset" },
+          },
+        ],
+      });
+    });
+    act(() => {
+      expect(dispatchCommand("file.export_report_html")).toBe(true);
+    });
+    const dialog = screen.getByRole("dialog", { name: "Export report" });
+    expect(
+      within(dialog).getByRole<HTMLSelectElement>("combobox", { name: "File type" }).value,
+    ).toBe("pdf");
   });
 
   it("restores the project of a crashed session and keeps track of where the user is", async () => {

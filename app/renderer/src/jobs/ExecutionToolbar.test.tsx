@@ -83,7 +83,7 @@ describe("ExecutionToolbar", () => {
     expect(screen.getByRole("button", { name: "Stop" })).toBe(button);
     expect(screen.queryByRole("button", { name: "Run" })).toBeNull();
     expect(document.activeElement).toBe(button);
-    expect(button.className.split(" ")).toContain("bg-state-error");
+    expect(button.className.split(" ")).not.toContain("bg-state-error"); // red is for errors (C6)
     expect(button.className.split(" ")).not.toContain("bg-primary");
     await waitFor(() => {
       expect(button.textContent).toBe("Stop");

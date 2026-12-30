@@ -118,12 +118,15 @@ def test_dev_mode_still_rejects_other_origins(
     assert dev_client.get(HEALTH, headers={**auth, "Origin": origin}).status_code == 403
 
 
-def test_cors_preflight_from_allowed_origin_needs_no_token(dev_client: TestClient) -> None:
+@pytest.mark.parametrize("method", ["GET", "POST", "PUT", "PATCH", "DELETE"])
+def test_cors_preflight_from_allowed_origin_needs_no_token(
+    dev_client: TestClient, method: str
+) -> None:
     response = dev_client.options(
         "/api/v1/projects",
         headers={
             "Origin": DEV_ORIGIN,
-            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Method": method,
             "Access-Control-Request-Headers": "authorization, content-type",
         },
     )

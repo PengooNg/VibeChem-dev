@@ -88,11 +88,10 @@ test("hover 450 ms opens Learn popover, fast sweep does not, Learn more keeps ca
     const afterTransform = await viewport.getAttribute("style");
     expect(afterTransform).toBe(initialTransform);
 
-    // The other two pilot blocks (Savitzky-Golay and PLS) also open popover + panel; PLS, without an
-    // animation, draws no empty box.
+    // The other two pilot blocks (Savitzky-Golay and PLS) also open popover + panel with dedicated animations.
     for (const pilot of [
       { blockId: "preprocess.savgol", name: "Savitzky–Golay", animations: 1 },
-      { blockId: "model.pls", name: "PLS regression", animations: 0 },
+      { blockId: "model.pls", name: "PLS regression", animations: 1 },
     ]) {
       const btn = library.getByRole("button", { name: pilot.name, exact: true }).first();
       await btn.scrollIntoViewIfNeeded();

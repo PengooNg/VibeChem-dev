@@ -192,6 +192,94 @@ describe("createReportPrinter", () => {
     expect(files.size).toBe(0);
   });
 
+  it("refuses an empty PDF and leaves the file that is there alone", async () => {
+    const { printer, fs, window, files } = setup();
+    const target = join(process.cwd(), "report.pdf");
+    files.set(target, PDF);
+    vi.mocked(window.printToPDF).mockResolvedValueOnce(new Uint8Array());
+    const html = await printer.tempPath();
+
+    await expect(printer.printPdf(target)).rejects.toThrow(/empty/);
+
+    expect(fs.writeFile).not.toHaveBeenCalled();
+    expect(files.get(target)).toBe(PDF);
+    expect(window.close).toHaveBeenCalledTimes(1);
+    expect(fs.rm).toHaveBeenCalledWith(dirname(html), { recursive: true, force: true });
+  });
+
+  it("opens no window when the app quits before the print has begun", async () => {
+    const { printer, fs, createWindow } = setup();
+    await printer.tempPath();
+    let found: (exists: boolean) => void = () => undefined;
+    vi.mocked(fs.exists).mockReturnValueOnce(
+      new Promise((resolve) => {
+        found = resolve;
+      }),
+    );
+    const failed = expect(printer.printPdf(join(process.cwd(), "report.pdf"))).rejects.toThrow(
+      /cancelled/,
+    );
+    await printer.discard();
+    found(true);
+    await failed;
+    expect(createWindow).not.toHaveBeenCalled();
+  });
+
+  it("removes a folder that is only made after the app quits", async () => {
+    const { printer, fs } = setup();
+    let made: (dir: string) => void = () => undefined;
+    vi.mocked(fs.mkdtemp).mockReturnValueOnce(
+      new Promise((resolve) => {
+        made = resolve;
+      }),
+    );
+    const failed = expect(printer.tempPath()).rejects.toThrow(/cancelled/);
+    await vi.waitFor(() => {
+      expect(fs.mkdtemp).toHaveBeenCalled();
+    });
+    await printer.discard();
+    made("/tmp/late");
+    await failed;
+    expect(fs.rm).toHaveBeenCalledWith("/tmp/late", { recursive: true, force: true });
+  });
+
+  it("never rejects on quit, whatever cannot be cleaned up", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { printer, fs, window } = setup();
+    vi.mocked(fs.rm).mockRejectedValue(new Error("EBUSY"));
+    vi.mocked(window.close).mockImplementation(() => {
+      throw new Error("Object has been destroyed");
+    });
+    let late: (reason: Error) => void = () => undefined;
+    vi.mocked(window.printToPDF).mockReturnValueOnce(
+      new Promise((_resolve, reject) => {
+        late = reject;
+      }),
+    );
+    await printer.tempPath();
+    const failed = expect(printer.printPdf(join(process.cwd(), "report.pdf"))).rejects.toThrow(
+      /cancelled/,
+    );
+    await vi.waitFor(() => {
+      expect(window.printToPDF).toHaveBeenCalled();
+    });
+    await expect(printer.discard()).resolves.toBeUndefined();
+    await failed;
+    late(new Error("the window is gone")); // unhandled, it would fail the test run
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it("reports the first error when the temporary PDF cannot be removed either", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { printer, fs } = setup();
+    await printer.tempPath();
+    vi.mocked(fs.rename).mockRejectedValueOnce(new Error("EXDEV"));
+    vi.mocked(fs.rm).mockRejectedValueOnce(new Error("EBUSY"));
+    await expect(printer.printPdf(join(process.cwd(), "report.pdf"))).rejects.toThrow("EXDEV");
+    warn.mockRestore();
+  });
+
   it("keeps a report prepared while an earlier one is still printing", async () => {
     const { printer, window, files } = setup();
     let finish: (pdf: Uint8Array) => void = () => undefined;

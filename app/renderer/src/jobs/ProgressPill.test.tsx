@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { EngineEvent } from "@/api/client";
 import i18n from "@/i18n";
+import { useExecution } from "@/state/execution";
 import { usePipeline } from "@/state/pipeline";
 import { applyEvent, EMPTY, EMPTY_HUD, type RunView, useRun } from "@/state/run";
 
@@ -34,6 +35,7 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   useRun.setState(EMPTY);
+  useExecution.setState({ autoRun: true, stoppedAutoRunNotice: false });
 });
 
 describe("pillText against recorded event stream", () => {
@@ -100,6 +102,50 @@ describe("pillText against recorded event stream", () => {
 });
 
 describe("ProgressPill component", () => {
+  it("becomes the Auto-run notice when a run is stopped, and gives way to the next run", () => {
+    const hud = { ...EMPTY_HUD, kind: "running" as const, runId: "run_1", startedAtMs: 0 };
+    const job = (status: "running" | "cancelling") => ({ run_1: { status } }) as never;
+    const pill = () => screen.queryByTestId("progress-pill");
+    const notice = () => screen.queryByRole("status");
+    useRun.setState({ ...EMPTY, hud, jobs: job("running") });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ProgressPill onFocusNode={vi.fn()} onOpenJobs={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    expect(pill()).not.toBeNull();
+    // At once, while the engine is still stopping the run.
+    act(() => {
+      useExecution.setState({ autoRun: false, stoppedAutoRunNotice: true });
+      useRun.setState({ jobs: job("cancelling") });
+    });
+    expect(pill()).toBeNull();
+    expect(notice()?.textContent).toContain("Stopped · Auto-run off");
+    act(() => useRun.setState(EMPTY));
+    expect(notice()).not.toBeNull();
+    // A run started by hand is what matters now.
+    act(() => useRun.setState({ hud, jobs: job("running") }));
+    expect(notice()).toBeNull();
+    expect(pill()?.textContent).toContain("Running");
+  });
+
+  it("goes when Auto-run is turned back on, or when it is dismissed with Auto-run left off", () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ProgressPill onFocusNode={vi.fn()} onOpenJobs={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    for (const [name, autoRun] of [
+      ["Turn back on", true],
+      ["Dismiss", false],
+    ] as const) {
+      act(() => useExecution.setState({ autoRun: false, stoppedAutoRunNotice: true }));
+      fireEvent.click(screen.getByRole("button", { name }));
+      expect(screen.queryByRole("status")).toBeNull();
+      expect(useExecution.getState().autoRun).toBe(autoRun);
+    }
+  });
+
   it("says that a run started and how it ended, but not every step between (R127 (e))", () => {
     vi.useFakeTimers();
     const hud = (more: object) => {
@@ -215,7 +261,13 @@ describe("ProgressPill component", () => {
     });
     const pill = screen.getByTestId("progress-pill");
     expect(pill.textContent).toContain("about 41 s left");
-    expect(screen.getByTestId("pill-elapsed").textContent).toBe("00:03.0");
+    const clock = screen.getByTestId("pill-elapsed");
+    expect(clock.textContent).toBe("3.0 s");
+    act(() => {
+      vi.advanceTimersByTime(59_000);
+    });
+    expect(clock.textContent).toBe("1:02");
+    expect(clock.classList).toContain("min-w-[9ch]"); // the room of the longest time (C16)
     usePipeline.setState({ nodes: [] });
   });
 

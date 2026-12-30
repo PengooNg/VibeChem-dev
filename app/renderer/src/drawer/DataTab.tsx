@@ -41,6 +41,8 @@ const SEARCH_FROM = 3;
 const SORT_LABEL = { name: "Name", type: "Type", size: "Size", missing: "Missing values" } as const;
 type SortKey = keyof typeof SORT_LABEL;
 const SORTS = Object.keys(SORT_LABEL) as SortKey[];
+/** The ledger's stripe. Hover and the open line are on the button, which lies over it. */
+const STRIPE = "even:bg-surface-2/60 dark:even:bg-[#1d1d21]";
 
 type NamedPort = Parameters<typeof portLabel>[0];
 
@@ -207,7 +209,7 @@ function DamagedRow({ projectId, dataset }: { projectId: string; dataset: Damage
               onClick={() => {
                 void remove();
               }}
-              className="bg-state-error hover:bg-state-error dark:text-background border-transparent text-white hover:opacity-90"
+              className="bg-state-error hover:bg-state-error dark:text-background border-transparent text-white hover:border-transparent hover:opacity-90"
             >
               {t("right_drawer.data.delete_dataset")}
             </Button>
@@ -314,14 +316,16 @@ export function DataTab() {
   const row = (item: Listed) => {
     const open = opened === item.id;
     return (
-      <li key={item.id} className="border-b last:border-b-0">
+      <li key={item.id} className={STRIPE}>
         <button
           type="button"
           aria-expanded={open}
           onClick={() => {
             setOpened(open ? null : item.id);
           }}
-          className="hover:bg-surface-2 focus-visible:outline-focus flex min-h-8 w-full cursor-pointer items-start gap-1.5 rounded-md px-1 py-1.5 text-left text-xs focus-visible:outline-2 focus-visible:-outline-offset-2"
+          className={`hover:bg-hover focus-visible:outline-focus flex min-h-8 w-full cursor-pointer items-start gap-1.5 px-2 py-[5px] text-left text-xs focus-visible:outline-2 focus-visible:-outline-offset-2 ${
+            open ? "bg-selected" : ""
+          }`}
         >
           <ChevronRight
             aria-hidden
@@ -340,7 +344,8 @@ export function DataTab() {
           </span>
         </button>
         {open && (
-          <div className="px-1 pt-1 pb-3">
+          // On the plain surface: the stripe stays behind the line, not behind its result.
+          <div className="bg-surface px-1 pt-1 pb-3">
             <ResultViewer key={item.source.resultKey} source={item.source} full={full} />
           </div>
         )}
@@ -396,7 +401,7 @@ export function DataTab() {
               onClick={() => {
                 setDescending((d) => !d);
               }}
-              className="text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:outline-focus inline-flex size-8 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
+              className="text-muted-foreground hover:text-foreground hover:bg-hover focus-visible:outline-focus inline-flex size-8 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
             >
               {descending ? <ArrowDown aria-hidden size={16} /> : <ArrowUp aria-hidden size={16} />}
             </button>

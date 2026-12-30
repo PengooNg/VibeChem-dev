@@ -4,22 +4,32 @@
 import "@/i18n";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const request = vi.hoisted(() => vi.fn());
+const toastSuccess = vi.hoisted(() => vi.fn());
+const toastError = vi.hoisted(() => vi.fn());
 vi.mock("@/api/client", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getEngineConnection: () => Promise.resolve({ port: 1, token: "t" }),
   request,
 }));
+vi.mock("sonner", () => ({ toast: { success: toastSuccess, error: toastError } }));
 
-import { useProfiles } from "@/hints/profilesState";
+import { emptySettings, useProfiles } from "@/hints/profilesState";
 import { useExecution } from "@/state/execution";
 import { useProject } from "@/state/project";
 
 import { AllSettingsDialog } from "./AllSettingsDialog";
-import { setShowStudentTips, useAllSettings, useAppPrefs } from "./appSettings";
+import {
+  DEFAULT_PREFS,
+  setShowStudentTips,
+  useAllSettings,
+  useAppPrefs,
+  useShowTips,
+} from "./appSettings";
+import { setTheme, useTheme } from "./theme";
 
 const SETTINGS = {
   language: "en",
@@ -55,10 +65,14 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   request.mockReset();
+  toastSuccess.mockClear();
+  toastError.mockClear();
+  delete window.vibechem;
   setShowStudentTips(true);
   useProject.setState({ project: null });
   useExecution.setState({ autoRun: false });
-  useAppPrefs.setState({ decimal_sign: "point" });
+  useProfiles.setState({ list: null, failed: false });
+  useAppPrefs.setState(DEFAULT_PREFS);
   window.localStorage.clear();
 });
 
@@ -69,6 +83,15 @@ function open() {
     </QueryClientProvider>,
   );
 }
+
+/** Shows a category of the open dialog. */
+const show = (category: string) => {
+  fireEvent.click(
+    within(screen.getByRole("navigation", { name: "Settings categories" })).getByRole("button", {
+      name: category,
+    }),
+  );
+};
 
 const puts = () =>
   request.mock.calls
@@ -90,26 +113,58 @@ describe("All settings", () => {
     open();
     const list = screen.getByRole("combobox", { name: "Profile in use" });
     await vi.waitFor(() => expect(document.activeElement).toBe(list));
+    expect(screen.getByRole("button", { name: "Profile" }).getAttribute("aria-current")).toBe(
+      "page",
+    );
     useAllSettings.setState({ open: false });
     useProfiles.setState({ list: null });
   });
 
-  it("has its sections in order", () => {
+  it("goes to Profile when that is asked for while it is open", () => {
+    useAllSettings.setState({ open: "top" });
     open();
-    expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
+    expect(screen.getByRole("heading", { level: 3 }).textContent).toBe("Appearance");
+    act(() => {
+      useAllSettings.setState({ open: "profile" });
+    });
+    expect(screen.getByRole("heading", { level: 3 }).textContent).toBe("Profile");
+    act(() => {
+      useAllSettings.setState({ open: false });
+    });
+  });
+
+  it("lists its categories in order and shows the settings of one at a time", () => {
+    open();
+    const nav = screen.getByRole("navigation", { name: "Settings categories" });
+    const buttons = within(nav).getAllByRole("button");
+    expect(buttons.map((b) => b.textContent)).toEqual([
       "Appearance",
       "Numbers",
-      "Help",
       "Calculations",
       "Profile",
-      "Updates and privacy",
+      "Updates",
       "Advanced",
     ]);
+    const current = () =>
+      buttons.filter((b) => b.getAttribute("aria-current") === "page").map((b) => b.textContent);
+    const headings = () =>
+      screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent);
+    expect(current()).toEqual(["Appearance"]);
+    expect(headings()).toEqual(["Appearance"]);
+    expect(screen.getByRole("switch", { name: "Show tooltips" })).toBeDefined();
+    expect(screen.queryByRole("combobox", { name: "Decimal sign" })).toBeNull();
+
+    show("Numbers");
+    expect(current()).toEqual(["Numbers"]);
+    expect(headings()).toEqual(["Numbers"]);
+    expect(screen.getByRole("combobox", { name: "Decimal sign" })).toBeDefined();
+    expect(screen.queryByRole("switch", { name: "Show tooltips" })).toBeNull();
   });
 
   it("explains the hard settings with a ?, also when student tips are off", () => {
     setShowStudentTips(false);
     open();
+    show("Calculations");
     const helped = () =>
       screen.queryAllByRole("button", { name: /^About / }).map((b) => b.ariaLabel);
     expect(helped()).toEqual([
@@ -119,6 +174,24 @@ describe("All settings", () => {
       "About Seed for random choices",
       "About Result cache limit",
     ]);
+  });
+
+  it("opens the explanation in place, outside the label, and closes it again", () => {
+    open();
+    show("Calculations");
+    const about = screen.getByRole("button", { name: "About Auto-run threshold" });
+    const text = () => screen.queryByText("Longer calculations wait until you press Run.");
+    expect(about.closest("label")).toBeNull(); // a press on the name reaches the control
+    expect(about.getAttribute("aria-expanded")).toBe("false");
+    expect(text()).toBeNull();
+
+    fireEvent.click(about);
+    expect(about.getAttribute("aria-expanded")).toBe("true");
+    expect(text()?.id).toBe(about.getAttribute("aria-controls"));
+
+    fireEvent.click(about);
+    expect(about.getAttribute("aria-expanded")).toBe("false");
+    expect(text()).toBeNull();
   });
 
   it.each(["still there", "gone"])(
@@ -150,6 +223,7 @@ describe("All settings", () => {
 
   it("offers eight memory limits from 20 % to 90 % and shows the engine and Python versions", async () => {
     open();
+    show("Calculations");
     const memory = await select("Memory for calculations");
     await vi.waitFor(() =>
       expect([...memory.options].map((o) => o.textContent)).toEqual([
@@ -164,11 +238,13 @@ describe("All settings", () => {
       ]),
     );
     expect(memory.value).toBe("0.7");
+    show("Advanced");
     expect(await screen.findByText("Engine 0.2.0 · Python 3.14.0 · 16 GB memory")).toBeDefined();
   });
 
   it("shows what numbers look like instead of a count of digits", () => {
     open();
+    show("Numbers");
     fireEvent.change(screen.getByRole("combobox", { name: "Decimal sign" }), {
       target: { value: "comma" },
     });
@@ -181,6 +257,7 @@ describe("All settings", () => {
   it("sends a changed computing setting to the engine with the others", async () => {
     useExecution.setState({ autoRun: true });
     open();
+    show("Calculations");
     fireEvent.change(await select("Auto-run threshold"), { target: { value: "unlimited" } });
     await vi.waitFor(() => expect(puts()).toEqual([{ ...SETTINGS, auto_run_limit: "unlimited" }]));
 
@@ -196,6 +273,7 @@ describe("All settings", () => {
 
   it("takes a whole seed of 0 or more and puts anything else back", async () => {
     open();
+    show("Calculations");
     await select("Memory for calculations");
     const seed = () =>
       screen.getByRole<HTMLInputElement>("spinbutton", { name: "Seed for random choices" });
@@ -212,6 +290,7 @@ describe("All settings", () => {
 
   it("keeps a preference", () => {
     open();
+    show("Numbers");
     fireEvent.change(screen.getByRole("combobox", { name: "Decimal sign" }), {
       target: { value: "comma" },
     });
@@ -220,12 +299,14 @@ describe("All settings", () => {
 
   it("clears the unused cache of the open project only", async () => {
     open();
+    show("Calculations");
     const clear = () => screen.queryByRole("button", { name: "Delete unused results" });
     expect(clear()).toBeNull();
     cleanup();
 
     useProject.setState({ project: { project_id: "prj_1" } as never });
     open();
+    show("Calculations");
     expect(await screen.findByText("This project uses 1 GB.")).toBeDefined();
     fireEvent.click(clear() as HTMLElement);
     await vi.waitFor(() =>
@@ -234,5 +315,127 @@ describe("All settings", () => {
         { path: { project_id: "prj_1" }, body: { scope: "unused" } },
       ]),
     );
+  });
+
+  it("keeps the autosave interval in the app preferences", () => {
+    open();
+    show("Calculations");
+    fireEvent.change(screen.getByRole("combobox", { name: "Autosave" }), {
+      target: { value: "60" },
+    });
+    expect(useAppPrefs.getState().autosave_interval_s).toBe(60);
+  });
+
+  it("edits the default folder, missing value words and profile defaults", async () => {
+    const pickFolder = vi.fn(() => Promise.resolve("/data/lab"));
+    window.vibechem = { pickFolder } as never;
+    useProfiles.setState({
+      list: {
+        profiles: [{ id: "a", name: "Ann", settings: emptySettings() }],
+        activeId: "a",
+      },
+      failed: false,
+    });
+    open();
+    show("Profile");
+    const current = () => useProfiles.getState().list?.profiles[0]?.settings;
+
+    fireEvent.click(screen.getByRole("button", { name: "Choose default folder" }));
+    await vi.waitFor(() => expect(current()?.defaultFolder).toBe("/data/lab"));
+    expect(pickFolder).toHaveBeenCalledWith("Choose default folder");
+    fireEvent.click(screen.getByRole("button", { name: "Clear default folder" }));
+    expect(current()?.defaultFolder).toBeNull();
+
+    const words = screen.getByRole("textbox", { name: "Missing value words" });
+    fireEvent.change(words, { target: { value: "NA, n/d, na, , -" } });
+    fireEvent.blur(words);
+    expect(current()?.importSetups.missingValueWords).toEqual(["NA", "n/d", "-"]);
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Default validation" }), {
+      target: { value: "venetian" },
+    });
+    const folds = screen.getByRole("spinbutton", { name: "Default folds" });
+    fireEvent.change(folds, { target: { value: "7" } });
+    fireEvent.blur(folds);
+    const seed = screen.getByRole("spinbutton", { name: "Default seed" });
+    fireEvent.change(seed, { target: { value: "12" } });
+    fireEvent.blur(seed);
+    expect(current()?.validation).toEqual({ scheme: "venetian", folds: 7, seed: 12 });
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Default figure size" }), {
+      target: { value: "double" },
+    });
+    const dpi = screen.getByRole("spinbutton", { name: "Default figure resolution (DPI)" });
+    fireEvent.change(dpi, { target: { value: "600" } });
+    fireEvent.blur(dpi);
+    fireEvent.change(screen.getByRole("combobox", { name: "Default figure file type" }), {
+      target: { value: "png" },
+    });
+    expect(current()?.figureStyle).toEqual({ journalSize: "double", dpi: 600, fileType: "png" });
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Default report file type" }), {
+      target: { value: "pdf" },
+    });
+    expect(current()?.reports).toEqual({ choices: { type: "pdf" }, templates: [] });
+  });
+
+  it("offers Open logs only with a desktop bridge and says why otherwise", async () => {
+    open();
+    show("Advanced");
+    const disabled = screen.getByRole<HTMLButtonElement>("button", { name: "Open logs" });
+    expect(disabled.disabled).toBe(true);
+    expect(screen.getByText("Logs are not available in this build.")).toBeDefined();
+    cleanup();
+
+    const openLogs = vi.fn(() => Promise.resolve());
+    window.vibechem = { openLogs } as never;
+    open();
+    show("Advanced");
+    const button = screen.getByRole<HTMLButtonElement>("button", { name: "Open logs" });
+    expect(button.disabled).toBe(false);
+    fireEvent.click(button);
+    await vi.waitFor(() => expect(openLogs).toHaveBeenCalledOnce());
+  });
+
+  it("resets the app settings after confirmation, with an Undo that restores them", async () => {
+    window.vibechem = { setTheme: () => Promise.resolve() } as never;
+    useAppPrefs.setState({
+      decimal_sign: "comma",
+      sig_figs: 6,
+      density: "comfortable",
+      autosave_interval_s: 60,
+    });
+    setShowStudentTips(false);
+    setTheme("moonlight");
+    open();
+    show("Advanced");
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset settings…" }));
+    expect(screen.getByText(/Reset appearance, numbers, language/)).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(useAppPrefs.getState().decimal_sign).toBe("comma");
+    expect(useAppPrefs.getState().sig_figs).toBe(6);
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset settings…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    expect(useAppPrefs.getState()).toMatchObject(DEFAULT_PREFS);
+    expect(useAppPrefs.getState().autosave_interval_s).toBe(0);
+    expect(useShowTips.getState().showStudentTips).toBe(true);
+    expect(screen.queryByRole("group", { name: "Reset settings…" })).toBeNull();
+    expect(useTheme.getState().theme).toBe("daylight");
+    const [message, options] = toastSuccess.mock.lastCall as [
+      string,
+      { action: { onClick(): void } },
+    ];
+    expect(message).toBe("Settings reset to defaults.");
+    act(() => {
+      options.action.onClick();
+    });
+    expect(useAppPrefs.getState().decimal_sign).toBe("comma");
+    expect(useAppPrefs.getState().sig_figs).toBe(6);
+    expect(useAppPrefs.getState().density).toBe("comfortable");
+    expect(useAppPrefs.getState().autosave_interval_s).toBe(60);
+    expect(useShowTips.getState().showStudentTips).toBe(false);
+    expect(useTheme.getState().theme).toBe("moonlight");
   });
 });

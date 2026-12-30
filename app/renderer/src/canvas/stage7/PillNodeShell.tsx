@@ -7,7 +7,8 @@
 // plain card. The canvas node puts its port handles in `children`.
 //
 // A click on a pill picks it, a double click opens its panel. Dragging one does what Alt + arrows do:
-// the pills show the outcome on the way, and it counts once the pill is let go.
+// the pills show the outcome on the way, sliding to their new places, and it counts once the pill is
+// let go.
 import { X } from "lucide-react";
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from "motion/react";
 import {
@@ -16,6 +17,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -79,6 +81,8 @@ export interface PillNodeShellProps {
   onHoverPill?: (pill: FlatPill<ShellPill>, over: boolean) => void;
   /** Pills moved, nested or removed. */
   onPillsChange?: (pills: readonly ShellPill[]) => void;
+  /** The pills can be moved, but none removed: they are not the node's to lose. */
+  fixedSet?: boolean;
   /** Ctrl/⌘ + D: the copy gets the id `duplicatePill` gives it. */
   onDuplicatePill?: (pillId: string) => void;
   /** The "+" at the lower edge; nothing when there is nothing more to add. */
@@ -104,6 +108,8 @@ const CLICK_MS = 220;
 const DRAG_THRESHOLD_PX = 3;
 /** A pill pressed and moved further than this is dragged. */
 const PILL_DRAG_PX = 4;
+/** How a pill gets to its new place while one is dragged: `--dur-1` and `--ease-in-out` (C7). */
+const SLIDE = { duration: 120, easing: "cubic-bezier(0.77, 0, 0.175, 1)" };
 const FOCUS_RING = "focus-visible:outline-focus focus-visible:outline-2";
 
 /** Folder-tree lines left of a pill: ├ or └, one step further in for an inner pill. */
@@ -127,8 +133,32 @@ function TreeLines({ level, last, first }: { level: 0 | 1; last: boolean; first:
   );
 }
 
+/**
+ * Slides a row from where it was to where it is now, while `slides`. In card px, so the zoom of the
+ * canvas does not matter. A key moves it without (UI_GUIDE.md §1.3).
+ */
+function useSlide(place: number, slides: boolean) {
+  const row = useRef<HTMLLIElement>(null);
+  const was = useRef(place);
+  useLayoutEffect(() => {
+    const by = was.current - place;
+    was.current = place;
+    if (by === 0 || !slides || document.documentElement.dataset["motion"] === "reduced") return;
+    row.current?.animate?.(
+      [{ translate: `0 ${String(by * PILL_HEIGHT)}px` }, { translate: "0 0" }],
+      SLIDE,
+    );
+  }, [place, slides]);
+  return row;
+}
+
 function PillRow(props: {
   flat: FlatPill<ShellPill>;
+  /** Its row, from the top. */
+  place: number;
+  /** A pill is being dragged: rows that change places slide there. */
+  slides: boolean;
+  fixedSet: boolean;
   first: boolean;
   /** No top-level pill follows. */
   last: boolean;
@@ -149,8 +179,10 @@ function PillRow(props: {
   const { progress } = pill;
   const value =
     progress === undefined ? pill.value : `${String(progress.done)} / ${String(progress.total)}`;
+  const row = useSlide(props.place, props.slides);
   return (
     <li
+      ref={row}
       data-dragged={props.dragged || undefined}
       className="group/pill data-dragged:bg-surface-2 relative flex items-center rounded-md"
       style={{ height: PILL_HEIGHT }}
@@ -167,9 +199,11 @@ function PillRow(props: {
         data-level={level}
         aria-current={props.picked ? "true" : undefined}
         aria-keyshortcuts={
-          props.editable
-            ? "Alt+ArrowUp Alt+ArrowDown Alt+ArrowRight Alt+ArrowLeft Control+D Delete"
-            : undefined
+          !props.editable
+            ? undefined
+            : props.fixedSet
+              ? "Alt+ArrowUp Alt+ArrowDown"
+              : "Alt+ArrowUp Alt+ArrowDown Alt+ArrowRight Alt+ArrowLeft Control+D Delete"
         }
         onClick={props.onClick}
         onDoubleClick={props.onDoubleClick}
@@ -182,7 +216,9 @@ function PillRow(props: {
           props.onHover(false);
         }}
         className={cn(
-          "hover:bg-surface-2 aria-[current=true]:bg-surface-2 absolute inset-x-0.5 inset-y-[3px] flex cursor-pointer items-center gap-1.5 rounded-md pr-2 text-left text-[11.5px] focus-visible:-outline-offset-1",
+          "hover:bg-hover aria-[current=true]:bg-selected absolute inset-x-0.5 inset-y-[3px] flex cursor-pointer items-center gap-1.5 rounded-md pr-2 text-left text-[11.5px] focus-visible:-outline-offset-1",
+          // The hit area fills the row: rows touch, so it cannot be taller without overlap (C1).
+          "after:absolute after:inset-x-0 after:-inset-y-[3px] after:content-['']",
           FOCUS_RING,
           props.editable && "nodrag nopan touch-none",
           props.dragged && "cursor-grabbing",
@@ -221,11 +257,11 @@ function PillRow(props: {
             event.stopPropagation();
           }}
           className={cn(
-            "nodrag nopan bg-surface-2 text-muted-foreground hover:text-foreground pointer-events-none absolute grid size-4 cursor-pointer place-items-center rounded-sm opacity-0 after:absolute after:inset-x-0 after:-inset-y-1.5 after:content-['']",
+            "nodrag nopan bg-surface-2 text-muted-foreground hover:text-foreground pointer-events-none absolute grid size-4 cursor-pointer place-items-center rounded-sm opacity-0 after:absolute after:top-1/2 after:left-1/2 after:size-8 after:-translate-x-1/2 after:-translate-y-1/2 after:content-['']",
             "transition-opacity duration-(--dur-1) group-hover/pill:pointer-events-auto group-hover/pill:opacity-100 motion-reduce:transition-none",
             // Clear of the badge and of the knob, whose hit areas reach into the pill (C1b).
             pill.status !== undefined
-              ? "right-9"
+              ? "right-10"
               : props.onAddInner === undefined
                 ? "right-2"
                 : "right-6",
@@ -241,7 +277,7 @@ function PillRow(props: {
         <Knob
           label={t("canvas.pill.add_inner", {
             name: pill.label,
-            defaultValue: "Add inner folds to {{name}}",
+            defaultValue: "Add inner: {{name}}",
           })}
           onClick={props.onAddInner}
           className="-right-2 group-hover/pill:scale-100 group-hover/pill:opacity-100"
@@ -367,6 +403,7 @@ export function PillNodeShell(props: PillNodeShellProps) {
       openPanel(id);
       return;
     }
+    if (action === "remove" && props.fixedSet === true) return;
     const edited = applyPillKey(pills, id, action);
     if (edited === pills) return;
     if (action === "duplicate") {
@@ -464,7 +501,7 @@ export function PillNodeShell(props: PillNodeShellProps) {
   const onRemove = ({ pill, level }: FlatPill<ShellPill>) => {
     const { onPillsChange } = props;
     // The last test stays; a value can go, and so can a test inside another one.
-    if (onPillsChange === undefined) return undefined;
+    if (onPillsChange === undefined || props.fixedSet === true) return undefined;
     if (pill.type !== "value" && level === 0 && pills.length < 2) return undefined;
     return () => {
       onPillsChange(applyPillKey(pills, pill.id, "remove"));
@@ -596,6 +633,9 @@ export function PillNodeShell(props: PillNodeShellProps) {
             <PillRow
               key={item.pill.id}
               flat={item}
+              place={i}
+              slides={drag !== null && !reduced}
+              fixedSet={props.fixedSet === true}
               first={i === 0}
               last={i >= lastTop}
               picked={props.picked === item.pill.id}
@@ -612,7 +652,8 @@ export function PillNodeShell(props: PillNodeShellProps) {
                 onPillPress(event, item.pill.id);
               }}
               onHover={(over) => {
-                props.onHoverPill?.(item, over);
+                // Pills that slide past the pointer while one is dragged are not pointed at.
+                if (drag === null || drag.id === item.pill.id) props.onHoverPill?.(item, over);
               }}
               onRemove={onRemove(item)}
               onKeyDown={(event) => {
@@ -639,7 +680,7 @@ export function PillNodeShell(props: PillNodeShellProps) {
                   openPanel();
                 }}
                 className={cn(
-                  "text-muted-foreground hover:bg-surface-2 mx-0.5 h-[22px] flex-1 cursor-pointer rounded-md font-mono text-[11px] tabular-nums focus-visible:-outline-offset-1",
+                  "text-muted-foreground hover:bg-hover relative mx-0.5 h-[22px] flex-1 cursor-pointer rounded-md font-mono text-[11px] tabular-nums after:absolute after:inset-x-0 after:-inset-y-[3px] after:content-[''] focus-visible:-outline-offset-1",
                   FOCUS_RING,
                 )}
               >

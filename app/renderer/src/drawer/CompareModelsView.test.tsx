@@ -423,4 +423,16 @@ describe("CompareModelsView", () => {
     fireEvent.click(screen.getByRole("button", { name: "RMSECV" }));
     expect(first()).toContain("Model 1");
   });
+
+  it("pins the best model's row wherever sorting puts it, and keeps numbers flush right", () => {
+    view({ groups: [{ id: "g", rows: rows(2) }] });
+    const row = (name: string) => screen.getByRole("button", { name }).closest("tr");
+    fireEvent.click(screen.getByRole("button", { name: "RMSECV" }));
+    expect(row("Model 0")?.className).toContain("[&>*]:sticky");
+    expect(row("Model 1")?.className).not.toContain("sticky");
+    const number = screen.getByRole("columnheader", { name: "RMSECV" });
+    expect(number.getAttribute("aria-sort")).toBe("descending");
+    expect(number.className).toContain("text-right");
+    expect(screen.getByRole("columnheader", { name: "Model" }).className).toContain("text-left");
+  });
 });

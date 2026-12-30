@@ -91,7 +91,7 @@ const ARRANGE: [Arrange, string, LucideIcon][] = [
 ];
 
 const ITEM =
-  "flex min-h-8 cursor-pointer items-center gap-2 rounded-sm px-2 text-[13px] break-words outline-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-45 data-[highlighted]:bg-surface-2";
+  "flex min-h-8 cursor-pointer items-center gap-2 rounded-sm px-2 text-[13px] break-words data-[disabled]:cursor-not-allowed data-[disabled]:opacity-45 data-[highlighted]:bg-hover focus-visible:outline-focus focus-visible:outline-2 focus-visible:-outline-offset-2";
 
 /** The Group button and its kinds. */
 function GroupMenu({

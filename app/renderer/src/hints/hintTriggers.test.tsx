@@ -109,7 +109,7 @@ afterEach(() => {
 
 describe("canvas hints", () => {
   const canvas = () => {
-    render(<SkeletonCanvas />);
+    render(withQueries(<SkeletonCanvas />));
     const pane = document.querySelector(".react-flow__pane");
     if (pane === null) throw new Error("no canvas");
     return pane;

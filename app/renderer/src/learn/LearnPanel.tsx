@@ -14,7 +14,7 @@ import { ensureLearnI18n, hasLearnContent } from "./registry";
 import { canBack, canForward, HOME_PAGE, useLearn } from "./state";
 
 const NAV_BUTTON =
-  "text-muted-foreground enabled:hover:text-foreground enabled:hover:bg-surface-2 focus-visible:outline-focus inline-flex h-8 min-w-8 cursor-pointer items-center justify-center gap-1 rounded-md text-xs font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 disabled:cursor-default disabled:opacity-40";
+  "text-muted-foreground enabled:hover:text-foreground enabled:hover:bg-hover focus-visible:outline-focus inline-flex h-8 min-w-8 cursor-pointer items-center justify-center gap-1 rounded-md text-xs font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 disabled:cursor-default disabled:opacity-40";
 
 export interface LearnPanelProps {
   /** Block the host asks for (selection or "Learn more"); the index when null. */

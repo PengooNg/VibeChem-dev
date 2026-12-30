@@ -182,7 +182,7 @@ describe("the settings of a block", () => {
     act(() => {
       usePipeline.getState().setParam("nd_1", "seed", 7);
     });
-    fireEvent.click(field("seed")?.querySelector('button[aria-label^="Reset"]') as HTMLElement);
+    fireEvent.click(screen.getByRole("button", { name: "Reset settings" }));
     expect(stored()).toEqual({});
   });
 });

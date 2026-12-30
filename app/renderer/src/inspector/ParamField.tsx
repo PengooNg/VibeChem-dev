@@ -469,7 +469,6 @@ export function ParamField({
   engineErrors,
   engineWarnings,
   onChange,
-  onReset,
 }: ParamFieldProps) {
   const { t } = useTranslation();
   const fieldId = useId();
@@ -503,12 +502,6 @@ export function ParamField({
   const warningMessages = engineWarnings.map(text);
   const hasError = errorMessages.length > 0;
 
-  const handleReset = () => {
-    setJsonDraft(null);
-    if (param.param_id === "dataset_id") withPorts(onReset, String(param.default), undefined, null);
-    else onReset();
-  };
-
   const renderControl = () => {
     if (pickerOf(param) !== null) {
       return (
@@ -538,7 +531,7 @@ export function ParamField({
               if (choice !== undefined) onChange(choice);
             }}
             className={cn(
-              "bg-surface text-foreground focus-visible:outline-focus h-8 w-full cursor-pointer rounded-md border px-2 text-sm tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2",
+              "bg-surface text-foreground focus-visible:outline-focus h-8 max-w-full min-w-0 cursor-pointer rounded-md border px-2 text-sm tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2",
               hasError && "border-state-error",
             )}
           >
@@ -604,7 +597,7 @@ export function ParamField({
     }
   };
 
-  const row = { isDefault, onReset: handleReset, errors: errorMessages, warnings: warningMessages };
+  const row = { isDefault, errors: errorMessages, warnings: warningMessages };
   if ((param.type === "int" || param.type === "float") && pickerOf(param) === null) {
     return (
       <NumberRow
@@ -634,9 +627,17 @@ export function ParamField({
       />
     );
   }
+  // A list of choices is as wide as its longest one, so it stands on the line of the name.
+  const inline = param.type === "enum" && pickerOf(param) === null;
   return (
-    <FieldRow {...row} param={param} labelId={labelId} htmlFor={fieldId}>
-      {renderControl()}
+    <FieldRow
+      {...row}
+      param={param}
+      labelId={labelId}
+      htmlFor={fieldId}
+      aside={inline ? renderControl() : undefined}
+    >
+      {inline ? undefined : renderControl()}
     </FieldRow>
   );
 }

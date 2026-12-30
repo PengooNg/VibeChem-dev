@@ -32,7 +32,8 @@
       "no_selection": "Select a block, group or frame first."
     },
     "stopped_notice": "Stopped. Auto-run is now off.",
-    "turn_back_on": "Turn back on"
+    "turn_back_on": "Turn back on",
+    "stopped_pill": "Stopped · Auto-run off"
   },
   "hud": {
     "pipeline": "Pipeline",
@@ -96,7 +97,7 @@
       "choose_dataset": "Import or choose a dataset"
     },
     "pill": {
-      "add_inner": "Add inner folds to {{name}}",
+      "add_inner": "Add inner: {{name}}",
       "card_one": "{{name}}, {{count}} item",
       "card_other": "{{name}}, {{count}} items",
       "more_one": "{{count}} more",
@@ -164,7 +165,13 @@
     },
     "drop_files": "Drop files here to import them",
     "test_set_twice": "Validation takes only one test set.",
-    "test_refused": "Drop a test on Validation or on a model."
+    "test_refused": "Drop a test on Validation or on a model.",
+    "tag": {
+      "target_y": "Y · {{name}}",
+      "target_class": "Class · {{name}}",
+      "test_part": "Test part",
+      "test_part_tip": "This block reads the test part of a split."
+    }
   },
   "state": {
     "part_failed": "This part cannot be shown because of a fault in VibeChem. Your work is safe. Use Help → Report a problem to tell us.",
@@ -189,6 +196,7 @@
       },
       "select": {
         "title": "Select samples and ranges",
+        "short_title": "Select data",
         "tip": "Keeps or removes samples and spectral ranges. Use it to leave out confirmed outliers or regions without information.",
         "search": "select, exclude, rows, columns, sample IDs, filter, wavelength range",
         "params": {
@@ -291,7 +299,7 @@
       },
       "transform_columns": {
         "title": "Transform columns",
-        "tip": "Applies a logarithm, square root, power or 1/x to Y or to numeric metadata. Use it when reference values are skewed or follow a curve. The spectra stay the same.",
+        "tip": "Applies a logarithm, square root, power or 1/x to Y or numeric metadata when reference values are skewed or follow a curve. The spectra stay the same.",
         "search": "transform, columns, Y, reference values, metadata, log, log10, ln, logarithm, square root, sqrt, power, exponent, inverse, reciprocal, skew",
         "params": {
           "target": "Apply to",
@@ -500,6 +508,7 @@
       },
       "normalise_reference": {
         "title": "Normalise by reference",
+        "short_title": "Ref. normalise",
         "tip": "Divides every spectrum, point by point, by a reference spectrum you connect. Use it to remove the profile of the lamp, the background or a white reference.",
         "search": "normalise by reference, normalize, pointwise, ratio, background, white reference"
       },
@@ -744,6 +753,7 @@
       },
       "mlr": {
         "title": "Multiple linear regression",
+        "short_title": "MLR",
         "tip": "Predicts reference values from a few selected wavelengths / wavenumbers or band areas, one coefficient each. It needs more samples than variables, so select or cut the variables first.",
         "search": "MLR, multiple linear regression, ordinary least squares, OLS, regression",
         "params": {}
@@ -784,6 +794,7 @@
       },
       "lda": {
         "title": "Linear discriminant analysis",
+        "short_title": "LDA",
         "tip": "Separates classes with straight boundaries. It needs fewer variables than samples; for whole spectra use PCA-LDA or PLS-DA.",
         "search": "LDA, linear discriminant analysis, classification, discriminant",
         "params": {
@@ -800,6 +811,7 @@
       },
       "qda": {
         "title": "Quadratic discriminant analysis",
+        "short_title": "QDA",
         "tip": "Separates classes with curved boundaries, for classes that spread differently. Every class needs more samples than there are variables.",
         "search": "QDA, quadratic discriminant analysis, classification, discriminant",
         "params": {
@@ -831,6 +843,7 @@
       },
       "knn": {
         "title": "k-nearest neighbours",
+        "short_title": "kNN",
         "tip": "Gives each spectrum the class that is most common among the training spectra nearest to it. Simple, and it follows curved class borders; scale the spectra first.",
         "search": "kNN, k-nearest neighbours, classification, distance",
         "params": {
@@ -923,6 +936,7 @@
       },
       "contiguous_blocks": {
         "title": "Contiguous blocks CV",
+        "short_title": "Blocks CV",
         "tip": "Cuts the samples into unbroken blocks, in the order of the table. Use it when neighbouring samples are related, as in a time series.",
         "search": "CV, contiguous blocks, consecutive, cross-validation",
         "params": {
@@ -970,6 +984,7 @@
       },
       "grid_search": {
         "title": "Preprocessing grid search",
+        "short_title": "Grid search",
         "tip": "Tries every combination of the preprocessing steps you list and ranks them. The best score looks better than it is, so report the error from nested cross-validation.",
         "search": "grid search, tuning, optimise, optimize, preprocessing, compare",
         "params": {
@@ -1009,6 +1024,7 @@
       },
       "nested_cv": {
         "title": "Nested cross-validation",
+        "short_title": "Nested CV",
         "tip": "Chooses preprocessing and latent variables on one part of the samples and tests that choice on another. Use it to report an honest error after tuning.",
         "search": "CV, nested, double cross-validation, tuning",
         "params": {
@@ -1179,6 +1195,7 @@
     "split": {
       "kennard_stone": {
         "title": "Kennard–Stone split",
+        "short_title": "Kennard–Stone",
         "tip": "Picks training samples that cover the whole range of spectra evenly; the rest becomes the test set. The test is then easier than with new samples.",
         "search": "KS, Kennard-Stone, train test split, calibration set",
         "params": {
@@ -1450,6 +1467,7 @@
     "stats": {
       "describe": {
         "title": "Descriptive statistics",
+        "short_title": "Describe",
         "tip": "Lists the mean, spread, median and range of a Y column, a metadata column or one wavelength / wavenumber in the spectra, for each group. Use it to know your data before you split or model them.",
         "search": "describe, summary, statistics, mean, standard deviation, median, quartiles, confidence interval, skewness, kurtosis",
         "params": {
@@ -1470,6 +1488,7 @@
       },
       "normality": {
         "title": "Normality and variance tests",
+        "short_title": "Normality",
         "tip": "Checks whether values follow a normal distribution, or whether groups have the same variance. Use it before a t-test or ANOVA.",
         "search": "normality, Shapiro-Wilk, Levene, variance, homogeneity, test",
         "params": {
@@ -1577,7 +1596,7 @@
       },
       "correlation": {
         "title": "Correlation test",
-        "tip": "Tests whether two properties of the samples rise and fall together, for example the signal at one wavelength / wavenumber and the protein content. For the whole spectrum at once, use “$t(blocks.explore.correlation.title)”.",
+        "tip": "Tests whether two sample properties rise and fall together, such as one wavelength's signal and the protein content. For the whole spectrum, use “$t(blocks.explore.correlation.title)”.",
         "search": "correlation, Pearson, Spearman, association, significance, p-value",
         "params": {
           "method.tip": "Pearson looks for a straight line and is sensitive to outliers. Spearman uses only the order of the values, so a curve that keeps rising or falling counts too.",
@@ -2162,7 +2181,8 @@
         "roc_curve": "ROC curve",
         "permutation": "Permutation test",
         "selection_stability": "Selected variables",
-        "pca_variance": "PCA explained variance"
+        "pca_variance": "PCA explained variance",
+        "heatmap": "Heatmap"
       },
       "summary_variance": "{{title}}: {{components}} components. Cumulative explained variance is {{cumulative}}."
     },
@@ -2255,7 +2275,12 @@
       "rows": "Rows",
       "add_from_pipeline": "Add panel from pipeline…",
       "no_finished_blocks": "Run a plot or result block to add a panel.",
-      "add_failed": "The panel could not be added: {{reason}}"
+      "add_failed": "The panel could not be added: {{reason}}",
+      "nothing_to_add": "This block has no chart that can be added directly: a figure file holds only lines and points. A heat map over an axis can be added as lines from its result.",
+      "scores": "Scores",
+      "add_rows": "Add to figure as lines, one per row",
+      "add_all": "Add all charts to figure",
+      "left_out": "Charts that stay out, because a figure file holds only lines and points: {{left}}"
     },
     "signal_absorbance": "Absorbance",
     "signal_reflectance": "Reflectance",
@@ -2589,7 +2614,11 @@
         "roles": "The chosen roles do not fit this file. Check for repeated sample IDs, wavelengths out of order, or a column with two roles.",
         "paths": "The file cannot be opened. It may be open in another program, moved or deleted: close it there, or choose the file again.",
         "body": "The files cannot be read with these settings. Change how the file is read, then try again.",
-        "ranges": "A spectral range does not fit this file. Choose two columns with numbers for each range, the left one first."
+        "ranges": "A spectral range does not fit this file. Choose two columns with numbers for each range, the left one first.",
+        "roles_duplicate_ids": "Some sample IDs appear more than once. Fix the duplicate IDs or choose a different Sample ID column.",
+        "roles_axis_order": "Variable axis values must strictly increase or decrease without duplicates. Check the column order or headers.",
+        "roles_overlap": "A column has been assigned more than one role. Give each column a single role.",
+        "roles_non_numeric_axis": "Variable column headers could not be read as numeric axis values."
       }
     },
     "dataset": {
@@ -2615,7 +2644,8 @@
     "export": {
       "format_unavailable": "VibeChem cannot save {{format}} files here. Choose another format.",
       "file_name_invalid": "The project holds a file whose name some computers do not accept: “{{file}}”. Rename or remove it in the project folder, then try again.",
-      "too_large": "This project is too large for one file: {{gigabytes}} GB in {{entries, number}} files (at most {{max_gigabytes}} GB and {{max_entries, number}} files). Remove datasets you no longer need, or copy the project folder instead."
+      "too_large": "This project is too large for one file: {{gigabytes}} GB in {{entries, number}} files (at most {{max_gigabytes}} GB and {{max_entries, number}} files). Remove datasets you no longer need, or copy the project folder instead.",
+      "timed_out": "Saving takes longer than expected and may still finish. Look for “{{file}}” in a few minutes before you save again."
     },
     "result": {
       "not_found": "This result is no longer available. Run the pipeline again.",
@@ -2660,14 +2690,16 @@
       "all_of": "Uses all blocks inside, always in this order."
     },
     "test": {
-      "kfold": "5-fold CV",
+      "kfold": "k-fold CV",
       "repeated_kfold": "Repeated k-fold",
       "group_kfold": "Group k-fold",
       "loo": "Leave-one-out",
       "monte_carlo": "Monte Carlo",
       "test_set": "Test set",
       "permutation": "Permutation"
-    }
+    },
+    "collapse_all": "Collapse all",
+    "expand_all": "Expand all"
   },
   "project": {
     "none": "No project open",
@@ -2758,14 +2790,49 @@
       "motion": "Animations",
       "decimal_sign": "Decimal sign",
       "computing": "Calculations",
-      "help": "Help",
+      "categories": "Settings categories",
+      "updates_nav": "Updates",
       "updates": "Updates and privacy",
       "privacy_note": "Your data stays on this computer. VibeChem uses the network only to check for updates.",
       "title": "All settings",
       "close": "Close",
       "open": "All settings…",
       "advanced": "Advanced",
-      "versions": "Engine {{engine}} · Python {{python}} · {{memory}} GB memory"
+      "versions": "Engine {{engine}} · Python {{python}} · {{memory}} GB memory",
+      "autosave_interval": "Autosave",
+      "autosave_0": "After each change",
+      "autosave_30": "Every 30 seconds",
+      "autosave_60": "Every minute",
+      "autosave_300": "Every 5 minutes",
+      "missing_value_words": "Missing value words",
+      "missing_value_words_help": "Words that mean an empty cell when reading data files, separated by commas.",
+      "app_default": "App default",
+      "only_desktop": "Only available in the desktop app.",
+      "default_folder_pick": "Choose default folder",
+      "profile_defaults": "Profile defaults",
+      "profile_defaults_hint": "Switch to or create a profile to set its defaults.",
+      "default_folder": "Default folder",
+      "not_set": "Not set",
+      "default_folder_choose": "Choose default folder",
+      "choose": "Choose…",
+      "default_folder_clear": "Clear default folder",
+      "clear": "Clear",
+      "validation_scheme": "Default validation",
+      "validation_folds": "Default folds",
+      "validation_seed": "Default seed",
+      "figure_journal": "Default figure size",
+      "figure_dpi": "Default figure resolution (DPI)",
+      "figure_file_type": "Default figure file type",
+      "report_type": "Default report file type",
+      "open_logs_unavailable": "Logs are not available in this build.",
+      "open_logs_failed": "Could not open the logs folder.",
+      "open_logs": "Open logs",
+      "reset": "Reset settings…",
+      "reset_confirm": "Reset appearance, numbers, language, theme, hints and autosave to their defaults?",
+      "reset_done": "Settings reset to defaults.",
+      "reset_undo": "Undo",
+      "reset_button": "Reset",
+      "cancel": "Cancel"
     }
   },
   "shortcuts": {
@@ -2776,7 +2843,6 @@
     "double_click": "Double-click the canvas",
     "space_drag": "Space + drag",
     "add_here": "Add a block there",
-    "group": "Group the selected blocks",
     "ungroup": "Ungroup",
     "escape": "Cancel, close or clear the selection",
     "next_tab": "Next pipeline"
@@ -2906,9 +2972,6 @@
     "empty": "Select a block on the canvas to see its settings.",
     "loading": "Loading the settings…",
     "no_params": "This block has nothing to set.",
-    "reset_default": "Reset to default",
-    "reset_field": "Reset {{name}} to default",
-    "reset_to": "Reset to {{value}}",
     "on": "On",
     "off": "Off",
     "unit_points": "points",
@@ -2948,7 +3011,10 @@
     "help_unit": "Unit",
     "try_free": "1 fit tests all LV",
     "try_times": "×{{n, number}} values",
-    "try_shortened": "Kept {{n, number}} of {{total, number}} values, with the first and the last."
+    "try_shortened": "Kept {{n, number}} of {{total, number}} values, with the first and the last.",
+    "decrease": "Decrease",
+    "increase": "Increase",
+    "click_to_edit": "Click to type a value"
   },
   "jobs": {
     "title": "Runs",
@@ -3045,7 +3111,8 @@
     "export_figure": "Export figures…",
     "popout_panel": "Block panel",
     "bring_all_back": "Bring all windows back",
-    "example_datasets": "Example datasets"
+    "example_datasets": "Example datasets",
+    "open_recent": "Open recent project"
   },
   "diagnostics": {
     "copied": "Diagnostics copied",
@@ -3161,15 +3228,15 @@
       "ranges_other": "{{count, number}} samples, {{variables, number}} variables in {{ranges, number}} ranges.",
       "samples_one": "{{count, number}} sample.",
       "samples_other": "{{count, number}} samples.",
-      "y_one": "Reference value (Y): {{names}}.",
-      "y_other": "Reference values (Y): {{names}}.",
+      "y_one": "Target (Y): {{names}}.",
+      "y_other": "Targets (Y): {{names}}.",
       "class": "Class: {{names}}.",
       "more": "{{count, number}} more",
       "missing": "{{count}} missing"
     },
     "same_ids_in_files": "The files hold the same sample IDs. If they describe the same samples, choose “The same samples”.",
     "use_as_replicate": "Use the column as replicate",
-    "leave_out": "Leave out {{column}}",
+    "leave_out": "Skip {{column}}",
     "empty_column": "Column {{column}} is empty.",
     "y_missing_one": "{{count, number}} of {{rows, number}} rows has no {{column}} value.",
     "y_missing_other": "{{count, number}} of {{rows, number}} rows have no {{column}} value.",
@@ -3179,37 +3246,37 @@
       "drop": "Use the suggested setup"
     },
     "ranges": {
-      "title": "Spectral range",
+      "title": "Feature range",
       "name": "Range name",
       "name_tip": "The Dataset block gets one output per range, with this name.",
-      "add_tip": "Give the Dataset block one more output with a part of the spectra.",
+      "add_tip": "Add another feature range output to the Dataset block.",
       "first": "From",
       "last": "To",
       "variables_one": "{{count, number}} variable",
       "variables_other": "{{count, number}} variables",
       "add": "Add range",
       "remove": "Remove range {{name}}",
-      "none": "Choose “Spectra (X)” for at least one column.",
+      "none": "Choose “Feature” for at least one column.",
       "unnamed": "Give every range a name.",
-      "duplicate": "Two ranges have the same name. Rename one of them."
+      "duplicate": "Two ranges have the same name. Rename one of them.",
+      "decrease": "Decrease {{label}}",
+      "increase": "Increase {{label}}"
     },
     "column_role": {
-      "features": "Spectra (X)",
-      "y": "Reference value (Y)",
-      "class_label": "Class",
+      "features": "Feature",
+      "y": "Target",
       "sample_id": "Sample ID",
       "group_id": "Replicate",
       "factor": "Factor",
       "info": "Metadata",
-      "skip": "Leave out"
+      "skip": "Skip"
     },
     "role_tip": {
-      "features": "The measured signal at one wavelength / wavenumber of the spectrum.",
+      "features": "Measured variables (wavelengths, wavenumbers, or features) used as X.",
       "y": "A number to predict from the spectra, such as protein content.",
-      "class_label": "The class to predict from the spectra, such as variety or origin.",
       "sample_id": "The name of each sample.",
       "group_id": "The same entry in several rows means repeated measurements of one sample. They stay together in validation.",
-      "factor": "A condition to compare or group by, such as farm or year.",
+      "factor": "A group each sample belongs to, such as variety, farm or year. The first such column is also the class that classification blocks predict.",
       "info": "Kept with the samples for labels and colours. Models do not use it.",
       "skip": "This column is not imported."
     },
@@ -3229,17 +3296,33 @@
       "fold": "Hide columns",
       "show_more": "Show more ({{count, number}} hidden)",
       "spectrum": "Spectrum of row {{row}}, {{range}}",
-      "missing_pct": "{{pct}}% missing"
+      "missing_pct": "{{pct}}% missing",
+      "auto": "Auto",
+      "auto_tip": "VibeChem found this data type in the file. You can change it.",
+      "type_of": "Data type of {{name}}"
     },
     "read_in": "Read in {{seconds}} s",
     "type": {
-      "boolean": "yes/no",
-      "category": "category",
-      "date": "date",
-      "number": "number",
-      "text": "text"
+      "numerical": "Numerical",
+      "ordinal": "Ordinal",
+      "categorical": "Categorical",
+      "text": "Text",
+      "datetime": "Date / Time"
     },
-    "drop_here": "Drop files to import"
+    "drop_here": "Drop files to import",
+    "from_folder": "Import a folder…",
+    "from_paste": "Paste a table",
+    "pick_folder": "Choose a folder with spectra",
+    "recent_files": "Recent files",
+    "folder_empty": "This folder has no data files that VibeChem can read. Choose the folder that holds the files themselves.",
+    "paste_empty": "There is no table to paste. Copy the cells in Excel first, with the row of column names.",
+    "type_tip": {
+      "numerical": "Measured numbers, such as protein content or absorbance.",
+      "ordinal": "Steps in an order, such as grade 1, 2, 3 or low, medium, high.",
+      "categorical": "A few names without an order, such as variety, farm or yes/no.",
+      "text": "Free text, such as a sample name or a remark.",
+      "datetime": "A date or a time."
+    }
   },
   "metrics": {
     "undefined": "Cannot be calculated",
@@ -3422,7 +3505,10 @@
     "save_failed": "Save failed",
     "show_in_folder": "Show in folder",
     "folder_not_shown": "The folder could not be opened. It may have been moved or deleted.",
-    "save_untitled": "This project is not saved yet. Click to choose a folder for it."
+    "save_untitled": "This project is not saved yet. Click to choose a folder for it.",
+    "project": "Project",
+    "project_name": "Project name",
+    "rename": "Rename"
   },
   "topbar": {
     "import_menu": "More ways to bring in data",
@@ -3431,15 +3517,14 @@
     "open": "Open",
     "open_menu": "More project options",
     "save_export": "Save & Export",
-    "save_menu": "Save and export options",
-    "to_day": "Switch to day theme",
-    "to_night": "Switch to night theme"
+    "save_menu": "Save and export options"
   },
   "start": {
     "welcome": "Welcome to VibeChem",
     "welcome_hint": "A project is a folder for your data, pipelines and results.",
     "data": "Start with your data",
-    "datasets": "Use data of this project"
+    "datasets": "Use data of this project",
+    "recent": "Recent projects"
   },
   "right_drawer": {
     "title": "Data and results",
@@ -3464,7 +3549,8 @@
       "sort": {
         "name": "Name",
         "type": "Type",
-        "size": "Size"
+        "size": "Size",
+        "missing": "Missing values"
       },
       "descending": "Descending order",
       "datasets": "Datasets",
@@ -3809,7 +3895,8 @@
       "add": "Add range",
       "draw": "You can also drag over the spectrum",
       "remove": "Remove range {{n}}",
-      "overlap": "Ranges {{a}} and {{b}} overlap. The shared part counts once."
+      "overlap": "Ranges {{a}} and {{b}} overlap. The shared part counts once.",
+      "move": "Move range {{n}}"
     },
     "column": {
       "none": "Choose a column",
@@ -3842,7 +3929,7 @@
     },
     "validation": {
       "map_note_one": "Each column is one sample.",
-      "map_note": "Each row is one fold, each column one sample.",
+      "map_note": "Rows: folds · Columns: samples",
       "train": "Training",
       "val": "Validation",
       "test": "Test",
@@ -3851,7 +3938,7 @@
       "more_folds_other": "{{count, number}} more folds",
       "choose_column": "Choose a column",
       "column": "Column",
-      "share": "Share of samples for the test",
+      "share": "Test share",
       "use_this": "Use this",
       "agreement": "Chosen in {{chosen, number}} of {{folds, number}} folds",
       "combination": "Combination",
@@ -3863,13 +3950,13 @@
       "best": "Best",
       "use_named": "Use this: {{name}}",
       "from_column": "From a column",
-      "same_folds": "The same folds choose the best combination and judge it, so the error looks slightly too good. Add folds inside.",
-      "add_inner": "Add 5 folds inside",
-      "waits": "This calculation is large, so it does not start by itself. Press Run to start it.",
+      "same_folds": "Same folds tune and score. Add inner folds.",
+      "add_inner": "Add inner",
+      "waits": "Large run — click Run to start.",
       "test_method": "Test set",
       "scheme": "CV scheme",
       "tests": "Tests",
-      "inner": "{{name}} (inside)",
+      "inner": "{{name}} (inner)",
       "values_one": "{{count, number}} value to calculate",
       "values_other": "{{count, number}} values to calculate",
       "fits_one": "{{count, number}} fit in total",
@@ -3878,7 +3965,7 @@
       "runs_itself_other": "Runs by itself up to {{count, number}} rounds with this data",
       "group_column": "Group column",
       "kind": {
-        "kfold": "5-fold CV",
+        "kfold": "k-fold CV",
         "repeated_kfold": "Repeated k-fold",
         "group_kfold": "Group k-fold",
         "venetian": "Venetian blinds",
@@ -3893,23 +3980,26 @@
       "move_up": "Move up",
       "move_down": "Move down",
       "edit_tests": "Change the tests",
-      "add_test": "Add test",
-      "remove_inner": "Remove inner folds",
-      "nest_inner": "Add inner folds",
-      "last_test": "Validation needs one test.",
+      "add_test": "Add outer",
+      "remove_inner": "Remove inner",
+      "nest_inner": "Add inner",
+      "last_test": "Keep at least one test.",
       "remove_test": "Remove",
-      "plan_folds_data": "The number of folds depends on the data.",
+      "plan_folds_data": "Folds depend on data.",
       "plan_folds_one": "{{count, number}} fold will run.",
       "plan_folds_other": "{{count, number}} folds will run.",
-      "plan_test_column": "A column says which samples are the test set.",
-      "plan_test": "{{share, number}} % of the samples are held out as the test set.",
-      "plan_sketch": "Sketch. Your own samples appear here after a run.",
-      "test_set_chooses": "Test set cannot choose — add folds inside."
+      "plan_test_column": "Test set from column.",
+      "plan_test": "{{share, number}}% held out as test.",
+      "plan_sketch": "Preview — updates after run.",
+      "test_set_chooses": "Test set cannot tune — add inner folds.",
+      "fold_count_one": "{{count, number}} fold",
+      "fold_count_other": "{{count, number}} folds"
     },
     "try_several": "Try several",
     "previewing": "Previewing",
     "try_no_validation": "Values are not chosen yet. Add Validation.",
-    "add_validation": "Add Validation"
+    "add_validation": "Add Validation",
+    "reset_all": "Reset settings"
   },
   "ports": {
     "figure": "Figure"
@@ -4030,7 +4120,14 @@
     "decimal_sign": "Decimal sign",
     "decimal_point": "Point (.)",
     "decimal_comma": "Comma (,)",
-    "precision": "Precision"
+    "precision": "Precision",
+    "preset": "Saved preset",
+    "preset_none": "None chosen",
+    "preset_name": "Preset name",
+    "preset_save": "Save preset",
+    "preset_update": "Update preset",
+    "preset_delete": "Delete preset",
+    "preset_failed": "The preset could not be saved on this computer."
   },
   "examples": {
     "illustrative": "Illustrative",

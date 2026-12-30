@@ -63,7 +63,10 @@ test("2,000 spectra redraw in under 100 ms; zoom, read-out and density work", as
       };
       const frame = () => new Promise<void>((done) => requestAnimationFrame(() => done()));
       const host = document.createElement("div");
-      host.style.cssText = "position:fixed;left:0;top:0;width:1000px;height:300px;background:#fff";
+      // No pointer events: a real mouse move over the host would take the cursor from the test.
+      // Its own events are dispatched on the elements, which this does not stop.
+      host.style.cssText =
+        "position:fixed;left:0;top:0;width:1000px;height:300px;background:#fff;pointer-events:none";
       document.body.append(host);
 
       // 2,000 NIR-like spectra of 400 points: the largest lines preview the engine sends.
@@ -214,7 +217,10 @@ test("the chart module: inverted x and raster, mean ± SD bands, peaks, selectio
       };
       const frame = () => new Promise<void>((done) => requestAnimationFrame(() => done()));
       const host = document.createElement("div");
-      host.style.cssText = "position:fixed;left:0;top:0;width:1000px;height:300px;background:#fff";
+      // No pointer events: a real mouse move over the host would take the cursor from the test.
+      // Its own events are dispatched on the elements, which this does not stop.
+      host.style.cssText =
+        "position:fixed;left:0;top:0;width:1000px;height:300px;background:#fff;pointer-events:none";
       document.body.append(host);
       const points = 400;
       const x = Float32Array.from({ length: points }, (_, i) => 1100 + i * 3.5);

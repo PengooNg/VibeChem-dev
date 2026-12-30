@@ -88,6 +88,15 @@ const BLOCKS = vi.hoisted(() => {
       ],
     ),
     block(
+      "model.plsda",
+      "heavy",
+      [input("spectra", "Spectra", true, ["classes"])],
+      [
+        ["predictions", "Table"],
+        ["model", "Model"],
+      ],
+    ),
+    block(
       "validate.cv",
       "heavy",
       [input("model", "Model"), input("folds", "Folds")],
@@ -106,6 +115,17 @@ const BLOCKS = vi.hoisted(() => {
 }) as unknown as BlockSummary[];
 
 vi.mock("@/library/useBlocks", () => ({ useBlocks: () => ({ data: BLOCKS }) }));
+const DATASETS = vi.hoisted(() => [
+  {
+    dataset_id: "ds_1",
+    name: "Gasoline NIR",
+    n_samples: 60,
+    n_variables: 401,
+    y_columns: ["octane", "protein"],
+    class_columns: ["Variety"],
+  },
+]);
+vi.mock("@/drawer/useDatasets", () => ({ useDatasets: () => ({ data: DATASETS }) }));
 vi.mock("./usePortTypes", () => ({ usePortTypes: () => ({ data: { compatibility: [] } }) }));
 const details = vi.hoisted(() => vi.fn<(blockId: string | null) => object | undefined>());
 vi.mock("@/inspector/useBlockDetail", () => ({
@@ -471,6 +491,29 @@ describe("LibraryNode states", () => {
     expect(look("snv")[2]).toBe("0.68");
   });
 
+  it("shows the dataset name and size on a dataset block, unless the block was renamed", () => {
+    show("data");
+    expect(screen.getByText("Gasoline NIR")).toBeDefined();
+    expect(screen.getByTestId("block-widget").title).toContain("Dataset");
+    expect(screen.queryByTestId("node-summary")).toBeNull();
+    cleanup();
+
+    xyflow.scale = 1.2;
+    show("data");
+    expect(screen.getByText("Gasoline NIR")).toBeDefined();
+    expect(screen.getByTestId("node-summary").textContent).toBe("60 × 401");
+    cleanup();
+
+    usePipeline.setState({
+      nodes: CHAIN.map((n) =>
+        n.id === "data" ? { ...n, data: { ...n.data, label: "Honey" } } : n,
+      ),
+    });
+    show("data");
+    expect(screen.getByText("Honey")).toBeDefined();
+    expect(screen.queryByText("Gasoline NIR")).toBeNull();
+  });
+
   it("treats the template placeholder 'dataset' as locked data (S1)", () => {
     usePipeline.setState({
       nodes: CHAIN.map((n) =>
@@ -503,6 +546,55 @@ describe("LibraryNode states", () => {
     usePipeline.setState((s) => ({ edges: s.edges.filter((e) => e.id !== "e4") }));
     show("cv");
     expect(screen.queryByText("Leakage-safe")).toBeNull();
+  });
+});
+
+describe("LibraryNode tags", () => {
+  const tag = () => screen.queryByTestId("target-tag");
+  const testPart = () => screen.queryByTestId("test-part-tag");
+
+  it("says at every zoom which Y column a model predicts, with all of them in the tooltip", () => {
+    xyflow.scale = 0.4;
+    show("pls");
+    expect(tag()?.textContent).toBe("Y · octane");
+    expect(tag()?.title).toBe("Y · octane, protein");
+    expect(tag()?.className).toContain("truncate");
+  });
+
+  it("shows the class column a classifier predicts", () => {
+    usePipeline.setState({
+      nodes: [
+        node("data", "data.dataset", { params: { dataset_id: "ds_1" } }),
+        node("plsda", "model.plsda"),
+      ],
+      edges: [wire("data", "spectra", "plsda", "spectra")],
+    });
+    show("plsda");
+    expect(tag()?.textContent).toBe("Class · Variety");
+  });
+
+  it("has no tag on an unconnected model or a preprocessing block", () => {
+    usePipeline.setState({ nodes: [node("pls", "model.pls")], edges: [] });
+    show("pls");
+    expect(tag()).toBeNull();
+    cleanup();
+    usePipeline.setState({ nodes: CHAIN, edges: WIRES });
+    show("snv");
+    expect(tag()).toBeNull();
+    expect(testPart()).toBeNull();
+  });
+
+  it("marks a block that reads the test part of a split", () => {
+    usePipeline.setState({
+      nodes: [node("split", "split.kennard_stone"), node("snv", "preprocess.snv")],
+      edges: [wire("split", "test", "snv", "spectra")],
+    });
+    show("snv");
+    expect(testPart()?.textContent).toBe("Test part");
+    cleanup();
+    usePipeline.setState({ edges: [wire("split", "train", "snv", "spectra")] });
+    show("snv");
+    expect(testPart()).toBeNull();
   });
 });
 
@@ -726,7 +818,7 @@ describe("the + of a block", () => {
     usePipeline.setState({ nodes: [node("val", "validate.validation")], edges: [] });
     render(<Shown id="val" />);
     const kinds = [
-      "5-fold CV",
+      "k-fold CV",
       "Repeated k-fold",
       "Group k-fold",
       "Venetian blinds",
@@ -1034,5 +1126,49 @@ describe("a block that stays on the canvas", () => {
     } finally {
       await i18n.changeLanguage("en");
     }
+  });
+});
+
+describe("folded pills of a block", () => {
+  afterEach(() => {
+    localStorage.clear();
+    usePipeline.setState({ meta: null });
+    usePills.setState({ views: {}, open: [], focus: null });
+  });
+
+  it("are as they were left when the pipeline is opened again", () => {
+    const tried = node("snv", "preprocess.snv", { tryParams: { ddof: [0, 1] } });
+    usePipeline.setState({ meta: { pipeline_id: "ppl_1" } as never, nodes: [tried] });
+    show("snv");
+    const card = () => screen.getByTestId("pill-node").querySelector("button") as HTMLElement;
+    fireEvent.click(card(), { detail: 0 }); // Enter on the card
+    expect(screen.getByTestId("pill-node").dataset["open"]).toBe("true");
+    cleanup();
+    // As after a restart: nothing is held but what this computer has stored.
+    usePills.setState({ views: {}, open: [] });
+    usePipeline.getState().load({
+      pipeline_id: "ppl_1",
+      name: "NIR",
+      revision: 1,
+      format_version: 3,
+      created_at: "2026-12-05T10:00:00Z",
+      updated_at: "2026-12-05T10:00:00Z",
+      groups: [],
+      frames: [],
+      edges: [],
+      nodes: [
+        {
+          node_id: "snv",
+          block_id: "preprocess.snv",
+          block_version: "1.0.0",
+          params: {},
+          label: null,
+          position: { x: 0, y: 0 },
+          try: { ddof: [0, 1] },
+        },
+      ],
+    });
+    show("snv");
+    expect(screen.getByTestId("pill-node").dataset["open"]).toBe("true");
   });
 });

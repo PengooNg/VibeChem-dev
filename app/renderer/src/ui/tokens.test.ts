@@ -67,6 +67,8 @@ describe("theme tokens", () => {
       "--bg",
       "--surface",
       "--surface-2",
+      "--hover",
+      "--selected",
       "--border",
       "--node-border",
       "--node-border-done",
@@ -104,6 +106,7 @@ describe("theme tokens", () => {
       "--ease-in-out",
       "--ease-drawer",
       "--z-modal",
+      "--font-display",
       "--font-read",
     ]) {
       expect(root).toContain(name);
@@ -139,6 +142,79 @@ describe("theme tokens", () => {
       }
     },
   );
+
+  it.each(THEMES)(
+    "%s keeps UI states and focus rings at >= 3:1, and white banners at >= 3:1",
+    (theme) => {
+      const selector = `[data-theme="${theme}"]`;
+      // Day's surfaces are white; Night's are charcoal, so UI states must stand out from both.
+      for (const state of [
+        "--focus",
+        "--primary",
+        "--node-border-selected",
+        "--state-error",
+        "--state-warning",
+        "--state-done",
+      ]) {
+        for (const background of ["--surface", "--bg"]) {
+          expect(
+            contrast(token(selector, state), token(selector, background)),
+            `${theme}: ${state} on ${background}`,
+          ).toBeGreaterThanOrEqual(3);
+        }
+      }
+      for (const banner of day.filter((n) => n.startsWith("--banner-"))) {
+        expect(
+          contrast("#ffffff", token(selector, banner)),
+          `${theme}: white on ${banner}`,
+        ).toBeGreaterThanOrEqual(3);
+      }
+    },
+  );
+
+  it.each(THEMES)("%s keeps the marks of the role chips and the block menu readable", (theme) => {
+    const selector = `[data-theme="${theme}"]`;
+    const of = (name: string) => token(selector, name);
+    const marks = day.filter((n) => n.startsWith("--role-") && !n.endsWith("-fg"));
+    expect(marks).toHaveLength(7);
+    const pairs = [
+      ...marks.map((n) => [n === "--role-skip" ? "--role-skip-fg" : "--role-fg", n] as const),
+      ["--text", "--brutal-surface"] as const,
+      ["--text-muted", "--brutal-surface"] as const,
+      ["--text-muted", "--brutal-tray"] as const,
+    ];
+    for (const [text, background] of pairs) {
+      expect(
+        contrast(of(text), of(background)),
+        `${theme}: ${text} on ${background}`,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it.each(THEMES)("%s keeps text readable on --hover and --selected", (theme) => {
+    const selector = `[data-theme="${theme}"]`;
+    for (const background of ["--hover", "--selected"]) {
+      for (const text of ["--text", "--text-muted", "--primary", "--state-error"]) {
+        expect(
+          contrast(token(selector, text), token(selector, background)),
+          `${theme}: ${text} on ${background}`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it("has a display face with a face behind it for Japanese and Chinese", () => {
+    const list = (selector: string) => token(selector, "--font-display").replace(/\s+/g, " ");
+    expect(list(":root {")).toMatch(/^"Space Grotesk Variable", .*"IBM Plex Sans JP"/);
+    expect(list(":root:lang(zh)")).toMatch(/^"Space Grotesk Variable", .*"Microsoft YaHei"/);
+    expect(list(":root:lang(zh)")).not.toContain("Plex Sans JP");
+  });
+
+  it("reads Learn and Docs in the UI face, and keeps the serif for figures", () => {
+    const index = readFileSync(resolve(import.meta.dirname, "../index.css"), "utf8");
+    expect(index).toMatch(/--font-read: var\(--font-ui\);/);
+    expect(token(":root {", "--font-read")).toMatch(/^"Source Serif 4 Variable"/);
+  });
 
   it("moonlight sets color-scheme: dark", () => {
     expect(block('[data-theme="moonlight"]')).toMatch(/^\s*color-scheme:\s*dark;/m);

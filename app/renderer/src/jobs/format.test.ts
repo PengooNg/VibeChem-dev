@@ -60,12 +60,18 @@ describe("jobs/format", () => {
   });
 
   it("formats the elapsed run clock with tenths", () => {
-    expect(formatClock(null)).toBe("00:00.0");
-    expect(formatClock(-1)).toBe("00:00.0");
-    expect(formatClock(0)).toBe("00:00.0");
-    expect(formatClock(4.2)).toBe("00:04.2");
-    expect(formatClock(62.3)).toBe("01:02.3");
-    expect(formatClock(3665)).toBe("61:05.0");
+    expect(formatClock(null)).toBe("0.0 s");
+    expect(formatClock(-1)).toBe("0.0 s");
+    expect(formatClock(0)).toBe("0.0 s");
+    expect(formatClock(4.2)).toBe("4.2 s");
+    expect(formatClock(59.99)).toBe("59.9 s");
+    expect(formatClock(60)).toBe("1:00");
+    expect(formatClock(62.3)).toBe("1:02");
+    expect(formatClock(3665)).toBe("1:01:05");
+    // The pill keeps 9ch for it, so no time may be longer (C16).
+    for (const s of [9.9, 59.9, 102, 3599, 36_000, 359_999]) {
+      expect(formatClock(s).length).toBeLessThanOrEqual(9);
+    }
   });
 
   it("shows the ETA in the running pill text too", () => {

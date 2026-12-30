@@ -56,7 +56,7 @@ export function ProblemsTab({ problems }: { problems: readonly ProblemItem[] }) 
                   showNode(nodeId);
                   if (inSettings) usePanel.getState().openPanel(nodeId);
                 }}
-                className={`hover:bg-surface-2 focus-visible:outline-focus cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 ${ROW}`}
+                className={`hover:bg-hover focus-visible:outline-focus cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 ${ROW}`}
               >
                 {content}
                 <span className="text-primary shrink-0 font-medium">

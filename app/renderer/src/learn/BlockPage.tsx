@@ -48,7 +48,7 @@ function LazyDemoSlot({ loader }: { loader: LearnDemo }) {
 function Folded({ title, children }: { title: string; children: ReactNode }) {
   return (
     <details className="group border-t">
-      <summary className="focus-visible:outline-focus hover:bg-surface-2 flex min-h-8 cursor-pointer list-none items-center gap-1 rounded-md focus-visible:outline-2 focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden">
+      <summary className="focus-visible:outline-focus hover:bg-hover flex min-h-8 cursor-pointer list-none items-center gap-1 rounded-md focus-visible:outline-2 focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden">
         <ChevronRight aria-hidden size={16} className="shrink-0 group-open:rotate-90" />
         <h3 className={HEADING}>{title}</h3>
       </summary>

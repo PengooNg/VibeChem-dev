@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BlockSummary } from "@/library/useBlocks";
 
 import {
+  addGroupInside,
   addSmart,
   addTest,
   applyCombination,
@@ -15,12 +16,15 @@ import {
   type PipelineFile,
   reanchored,
   setDataSource,
+  setPillView,
   setValidationDefaults,
+  standsInNest,
   startBatch,
   testsOf,
   testTypeOf,
   tiesOf,
   toDocument,
+  usePills,
   usePipeline,
 } from "./pipeline";
 
@@ -1028,5 +1032,139 @@ describe("validation defaults of a profile", () => {
     expect(added("validate.validation")?.tests).toEqual([
       { id: "t1", type: "kfold", params: { k: 3 } },
     ]);
+  });
+});
+
+describe("folded and opened pills", () => {
+  const doc = (pipeline_id: string, ids: readonly string[]): PipelineFile => ({
+    pipeline_id,
+    name: "NIR",
+    revision: 1,
+    format_version: 3,
+    created_at: "2026-12-05T10:00:00Z",
+    updated_at: "2026-12-05T10:00:00Z",
+    groups: [],
+    frames: [],
+    edges: [],
+    nodes: ids.map((node_id) => ({
+      node_id,
+      block_id: "preprocess.snv",
+      block_version: "1.0.0",
+      params: {},
+      label: null,
+      position: { x: 0, y: 0 },
+    })),
+  });
+  const load = (pipeline_id: string, ids: readonly string[] = ["nd_1", "nd_2"]) => {
+    usePipeline.getState().load(doc(pipeline_id, ids));
+  };
+  const views = () => usePills.getState().views;
+
+  beforeEach(() => {
+    localStorage.clear();
+  });
+  afterEach(() => {
+    localStorage.clear();
+    usePipeline.setState({ meta: null, nodes: [], edges: [], execGroups: [], next: 1 });
+    usePills.setState({ views: {}, focus: null });
+  });
+
+  it("come back when the pipeline is opened again, each pipeline its own", () => {
+    load("ppl_1");
+    setPillView("nd_1", "folded");
+    load("ppl_2");
+    expect(views()).toEqual({}); // block ids start again in every pipeline
+    setPillView("nd_1", "open");
+    load("ppl_1");
+    expect(views()).toEqual({ nd_1: "folded" });
+    load("ppl_2");
+    expect(views()).toEqual({ nd_1: "open" });
+  });
+
+  it("are not part of the file, nor of Undo", () => {
+    load("ppl_1");
+    const before = toDocument(usePipeline.getState(), {});
+    setPillView("nd_1", "open");
+    expect(toDocument(usePipeline.getState(), {})).toEqual(before);
+    expect(usePipeline.temporal.getState().pastStates).toHaveLength(0);
+  });
+
+  it("forget a removed block, whose id a new one can take", () => {
+    load("ppl_1");
+    setPillView("nd_2", "folded");
+    load("ppl_1", ["nd_1"]);
+    load("ppl_1");
+    expect(views()).toEqual({});
+  });
+
+  it("keep only what the user chose, and survive unreadable or full storage", () => {
+    load("ppl_1");
+    setPillView("nd_1", "auto");
+    expect(localStorage.getItem("vibechem.pillViews")).toBe("{}");
+    localStorage.setItem("vibechem.pillViews", "not json");
+    load("ppl_1");
+    expect(views()).toEqual({});
+    const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    setPillView("nd_1", "open");
+    expect(views()).toEqual({ nd_1: "open" });
+    full.mockRestore();
+  });
+});
+
+describe("a group inside a group", () => {
+  const state = () => usePipeline.getState();
+  const members = (id: string) => state().execGroups.find((g) => g.group_id === id)?.members;
+  const draw = (blockId: string, execGroups: ExecGroup[]) => {
+    usePipeline.setState({
+      nodes: ["a", "b"].map((id, i) => ({
+        id,
+        type: "library" as const,
+        position: { x: i * 200, y: 0 },
+        data: { blockId },
+      })),
+      edges: [],
+      groups: [],
+      execGroups,
+      next: 50,
+    });
+    usePipeline.temporal.getState().clear();
+  };
+  const host: ExecGroup = { group_id: "g1", kind: "best_of", members: ["a", "b"] };
+
+  it("is put at its place, empty, in one change", () => {
+    draw("preprocess.snv", [host]);
+    const made = addGroupInside("one_of", "g1", 1);
+    expect(made).toBe("grp_50");
+    expect(members("g1")).toEqual(["a", "grp_50", "b"]);
+    expect(members("grp_50")).toEqual([]);
+    expect(usePipeline.temporal.getState().pastStates).toHaveLength(1);
+    usePipeline.temporal.getState().undo();
+    expect(state().execGroups).toEqual([host]);
+  });
+
+  it("is refused as a third level, or where the blocks do not fit, and nothing changes", () => {
+    const outer: ExecGroup = { group_id: "g2", kind: "all_of", members: ["g1"] };
+    draw("preprocess.snv", [host, outer]);
+    expect(addGroupInside("one_of", "g1")).toBeNull(); // g1 stands in g2 already
+    expect(addGroupInside("one_of", "gone")).toBeNull();
+    expect(state().execGroups).toEqual([host, outer]);
+    expect(addGroupInside("one_of", "g2")).not.toBeNull(); // the second level is fine
+    draw("model.pls", [{ group_id: "g1", kind: "one_of", members: ["a", "b"] }]);
+    expect(addGroupInside("all_of", "g1")).toBeNull(); // models stand in a "One of" only
+    expect(state().execGroups).toHaveLength(1);
+  });
+
+  it("knows which blocks stand in groups that already nest", () => {
+    const flat = [host];
+    const nested: ExecGroup[] = [
+      { group_id: "g1", kind: "best_of", members: ["a"] },
+      { group_id: "g2", kind: "all_of", members: ["g1", "b"] },
+    ];
+    expect(standsInNest("a", flat)).toBe(false);
+    expect(standsInNest("a", nested)).toBe(true);
+    expect(standsInNest("b", nested)).toBe(true);
+    expect(standsInNest("c", nested)).toBe(false);
   });
 });

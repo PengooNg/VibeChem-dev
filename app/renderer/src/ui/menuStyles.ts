@@ -5,7 +5,7 @@ export const MENU =
   "bg-surface text-foreground shadow-float z-(--z-popover) max-w-96 min-w-60 rounded-lg border p-1";
 
 export const MENU_ITEM =
-  "data-[highlighted]:bg-surface-2 focus-visible:outline-focus flex min-h-8 cursor-pointer items-center gap-4 rounded-sm px-2 py-1 text-[13px] outline-none focus-visible:outline-2 focus-visible:-outline-offset-2";
+  "data-[highlighted]:bg-hover focus-visible:outline-focus flex min-h-8 cursor-pointer items-center gap-4 rounded-sm px-2 py-1 text-[13px] focus-visible:outline-2 focus-visible:-outline-offset-2";
 
 export const MENU_ITEM_OFF = "text-muted-foreground cursor-not-allowed";
 

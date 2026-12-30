@@ -14,7 +14,8 @@ in stages, because a validation node's fold tasks exist only once its ``Folds`` 
    state feeding its ``refit_per_fold`` port and that model's first input on the fold's
    validation rows (METHODS.md#cv); when a ``select.*`` node is re-fitted per fold, the
    node's ``Results.details`` gets ``selections``: per fold, the variables each selection
-   node kept (a search gets its best branch's; METHODS.md#selection-in-cv);
+   node kept (a search gets its best branch's; METHODS.md#selection-in-cv). The node's
+   output, and so its cache entry, holds the warnings of its fold tasks, each once (R139);
 4. the tasks downstream of validation nodes.
 
 A ``validate.grid_search`` node (T2.10c) is first expanded into one ``validate.cv``
@@ -102,7 +103,6 @@ import numpy as np
 from vibechem_core.block import Block, FittedRows, State, parse_params
 from vibechem_core.blocks.model._classify import single_class_state
 from vibechem_core.blocks.model._external_y import attach_external_y
-from vibechem_core.blocks.model.lasso import BLOCK_SOLVER_NOT_CONVERGED
 from vibechem_core.blocks.split import BLOCK_MISSING_VALUES
 from vibechem_core.blocks.validate import (
     ModelRun,
@@ -213,6 +213,9 @@ _SELECT = "select."  # block-id prefix of the variable-selection blocks
 
 _log = logging.getLogger(__name__)
 _MULTI = "#"  # "<port_id>#<edge index>": one edge into a ``multiple=True`` input (R140)
+# In the key of every validation node: an entry stored before R139 lacks its fold warnings
+_WITH_WARNINGS: Mapping[str, object] = {"fold_warnings": 1}
+_MAX_PER_CODE = 20  # warnings of one code that a search node lists
 _FAILED_TASK = "vibechem_task_id"  # set on an exception from a fold job: the task that raised
 
 _JOBS_PER_WORKER = 16  # a search's fold jobs are merged down to about this many
@@ -859,7 +862,7 @@ def _steps(
 
     def extra_key(node_id: str) -> dict[str, object] | None:
         """What else keys a stage-3 node; ``None``: a search without a key."""
-        extra: dict[str, object] = {"fold_root": fold_roots[node_id]}
+        extra: dict[str, object] = {"fold_root": fold_roots[node_id], **_WITH_WARNINGS}
         if selecting:
             extra["selections"] = 1
         if node_id in nested:
@@ -937,7 +940,7 @@ def _steps(
             return failed("cancelled")
         full = validation_registry(registry)
         versions = {b: full.meta(b).version for b in full.block_ids() if b.startswith(("validate.", "split."))}  # fmt: skip
-        if hit(task, node_seed, always_seed=True, extra={"root": root_seed, "versions": versions}):
+        if hit(task, node_seed, always_seed=True, extra={"root": root_seed, "versions": versions, **_WITH_WARNINGS}):  # fmt: skip
             models = cast(Results, done[task.task_id].values["results"]).details["models"]
             if all(m["status"] == "succeeded" for m in models):
                 continue
@@ -1131,6 +1134,7 @@ def _steps(
             s, _ = spec(task, {})
             # a grid search has no fold tasks of its own: it takes its best branch's
             selections = _selections(expanded.get(node_id, []), done, nodes)
+            in_folds = _fold_warnings(expanded.get(node_id, []), done)
             if node_id in nested:
                 runs = [
                     _fold_run(fold, ft, done, registry, nodes) for fold, ft in expanded[node_id]
@@ -1142,9 +1146,10 @@ def _steps(
                     *_first(search),
                     *inner_warnings[node_id],
                     *out.warnings,
-                    *_unconverged(node_id, done),
+                    *_candidate_warnings(search, done),
+                    *in_folds,
                 )
-                unique = tuple({str(w): w for w in found}.values())
+                unique = _capped(found, node_id)
                 store(task.task_id, _with_selections(TaskOutput(out.values, unique), selections))
             elif node_id in searches:
                 store(task.task_id, _search_output(node_seed, node_id, s, searches[node_id], done))
@@ -1158,14 +1163,14 @@ def _steps(
                     "effective_seed": perm_roots[node_id],
                 }
                 out = execute_task(node_seed, replace(s, values=values))
-                found = (*perm_warnings[node_id], *out.warnings)
-                unique = tuple({str(w): w for w in found}.values())
+                unique = _once((*perm_warnings[node_id], *out.warnings, *in_folds))
                 store(task.task_id, _with_selections(TaskOutput(out.values, unique), selections))
             else:
                 runs = [_fold_run(fold, ft, done, registry, nodes) for fold, ft in expanded[node_id]]  # fmt: skip
                 values = {**s.values, "fold_runs": runs}
                 out = execute_task(node_seed, replace(s, values=values))
-                store(task.task_id, _with_selections(out, selections))
+                unique = _once((*out.warnings, *in_folds))
+                store(task.task_id, _with_selections(TaskOutput(out.values, unique), selections))
         except Exception as exc:  # noqa: BLE001  (a node error, as the scheduler records worker failures)
             _log.exception("validation node %s failed", node_id)
             errors[task.task_id] = exc
@@ -1199,16 +1204,43 @@ def _first(search: Search) -> tuple[Warning, ...]:
     return () if search.warning is None else (search.warning,)
 
 
-def _unconverged(node_id: str, done: Mapping[str, TaskOutput]) -> tuple[Warning, ...]:
-    """The ``BLOCK_SOLVER_NOT_CONVERGED`` warnings of the candidate fits of ``node_id``."""
-    prefix = f"{node_id}.c"
-    return tuple(
+def _candidate_warnings(search: Search, done: Mapping[str, TaskOutput]) -> list[Warning]:
+    """The warnings of every task of the search's candidates (R139)."""
+    return [
         w
         for task_id, out in done.items()
-        if task_id.startswith(prefix)
+        if task_id.split(":", 1)[0] in search.generated
         for w in out.warnings
-        if isinstance(w, VibeChemWarning) and w.code == BLOCK_SOLVER_NOT_CONVERGED
-    )
+    ]
+
+
+def _fold_warnings(
+    groups: Sequence[tuple[Fold, FoldTasks]], done: Mapping[str, TaskOutput]
+) -> list[Warning]:
+    """The warnings of the fold tasks of a validation node, in fold order (R139)."""
+    return [w for _, ft in groups for t in ft.tasks for w in done[t.task_id].warnings]
+
+
+def _once(found: Iterable[Warning]) -> tuple[Warning, ...]:
+    """``found`` without repeats, in order."""
+    return tuple({str(w): w for w in found}.values())
+
+
+def _capped(found: Iterable[Warning], node_id: str) -> tuple[Warning, ...]:
+    """:func:`_once` for a search: at most ``_MAX_PER_CODE`` warnings of one code. Its
+    candidates can raise thousands that differ only in a number; the log says how many
+    are left out."""
+    kept: list[Warning] = []
+    seen: dict[str, int] = {}
+    for w in _once(found):
+        code = w.code if isinstance(w, VibeChemWarning) else type(w).__name__
+        seen[code] = seen.get(code, 0) + 1
+        if seen[code] <= _MAX_PER_CODE:
+            kept.append(w)
+    for code, n in seen.items():
+        if n > _MAX_PER_CODE:
+            _log.warning("%s: %d more %s warnings not listed", node_id, n - _MAX_PER_CODE, code)
+    return tuple(kept)
 
 
 def _inner_runs(
@@ -1348,6 +1380,7 @@ def _choice_steps(
         full = validation_registry(registry)
         extra: dict[str, object] = {
             "root": root_seed,
+            **_WITH_WARNINGS,
             "versions": {b: full.meta(b).version for b in full.block_ids()},
             "choices": [
                 {"steps": [s._asdict() for s in c.steps], "values": c.tuning_values}
@@ -1487,11 +1520,14 @@ class _Tests:
             raise RuntimeError(f"model run {sub.status}") if first is None else sub.errors[first]
         return dict(sub.outputs)
 
-    def notes(self, outputs: Mapping[str, TaskOutput], *, only: str = "") -> list[Warning]:
-        """The warnings of the tests' own nodes in a sub-run (of node ``only``, if given)."""
+    def notes(
+        self, outputs: Mapping[str, TaskOutput], *, only: str = "", refitted: Collection[str] = ()
+    ) -> list[Warning]:
+        """The warnings of the tests' own nodes in a sub-run (of node ``only``, if given), and
+        of the nodes ``refitted`` on other rows than in the user's pipeline."""
         prefix = only or f"{self.plan.node_id}."
         nodes = ((log_node(t), out) for t, out in outputs.items())
-        return [w for n, out in nodes if (n == only if only else n.startswith(prefix)) for w in out.warnings]  # fmt: skip
+        return [w for n, out in nodes if n in refitted or (n == only if only else n.startswith(prefix)) for w in out.warnings]  # fmt: skip
 
 
 def _fixed_tests(
@@ -1508,7 +1544,10 @@ def _fixed_tests(
     nodes = {n["node_id"]: n for n in pipeline["nodes"]}
     run = model_run(t.plan, path, tests, nodes[path.node_id]["block_id"], values, options.get("held_out"))  # fmt: skip
     steps = steps_before(pipeline, t.plan, path.node_id, t.registry)
-    return Tested(run, tuple(t.notes(outputs)), steps)
+    # a test_set takes rows away: these fits are not the ones that the model's own nodes log
+    held_out = options.get("held_out") or any(test.type == "test_set" for test in tests)
+    notes = t.notes(outputs, refitted=path.nodes if held_out else ())
+    return Tested(run, tuple(notes), steps)
 
 
 def _chosen_tests(t: _Tests, path: ModelPath) -> _Steps[Tested]:
@@ -1632,8 +1671,8 @@ def _validate(
     source, port_id = plan.source
     units = replicates(done[f"{source}:run"].values[port_id])
     results = replace(results, details=comparison(results, tested, seconds, units))
-    unique = {str(w): w for w in (*(w for x in tested for w in x.warnings), *out.warnings)}
-    return TaskOutput({**out.values, "results": results}, tuple(unique.values()))
+    unique = _once((*(w for x in tested for w in x.warnings), *out.warnings))
+    return TaskOutput({**out.values, "results": results}, unique)
 
 
 def _judged_replicates(
@@ -1770,22 +1809,19 @@ def _search_output(
     seed: int, node_id: str, spec: _Spec, search: Search, done: Mapping[str, TaskOutput]
 ) -> TaskOutput:
     """Run a search node on its branches' results; its warnings (serial limit first)
-    plus theirs and its candidates' non-convergence, once each."""
+    plus theirs (their folds' included) and those of its candidates' fits, once each."""
     outs = [done[f"{cv}:run"] for _, cv in search.branches]
     results = [cast(Results, o.values["results"]) for o in outs]
     candidates = [(chain, r) for (chain, _), r in zip(search.branches, results, strict=True)]
     out = execute_task(seed, replace(spec, values={**spec.values, "candidates": candidates}))
-    unique = {
-        str(w): w
-        for w in (
-            *_first(search),
-            *(w for o in (out, *outs) for w in o.warnings),
-            *_unconverged(node_id, done),
-        )
-    }
+    found = (
+        *_first(search),
+        *(w for o in (out, *outs) for w in o.warnings),
+        *_candidate_warnings(search, done),
+    )
     best = int(cast(Results, out.values["results"]).details["best"])
     chosen = results[best].details.get("selections")
-    return _with_selections(TaskOutput(out.values, tuple(unique.values())), chosen)
+    return _with_selections(TaskOutput(out.values, _capped(found, node_id)), chosen)
 
 
 def _is_selection(task: Task, nodes: Mapping[str, Mapping[str, Any]]) -> bool:

@@ -32,7 +32,8 @@
       "no_selection": "Hãy chọn một khối, nhóm hoặc khung trước."
     },
     "stopped_notice": "Đã dừng. Tự động chạy hiện đã tắt.",
-    "turn_back_on": "Bật lại"
+    "turn_back_on": "Bật lại",
+    "stopped_pill": "Đã dừng · Tự chạy tắt"
   },
   "hud": {
     "pipeline": "Pipeline",
@@ -96,7 +97,7 @@
       "choose_dataset": "Hãy nhập hoặc chọn bộ dữ liệu"
     },
     "pill": {
-      "add_inner": "Thêm fold bên trong cho {{name}}",
+      "add_inner": "Thêm lớp trong: {{name}}",
       "card_one": "{{name}}, {{count}} mục",
       "card_other": "{{name}}, {{count}} mục",
       "more_one": "còn {{count}} mục",
@@ -164,7 +165,13 @@
     },
     "drop_files": "Thả tệp vào đây để nhập",
     "test_set_twice": "Kiểm định chỉ nhận một tập kiểm tra.",
-    "test_refused": "Hãy thả một phép kiểm định lên khối Kiểm định hoặc lên mô hình."
+    "test_refused": "Hãy thả một phép kiểm định lên khối Kiểm định hoặc lên mô hình.",
+    "tag": {
+      "target_y": "Y · {{name}}",
+      "target_class": "Lớp · {{name}}",
+      "test_part": "Phần kiểm tra",
+      "test_part_tip": "Khối này đọc phần kiểm tra của phép chia."
+    }
   },
   "state": {
     "part_failed": "Không hiển thị được phần này do lỗi của VibeChem. Công việc của bạn vẫn an toàn. Hãy dùng Trợ giúp → Báo cáo sự cố để báo cho chúng tôi.",
@@ -189,6 +196,7 @@
       },
       "select": {
         "title": "Chọn mẫu và vùng phổ",
+        "short_title": "Chọn dữ liệu",
         "tip": "Giữ lại hoặc loại bỏ mẫu và vùng phổ. Dùng để bỏ mẫu ngoại lai đã xác nhận hoặc vùng không mang thông tin.",
         "search": "select, exclude, rows, columns, chọn, loại trừ, hàng, cột, mã mẫu, ID mẫu",
         "params": {
@@ -291,7 +299,7 @@
       },
       "transform_columns": {
         "title": "Biến đổi cột",
-        "tip": "Áp dụng logarit, căn bậc hai, lũy thừa hoặc 1/x cho Y hoặc thông tin mẫu dạng số. Dùng khi giá trị tham chiếu phân bố lệch hoặc có quan hệ cong. Phổ không thay đổi.",
+        "tip": "Áp dụng logarit, căn bậc hai, lũy thừa hoặc 1/x cho Y hoặc thông tin mẫu dạng số khi giá trị tham chiếu phân bố lệch hoặc có quan hệ cong. Phổ không thay đổi.",
         "search": "transform, log10, ln, sqrt, biến đổi, cột, giá trị tham chiếu, siêu dữ liệu, logarit, căn bậc hai, lũy thừa, số mũ, nghịch đảo, phân bố lệch",
         "params": {
           "target": "Áp dụng cho",
@@ -500,6 +508,7 @@
       },
       "normalise_reference": {
         "title": "Chuẩn hóa theo phổ tham chiếu",
+        "short_title": "Chuẩn hóa tham chiếu",
         "tip": "Chia từng điểm của mỗi phổ cho phổ tham chiếu bạn nối vào. Dùng để loại đặc trưng của đèn, nền hoặc mẫu trắng chuẩn.",
         "search": "chuẩn hóa theo tham chiếu, normalize, từng điểm, tỷ số, nền, tham chiếu trắng"
       },
@@ -744,6 +753,7 @@
       },
       "mlr": {
         "title": "Hồi quy tuyến tính bội (MLR)",
+        "short_title": "MLR",
         "tip": "Dự đoán giá trị tham chiếu từ một vài bước sóng / số sóng hoặc diện tích dải đã chọn, mỗi biến một hệ số. Cần nhiều mẫu hơn số biến, nên hãy chọn hoặc cắt bớt biến trước.",
         "search": "MLR, hồi quy tuyến tính bội, bình phương tối thiểu, OLS, hồi quy",
         "params": {}
@@ -784,6 +794,7 @@
       },
       "lda": {
         "title": "Phân tích phân biệt tuyến tính (LDA)",
+        "short_title": "LDA",
         "tip": "Tách các lớp bằng ranh giới thẳng. Cần ít biến hơn số mẫu; với toàn phổ hãy dùng PCA-LDA hoặc PLS-DA.",
         "search": "LDA, phân tích phân biệt tuyến tính, phân loại, phân biệt",
         "params": {
@@ -800,6 +811,7 @@
       },
       "qda": {
         "title": "Phân tích phân biệt bậc hai (QDA)",
+        "short_title": "QDA",
         "tip": "Tách các lớp bằng ranh giới cong, dùng khi các lớp phân tán khác nhau. Mỗi lớp cần nhiều mẫu hơn số biến.",
         "search": "QDA, phân tích phân biệt bậc hai, phân loại, phân biệt",
         "params": {
@@ -831,6 +843,7 @@
       },
       "knn": {
         "title": "k lân cận gần nhất (kNN)",
+        "short_title": "kNN",
         "tip": "Gán cho mỗi phổ lớp phổ biến nhất trong các phổ huấn luyện gần nó nhất. Đơn giản và theo được ranh giới cong; hãy chuẩn hóa phổ trước.",
         "search": "kNN, k lân cận gần nhất, phân loại, khoảng cách",
         "params": {
@@ -923,6 +936,7 @@
       },
       "contiguous_blocks": {
         "title": "Kiểm định chéo đoạn liền nhau",
+        "short_title": "CV đoạn liền",
         "tip": "Cắt các mẫu thành những đoạn liền nhau, theo thứ tự trong bảng. Dùng khi các mẫu cạnh nhau có liên quan, như chuỗi thời gian.",
         "search": "CV, đoạn liền nhau, khối liên tiếp, kiểm định chéo",
         "params": {
@@ -970,6 +984,7 @@
       },
       "grid_search": {
         "title": "Tìm kiếm lưới tiền xử lý",
+        "short_title": "Tìm kiếm lưới",
         "tip": "Thử mọi tổ hợp của các bước tiền xử lý bạn liệt kê và xếp hạng chúng. Điểm tốt nhất trông đẹp hơn thực tế, nên hãy báo cáo sai số từ kiểm định chéo lồng nhau.",
         "search": "tìm lưới, tinh chỉnh, tối ưu, tiền xử lý, so sánh",
         "params": {
@@ -1009,6 +1024,7 @@
       },
       "nested_cv": {
         "title": "Kiểm định chéo lồng nhau",
+        "short_title": "CV lồng nhau",
         "tip": "Chọn tiền xử lý và số biến ẩn trên một phần mẫu rồi kiểm tra lựa chọn đó trên phần khác. Dùng để báo cáo sai số trung thực sau khi tinh chỉnh.",
         "search": "CV, lồng nhau, kiểm định chéo kép, tinh chỉnh",
         "params": {
@@ -1179,6 +1195,7 @@
     "split": {
       "kennard_stone": {
         "title": "Chia Kennard–Stone",
+        "short_title": "Kennard–Stone",
         "tip": "Chọn mẫu huấn luyện phủ đều toàn bộ phạm vi phổ; phần còn lại là tập kiểm tra. Vì vậy phép kiểm tra dễ hơn so với khi gặp mẫu mới.",
         "search": "KS, Kennard-Stone, huấn luyện, kiểm tra, chia",
         "params": {
@@ -1450,6 +1467,7 @@
     "stats": {
       "describe": {
         "title": "Thống kê mô tả",
+        "short_title": "Thống kê",
         "tip": "Liệt kê trung bình, độ phân tán, trung vị và khoảng giá trị của một cột Y, một cột thông tin mẫu hoặc một bước sóng / số sóng trên phổ, theo từng nhóm. Dùng để hiểu dữ liệu trước khi chia hoặc lập mô hình.",
         "search": "mô tả, tóm tắt, thống kê, trung bình, độ lệch chuẩn, trung vị, tứ phân vị, khoảng tin cậy, độ xiên, độ nhọn",
         "params": {
@@ -1470,6 +1488,7 @@
       },
       "normality": {
         "title": "Kiểm định tính chuẩn và phương sai",
+        "short_title": "Tính chuẩn",
         "tip": "Kiểm tra các giá trị có theo phân phối chuẩn không, hoặc các nhóm có cùng phương sai không. Dùng trước khi kiểm định t hoặc ANOVA.",
         "search": "tính chuẩn, phân phối chuẩn, Shapiro-Wilk, Levene, phương sai, đồng nhất, kiểm định",
         "params": {
@@ -1577,7 +1596,7 @@
       },
       "correlation": {
         "title": "Kiểm định tương quan",
-        "tip": "Kiểm định hai tính chất của mẫu có cùng tăng giảm không, ví dụ tín hiệu tại một bước sóng / số sóng và hàm lượng protein. Để xét toàn bộ phổ cùng lúc, hãy dùng “$t(blocks.explore.correlation.title)”.",
+        "tip": "Kiểm định hai tính chất của mẫu có cùng tăng giảm không, ví dụ tín hiệu tại một bước sóng / số sóng và hàm lượng protein. Để xét cả phổ, hãy dùng “$t(blocks.explore.correlation.title)”.",
         "search": "tương quan, Pearson, Spearman, liên hệ, ý nghĩa, giá trị p",
         "params": {
           "method.tip": "Pearson tìm quan hệ đường thẳng và nhạy với giá trị ngoại lai. Spearman chỉ dùng thứ hạng của giá trị nên nhận ra cả quan hệ cong nhưng luôn tăng hoặc luôn giảm.",
@@ -2162,7 +2181,8 @@
         "roc_curve": "Đường cong ROC",
         "permutation": "Kiểm định hoán vị",
         "selection_stability": "Biến được chọn",
-        "pca_variance": "Phương sai giải thích PCA"
+        "pca_variance": "Phương sai giải thích PCA",
+        "heatmap": "Bản đồ nhiệt"
       },
       "summary_variance": "{{title}}: {{components}} thành phần. Phương sai giải thích tích luỹ là {{cumulative}}."
     },
@@ -2255,7 +2275,12 @@
       "rows": "Số hàng",
       "add_from_pipeline": "Thêm bảng từ pipeline…",
       "no_finished_blocks": "Hãy chạy một khối biểu đồ hoặc kết quả để thêm bảng.",
-      "add_failed": "Không thể thêm bảng: {{reason}}"
+      "add_failed": "Không thể thêm bảng: {{reason}}",
+      "nothing_to_add": "Khối này không có biểu đồ thêm trực tiếp được: tệp hình chỉ hỗ trợ đường và điểm. Bản đồ nhiệt có trục có thể thêm dưới dạng đường từ kết quả.",
+      "scores": "Điểm số",
+      "add_rows": "Thêm vào hình dạng đường, mỗi hàng một đường",
+      "add_all": "Thêm tất cả biểu đồ vào hình",
+      "left_out": "Biểu đồ bị bỏ qua vì tệp hình chỉ hỗ trợ đường và điểm: {{left}}"
     },
     "signal_absorbance": "Độ hấp thụ",
     "signal_reflectance": "Độ phản xạ",
@@ -2589,7 +2614,11 @@
         "roles": "Các vai trò đã chọn không khớp với tệp này. Hãy kiểm tra mã mẫu bị lặp, bước sóng sai thứ tự, hoặc cột có hai vai trò.",
         "paths": "Không mở được tệp. Tệp có thể đang mở trong chương trình khác, đã bị dời hoặc bị xóa: hãy đóng tệp ở đó, hoặc chọn lại tệp.",
         "body": "Không đọc được tệp với các thiết lập này. Hãy đổi cách đọc tệp rồi thử lại.",
-        "ranges": "Có vùng phổ không khớp với tệp này. Với mỗi vùng, hãy chọn hai cột số, cột bên trái trước."
+        "ranges": "Có vùng phổ không khớp với tệp này. Với mỗi vùng, hãy chọn hai cột số, cột bên trái trước.",
+        "roles_duplicate_ids": "Có mã mẫu xuất hiện nhiều hơn một lần. Hãy sửa mã trùng hoặc chọn cột Mã mẫu khác.",
+        "roles_axis_order": "Giá trị trục biến phải tăng dần hoặc giảm dần nghiêm ngặt và không trùng lặp. Kiểm tra thứ tự hoặc tiêu đề cột.",
+        "roles_overlap": "Một cột đang có nhiều hơn một vai trò. Hãy chỉ gán một vai trò cho mỗi cột.",
+        "roles_non_numeric_axis": "Không thể đọc tiêu đề cột biến dưới dạng giá trị trục số."
       }
     },
     "dataset": {
@@ -2615,7 +2644,8 @@
     "export": {
       "format_unavailable": "VibeChem không lưu được tệp {{format}} ở đây. Hãy chọn định dạng khác.",
       "file_name_invalid": "Dự án có một tệp mang tên mà một số máy tính không chấp nhận: “{{file}}”. Hãy đổi tên hoặc xóa tệp đó trong thư mục dự án rồi thử lại.",
-      "too_large": "Dự án quá lớn để lưu thành một tệp: {{gigabytes}} GB trong {{entries, number}} tệp (tối đa {{max_gigabytes}} GB và {{max_entries, number}} tệp). Hãy xóa các bộ dữ liệu không còn cần, hoặc sao chép thư mục dự án."
+      "too_large": "Dự án quá lớn để lưu thành một tệp: {{gigabytes}} GB trong {{entries, number}} tệp (tối đa {{max_gigabytes}} GB và {{max_entries, number}} tệp). Hãy xóa các bộ dữ liệu không còn cần, hoặc sao chép thư mục dự án.",
+      "timed_out": "Quá trình lưu mất nhiều thời gian hơn dự kiến và vẫn có thể hoàn tất. Hãy kiểm tra “{{file}}” sau vài phút trước khi lưu lại."
     },
     "result": {
       "not_found": "Kết quả này không còn nữa. Hãy chạy lại pipeline.",
@@ -2660,14 +2690,16 @@
       "all_of": "Dùng tất cả các khối bên trong, luôn theo thứ tự này."
     },
     "test": {
-      "kfold": "Kiểm định chéo 5-fold",
+      "kfold": "Kiểm định chéo k-fold",
       "repeated_kfold": "k-fold lặp lại",
       "group_kfold": "k-fold theo nhóm",
       "loo": "Bỏ từng mẫu",
       "monte_carlo": "Monte Carlo",
       "test_set": "Tập kiểm tra",
       "permutation": "Kiểm định hoán vị"
-    }
+    },
+    "collapse_all": "Thu gọn tất cả",
+    "expand_all": "Mở rộng tất cả"
   },
   "project": {
     "none": "Chưa mở dự án",
@@ -2758,14 +2790,49 @@
       "motion": "Chuyển động",
       "decimal_sign": "Dấu thập phân",
       "computing": "Tính toán",
-      "help": "Trợ giúp",
+      "categories": "Danh mục cài đặt",
+      "updates_nav": "Cập nhật",
       "updates": "Cập nhật và quyền riêng tư",
       "privacy_note": "Dữ liệu của bạn ở lại trên máy này. Ứng dụng chỉ dùng mạng để kiểm tra cập nhật.",
       "title": "Tất cả cài đặt",
       "close": "Đóng",
       "open": "Tất cả cài đặt…",
       "advanced": "Nâng cao",
-      "versions": "Engine {{engine}} · Python {{python}} · Bộ nhớ {{memory}} GB"
+      "versions": "Engine {{engine}} · Python {{python}} · Bộ nhớ {{memory}} GB",
+      "autosave_interval": "Tự động lưu",
+      "autosave_0": "Sau mỗi thay đổi",
+      "autosave_30": "Mỗi 30 giây",
+      "autosave_60": "Mỗi phút",
+      "autosave_300": "Mỗi 5 phút",
+      "missing_value_words": "Từ chỉ giá trị thiếu",
+      "missing_value_words_help": "Các từ biểu thị ô trống khi đọc tệp dữ liệu, phân tách bằng dấu phẩy.",
+      "app_default": "Mặc định ứng dụng",
+      "only_desktop": "Chỉ khả dụng trong ứng dụng máy tính.",
+      "default_folder_pick": "Chọn thư mục mặc định",
+      "profile_defaults": "Mặc định hồ sơ",
+      "profile_defaults_hint": "Chuyển sang hoặc tạo hồ sơ để đặt giá trị mặc định.",
+      "default_folder": "Thư mục mặc định",
+      "not_set": "Chưa đặt",
+      "default_folder_choose": "Chọn thư mục mặc định",
+      "choose": "Chọn…",
+      "default_folder_clear": "Xóa thư mục mặc định",
+      "clear": "Xóa",
+      "validation_scheme": "Kiểm định mặc định",
+      "validation_folds": "Số phần mặc định",
+      "validation_seed": "Hạt giống mặc định",
+      "figure_journal": "Kích thước hình mặc định",
+      "figure_dpi": "Độ phân giải hình mặc định (DPI)",
+      "figure_file_type": "Định dạng hình mặc định",
+      "report_type": "Định dạng báo cáo mặc định",
+      "open_logs_unavailable": "Nhật ký không khả dụng trong bản dựng này.",
+      "open_logs_failed": "Không thể mở thư mục nhật ký.",
+      "open_logs": "Mở nhật ký",
+      "reset": "Đặt lại cài đặt…",
+      "reset_confirm": "Đặt lại giao diện, định dạng số, ngôn ngữ, chủ đề, gợi ý và tự động lưu về mặc định?",
+      "reset_done": "Đã đặt lại cài đặt về mặc định.",
+      "reset_undo": "Hoàn tác",
+      "reset_button": "Đặt lại",
+      "cancel": "Hủy"
     }
   },
   "shortcuts": {
@@ -2776,7 +2843,6 @@
     "double_click": "Nhấp đúp vào khung vẽ",
     "space_drag": "Space + kéo",
     "add_here": "Thêm khối tại đó",
-    "group": "Nhóm các khối đã chọn",
     "ungroup": "Bỏ nhóm",
     "escape": "Hủy, đóng hoặc bỏ chọn",
     "next_tab": "Pipeline kế tiếp"
@@ -2906,9 +2972,6 @@
     "empty": "Chọn một khối trên khung vẽ để xem các thiết lập.",
     "loading": "Đang tải thiết lập…",
     "no_params": "Khối này không có gì cần thiết lập.",
-    "reset_default": "Đặt lại mặc định",
-    "reset_field": "Đặt lại {{name}} về mặc định",
-    "reset_to": "Đặt lại thành {{value}}",
     "on": "Bật",
     "off": "Tắt",
     "unit_points": "điểm",
@@ -2948,7 +3011,10 @@
     "help_unit": "Đơn vị",
     "try_free": "1 lần khớp thử tất cả LV",
     "try_times": "×{{n, number}} giá trị",
-    "try_shortened": "Đã giữ {{n, number}} trên {{total, number}} giá trị, gồm giá trị đầu và cuối."
+    "try_shortened": "Đã giữ {{n, number}} trên {{total, number}} giá trị, gồm giá trị đầu và cuối.",
+    "decrease": "Giảm",
+    "increase": "Tăng",
+    "click_to_edit": "Nhấn để nhập giá trị"
   },
   "jobs": {
     "title": "Các lần chạy",
@@ -3045,7 +3111,8 @@
     "export_figure": "Xuất hình…",
     "popout_panel": "Bảng khối",
     "bring_all_back": "Đưa tất cả cửa sổ trở lại",
-    "example_datasets": "Bộ dữ liệu ví dụ"
+    "example_datasets": "Bộ dữ liệu ví dụ",
+    "open_recent": "Mở dự án gần đây"
   },
   "diagnostics": {
     "copied": "Đã sao chép thông tin chẩn đoán",
@@ -3161,15 +3228,15 @@
       "ranges_other": "{{count, number}} mẫu, {{variables, number}} biến trong {{ranges, number}} vùng phổ.",
       "samples_one": "{{count, number}} mẫu.",
       "samples_other": "{{count, number}} mẫu.",
-      "y_one": "Giá trị tham chiếu (Y): {{names}}.",
-      "y_other": "Giá trị tham chiếu (Y): {{names}}.",
+      "y_one": "Mục tiêu (Y): {{names}}.",
+      "y_other": "Mục tiêu (Y): {{names}}.",
       "class": "Lớp: {{names}}.",
       "more": "{{count, number}} cột khác",
       "missing": "{{count}} giá trị thiếu"
     },
     "same_ids_in_files": "Các tệp có cùng mã mẫu. Nếu chúng nói về cùng các mẫu, hãy chọn “Cùng các mẫu”.",
     "use_as_replicate": "Dùng cột này làm mẫu lặp",
-    "leave_out": "Không nhập {{column}}",
+    "leave_out": "Bỏ qua {{column}}",
     "empty_column": "Cột {{column}} trống.",
     "y_missing_one": "{{count, number}} trong {{rows, number}} hàng không có giá trị {{column}}.",
     "y_missing_other": "{{count, number}} trong {{rows, number}} hàng không có giá trị {{column}}.",
@@ -3179,37 +3246,37 @@
       "drop": "Dùng thiết lập gợi ý"
     },
     "ranges": {
-      "title": "Vùng phổ",
+      "title": "Khoảng đặc trưng",
       "name": "Tên vùng",
       "name_tip": "Khối Bộ dữ liệu có một đầu ra cho mỗi vùng, mang tên này.",
-      "add_tip": "Thêm cho khối Bộ dữ liệu một đầu ra chỉ gồm một phần của phổ.",
+      "add_tip": "Thêm một đầu ra khoảng đặc trưng khác cho khối Dữ liệu.",
       "first": "Từ",
       "last": "Đến",
       "variables_one": "{{count, number}} biến",
       "variables_other": "{{count, number}} biến",
       "add": "Thêm vùng",
       "remove": "Xóa vùng {{name}}",
-      "none": "Hãy chọn “Phổ (X)” cho ít nhất một cột.",
+      "none": "Chọn “Đặc trưng” cho ít nhất một cột.",
       "unnamed": "Hãy đặt tên cho mọi vùng.",
-      "duplicate": "Có hai vùng trùng tên. Hãy đổi tên một vùng."
+      "duplicate": "Có hai vùng trùng tên. Hãy đổi tên một vùng.",
+      "decrease": "Giảm {{label}}",
+      "increase": "Tăng {{label}}"
     },
     "column_role": {
-      "features": "Phổ (X)",
-      "y": "Giá trị tham chiếu (Y)",
-      "class_label": "Lớp",
+      "features": "Đặc trưng",
+      "y": "Mục tiêu",
       "sample_id": "Mã mẫu",
       "group_id": "Mẫu lặp",
       "factor": "Yếu tố",
       "info": "Thông tin mẫu",
-      "skip": "Không nhập"
+      "skip": "Bỏ qua"
     },
     "role_tip": {
-      "features": "Tín hiệu đo được tại một bước sóng / số sóng của phổ.",
+      "features": "Các biến đo được (bước sóng, số sóng hoặc đặc trưng) dùng làm X.",
       "y": "Con số cần dự đoán từ phổ, ví dụ hàm lượng protein.",
-      "class_label": "Lớp cần dự đoán từ phổ, ví dụ giống hoặc xuất xứ.",
       "sample_id": "Tên của từng mẫu.",
       "group_id": "Các hàng có cùng nội dung là các lần đo lặp của một mẫu. Chúng luôn đi cùng nhau khi kiểm định.",
-      "factor": "Điều kiện để so sánh hoặc chia nhóm, ví dụ trang trại hoặc năm.",
+      "factor": "Nhóm của từng mẫu, ví dụ giống, trang trại hoặc năm. Cột đầu tiên thuộc loại này cũng là lớp mà các khối phân loại dự đoán.",
       "info": "Được giữ cùng mẫu để ghi nhãn và tô màu. Mô hình không dùng cột này.",
       "skip": "Cột này không được nhập."
     },
@@ -3229,17 +3296,33 @@
       "fold": "Ẩn các cột",
       "show_more": "Hiện thêm (còn ẩn {{count, number}})",
       "spectrum": "Phổ của hàng {{row}}, {{range}}",
-      "missing_pct": "{{pct}}% thiếu"
+      "missing_pct": "{{pct}}% thiếu",
+      "auto": "Tự động",
+      "auto_tip": "VibeChem nhận ra kiểu dữ liệu này từ tệp. Bạn có thể đổi.",
+      "type_of": "Kiểu dữ liệu của {{name}}"
     },
     "read_in": "Đã đọc trong {{seconds}} giây",
     "type": {
-      "boolean": "có/không",
-      "category": "phân loại",
-      "date": "ngày",
-      "number": "số",
-      "text": "văn bản"
+      "numerical": "Dạng số",
+      "ordinal": "Thứ bậc",
+      "categorical": "Phân loại",
+      "text": "Văn bản",
+      "datetime": "Ngày / Giờ"
     },
-    "drop_here": "Thả tệp vào đây để nhập"
+    "drop_here": "Thả tệp vào đây để nhập",
+    "from_folder": "Nhập cả thư mục…",
+    "from_paste": "Dán một bảng",
+    "pick_folder": "Chọn thư mục chứa phổ",
+    "recent_files": "Tệp gần đây",
+    "folder_empty": "Thư mục này không có tệp dữ liệu nào mà VibeChem đọc được. Hãy chọn đúng thư mục chứa các tệp.",
+    "paste_empty": "Không có bảng nào để dán. Trước hết hãy sao chép các ô trong Excel, gồm cả hàng tên cột.",
+    "type_tip": {
+      "numerical": "Con số đo được, ví dụ hàm lượng protein hoặc độ hấp thụ.",
+      "ordinal": "Các bậc có thứ tự, ví dụ hạng 1, 2, 3 hoặc thấp, vừa, cao.",
+      "categorical": "Một số ít tên không có thứ tự, ví dụ giống, trang trại hoặc có/không.",
+      "text": "Văn bản tự do, ví dụ tên mẫu hoặc ghi chú.",
+      "datetime": "Ngày hoặc giờ."
+    }
   },
   "metrics": {
     "undefined": "Không tính được",
@@ -3422,7 +3505,10 @@
     "save_failed": "Lưu thất bại",
     "show_in_folder": "Hiện trong thư mục",
     "folder_not_shown": "Không thể mở thư mục. Thư mục có thể đã bị di chuyển hoặc xóa.",
-    "save_untitled": "Dự án này chưa được lưu. Nhấp để chọn thư mục cho nó."
+    "save_untitled": "Dự án này chưa được lưu. Nhấp để chọn thư mục cho nó.",
+    "project": "Dự án",
+    "project_name": "Tên dự án",
+    "rename": "Đổi tên"
   },
   "topbar": {
     "import_menu": "Cách khác để đưa dữ liệu vào",
@@ -3431,15 +3517,14 @@
     "open": "Mở",
     "open_menu": "Tùy chọn dự án khác",
     "save_export": "Lưu & Xuất",
-    "save_menu": "Tùy chọn lưu và xuất",
-    "to_day": "Chuyển sang giao diện ban ngày",
-    "to_night": "Chuyển sang giao diện ban đêm"
+    "save_menu": "Tùy chọn lưu và xuất"
   },
   "start": {
     "welcome": "Chào mừng đến với VibeChem",
     "welcome_hint": "Dự án là một thư mục chứa dữ liệu, pipeline và kết quả của bạn.",
     "data": "Bắt đầu với dữ liệu của bạn",
-    "datasets": "Dùng dữ liệu của dự án này"
+    "datasets": "Dùng dữ liệu của dự án này",
+    "recent": "Dự án gần đây"
   },
   "right_drawer": {
     "title": "Dữ liệu và kết quả",
@@ -3464,7 +3549,8 @@
       "sort": {
         "name": "Tên",
         "type": "Loại",
-        "size": "Kích thước"
+        "size": "Kích thước",
+        "missing": "Giá trị thiếu"
       },
       "descending": "Thứ tự giảm dần",
       "datasets": "Bộ dữ liệu",
@@ -3809,7 +3895,8 @@
       "add": "Thêm vùng",
       "draw": "Cũng có thể kéo chuột trên phổ",
       "remove": "Xóa vùng {{n}}",
-      "overlap": "Vùng {{a}} và {{b}} chồng lên nhau. Phần chung chỉ tính một lần."
+      "overlap": "Vùng {{a}} và {{b}} chồng lên nhau. Phần chung chỉ tính một lần.",
+      "move": "Di chuyển khoảng {{n}}"
     },
     "column": {
       "none": "Chọn một cột",
@@ -3842,7 +3929,7 @@
     },
     "validation": {
       "map_note_one": "Mỗi cột là một mẫu.",
-      "map_note": "Mỗi hàng là một fold, mỗi cột là một mẫu.",
+      "map_note": "Hàng: fold · Cột: mẫu",
       "train": "Huấn luyện",
       "val": "Kiểm định",
       "test": "Kiểm tra",
@@ -3851,7 +3938,7 @@
       "more_folds_other": "còn {{count, number}} fold",
       "choose_column": "Chọn một cột",
       "column": "Cột",
-      "share": "Tỷ lệ mẫu dùng để kiểm tra",
+      "share": "Tỷ lệ tập kiểm tra",
       "use_this": "Dùng mục này",
       "agreement": "Được chọn ở {{chosen, number}} trên {{folds, number}} fold",
       "combination": "Tổ hợp",
@@ -3863,13 +3950,13 @@
       "best": "Tốt nhất",
       "use_named": "Dùng mục này: {{name}}",
       "from_column": "Từ một cột",
-      "same_folds": "Cùng một tập fold vừa chọn tổ hợp tốt nhất vừa đánh giá nó, nên sai số trông hơi tốt hơn thực tế. Hãy thêm fold bên trong.",
-      "add_inner": "Thêm 5 fold bên trong",
-      "waits": "Phép tính này lớn nên không tự chạy. Bấm Chạy để bắt đầu.",
+      "same_folds": "Cùng các fold vừa chọn vừa đánh giá. Hãy thêm lớp trong.",
+      "add_inner": "Thêm lớp trong",
+      "waits": "Tác vụ lớn — nhấn Chạy để bắt đầu.",
       "test_method": "Tập kiểm tra",
       "scheme": "Sơ đồ CV",
       "tests": "Phép kiểm định",
-      "inner": "{{name}} (bên trong)",
+      "inner": "{{name}} (trong)",
       "values_one": "{{count, number}} giá trị cần tính",
       "values_other": "{{count, number}} giá trị cần tính",
       "fits_one": "tổng cộng {{count, number}} lần khớp",
@@ -3878,7 +3965,7 @@
       "runs_itself_other": "Tự chạy tối đa {{count, number}} vòng với dữ liệu này",
       "group_column": "Cột nhóm",
       "kind": {
-        "kfold": "Kiểm định chéo 5-fold",
+        "kfold": "Kiểm định chéo k-fold",
         "repeated_kfold": "Kiểm định chéo k-fold lặp lại",
         "group_kfold": "Kiểm định chéo k-fold theo nhóm",
         "venetian": "Kiểm định chéo rèm sáo",
@@ -3893,23 +3980,26 @@
       "move_up": "Chuyển lên",
       "move_down": "Chuyển xuống",
       "edit_tests": "Đổi các phép kiểm định",
-      "add_test": "Thêm phép kiểm định",
-      "remove_inner": "Bỏ fold bên trong",
-      "nest_inner": "Thêm fold bên trong",
-      "last_test": "Kiểm định cần một phép kiểm định.",
+      "add_test": "Thêm lớp ngoài",
+      "remove_inner": "Bỏ lớp trong",
+      "nest_inner": "Thêm lớp trong",
+      "last_test": "Cần giữ ít nhất một kiểm định.",
       "remove_test": "Bỏ",
       "plan_folds_data": "Số fold phụ thuộc vào dữ liệu.",
       "plan_folds_one": "Sẽ chạy {{count, number}} fold.",
       "plan_folds_other": "Sẽ chạy {{count, number}} fold.",
-      "plan_test_column": "Một cột cho biết những mẫu nào thuộc tập kiểm tra.",
-      "plan_test": "{{share, number}} % mẫu được giữ lại làm tập kiểm tra.",
-      "plan_sketch": "Bản phác thảo. Các mẫu của bạn sẽ hiện ở đây sau khi chạy.",
-      "test_set_chooses": "Tập kiểm tra không dùng để chọn — hãy thêm fold bên trong."
+      "plan_test_column": "Tập kiểm tra lấy từ cột.",
+      "plan_test": "Giữ {{share, number}}% làm tập kiểm tra.",
+      "plan_sketch": "Xem trước — cập nhật sau khi chạy.",
+      "test_set_chooses": "Tập kiểm tra không dùng để chọn — hãy thêm lớp trong.",
+      "fold_count_one": "{{count, number}} phần",
+      "fold_count_other": "{{count, number}} phần"
     },
     "try_several": "Thử nhiều giá trị",
     "previewing": "Đang xem trước",
     "try_no_validation": "Các giá trị chưa được chọn. Hãy thêm Kiểm định.",
-    "add_validation": "Thêm Kiểm định"
+    "add_validation": "Thêm Kiểm định",
+    "reset_all": "Đặt lại cài đặt"
   },
   "ports": {
     "figure": "Hình vẽ"
@@ -4030,7 +4120,14 @@
     "decimal_sign": "Dấu thập phân",
     "decimal_point": "Dấu chấm (.)",
     "decimal_comma": "Dấu phẩy (,)",
-    "precision": "Độ chính xác"
+    "precision": "Độ chính xác",
+    "preset": "Mẫu đã lưu",
+    "preset_none": "Chưa chọn",
+    "preset_name": "Tên mẫu",
+    "preset_save": "Lưu mẫu",
+    "preset_update": "Cập nhật mẫu",
+    "preset_delete": "Xóa mẫu",
+    "preset_failed": "Không thể lưu mẫu trên máy tính này."
   },
   "examples": {
     "illustrative": "Minh họa",

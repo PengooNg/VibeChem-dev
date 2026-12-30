@@ -4,14 +4,20 @@
 // Radix DropdownMenu and the app's Button. Non-modal (UI_GUIDE.md §0 C11), on the menu layer (C10).
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { ChevronDown } from "lucide-react";
-import { Fragment, type ReactNode } from "react";
+import { Fragment, type ReactNode, useState } from "react";
 
 import { Button, type ButtonProps } from "./Button";
 import { MENU, MENU_ITEM, MENU_ITEM_OFF, MENU_SEPARATOR, MENU_SHORTCUT } from "./menuStyles";
 import { cn } from "./utils";
 
 export interface SplitButtonItem {
+  /** Tells apart items with the same label; default: the label. */
+  id?: string;
   label: string;
+  /** A second, quieter line: the folder of a file. */
+  hint?: string;
+  /** Names the items from here on. */
+  heading?: string;
   icon?: ReactNode;
   /** Shown at the right; the caller binds the keys. */
   shortcut?: string;
@@ -40,21 +46,40 @@ export function SplitButton({
   menuLabel,
   menuDisabled = false,
   variant = "outline",
+  brutal = false,
   ...main
 }: SplitButtonProps) {
+  /** The keyboard opened or closed the menu: it is there, or gone, at once (UI_GUIDE.md §1.3). */
+  const [byKey, setByKey] = useState(false);
   return (
-    <span className="inline-flex transition-[scale] duration-[140ms] ease-(--ease-out) has-[button:enabled:active]:scale-[0.97] motion-reduce:transition-none">
-      <Button variant={variant} className={cn(HALF, "rounded-r-none")} {...main} />
+    <span
+      className={cn(
+        "inline-flex",
+        brutal
+          ? "brutal-split rounded-md"
+          : "transition-[scale] duration-[140ms] ease-(--ease-out) has-[button:enabled:active]:scale-[0.97] motion-reduce:transition-none",
+      )}
+    >
+      <Button variant={variant} brutal={brutal} className={cn(HALF, "rounded-r-none")} {...main} />
       <DropdownMenu.Root modal={false}>
         <DropdownMenu.Trigger asChild disabled={menuDisabled}>
           <Button
             variant={variant}
+            brutal={brutal}
+            onPointerDown={() => {
+              setByKey(false);
+            }}
+            onKeyDown={() => {
+              setByKey(true);
+            }}
             aria-label={menuLabel}
             title={menuLabel}
             className={cn(
               HALF,
               "group w-8 min-w-8 justify-center rounded-l-none px-0",
-              variant === "primary" ? "border-primary-foreground/30 border-l" : "border-l-0",
+              variant === "primary" || variant === "data"
+                ? "border-primary-foreground/30 border-l"
+                : "border-l-0",
               main.disabled === true && !menuDisabled && "opacity-45 saturate-50",
             )}
           >
@@ -71,14 +96,24 @@ export function SplitButton({
             sideOffset={4}
             collisionPadding={8}
             data-layer="float"
+            data-instant={byKey ? "" : undefined}
+            onEscapeKeyDown={() => {
+              setByKey(true);
+            }}
             onKeyDown={(event) => {
+              setByKey(true);
               event.stopPropagation(); // a letter finds an entry here, and runs nothing on the canvas
             }}
             className={`menu-pop ${MENU}`}
           >
             {items.map((item) => (
-              <Fragment key={item.label}>
+              <Fragment key={item.id ?? item.label}>
                 {item.separator === true && <DropdownMenu.Separator className={MENU_SEPARATOR} />}
+                {item.heading !== undefined && (
+                  <DropdownMenu.Label className="text-muted-foreground px-2 pt-1 pb-0.5 text-xs">
+                    {item.heading}
+                  </DropdownMenu.Label>
+                )}
                 <DropdownMenu.Item
                   disabled={item.disabled ?? false}
                   textValue={item.label}
@@ -103,6 +138,11 @@ export function SplitButton({
                     <span className={cn("break-words", item.disabled === true && "opacity-45")}>
                       {item.label}
                     </span>
+                    {item.hint !== undefined && (
+                      <span title={item.hint} className="text-muted-foreground truncate text-xs">
+                        {item.hint}
+                      </span>
+                    )}
                     {item.disabled === true && item.disabledReason !== undefined && (
                       <span className="text-xs break-words">{item.disabledReason}</span>
                     )}

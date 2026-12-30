@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/panel/pickers/RegionsOnSpectrum.tsx — the parts of the spectrum a block works on,
-// drawn on the average spectrum or typed as numbers. No region means the whole spectrum.
+// drawn on the average spectrum or typed as numbers. No region means the whole spectrum. A region is a
+// brush: its middle moves it, its edges resize it, and a drag beside it draws another one.
 import { Plus, Trash2 } from "lucide-react";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
@@ -14,7 +15,9 @@ import { FOCUS, ICON_BUTTON } from "@/panel/FieldRow";
 import { NumberField } from "@/panel/NumberControls";
 import { isOpenBound, openBound, type Range, roundOnAxis, toRanges } from "@/panel/paramUi";
 import type { SpectrumGuide } from "@/panel/spectraPath";
+import { panWindow } from "@/plots/rangeWindow";
 import { Button } from "@/ui/Button";
+import { SliderThumb } from "@/ui/Slider";
 import { cn } from "@/ui/utils";
 
 import { axisView, overlapping } from "./axisView";
@@ -50,6 +53,8 @@ export function RegionsOnSpectrum({
   const strip = useRef<HTMLDivElement>(null);
   const [dragged, setDragged] = useState<Range[] | null>(null);
   const [held, setHeld] = useState<{ index: number; side: 0 | 1 } | null>(null);
+  /** The region that is moved as a whole: where it was taken, and what it was. */
+  const [grabbed, setGrabbed] = useState<{ index: number; at: number; from: Range } | null>(null);
   /** Where a new region was begun, and the regions there were. */
   const [begun, setBegun] = useState<{ at: number; before: Range[] } | null>(null);
   const stored = toRanges(value);
@@ -64,6 +69,7 @@ export function RegionsOnSpectrum({
   };
   const release = () => {
     setHeld(null);
+    setGrabbed(null);
     if (dragged === null) return;
     setDragged(null);
     onCommit(dragged);
@@ -73,6 +79,14 @@ export function RegionsOnSpectrum({
       if (i !== index || view === null) return range;
       const v = roundOnAxis(view.clamp(target), view.span);
       return side === 0 ? [Math.min(v, range[1]), range[1]] : [range[0], Math.max(v, range[0])];
+    });
+  /** Region `index` with its low end at `low` and its width kept, on the axis. */
+  const panned = (index: number, from: Range, low: number): Range[] =>
+    ranges.map((range, i) => {
+      if (i !== index || view === null) return range;
+      const track = { min: view.from, max: view.to, minSpan: 0 };
+      const [a, b] = panWindow(track, from, low);
+      return [roundOnAxis(a, view.span), roundOnAxis(b, view.span)];
     });
   const pointedAt = (event: ReactPointerEvent): number | null => {
     const box = strip.current?.getBoundingClientRect();
@@ -114,6 +128,23 @@ export function RegionsOnSpectrum({
     preview(moved(index, side, view.clamp(range[side]) + step));
   };
 
+  const onGrabMove = (event: ReactPointerEvent) => {
+    const at = pointedAt(event);
+    if (grabbed === null || at === null) return;
+    const { index, from } = grabbed;
+    const next = panned(index, from, from[0] + at - grabbed.at);
+    if (next[index]?.[0] !== ranges[index]?.[0]) preview(next);
+  };
+  const onGrabKey = (event: ReactKeyboardEvent, index: number) => {
+    const direction = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+    const range = ranges[index];
+    if (direction === 0 || range === undefined || view === null) return;
+    event.preventDefault();
+    const step =
+      (view.span / (event.shiftKey ? 20 : 200)) * (view.inverted ? -direction : direction);
+    preview(panned(index, range, range[0] + step));
+  };
+
   const sideLabel = (index: number, side: 0 | 1) =>
     t(side === 0 ? "panel.range.low" : "panel.range.high", { n: index + 1 });
   /** Both parts of a region in one row; an open end reads "Start" or "End". */
@@ -152,6 +183,7 @@ export function RegionsOnSpectrum({
           onPointerMove={onDraw}
           onPointerUp={onEnd}
           onPointerCancel={onEnd}
+          onLostPointerCapture={onEnd}
           bands={ranges.map((range, index) => {
             const [a, b] = [view.percent(range[0]), view.percent(range[1])];
             return (
@@ -168,6 +200,52 @@ export function RegionsOnSpectrum({
           })}
         >
           {!whole &&
+            ranges.map((range, index) => {
+              // An open end has no width to keep, and one off the axis no place to move it from.
+              if (range.some((v) => view.clamp(v) !== v)) return null;
+              const [a, b] = [view.percent(range[0]), view.percent(range[1])];
+              return (
+                <div
+                  key={`move:${String(index)}`}
+                  role="slider"
+                  tabIndex={0}
+                  data-dragging={grabbed?.index === index ? "" : undefined}
+                  aria-label={t("panel.range.move", {
+                    n: index + 1,
+                    defaultValue: "Move range {{n}}",
+                  })}
+                  aria-valuemin={view.from}
+                  aria-valuemax={view.to - (range[1] - range[0])}
+                  aria-valuenow={range[0]}
+                  aria-valuetext={`${view.text(range[0])} – ${view.text(range[1])}`}
+                  style={{
+                    left: `${String(Math.min(a, b))}%`,
+                    width: `${String(Math.abs(a - b))}%`,
+                  }}
+                  onPointerDown={(event) => {
+                    event.stopPropagation(); // not the start of a new region
+                    const at = pointedAt(event);
+                    if (event.button !== 0 || at === null) return;
+                    event.currentTarget.setPointerCapture(event.pointerId);
+                    setGrabbed({ index, at, from: range });
+                  }}
+                  onPointerMove={onGrabMove}
+                  onPointerUp={release}
+                  onPointerCancel={release}
+                  onLostPointerCapture={release}
+                  onKeyDown={(event) => {
+                    onGrabKey(event, index);
+                  }}
+                  onKeyUp={release}
+                  onBlur={release}
+                  className={cn(
+                    "hover:bg-primary/10 data-dragging:bg-primary/15 absolute inset-y-0 cursor-grab touch-none transition-colors duration-(--dur-1) data-dragging:cursor-grabbing motion-reduce:transition-none in-data-[motion=reduced]:transition-none",
+                    FOCUS,
+                  )}
+                />
+              );
+            })}
+          {!whole &&
             ranges.map((range, index) =>
               ([0, 1] as const).map((side) => {
                 // The grab area lies outside the band, so a narrow band keeps both edges in reach.
@@ -177,6 +255,7 @@ export function RegionsOnSpectrum({
                     key={`${String(index)}:${String(side)}`}
                     role="slider"
                     tabIndex={0}
+                    data-dragging={held?.index === index && held.side === side ? "" : undefined}
                     aria-label={sideLabel(index, side)}
                     aria-valuemin={view.from}
                     aria-valuemax={view.to}
@@ -191,18 +270,20 @@ export function RegionsOnSpectrum({
                     onPointerMove={onHandleMove}
                     onPointerUp={release}
                     onPointerCancel={release}
+                    onLostPointerCapture={release}
                     onKeyDown={(event) => {
                       onHandleKey(event, index, side);
                     }}
                     onKeyUp={release}
                     onBlur={release}
                     className={cn(
-                      "absolute inset-y-0 flex w-8 cursor-ew-resize touch-none rounded-sm",
+                      "group/thumb absolute inset-y-0 flex w-8 cursor-ew-resize touch-none items-center rounded-sm",
                       leftEdge ? "-translate-x-[calc(100%-1px)] justify-end" : "-translate-x-px",
                       FOCUS,
                     )}
                   >
-                    <span aria-hidden className="bg-primary h-full w-0.5" />
+                    <span aria-hidden className="bg-primary absolute inset-y-0 w-0.5" />
+                    <SliderThumb className="relative" />
                   </div>
                 );
               }),

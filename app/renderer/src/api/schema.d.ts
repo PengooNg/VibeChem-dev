@@ -137,7 +137,8 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** Rename */
+        patch: operations["rename_api_v1_projects__project_id__patch"];
         trace?: never;
     };
     "/api/v1/projects/{project_id}/cache": {
@@ -974,6 +975,10 @@ export interface components {
          * @description ``POST …/imports/{import_id}/commit`` body.
          */
         Commit: {
+            /** Column Types */
+            column_types?: {
+                [key: string]: "numerical" | "ordinal" | "categorical" | "text" | "datetime";
+            };
             /** Interpolate To */
             interpolate_to?: null;
             /** Name */
@@ -1061,6 +1066,10 @@ export interface components {
             axis: components["schemas"]["DatasetAxis"];
             /** Class Columns */
             class_columns: string[];
+            /** Column Types */
+            column_types?: {
+                [key: string]: "numerical" | "ordinal" | "categorical" | "text" | "datetime";
+            };
             /** Created At */
             created_at: string;
             /** Dataset Id */
@@ -1764,6 +1773,10 @@ export interface components {
             axis: components["schemas"]["DatasetAxis"];
             /** Class Columns */
             class_columns: string[];
+            /** Column Types */
+            column_types?: {
+                [key: string]: "numerical" | "ordinal" | "categorical" | "text" | "datetime";
+            };
             /** Created At */
             created_at: string;
             /** Dataset Id */
@@ -2309,6 +2322,14 @@ export interface components {
             node_id: string;
             /** Param */
             param: string;
+        };
+        /**
+         * RenameProject
+         * @description ``PATCH /projects/{project_id}`` body.
+         */
+        RenameProject: {
+            /** Name */
+            name: string;
         };
         /** @enum {string} */
         ReportFormat: "html" | "md" | "txt";
@@ -3315,6 +3336,41 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectManifest"];
+                };
+            };
+            /** @description Error (problem details) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    rename_api_v1_projects__project_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenameProject"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

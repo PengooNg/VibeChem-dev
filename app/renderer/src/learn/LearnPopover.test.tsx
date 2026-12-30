@@ -48,6 +48,29 @@ describe("LearnPopover", () => {
     }
   });
 
+  it("uses the responsive width and opens instantly on keyboard focus (2A)", () => {
+    render(
+      <LearnPopover
+        blockId="preprocess.snv"
+        title="SNV"
+        classLabel="Preprocess"
+        onLearnMore={vi.fn()}
+      >
+        <button type="button">SNV</button>
+      </LearnPopover>,
+    );
+
+    act(() => {
+      screen.getByRole("button", { name: "SNV" }).focus();
+    });
+    const card = document.querySelector<HTMLElement>('[data-learn-popover="preprocess.snv"]');
+    expect(card).not.toBeNull();
+    expect(card?.className).toContain("popover-pop");
+    expect(card?.className).toContain("w-[min(20rem,calc(100vw-1rem))]");
+    expect(card?.className).not.toContain("w-[304px]");
+    expect(card?.style.animation).toBe("none");
+  });
+
   it("opens on focus, shows the block's animation, and fires onLearnMore", async () => {
     const onLearnMore = vi.fn();
     render(

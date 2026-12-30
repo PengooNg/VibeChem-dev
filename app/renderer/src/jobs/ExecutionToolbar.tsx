@@ -73,7 +73,9 @@ function RunStopButton({ filled }: { filled: boolean }) {
       )}
     >
       <Button
-        variant={filled || running ? "primary" : "outline"}
+        // Stop is an ordinary action: red is for errors, and Auto-run shows it after every edit (C6).
+        variant={filled && !running ? "primary" : "outline"}
+        brutal
         aria-label={label}
         disabled={disabled}
         onClick={(event) => {
@@ -82,8 +84,7 @@ function RunStopButton({ filled }: { filled: boolean }) {
           if (!running) void startRun({ targets: [], lane: "manual" });
           else void cancelActiveRun();
         }}
-        // `text-primary-foreground` is white by day; at night the red is light and needs dark text.
-        className={`relative min-w-20 justify-center overflow-hidden ${running ? "bg-state-error" : ""}`}
+        className="relative min-w-20 justify-center overflow-hidden"
       >
         <AnimatePresence initial={false} mode="popLayout">
           <motion.span
@@ -94,7 +95,7 @@ function RunStopButton({ filled }: { filled: boolean }) {
             exit={{ opacity: 0, scale: 0.9 }}
             transition={reduced === true ? INSTANT_TRANSITION : SPRING_SWAP}
           >
-            <Icon aria-hidden size={16} className={running ? "" : "translate-x-px"} />
+            <Icon aria-hidden size={16} className={running ? "fill-current" : "translate-x-px"} />
             {label}
           </motion.span>
         </AnimatePresence>

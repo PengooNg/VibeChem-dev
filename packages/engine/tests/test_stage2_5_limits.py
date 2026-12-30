@@ -27,6 +27,7 @@ REGISTRY = default_registry()
 DEFAULTS: dict[str, Any] = {}
 ROOT = Path(__file__).resolve().parents[3]
 GIB = 1024**3
+SINGLE_STEP = {"explore.hierarchical", "explore.kmeans", "explore.pca"}
 SNV: dict[str, Any] = {"block_id": "preprocess.snv", "params": {}}
 
 
@@ -96,7 +97,7 @@ def test_pls_5_fold_runs_by_itself(tmp_path: Path) -> None:
 def test_elastic_net_5_fold_waits_for_its_values(tmp_path: Path) -> None:
     got = _limits(tmp_path, (500, 1500), ("model.elastic_net", {}), check=("validate.cv", {}))
     assert got.fits == 6
-    assert got.values == pytest.approx(6 * 500 * 1500 * 2.4 * 500**0.5)
+    assert got.values == pytest.approx(6 * 500 * 1500 * 3 * 500**0.5)
     assert got.wait_reason == "values"
     assert not got.auto_run_eligible
 
@@ -126,18 +127,19 @@ def test_default_search_of_252_combinations_waits_for_its_fits(tmp_path: Path) -
 
 @pytest.mark.parametrize(
     ("shape", "values", "reason"),
-    [((200, 400), 51_200_000, None), ((80, 1000), 128_000_000, "values")],
+    [((200, 400), 16_560_000, None), ((80, 3000), 126_600_000, "values")],
 )
-def test_spa_grows_with_the_square_of_the_variables(
+def test_spa_grows_faster_than_the_variables(
     tmp_path: Path, shape: tuple[int, int], values: int, reason: str | None
 ) -> None:
     got = _limits(tmp_path, shape, ("select.spa", {}))
-    assert (got.fits, got.values, got.wait_reason) == (1, values, reason)
+    assert (got.fits, got.wait_reason) == (1, reason)
+    assert got.values == pytest.approx(values)
 
 
 @pytest.mark.parametrize(
     ("shape", "values", "reason"),
-    [((60, 400), 14_272_000, None), ((500, 1500), 262_500_000, "values")],
+    [((60, 400), 18_400_000, None), ((500, 1500), 272_500_000, "values")],
 )
 def test_ipls_auto_runs_small_and_waits_large(
     tmp_path: Path, shape: tuple[int, int], values: int, reason: str | None
@@ -206,29 +208,29 @@ def test_every_fold_block_has_a_fold_count_from_its_own_defaults() -> None:
     [
         ("model.pls", {}, 60, 400, 1),
         ("model.ridge", {}, 60, 400, 1),
-        ("model.knn", {}, 60, 400, 1),
+        ("model.knn", {}, 60, 400, 0.75),
         ("model.ridge", {}, 2400, 4000, 2),
-        ("model.simca", {}, 60, 400, 5.8),
-        ("model.lasso", {}, 100, 400, 24),
-        ("model.elastic_net", {}, 400, 2500, 48),
-        ("model.pcr", {}, 60, 400, 1),
-        ("model.lda", {}, 60, 400, 2),
+        ("model.simca", {}, 60, 400, 36.25),
+        ("model.lasso", {}, 100, 400, 40),
+        ("model.elastic_net", {}, 400, 2500, 60),
+        ("model.pcr", {}, 60, 400, 1.5),
+        ("model.lda", {}, 60, 400, 3),
         ("model.qda", {}, 60, 5, 2),
         ("model.pca_lda", {}, 60, 400, 8),
         ("model.mlr", {}, 60, 5, 1),
         ("model.mlr", {}, 2000, 23.64 * 32, 16),
-        ("model.plsda", {}, 60, 400, 10),
-        ("model.plsda", {}, 2000, 1440, 64),
+        ("model.plsda", {}, 60, 400, 12),
+        ("model.plsda", {}, 2000, 1760, 16**1.7),
         ("model.pcr", {}, 500, 1500, 500 / 80),
         ("model.qda", {}, 2000, 160, 2),
-        ("select.vip", {}, 60, 400, 8),
-        ("select.selectivity_ratio", {}, 500, 1500, 10.2),
-        ("select.jackknife", {}, 500, 1500, 17.3),
-        ("select.cars", {}, 500, 1500, 42),
-        ("select.cars", {"n_runs": 100}, 500, 1500, 84),
-        ("select.ipls", {}, 500, 1500, 350),
-        ("select.ipls", {"n_intervals": 10}, 500, 1500, 175),
-        ("select.spa", {}, 60, 400, 640),
+        ("select.vip", {}, 60, 400, 10),
+        ("select.selectivity_ratio", {}, 500, 1500, 9.5),
+        ("select.jackknife", {}, 500, 1500, 17.5),
+        ("select.cars", {}, 500, 1500, 38),
+        ("select.cars", {"n_runs": 100}, 500, 1500, 76),
+        ("select.ipls", {}, 500, 2000, 360),
+        ("select.ipls", {"n_intervals": 10}, 500, 2000, 180),
+        ("select.spa", {}, 60, 400, 382),
         ("preprocess.snv", {}, 60, 400, 0),
     ],
 )
@@ -237,26 +239,28 @@ def test_weights(block_id: str, params: dict[str, Any], n: int, p: int, expected
 
 
 def _measured() -> list[dict[str, str]]:
-    """The timed rows of blocks with a weight of their own in the committed measurement.
-
-    Without ``model.knn``: that file timed its fit only, and kNN does its work in ``apply``.
-    """
-    with (ROOT / "reports" / "limits_2026-12-24.csv").open(encoding="utf-8", newline="") as file:
+    """The timed rows of blocks with a weight of their own in the committed measurement."""
+    with (ROOT / "reports" / "limits_2026-12-30.csv").open(encoding="utf-8", newline="") as file:
         rows = list(csv.DictReader(file))
     return [
         r
         for r in rows
-        if r["seconds"] and LIMITS[r["block"]].weight is not None and r["block"] != "model.knn"
+        if r["seconds"] and r["block"] in LIMITS and LIMITS[r["block"]].weight is not None
     ]
 
 
-@pytest.mark.parametrize("row", _measured(), ids=lambda r: f"{r['block']}-{r['n']}x{r['p']}")
+@pytest.mark.parametrize(
+    "row", _measured(), ids=lambda r: f"{r['block']}-{r['data']}-{r['n']}x{r['p']}"
+)
 def test_weights_match_the_measurement(row: dict[str, str]) -> None:
     """§12.8: no weight is more than twofold off, and what the limit lets run takes about 5 s
     (from 500 spectra on: below that a PLS fit is mostly fixed cost, whatever the weight)."""
     n, p, seconds = int(row["n"]), int(row["p"]), float(row["seconds"])
     weight = block_weight(REGISTRY, row["block"], {}, n, p)
-    assert 0.5 <= float(row["weight"]) / weight <= 2
+    ratio = float(row["weight"]) / weight
+    assert ratio <= 2
+    # elastic net converges in a few steps on gasoline: real spectra may cost less
+    assert ratio >= 0.5 or row["data"] != "synthetic"
     if n >= 500:
         assert seconds * MEDIUM_VALUES_LIMIT / (n * p * weight) <= 5
 
@@ -264,19 +268,18 @@ def test_weights_match_the_measurement(row: dict[str, str]) -> None:
 def test_a_selection_before_the_model_is_refitted_in_every_fold(tmp_path: Path) -> None:
     """The engine re-fits the whole chain per fold, so its weights add up."""
     chain = [(b, DEFAULTS) for b in ("preprocess.snv", "select.spa", "model.pls")]
-    got = _limits(tmp_path, (80, 400), *chain, check=("validate.cv", {}))
-    assert got.values == 6 * 80 * 400 * (640 + 1)
+    got = _limits(tmp_path, (80, 1000), *chain, check=("validate.cv", {}))
+    assert got.values == pytest.approx(6 * 80 * 1000 * (367.5 + 1))
     assert got.wait_reason == "values"
 
 
 def test_every_repeating_or_slow_block_is_in_the_table() -> None:
     """A new heavy block needs a row, or a reason to be always automatic (here)."""
-    single_step = {"explore.hierarchical", "explore.kmeans", "explore.pca"}
     heavy = {b for b in REGISTRY.block_ids() if REGISTRY.meta(b).cost == "heavy"}
     refits = {
         b for b in REGISTRY.block_ids() if any(p.refit_per_fold for p in REGISTRY.meta(b).inputs)
     }
-    assert (heavy | refits) - single_step == set(LIMITS)
+    assert (heavy | refits) - SINGLE_STEP == set(LIMITS)
     for block_id, row in LIMITS.items():
         known = {name for name, _ in REGISTRY.meta(block_id).params}
         assert set(row.params) <= known, block_id
@@ -305,8 +308,8 @@ def test_single_steps_run_by_themselves_whatever_their_size(tmp_path: Path, bloc
 @pytest.mark.parametrize(("preset", "waits"), [("low", True), ("medium", False), ("high", False)])
 def test_presets_scale_both_limits(tmp_path: Path, preset: Preset, waits: bool) -> None:
     factor = {"low": 0.5, "medium": 1.0, "high": 2.0}[preset]
-    # SPA at 200 x 400 is 51 million: over half of the medium limit
-    spa = _limits(tmp_path, (200, 400), ("select.spa", {}), preset=preset)
+    # SPA at 100 x 1500 is 55 million: over half of the medium limit
+    spa = _limits(tmp_path, (100, 1500), ("select.spa", {}), preset=preset)
     assert spa.values_limit == factor * MEDIUM_VALUES_LIMIT
     assert (spa.wait_reason == "values") is waits
     check = ("validate.cv", DEFAULTS)
@@ -396,9 +399,9 @@ def test_measure_limits_quick_writes_a_valid_report(tmp_path: Path) -> None:
         reader = csv.DictReader(file)
         rows = list(reader)
     assert reader.fieldnames == [
-        "block", "n", "p", "setting", "fits", "seconds", "weight", "million_values",
+        "block", "data", "n", "p", "setting", "fits", "seconds", "weight", "million_values",
     ]  # fmt: skip
-    assert {r["block"] for r in rows} == set(LIMITS)
+    assert {r["block"] for r in rows} == set(LIMITS) | SINGLE_STEP
     for row in rows:
         assert int(row["n"]) > 0
         assert int(row["p"]) > 0
@@ -418,8 +421,10 @@ def test_measure_limits_stops_long_cases_and_reports_weights_that_are_off(
         monkeypatch.setenv(name, "1")  # restores what importing the script sets
     script = importlib.import_module("measure_limits")
 
-    def row(block_id: str, weight: float | None, table: float) -> Any:
-        return script.Row(script.Case(block_id, 60, 400), 1, 1.0, weight, table)
+    def row(
+        block_id: str, weight: float | None, table: float, at_least: float = 0.0, **case: Any
+    ) -> Any:
+        return script.Row(script.Case(block_id, 60, 400, **case), 1, 1.0, weight, table, at_least)
 
     rows = [
         row("model.lasso", 24.0, 50.0),  # over 2x below
@@ -427,8 +432,13 @@ def test_measure_limits_stops_long_cases_and_reports_weights_that_are_off(
         row("select.cars", 51.0, 25.0),  # over 2x above
         row("select.spa", None, 800.0),  # stopped
         row("validate.cv", 9.0, 1.0),  # no weight of its own
+        row("select.spa", None, 800.0, at_least=1700.0),  # stopped, but over 2x above already
+        row("model.elastic_net", 2.0, 20.0, data="gasoline_nir"),  # real spectra may cost less
+        row("model.lasso", 50.0, 20.0, data="gasoline_nir"),
+        row("explore.pca", 4000.0, 1.0),  # 96 million values
+        row("explore.pca", 4200.0, 1.0),  # over the limit
     ]
-    assert script.deviations(rows) == [rows[0], rows[2]]
+    assert script.deviations(rows) == [rows[i] for i in (0, 2, 5, 7, 9)]
 
     worker = script.Worker()
     try:
@@ -436,6 +446,9 @@ def test_measure_limits_stops_long_cases_and_reports_weights_that_are_off(
         assert worker.measure(script.Case("select.ipls", 60, 400)) is None
         monkeypatch.setattr(script, "TIMEOUT_S", 60.0)
         assert worker.measure(script.Case("model.pls", 60, 40)) > 0  # a new process took over
+        # Every block can be fitted on its reference dataset
+        for case in script.cases((), tuple(script.REAL)):
+            assert worker.measure(case) > 0, case
         # The blocks that need n > p can be fitted at every size of a full run
         for case in script.cases(script.SIZES):
             if case.block_id in ("model.mlr", "model.qda"):

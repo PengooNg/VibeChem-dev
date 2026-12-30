@@ -62,7 +62,7 @@ test("import two JCAMP files together, merge metadata CSV, delete Dataset block 
     await expect(window.locator(".react-flow__node")).toHaveCount(1);
 
     // Open the settings of the Dataset block and merge metadata.
-    const dataset = window.locator(".react-flow__node").getByText("Dataset");
+    const dataset = window.locator(".react-flow__node").first();
     await openBlockSettings(app, dataset);
     const settings = blockPanel(window);
     const datasetSelect = settings.getByRole("combobox", { name: "Dataset" });

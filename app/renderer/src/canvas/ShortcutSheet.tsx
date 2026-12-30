@@ -25,7 +25,6 @@ const SECTIONS: readonly (readonly [titleKey: string, rows: readonly Row[]])[] =
       ["picker.palette", "Mod+K"],
       ["shortcuts.add_here", "shortcuts.double_click"],
       ["app_menu.block_settings", "Enter"],
-      ["shortcuts.group", "Mod+G"],
       ["shortcuts.ungroup", "Mod+Shift+G"],
     ],
   ],

@@ -6,7 +6,7 @@ What a node costs is counted, not timed, so the same pipeline gets the same answ
 computer::
 
     fits   = folds * repeats * rounds * combinations + 1      (nested CV: see _nested_fits)
-    values = fits * n * p * weight                            (weight 1 = one PLS fit)
+    values = fits * n * p * weight                            (weight 1 = one 20-LV PLS fit)
 
 A node waits for Run when ``fits > fits_limit``, ``values`` is above 100 million (both scaled
 by the preset) or it needs more than half of the free memory. A block without a row in
@@ -122,9 +122,9 @@ def _growing(
     return lambda _params, n, p: max(floor, (min(n, p) / scale) ** exponent)
 
 
-def _of_500(n: int, p: int) -> float:
-    """min(n, p) in units of the middle measured size."""
-    return max(1, min(n, p)) / 500
+def _overhead(million_values: float, n: int, p: int) -> float:
+    """Weight of a cost that is the same for every size (many small inner fits)."""
+    return million_values * 1e6 / max(1, n * p)
 
 
 @dataclass(frozen=True, slots=True)
@@ -140,35 +140,37 @@ class BlockLimit:
     """A single fit fast enough to run by itself at any size that fits in memory."""
 
 
-# Fitted to reports/limits_2026-12-24.csv (60x400, 500x1500, 2000x2000): within 2x of every
-# measured weight, and 100 million values take at most 5 s from 500 spectra on
+# Fitted to reports/limits_2026-12-30.csv (synthetic 60x400, 500x1500, 2000x2000; gasoline NIR,
+# olive oil FTIR): within 2x of every measured weight, and 100 million values take at most 5 s from
+# 500 spectra on. Only elastic net on gasoline costs less: it converges in a few steps there.
 LIMITS: Mapping[str, BlockLimit] = {
     # One fit, always automatic; the weight counts when a validation block repeats it
     "model.pls": BlockLimit(weight=_fixed(1), automatic=True),
     "model.ridge": BlockLimit(weight=_growing(1200, floor=1), automatic=True),
-    "model.knn": BlockLimit(weight=_fixed(1), automatic=True),
-    "model.simca": BlockLimit(weight=_fixed(5.8), automatic=True),
-    "model.pcr": BlockLimit(weight=_growing(80, floor=1), automatic=True),
-    "model.plsda": BlockLimit(weight=_growing(90, 1.5, floor=10), automatic=True),
-    "model.lda": BlockLimit(weight=_growing(80, floor=2), automatic=True),
+    "model.knn": BlockLimit(weight=_fixed(0.75), automatic=True),
+    "model.simca": BlockLimit(weight=lambda _q, n, p: 5 + _overhead(0.75, n, p), automatic=True),
+    "model.pcr": BlockLimit(weight=_growing(80, floor=1.5), automatic=True),
+    "model.plsda": BlockLimit(weight=_growing(110, 1.7, floor=12), automatic=True),
+    "model.lda": BlockLimit(weight=_growing(80, floor=3), automatic=True),
     "model.pca_lda": BlockLimit(weight=_growing(80, floor=8), automatic=True),
     "model.qda": BlockLimit(weight=_growing(80, floor=2), automatic=True),
     "model.mlr": BlockLimit(weight=_growing(23.64, 0.8, floor=1), automatic=True),
     # Slow even once
-    "model.lasso": BlockLimit(weight=lambda _q, n, p: 2.4 * min(n, p) ** 0.5),
-    "model.elastic_net": BlockLimit(weight=lambda _q, n, p: 2.4 * min(n, p) ** 0.5),
+    "model.lasso": BlockLimit(weight=lambda _q, n, p: 4 * min(n, p) ** 0.5),
+    "model.elastic_net": BlockLimit(weight=lambda _q, n, p: 3 * min(n, p) ** 0.5),
     # Variable selection: many inner PLS or MLR fits, counted in the weight
-    "select.vip": BlockLimit(weight=_fixed(8)),
-    "select.selectivity_ratio": BlockLimit(weight=lambda _q, n, p: 10.2 * _of_500(n, p) ** 0.15),
-    "select.jackknife": BlockLimit(weight=lambda _q, n, p: 17.3 * _of_500(n, p) ** 0.15),
+    "select.vip": BlockLimit(weight=_fixed(10)),
+    "select.selectivity_ratio": BlockLimit(weight=_fixed(9.5)),
+    "select.jackknife": BlockLimit(weight=_fixed(17.5)),
     "select.cars": BlockLimit(
-        ("n_runs",), weight=lambda q, n, p: 42 * q.n_runs / 50 * _of_500(n, p) ** -0.5
+        ("n_runs",), weight=lambda q, n, p: q.n_runs / 50 * (30 + _overhead(6, n, p))
     ),
     "select.ipls": BlockLimit(
         ("n_intervals",),
-        weight=lambda q, n, p: 350 * q.n_intervals / 20 * _of_500(n, p) ** -0.25,
+        weight=lambda q, n, p: q.n_intervals / 20 * (350 + _overhead(10, n, p)),
     ),
-    "select.spa": BlockLimit(weight=lambda _q, _n, p: 1.6 * p),
+    # One chain per variable: its own fixed cost, its cross-validation and its search over p
+    "select.spa": BlockLimit(weight=lambda _q, n, p: 15_000 / max(1, n) + 100 + 0.08 * p),
     # Repeats the fit of its model chain
     "validate.cv": BlockLimit(fits=_cv_fits, fits_limit=1000),
     "validate.permutation": BlockLimit(("n_permutations",), _permutation_fits, 2000),

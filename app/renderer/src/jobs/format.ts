@@ -86,16 +86,22 @@ export function formatSeconds(seconds: number | null | undefined): string {
   return parts.filter(Boolean).join(" ");
 }
 
-/** Elapsed run clock with tenths: "00:04.2", "01:02.3"; fixed width (C16). */
+/** Elapsed time of a run: "4.2 s", from a minute on "1:02", from an hour on "1:01:05". Never wider
+    than the 9ch the pill keeps for it, so it moves nothing (C16). */
 export function formatClock(seconds: number | null | undefined): string {
   if (seconds === null || seconds === undefined || !Number.isFinite(seconds) || seconds < 0) {
-    return "00:00.0";
+    return "0.0 s";
   }
   const tenths = Math.floor(seconds * 10 + 1e-6);
-  const mins = Math.floor(tenths / 600);
-  const secs = Math.floor((tenths % 600) / 10);
-  const rest = tenths % 10;
-  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}.${String(rest)}`;
+  if (tenths >= 600) {
+    const whole = Math.floor(tenths / 10);
+    const two = (n: number) => String(n).padStart(2, "0");
+    const [hours, mins, secs] = [Math.floor(whole / 3600), Math.floor(whole / 60) % 60, whole % 60];
+    return hours > 0
+      ? `${String(hours)}:${two(mins)}:${two(secs)}`
+      : `${String(mins)}:${two(secs)}`;
+  }
+  return `${String(Math.floor(tenths / 10))}.${String(tenths % 10)} s`;
 }
 
 /** Clamp percentage to [0, 100] and return an integer display value. */

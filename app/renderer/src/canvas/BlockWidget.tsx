@@ -227,7 +227,7 @@ function CornerBadge(props: {
     "aria-label": props.lines.join(" "),
     style: { transform: `scale(${String(Math.max(1, 1 / Math.sqrt(props.scale)))})` },
     className: cn(
-      "bg-surface focus-visible:outline-focus absolute -top-2 -right-2 grid size-5 place-items-center rounded-full border-[1.5px] after:absolute after:-inset-1.5 after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2",
+      "bg-surface focus-visible:outline-focus absolute -top-2 -right-2 grid size-5 place-items-center rounded-full border-[1.5px] after:absolute after:top-1/2 after:left-1/2 after:size-8 after:-translate-x-1/2 after:-translate-y-1/2 after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2",
       props.bold ? bold : look,
       props.onPress === undefined ? "cursor-help" : "cursor-pointer",
       props.passive && "pointer-events-none",

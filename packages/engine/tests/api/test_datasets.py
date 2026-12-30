@@ -42,8 +42,10 @@ class Project:
         body = {"paths": [str(p) for p in paths], **extra}
         return self.client.post(f"{self.url}/imports", json=body, headers=self.auth)
 
-    def commit(self, import_id: str, roles: dict[str, Any], name: str = "Gasoline NIR") -> Any:
-        body = {"name": name, "roles": roles, "interpolate_to": None}
+    def commit(
+        self, import_id: str, roles: dict[str, Any], name: str = "Gasoline NIR", **extra: Any
+    ) -> Any:
+        body = {"name": name, "roles": roles, "interpolate_to": None, **extra}
         return self.client.post(
             f"{self.url}/imports/{import_id}/commit", json=body, headers=self.auth
         )
@@ -106,10 +108,11 @@ def test_commit_writes_the_dataset_and_lists_it(project: Project) -> None:
     assert ds["result_key"].startswith("res_")
     assert len(ds["result_key"]) == 68
     assert {k: ds[k] for k in ("name", "n_samples", "n_variables", "signal_unit", "y_columns",
-                               "class_columns", "metadata_columns", "has_groups", "n_groups")} == {
+                               "class_columns", "metadata_columns", "has_groups", "n_groups",
+                               "column_types")} == {
         "name": "Gasoline NIR", "n_samples": 60, "n_variables": 401, "signal_unit": "absorbance",
         "y_columns": ["octane"], "class_columns": [], "metadata_columns": [],
-        "has_groups": False, "n_groups": 0,
+        "has_groups": False, "n_groups": 0, "column_types": {},
     }  # fmt: skip
     assert ds["axis"] == {"unit": "nm", "min": 900.0, "max": 1700.0, "step": 2.0}
     [source] = ds["source_files"]
@@ -134,6 +137,58 @@ def test_commit_writes_the_dataset_and_lists_it(project: Project) -> None:
     assert data.sample_ids[:3] == ("1", "2", "3")
     assert data.source_id == dataset_id
     assert not (project.folder / "data" / f"tmp-{dataset_id}").exists()
+
+
+def test_column_types_are_kept_and_old_datasets_read_them_as_empty(
+    project: Project, tmp_path: Path
+) -> None:
+    path = tmp_path / "typed.csv"
+    path.write_text(
+        "sample,site,octane,1100,1102\nS1,North,85.3,0.1,0.2\nS2,South,86.1,0.3,0.4\n",
+        encoding="utf-8",
+    )
+    inspected = project.inspect(path).json()
+    types = {"site": "categorical", "octane": "ordinal"}
+    response = project.commit(
+        inspected["import_id"],
+        roles(inspected, metadata=["site"]),
+        name="Typed",
+        column_types=types,
+    )
+    assert response.status_code == 201, response.text
+    ds = response.json()
+    assert ds["column_types"] == types
+    dataset_id = ds["dataset_id"]
+    assert (
+        project.client.get(f"{project.url}/datasets/{dataset_id}", headers=project.auth).json()
+        == ds
+    )
+    loaded = load_dataset(project.folder, dataset_id)
+    assert dict(loaded.column_types) == types
+    state_file = project.folder / "data" / dataset_id / "state.json"
+    assert json.loads(state_file.read_text(encoding="utf-8"))["values"]["column_types"] == types
+
+    # a dataset written before column_types existed still loads and answers {}
+    doc = json.loads(state_file.read_text(encoding="utf-8"))
+    doc["values"].pop("column_types")
+    state_file.write_text(json.dumps(doc), encoding="utf-8")
+    old = project.client.get(f"{project.url}/datasets/{dataset_id}", headers=project.auth).json()
+    assert old["column_types"] == {}
+    assert dict(load_dataset(project.folder, dataset_id).column_types) == {}
+
+
+def test_bad_column_types_are_request_errors(project: Project) -> None:
+    inspected = project.inspect(CSV).json()
+    for types, location in [
+        ({"nope": "categorical"}, "body.column_types.nope"),
+        ({"octane": "numeric"}, "body.column_types.octane"),
+    ]:
+        response = project.commit(inspected["import_id"], roles(inspected), column_types=types)
+        assert response.status_code == 422, response.text
+        body = response.json()
+        assert body["code"] == "REQUEST_INVALID"
+        assert body["params"]["errors"][0]["location"] == location
+    assert project.commit(inspected["import_id"], roles(inspected)).status_code == 201
 
 
 def test_the_same_data_gives_the_same_result_key(project: Project) -> None:
@@ -292,6 +347,49 @@ def test_bad_roles_are_request_errors(
 ) -> None:
     body = check_error(project.import_csv(**changes), 422, "REQUEST_INVALID")
     assert [e["location"] for e in body["params"]["errors"]] == [location]
+
+
+def test_non_numeric_feature_headers_commit_with_an_index_axis(
+    project: Project, tmp_path: Path
+) -> None:
+    path = tmp_path / "features.csv"
+    path.write_text(
+        "sample,octane,Peak1,Peak2,Peak3\ns1,1.0,0.1,0.2,0.3\ns2,2.0,0.4,0.5,0.6\n",
+        encoding="utf-8",
+    )
+    inspected = project.inspect(path).json()
+    response = project.commit(
+        inspected["import_id"],
+        {
+            "sample_id": "sample",
+            "group_id": None,
+            "y": ["octane"],
+            "class_label": None,
+            "metadata": [],
+            "spectral_columns": {"from": "Peak1", "to": "Peak3"},
+            "axis_unit": "nm",
+            "signal_unit": "absorbance",
+        },
+    )
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["axis"] == {"unit": "index", "min": 1.0, "max": 3.0, "step": 1.0}
+    loaded = load_dataset(project.folder, body["dataset_id"])
+    assert loaded.axis.unit == "index"
+    np.testing.assert_array_equal(loaded.axis.values, [1.0, 2.0, 3.0])
+
+
+def test_out_of_order_numeric_feature_headers_are_still_refused(
+    project: Project, tmp_path: Path
+) -> None:
+    path = tmp_path / "unordered.csv"
+    path.write_text(
+        "sample,900,1300,1100,1400\ns1,1,2,3,4\ns2,5,6,7,8\n",
+        encoding="utf-8",
+    )
+    body = check_error(project.inspect(path), 422, "IMPORT_FILE_INVALID")
+    assert body["params"]["reason"] == "axis"
+    assert body["params"]["column"] == "1100"
 
 
 def test_repeated_sample_ids_are_refused(project: Project, tmp_path: Path) -> None:

@@ -78,6 +78,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.clearAllMocks();
   vi.unstubAllGlobals();
   useProject.setState({ project: null });
@@ -312,6 +313,91 @@ describe("the preview", () => {
   });
 });
 
+describe("saved presets", () => {
+  const KEY = "vibechem.reportPresets";
+  const name = (value: string) =>
+    fireEvent.change(screen.getByRole("textbox", { name: "Preset name" }), { target: { value } });
+  const press = (label: string) => fireEvent.click(screen.getByRole("button", { name: label }));
+  const valueOf = (label: string) =>
+    screen.getByRole<HTMLSelectElement>("combobox", { name: label }).value;
+
+  it("keeps the choices under a name, for the next time the dialog opens", async () => {
+    await open();
+    expect(screen.queryByRole("combobox", { name: "Saved preset" })).toBeNull();
+    choose("File type", "md");
+    choose("Contents", "summary");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Figures" }));
+    name(" For the lab ");
+    press("Save preset");
+    expect(valueOf("Saved preset")).toBe("For the lab");
+    cleanup();
+
+    await open();
+    expect(valueOf("File type")).toBe("html"); // a preset is applied only when it is chosen
+    choose("Saved preset", "For the lab");
+    expect([valueOf("File type"), valueOf("Contents")]).toEqual(["md", "summary"]);
+    await waitFor(() => {
+      expect(bodies(PREVIEW).at(-1)).toMatchObject({
+        format: "md",
+        options: { form: "summary", include_plots: false, include_warnings: true },
+      });
+    });
+    // The engine refuses fields that it does not know.
+    expect(lastPreview().options).not.toHaveProperty("name");
+  });
+
+  it("changes and deletes a preset", async () => {
+    await open();
+    name("A");
+    press("Save preset");
+    choose("File type", "txt");
+    press("Update preset");
+    expect(JSON.parse(localStorage.getItem(KEY) ?? "")).toMatchObject([
+      { name: "A", choices: { type: "txt" } },
+    ]);
+    press("Delete preset");
+    expect(localStorage.getItem(KEY)).toBe("[]");
+    expect(screen.queryByRole("combobox", { name: "Saved preset" })).toBeNull();
+  });
+
+  it("does not ask for a selected block when none is selected", async () => {
+    await open();
+    choose("Range", "single_block");
+    name("One block");
+    press("Save preset");
+    cleanup();
+    usePipeline.setState({ nodes: [node("nd_1", false)] });
+    await open();
+    choose("Saved preset", "One block");
+    expect(valueOf("Range")).toBe("pipeline");
+  });
+
+  it("offers no preset that is damaged", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    localStorage.setItem(KEY, JSON.stringify([null, { name: "x", choices: { form: "<b>" } }]));
+    await open();
+    expect(screen.queryByRole("combobox", { name: "Saved preset" })).toBeNull();
+    cleanup();
+    localStorage.setItem(KEY, "{");
+    await open();
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it("says so when this computer does not keep it", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    await open();
+    name("A");
+    press("Save preset");
+    expect(screen.getByRole("alert").textContent).toContain("could not be saved");
+    full.mockRestore();
+    warn.mockRestore();
+  });
+});
+
 describe("saving", () => {
   const save = async (type: string) => {
     await open();
@@ -365,6 +451,27 @@ describe("saving", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Save report as/ }));
     expect(await screen.findByRole("alert")).toBeDefined();
     expect(bridge.discardReport).toHaveBeenCalledOnce();
+  });
+
+  it("stops waiting for the engine when the dialog goes away with its project", async () => {
+    const signals: (AbortSignal | null | undefined)[] = [];
+    request.mockImplementation(((_c: unknown, method: string, route: string, options: unknown) => {
+      if (route === PREVIEW) return Promise.resolve({ html: "<p>hello</p>" });
+      if (method === "post") return Promise.resolve({ export_id: "e", status: "running" });
+      const { fetchFn } = options as { fetchFn: typeof fetch };
+      vi.stubGlobal("fetch", (_url: string, init?: RequestInit) => {
+        signals.push(init?.signal);
+        return new Promise(() => undefined);
+      });
+      return fetchFn("x");
+    }) as never);
+    await save("html");
+    await waitFor(() => {
+      expect(signals).toHaveLength(1);
+    });
+    expect(signals[0]?.aborted).toBe(false);
+    cleanup();
+    expect(signals[0]?.aborted).toBe(true);
   });
 
   it("does nothing when the user cancels", async () => {

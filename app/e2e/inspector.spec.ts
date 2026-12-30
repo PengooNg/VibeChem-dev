@@ -52,21 +52,23 @@ test("the Block panel edits parameters live, shows BLOCK_PARAM_INVALID on bad va
     await expect(panel.getByRole("heading", { name: "Savitzky–Golay" })).toBeVisible();
     await expect(panel).toBeFocused(); // Tab goes on to the first setting
     const windowField = panel.locator('[data-param-id="window"]');
+    const windowReadout = windowField.locator('button[title="Click to type a value"]');
+    await expect(windowReadout).toContainText("11");
+
+    // Non-numeric text stays in the inline field, marked invalid; an even number snaps to odd.
+    await windowReadout.click();
     const windowInput = windowField.locator('input[type="text"]');
     await expect(windowInput).toHaveValue("11");
-
-    // What was typed stays, marked: an even window (12) is not changed to 13, nor is text replaced.
-    await windowInput.fill("12");
-    await windowInput.press("Enter");
-    await expect(windowInput).toHaveValue("12");
-    await expect(windowInput).toHaveAttribute("aria-invalid", "true");
-    await expect(windowField.getByRole("alert")).toHaveText("Enter an odd number, for example 11.");
     await windowInput.fill("wide");
     await windowInput.press("Enter");
     await expect(windowInput).toHaveValue("wide");
     await expect(windowInput).toHaveAttribute("aria-invalid", "true");
+    await windowInput.fill("12");
+    await windowInput.press("Enter");
+    await expect(windowReadout).toContainText("13");
 
     // Window 3 with polynomial order 3 breaks `polyorder < window`: BLOCK_PARAM_INVALID.
+    await windowReadout.click();
     await windowInput.fill("3");
     await windowInput.press("Enter");
     const orderField = panel.locator('[data-param-id="polyorder"]');
@@ -75,11 +77,10 @@ test("the Block panel edits parameters live, shows BLOCK_PARAM_INVALID on bad va
       "“Polynomial degree” must be smaller than “Smoothing window”.",
     );
 
-    // Reset restores the defaults (11 and 2) and clears the error.
-    await windowField.getByRole("button", { name: /^Reset / }).click();
-    await expect(windowInput).toHaveValue("11");
+    // One panel-level Reset restores all defaults (11 and 2) and clears the error.
+    await panel.getByRole("button", { name: "Reset settings" }).click();
+    await expect(windowReadout).toContainText("11");
     await expect(orderField.getByRole("alert")).toHaveCount(0);
-    await orderField.getByRole("button", { name: /^Reset / }).click();
     await expect(orderField.getByRole("radio", { name: "2", exact: true })).toBeChecked();
 
     // Add Random split and verify `visible_if` toggles `test_fraction` <-> `n_test`.

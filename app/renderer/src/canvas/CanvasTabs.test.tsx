@@ -250,6 +250,14 @@ describe("width and overflow (U03)", () => {
     expect(screen.queryByRole("button", { name: /More pipelines/ })).toBeNull();
     expect(tab("Tab 2").title).toBe("Tab 2");
   });
+
+  it("uses a translucent hover for inactive tabs and their close buttons", () => {
+    show(3);
+    for (const control of [tab("Tab 2"), screen.getByRole("button", { name: "Close Tab 2" })]) {
+      expect(control.classList).toContain("hover:bg-hover");
+      expect(control.classList).not.toContain("hover:bg-surface-2");
+    }
+  });
 });
 
 describe("reorder", () => {
@@ -293,6 +301,44 @@ describe("reorder", () => {
     move(500);
     expect(shell("Tab 1")?.dataset["x"]).toBe("0%");
     expect(useTabs.getState().open).toEqual(["ppl_1", "ppl_2", "ppl_3"]);
+  });
+
+  it("stacks tabs so a dragged tab is never transparent over its neighbours", () => {
+    show(3);
+    const closeWrapper = (name: string) =>
+      screen.getByRole("button", { name: `Close ${name}` }).parentElement;
+    expect(notch()?.classList).toContain("z-[2]");
+    expect(shell("Tab 1")?.classList).toContain("z-[3]");
+    expect(shell("Tab 2")?.classList).toContain("z-[1]");
+    expect(closeWrapper("Tab 1")?.classList).toContain("z-[4]");
+    expect(closeWrapper("Tab 2")?.classList).toContain("z-[2]");
+
+    press("Tab 2");
+    move(276);
+    expect([...(shell("Tab 2")?.classList ?? [])]).toEqual(
+      expect.arrayContaining([
+        "z-[4]",
+        "bg-surface",
+        "rounded-md",
+        "border",
+        "border-border",
+        "shadow-float",
+      ]),
+    );
+    expect(closeWrapper("Tab 2")?.classList).toContain("z-[7]");
+    expect(notch()?.classList).toContain("z-[2]");
+    expect(shell("Tab 1")?.classList).toContain("z-[3]");
+    expect(shell("Tab 3")?.classList).toContain("z-[1]");
+    release(276);
+
+    press("Tab 1");
+    move(276);
+    expect(notch()?.classList).toContain("z-[5]");
+    expect(shell("Tab 1")?.classList).toContain("z-[6]");
+    expect(closeWrapper("Tab 1")?.classList).toContain("z-[7]");
+    expect(shell("Tab 2")?.classList).toContain("z-[1]");
+    expect(shell("Tab 3")?.classList).toContain("z-[1]");
+    release(276);
   });
 
   it("moves the focused tab with Alt+arrow and stops at the ends", () => {

@@ -7,7 +7,7 @@ import { TEST_BLOCKS, VALIDATION_BLOCK } from "@/state/pipeline";
 const OLD_SCALING = ["mean_centre", "autoscale", "pareto", "range_scale", "shift_scale"].map(
   (name) => `preprocess.${name}`,
 );
-/** The Validation block holds these as its tests (DC-15). ISO 12099 and Compare are not among them. */
+/** The Validation block holds these as its tests (DC-15). ISO 12099 is not among them. */
 const SINGLE_TESTS = [
   "cv",
   "kfold",
@@ -22,8 +22,14 @@ const SINGLE_TESTS = [
   "nested_cv",
   "permutation",
 ].map((name) => `validate.${name}`);
+/** Replaced by `Compare models` in the Results tab; older saved pipelines still run it. */
+const RETIRED = ["validate.compare"];
 
-export const HIDDEN_BLOCKS: ReadonlySet<string> = new Set([...OLD_SCALING, ...SINGLE_TESTS]);
+export const HIDDEN_BLOCKS: ReadonlySet<string> = new Set([
+  ...OLD_SCALING,
+  ...SINGLE_TESTS,
+  ...RETIRED,
+]);
 
 /**
  * The tests offered in the place of those blocks, in English until the text files name them. Each is
@@ -31,7 +37,7 @@ export const HIDDEN_BLOCKS: ReadonlySet<string> = new Set([...OLD_SCALING, ...SI
  * `TEST_BLOCKS`.
  */
 export const TEST_ENTRIES = [
-  ["kfold", "5-fold CV"],
+  ["kfold", "k-fold CV"],
   ["repeated_kfold", "Repeated k-fold"],
   ["group_kfold", "Group k-fold"],
   ["loo", "Leave-one-out"],

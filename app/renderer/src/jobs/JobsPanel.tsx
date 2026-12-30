@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/jobs/JobsPanel.tsx — the runs of this session, under the CPU and RAM button: what
 // ran, how it ended or how far it is, and Stop (TASKS.md T4.09; PRD F-83; UI_GUIDE.md §5). Also the
-// "CPU cores to use" setting, shown above them and in All settings.
-import { Cpu, Square } from "lucide-react";
+// "CPU cores to use" setting, shown above them, in the settings menu and in All settings.
+import { Square } from "lucide-react";
+import { useId } from "react";
 import { useTranslation } from "react-i18next";
 
 import { errorText } from "@/api/errorText";
@@ -18,8 +19,8 @@ function isActive(status: JobRun["status"]): boolean {
   return status === "queued" || status === "running" || status === "cancelling";
 }
 
-/** "CPU cores to use", with the CPU and RAM use and in All settings. */
-export function CoresControl() {
+/** The choice of "CPU cores to use"; whoever shows it gives it a `<label htmlFor={id}>`. */
+export function CoresSelect({ id }: { id: string }) {
   const { t } = useTranslation();
   const { logicalCores, physicalCores, coresToUse, isLoading, isSaving, error, setCores } =
     useCoresSetting();
@@ -29,34 +30,43 @@ export function CoresControl() {
   const options = Array.from({ length: maxCores }, (_, i) => i + 1);
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <label className="text-muted-foreground flex grow items-center justify-between gap-1.5 text-xs">
-        <span className="flex items-center gap-1.5">
-          <Cpu aria-hidden size={14} />
-          {t("jobs.cores_label")}
-        </span>
-        <select
-          aria-label={t("jobs.cores_label")}
-          value={value}
-          disabled={isLoading || isSaving || coresToUse === undefined}
-          onChange={(event) => {
-            const next = Number(event.target.value);
-            if (Number.isInteger(next) && next >= 1) setCores(next);
-          }}
-          className="bg-surface text-foreground focus-visible:outline-focus h-8 w-36 cursor-pointer rounded-md border px-2 text-xs tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {options.map((n) => (
-            <option key={n} value={n}>
-              {n === recommended ? t("jobs.cores_default_option", { count: n }) : String(n)}
-            </option>
-          ))}
-        </select>
-      </label>
+    <>
+      <select
+        id={id}
+        value={value}
+        disabled={isLoading || isSaving || coresToUse === undefined}
+        onChange={(event) => {
+          const next = Number(event.target.value);
+          if (Number.isInteger(next) && next >= 1) setCores(next);
+        }}
+        className="bg-surface text-foreground focus-visible:outline-focus h-8 w-[13rem] max-w-full cursor-pointer justify-self-end rounded-md border px-2 text-xs tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        {options.map((n) => (
+          <option key={n} value={n}>
+            {n === recommended ? t("jobs.cores_default_option", { count: n }) : String(n)}
+          </option>
+        ))}
+      </select>
       {error !== null && (
-        <span role="alert" className="text-state-error text-xs">
+        // A line of its own, in a grid and in a wrapping row.
+        <span role="alert" className="text-state-error col-span-full basis-full text-xs">
           {errorText(error, t)}
         </span>
       )}
+    </>
+  );
+}
+
+/** "CPU cores to use" on one line: the name keeps its width, the choice takes what is left. */
+export function CoresControl() {
+  const { t } = useTranslation();
+  const id = useId();
+  return (
+    <div className="grid grid-cols-[max-content_minmax(0,1fr)] items-center gap-2">
+      <label htmlFor={id} className="text-muted-foreground text-xs whitespace-nowrap">
+        {t("jobs.cores_label")}
+      </label>
+      <CoresSelect id={id} />
     </div>
   );
 }
@@ -117,11 +127,14 @@ function JobRow({ job, pipelineName, onCancel, cancellingId }: JobRowProps) {
               {pipelineName}
             </span>
             {cores !== null && (
-              <span className="text-muted-foreground shrink-0 tabular-nums">{cores}</span>
+              <span className="text-muted-foreground min-w-[7ch] shrink-0 tabular-nums">
+                {cores}
+              </span>
             )}
           </span>
           <span
-            className={`shrink-0 tabular-nums ${job.status === "failed" ? "text-state-error" : active ? "" : "text-muted-foreground"}`}
+            // "Done in 2 min 15 s" fits: a new time never moves the name beside it (C16).
+            className={`min-w-[18ch] shrink-0 text-right tabular-nums ${job.status === "failed" ? "text-state-error" : active ? "" : "text-muted-foreground"}`}
           >
             {state}
           </span>

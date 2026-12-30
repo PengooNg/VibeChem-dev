@@ -149,7 +149,7 @@ describe("reading", () => {
     expect(submit().disabled).toBe(true);
     expect(
       await screen.findByText(
-        "60 samples, 401 variables from 900 to 1700 nm. Reference value (Y): Octane. 0 missing",
+        "60 samples, 401 variables from 900 to 1700 nm. Target (Y): Octane. 0 missing",
       ),
     ).toBeTruthy();
     expect(screen.getByText("csv")).toBeTruthy();
@@ -414,7 +414,7 @@ describe("several files and sheets", () => {
 });
 
 describe("ranges", () => {
-  it("picks the first and last column with sliders, and sends overlapping ranges with their ports", async () => {
+  it("picks the first and last column with a dual-thumb slider, and sends overlapping ranges with their ports", async () => {
     engine = (c) =>
       isCommit(c)
         ? { dataset_id: "ds_1", outputs: [{ port_id: "nir_low" }, { port_id: "r_1300_1700" }] }
@@ -422,23 +422,38 @@ describe("ranges", () => {
     await open();
     const name = () => screen.queryAllByRole<HTMLInputElement>("textbox", { name: "Range name" });
     expect(name()).toHaveLength(0); // one range is one output: it needs no name
-    const last = screen.getByRole<HTMLInputElement>("slider", { name: "To" });
-    expect(last.value).toBe("402");
-    expect(last.getAttribute("aria-valuetext")).toBe("1700");
-    expect(screen.getAllByText("900 … 1700").length).toBeGreaterThanOrEqual(1);
-    expect(last.getAttribute("aria-valuetext")).toBe("1700");
-    // No thousands of options: the range is two range inputs, not selects.
+    const from = () => screen.getByRole("slider", { name: "From" });
+    const to = () => screen.getByRole("slider", { name: "To" });
+    expect(from().getAttribute("aria-valuemin")).toBe("2");
+    expect(from().getAttribute("aria-valuemax")).toBe("402");
+    expect(from().getAttribute("aria-valuenow")).toBe("2");
+    expect(to().getAttribute("aria-valuenow")).toBe("402");
+    expect(to().getAttribute("aria-valuetext")).toBe("1700");
+    // One track with two thumbs, and editable values with steppers for both ends.
+    expect(screen.getAllByRole("slider")).toHaveLength(2);
+    const fromInput = () => screen.getByRole<HTMLInputElement>("textbox", { name: "From" });
+    const toInput = () => screen.getByRole<HTMLInputElement>("textbox", { name: "To" });
+    expect(fromInput().value).toBe("900");
+    expect(toInput().value).toBe("1700");
+    // No thousands of options: the range is one dual-thumb slider, not selects.
     expect(screen.queryByRole("combobox", { name: "To" })).toBeNull();
     expect(screen.queryByRole("combobox", { name: "From" })).toBeNull();
-    fireEvent.change(last, { target: { value: "302" } });
-    expect(last.getAttribute("aria-valuetext")).toBe("1500");
+    fireEvent.change(toInput(), { target: { value: "1500" } });
+    fireEvent.keyDown(toInput(), { key: "Enter" });
+    expect(to().getAttribute("aria-valuetext")).toBe("1500");
     expect(screen.getByText(/^60 samples, 301 variables from 900 to 1500 nm\./)).toBeTruthy();
-    expect(screen.getAllByText("900 … 1500").length).toBeGreaterThanOrEqual(1);
+    expect(fromInput().value).toBe("900");
+    expect(toInput().value).toBe("1500");
     fireEvent.click(button("Add range"));
+    // An automatic name is the two ends beside it: the fields stay empty and say what they are for.
+    expect(name().map((n) => [n.value, n.placeholder])).toEqual([
+      ["", "Range name"],
+      ["", "Range name"],
+    ]);
     // As wide as its value: a fixed width cut "2000–1000".
     expect(name()[0]?.className).toContain("field-sizing-content");
     fireEvent.change(name()[0] as HTMLInputElement, { target: { value: "NIR low" } });
-    expect(name().map((n) => n.value)).toEqual(["NIR low", "1300–1700"]);
+    expect(name().map((n) => n.value)).toEqual(["NIR low", ""]);
     // Columns in both ranges count once.
     expect(screen.getByText(/^60 samples, 401 variables in 2 ranges\./)).toBeTruthy();
 
@@ -468,6 +483,122 @@ describe("ranges", () => {
     expect(screen.getByRole("alert").textContent).toContain("same name");
     expect(submit().disabled).toBe(true);
   });
+
+  it("moves the thumbs with keys, Shift steps 10, and never crosses", async () => {
+    await open();
+    const from = () => screen.getByRole("slider", { name: "From" });
+    const to = () => screen.getByRole("slider", { name: "To" });
+    fireEvent.keyDown(from(), { key: "ArrowRight" });
+    expect(from().getAttribute("aria-valuenow")).toBe("3");
+    fireEvent.keyDown(from(), { key: "ArrowRight", shiftKey: true });
+    expect(from().getAttribute("aria-valuenow")).toBe("13");
+    fireEvent.keyDown(to(), { key: "ArrowLeft", shiftKey: true });
+    expect(to().getAttribute("aria-valuenow")).toBe("392");
+    fireEvent.keyDown(to(), { key: "Home" });
+    expect(to().getAttribute("aria-valuenow")).toBe("13");
+    expect(to().getAttribute("aria-valuetext")).toBe("922");
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: "To" }).value).toBe("922");
+    fireEvent.keyDown(from(), { key: "End" });
+    expect(from().getAttribute("aria-valuenow")).toBe("13");
+    fireEvent.keyDown(from(), { key: "Home" });
+    expect(from().getAttribute("aria-valuenow")).toBe("2");
+    fireEvent.keyDown(to(), { key: "End" });
+    expect(to().getAttribute("aria-valuenow")).toBe("402");
+  });
+
+  it("nudges both ends with -/+ buttons and disables them at bounds or crossing", async () => {
+    await open();
+    const btn = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
+    expect(btn("Decrease From").disabled).toBe(true);
+    expect(btn("Increase To").disabled).toBe(true);
+    fireEvent.click(btn("Increase From"));
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: "From" }).value).toBe("902");
+    expect(screen.getByRole("slider", { name: "From" }).getAttribute("aria-valuenow")).toBe("3");
+    fireEvent.click(btn("Decrease From"));
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: "From" }).value).toBe("900");
+    fireEvent.click(btn("Decrease To"));
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: "To" }).value).toBe("1698");
+    expect(screen.getByRole("slider", { name: "To" }).getAttribute("aria-valuenow")).toBe("401");
+    const fromInput = screen.getByRole<HTMLInputElement>("textbox", { name: "From" });
+    fireEvent.change(fromInput, { target: { value: "1698" } });
+    fireEvent.keyDown(fromInput, { key: "Enter" });
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: "From" }).value).toBe("1698");
+    expect(btn("Increase From").disabled).toBe(true);
+    expect(btn("Decrease To").disabled).toBe(true);
+  });
+
+  it("keeps the focus on a stepper while it is pressed again and again", async () => {
+    await open();
+    const more = screen.getByRole("button", { name: "Increase From" });
+    more.focus();
+    fireEvent.click(more);
+    fireEvent.click(more);
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: "From" }).value).toBe("904");
+    expect(document.activeElement).toBe(more);
+  });
+
+  it("drops a typed value on Esc and leaves the window open", async () => {
+    await open();
+    const input = screen.getByRole<HTMLInputElement>("textbox", { name: "From" });
+    fireEvent.change(input, { target: { value: "1200" } });
+    fireEvent.keyDown(input, { key: "Escape" });
+    fireEvent.blur(input);
+    expect(input.value).toBe("900");
+    expect(screen.getByRole("dialog", { name: "Import data" })).toBeTruthy();
+  });
+
+  it("snaps a typed value to the closest column on Enter or blur, clamped inside the range", async () => {
+    await open();
+    const fromInput = () => screen.getByRole<HTMLInputElement>("textbox", { name: "From" });
+    const toInput = () => screen.getByRole<HTMLInputElement>("textbox", { name: "To" });
+    fireEvent.change(toInput(), { target: { value: "1504" } });
+    fireEvent.blur(toInput());
+    expect(toInput().value).toBe("1504");
+    expect(screen.getByRole("slider", { name: "To" }).getAttribute("aria-valuenow")).toBe("304");
+    fireEvent.change(toInput(), { target: { value: "1301.5" } });
+    fireEvent.keyDown(toInput(), { key: "Enter" });
+    expect(toInput().value).toBe("1302");
+    expect(screen.getByRole("slider", { name: "To" }).getAttribute("aria-valuenow")).toBe("203");
+    fireEvent.change(toInput(), { target: { value: "9999" } });
+    fireEvent.blur(toInput());
+    expect(toInput().value).toBe("1700");
+    fireEvent.change(fromInput(), { target: { value: "1700" } });
+    fireEvent.keyDown(fromInput(), { key: "Enter" });
+    expect(fromInput().value).toBe("1700");
+    expect(screen.getByRole("slider", { name: "From" }).getAttribute("aria-valuenow")).toBe("402");
+    fireEvent.change(fromInput(), { target: { value: "not a header" } });
+    fireEvent.blur(fromInput());
+    expect(fromInput().value).toBe("1700");
+  });
+
+  it("snaps a decimal comma in a comma-decimal file", async () => {
+    engine = (c) => (isCommit(c) ? { dataset_id: "ds_1" } : preview({ decimal: "," }));
+    await open();
+    const toInput = screen.getByRole<HTMLInputElement>("textbox", { name: "To" });
+    fireEvent.change(toInput, { target: { value: "1.301,5" } });
+    fireEvent.keyDown(toInput, { key: "Enter" });
+    expect(toInput.value).toBe("1302");
+    expect(screen.getByRole("slider", { name: "To" }).getAttribute("aria-valuenow")).toBe("203");
+  });
+
+  it("moves the nearest thumb on a track click and drags a thumb", async () => {
+    await open();
+    const fromThumb = () => screen.getByRole("slider", { name: "From" });
+    const toThumb = () => screen.getByRole("slider", { name: "To" });
+    const track = fromThumb().parentElement as HTMLElement;
+    const box = vi
+      .spyOn(track, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect(0, 0, 400, 32));
+    fireEvent.pointerDown(track, { clientX: 40, button: 0 });
+    expect(fromThumb().getAttribute("aria-valuenow")).toBe("42");
+    expect(fromThumb().getAttribute("aria-valuetext")).toBe("980");
+    fireEvent.pointerDown(toThumb(), { clientX: 400, button: 0 });
+    fireEvent.pointerMove(toThumb(), { clientX: 200 });
+    fireEvent.pointerUp(toThumb());
+    expect(toThumb().getAttribute("aria-valuenow")).toBe("202");
+    expect(toThumb().getAttribute("aria-valuetext")).toBe("1300");
+    box.mockRestore();
+  });
 });
 
 describe("saved column setup", () => {
@@ -475,7 +606,9 @@ describe("saved column setup", () => {
     await open();
     expect(screen.queryByRole("button", { name: "Use the suggested setup" })).toBeNull();
     fireEvent.change(box("Octane"), { target: { value: "info" } });
-    fireEvent.change(screen.getByRole("slider", { name: "To" }), { target: { value: "302" } });
+    const toInput = screen.getByRole<HTMLInputElement>("textbox", { name: "To" });
+    fireEvent.change(toInput, { target: { value: "1500" } });
+    fireEvent.blur(toInput);
     fireEvent.click(submit());
     await waitFor(() => {
       expect(useImport.getState().pending).toBeNull();
@@ -490,6 +623,28 @@ describe("saved column setup", () => {
     expect((box("Octane") as HTMLSelectElement).value).toBe("y");
     expect(screen.getByText(/from 900 to 1700 nm/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Use the suggested setup" })).toBeNull();
+  });
+
+  it("remembers a data type, and reads the class role of an older version as a factor", async () => {
+    await open();
+    fireEvent.change(box("Data type of Octane"), { target: { value: "categorical" } });
+    expect((box("Octane") as HTMLSelectElement).value).toBe("factor");
+    fireEvent.click(submit());
+    await waitFor(() => {
+      expect(useImport.getState().pending).toBeNull();
+    });
+    // A factor of numbers is the class: the engine writes its labels.
+    expect(calls.find(isCommit)?.body.roles).toMatchObject({ class_label: "Octane", y: [] });
+    expect(calls.find(isCommit)?.body.column_types).toEqual({ Octane: "categorical" });
+    const key = "vibechem-import-presets";
+    const saved = localStorage.getItem(key) ?? "";
+    expect(saved).toContain('"types":{"Octane":"categorical"}');
+    localStorage.setItem(key, saved.replace('"Octane":"factor"', '"Octane":"class_label"'));
+    await act(async () => {
+      await openImportModal({ projectId: "prj_1", paths: ["next.csv"] });
+    });
+    expect((box("Data type of Octane") as HTMLSelectElement).value).toBe("categorical");
+    expect((box("Octane") as HTMLSelectElement).value).toBe("factor");
   });
 
   it("is not used when a reference value column now holds text", async () => {
@@ -547,9 +702,9 @@ describe("problems with a button that solves them", () => {
     await open();
     expect(screen.getByText("Column Octane is empty.")).toBeTruthy();
     expect(screen.getByText(/out of order at Octane\./)).toBeTruthy();
-    fireEvent.click(screen.getAllByRole("button", { name: "Leave out Octane" })[0] as HTMLElement);
+    fireEvent.click(screen.getAllByRole("button", { name: "Skip Octane" })[0] as HTMLElement);
     expect((box("Octane") as HTMLSelectElement).value).toBe("skip");
-    expect(screen.queryByRole("button", { name: "Leave out Octane" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Skip Octane" })).toBeNull();
   });
 });
 

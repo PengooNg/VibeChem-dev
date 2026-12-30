@@ -3,8 +3,13 @@
 // or focus; a plain bar under reduced motion (plan_phase7.md §3.4).
 import "@/i18n";
 
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { useAppPrefs } from "@/settings/appSettings";
 
 import { HintPopup } from "./HintPopup";
 import { bindHints, showHint, useHints } from "./hintsState";
@@ -29,6 +34,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  useAppPrefs.setState({ motion: "system" });
   document.body.replaceChildren();
 });
 
@@ -229,10 +235,29 @@ describe("HintPopup", () => {
     expect(document.querySelector(".hint-bar")).toBeNull();
   });
 
-  it("draws a plain bar instead under reduced motion", () => {
+  it("draws a plain static bar instead under reduced motion", () => {
     motion.reduced = true;
     open();
     expect(document.querySelector("svg rect.hint-outline")).toBeNull();
+    const bar = document.querySelector<HTMLElement>(".hint-bar");
+    expect(bar).not.toBeNull();
+    expect(bar?.style.animation).toBe("");
+  });
+
+  it("uses the plain bar when the app's Motion setting is reduced", () => {
+    useAppPrefs.setState({ motion: "reduced" });
+    expect(document.documentElement.dataset.motion).toBe("reduced");
+    open();
+    expect(document.querySelector("svg rect.hint-outline")).toBeNull();
     expect(document.querySelector(".hint-bar")).not.toBeNull();
+  });
+
+  it("guards the bar animation in CSS for both OS and app reduced motion", () => {
+    const css = readFileSync(resolve(import.meta.dirname, "hints.css"), "utf8");
+    const media = css.indexOf("@media (prefers-reduced-motion: no-preference)");
+    expect(media).toBeGreaterThan(0);
+    expect(css.indexOf("animation: hint-bar-countdown")).toBeGreaterThan(media);
+    expect(css).toMatch(/:root:not\(\[data-motion="reduced"\]\) \.hint-bar/);
+    expect(css).toMatch(/:root:not\(\[data-motion="reduced"\]\) \.hint-outline/);
   });
 });

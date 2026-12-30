@@ -14,9 +14,12 @@ import { listLearnBlockIds } from "./registry";
 import { LINK } from "./shared";
 import { useLearn } from "./state";
 
+/** Every bundled interface language, Chinese (`zh`) included, is searched in the Docs index. */
+const SEARCH_LANGUAGES = LANGUAGES;
+
 /** The texts of `keys` in every language, so a search finds any of them. */
 function inAllLanguages(ns: "common" | "learn", keys: readonly string[]): string {
-  return LANGUAGES.flatMap((lng) =>
+  return SEARCH_LANGUAGES.flatMap((lng) =>
     keys.map((key) => i18next.t(key, { ns, lng, defaultValue: "" })),
   ).join("\n");
 }
@@ -109,7 +112,7 @@ export function DocsIndex({ onOpen }: { onOpen: (page: string) => void }) {
                     onClick={() => {
                       onOpen(blockId);
                     }}
-                    className="hover:bg-surface-2 focus-visible:outline-focus flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-[13px] active:scale-[0.98] focus-visible:outline-2 focus-visible:-outline-offset-2"
+                    className="hover:bg-hover focus-visible:outline-focus flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-[13px] active:scale-[0.98] focus-visible:outline-2 focus-visible:-outline-offset-2"
                   >
                     <span
                       className="shrink-0"

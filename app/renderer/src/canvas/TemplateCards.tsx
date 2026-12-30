@@ -77,7 +77,7 @@ export function TemplateCards() {
                 onClick={() => {
                   void newFromTemplate(entry.template_id, title);
                 }}
-                className="hover:bg-surface-2 focus-visible:outline-focus flex h-full w-full cursor-pointer flex-col items-start gap-1 rounded-md border p-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2"
+                className="hover:bg-hover focus-visible:outline-focus flex h-full w-full cursor-pointer flex-col items-start gap-1 rounded-md border p-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2"
               >
                 <span className="text-sm font-semibold">{title}</span>
                 {description !== null && (

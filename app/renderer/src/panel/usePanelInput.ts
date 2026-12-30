@@ -32,7 +32,7 @@ export function usePanelInput(nodeId: string): {
   connected: boolean;
   inputKey: string;
   datasets: readonly Dataset[];
-  /** The names of their factor and other metadata columns. */
+  /** The names of their class, factor and other metadata columns. */
   metadataColumns: readonly string[];
 } {
   const version = useDatasetsVersion((s) => s.version);
@@ -56,7 +56,9 @@ export function usePanelInput(nodeId: string): {
     inputKey: JSON.stringify([graph, done, version]),
     datasets,
     metadataColumns: [
-      ...new Set(datasets.flatMap((d) => [...d.factor_columns, ...d.metadata_columns])),
+      ...new Set(
+        datasets.flatMap((d) => [...d.class_columns, ...d.factor_columns, ...d.metadata_columns]),
+      ),
     ],
   };
 }

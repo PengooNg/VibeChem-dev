@@ -1,7 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/data/importPresets.ts — the column setup of past imports, kept on this machine
 // (localStorage): a file with the same columns starts with the same roles and ranges.
-import { COLUMN_ROLES, type ColumnRole, columnType, type Draft, rangeName } from "./importData";
+import {
+  allowsType,
+  type Column,
+  COLUMN_ROLES,
+  type ColumnRole,
+  columnType,
+  DATA_TYPES,
+  type DataType,
+  type Draft,
+  rangeName,
+} from "./importData";
 
 const KEY = "vibechem-import-presets";
 /** Setups kept; the oldest goes first. */
@@ -9,7 +19,10 @@ const LIMIT = 20;
 
 /** What the user chose, by column name. Columns with the role `features` are not listed. */
 export interface ColumnPreset {
-  roles: Record<string, ColumnRole>;
+  /** `class_label` is from a version that told the class from the factors. */
+  roles: Record<string, ColumnRole | "class_label">;
+  /** Data types that are not the detected ones; absent when there are none. */
+  types?: Record<string, DataType>;
   /** `name` is `null` for a range that kept its automatic name. */
   ranges: { name: string | null; from: string; to: string }[];
 }
@@ -53,10 +66,14 @@ function local(): Record<string, ColumnPreset> {
 }
 
 export function presetOf({ columns, ranges }: Draft): ColumnPreset {
+  const types = columns.flatMap(({ name, dataType }) =>
+    dataType === undefined ? [] : [[name, dataType] as const],
+  );
   return {
     roles: Object.fromEntries(
       columns.filter((c) => c.role !== "features").map((c) => [c.name, c.role]),
     ),
+    ...(types.length > 0 ? { types: Object.fromEntries(types) } : {}),
     ranges: ranges.map((r) => ({
       name: r.named ? r.name : null,
       from: columns[r.from]?.name ?? "",
@@ -88,9 +105,17 @@ export function withPreset(draft: Draft): Draft | null {
   const names = draft.columns.map((c) => c.name);
   const preset = stored()[columnSignature(names)];
   if (!Array.isArray(preset?.ranges) || typeof preset.roles !== "object") return null;
-  const columns = names.map((name) => {
-    const role = preset.roles[name] ?? "features";
-    return { name, role: COLUMN_ROLES.includes(role) ? role : "skip" };
+  const columns = names.map((name, i): Column => {
+    const saved = preset.roles[name] ?? "features";
+    const role = saved === "class_label" ? "factor" : saved;
+    const type = preset.types?.[name];
+    const own =
+      type !== undefined && DATA_TYPES.includes(type) && allowsType(draft.preview, i, type);
+    return {
+      name,
+      role: COLUMN_ROLES.includes(role) ? role : "skip",
+      ...(own ? { dataType: type } : {}),
+    };
   });
   const ranges = preset.ranges.map(({ name, from, to }, i) => ({
     id: i + 1,

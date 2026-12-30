@@ -67,6 +67,7 @@ PROBLEM_JSON = "application/problem+json"
 type Params = dict[str, JsonValue]
 NodeState = Literal["idle", "queued", "running", "done", "stale", "error"]
 RunStatus = Literal["queued", "running", "succeeded", "failed", "cancelled"]
+ColumnType = Literal["numerical", "ordinal", "categorical", "text", "datetime"]
 
 
 def documented(model: type[BaseModel], status: int = 200) -> dict[str, Any]:
@@ -259,6 +260,7 @@ class DatasetInfo(_Out):
     metadata_columns: list[str]
     factor_columns: list[str]
     info_columns: list[str]
+    column_types: dict[str, ColumnType] = Field(default_factory=dict[str, ColumnType])
     outputs: list[DatasetOutput]
     has_groups: bool
     n_groups: int

@@ -58,7 +58,7 @@ describe("fold map", () => {
       screen.getByRole("img", { name: /2 folds down, 10 samples across, 2 of them/ }),
     ).toBeDefined();
     const legend = container.querySelector("figcaption")?.textContent;
-    expect(legend).toBe("Each row is one fold, each column one sample.TrainingValidationTest");
+    expect(legend).toBe("Rows: folds · Columns: samplesTrainingValidationTest");
   });
 
   it("shows one row for a test set without folds", () => {
@@ -83,7 +83,7 @@ describe("fold map", () => {
 
 it("says what to do only when a large calculation waits", () => {
   show({ waits: true });
-  expect(screen.getByText(/Press Run to start it/)).toBeDefined();
+  expect(screen.getByText(/click Run to start/)).toBeDefined();
   cleanup();
   const container = show({ map: null });
   expect(container.textContent).toBe("");
@@ -94,10 +94,8 @@ describe("before a run", () => {
 
   it("says how many folds and what share of the samples will run, over a sketch", () => {
     const container = show({ map: null, plan: { folds: 4, testShare: 0.25 } });
-    expect(plan().textContent).toMatch(
-      /^4 folds will run\. 25 % of the samples are held out as the test set\./,
-    );
-    expect(screen.getByRole("img", { name: /^Sketch/ })).toBeDefined();
+    expect(plan().textContent).toMatch(/^4 folds will run\. 25% held out as test\./);
+    expect(screen.getByRole("img", { name: /^Preview/ })).toBeDefined();
     expect(cells(container, "test")).toHaveLength(8); // two bands in each of four rows
     expect(cells(container, "test")[0]).toEqual([30, 0, 10]);
     expect(cells(container, "validation")).toHaveLength(4);
@@ -105,12 +103,10 @@ describe("before a run", () => {
 
   it("does not make up what the data decide", () => {
     show({ map: null, plan: { folds: null, testShare: null } });
-    expect(plan().textContent).toMatch(
-      /^The number of folds depends on the data\. A column says which samples are the test set\./,
-    );
+    expect(plan().textContent).toMatch(/^Folds depend on data\. Test set from column\./);
     cleanup();
     show({ map: null, plan: { folds: 0, testShare: 0.4 } });
-    expect(plan().textContent).toMatch(/^40 % of the samples/);
+    expect(plan().textContent).toMatch(/^40% held out as test\./);
   });
 
   it("gives way to the folds of the run", () => {
@@ -170,19 +166,15 @@ describe("results", () => {
   it("offers inner folds when the same folds choose and judge", () => {
     const onAddInner = vi.fn();
     show({ onAddInner });
-    expect(
-      screen.getByText(
-        "The same folds choose the best combination and judge it, so the error looks slightly too good. Add folds inside.",
-      ),
-    ).toBeDefined();
-    fireEvent.click(screen.getByRole("button", { name: "Add 5 folds inside" }));
+    expect(screen.getByText("Same folds tune and score. Add inner folds.")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Add inner" }));
     expect(onAddInner).toHaveBeenCalledTimes(1);
     cleanup();
     show({ onAddInner, testSetChooses: true });
-    expect(screen.getByText("Test set cannot choose — add folds inside.")).toBeDefined();
-    expect(screen.queryByText(/The same folds choose/)).toBeNull();
+    expect(screen.getByText("Test set cannot tune — add inner folds.")).toBeDefined();
+    expect(screen.queryByText(/Same folds tune/)).toBeNull();
     cleanup();
     show();
-    expect(screen.queryByText(/The same folds choose/)).toBeNull();
+    expect(screen.queryByText(/Same folds tune/)).toBeNull();
   });
 });

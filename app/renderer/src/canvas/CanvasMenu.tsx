@@ -13,7 +13,8 @@ import { Check } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { ExecGroup } from "@/state/pipeline";
+import { type CommandContext, type CommandId, dispatchCommand } from "@/state/commands";
+import { type ExecGroup, usePipeline } from "@/state/pipeline";
 
 import { EXEC_KINDS } from "./selectionActions";
 
@@ -84,7 +85,7 @@ interface CanvasMenuProps {
 }
 
 const ITEM =
-  "flex min-h-8 cursor-pointer items-center rounded-sm px-2 text-[13px] break-words outline-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-45 data-[highlighted]:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
+  "flex min-h-8 cursor-pointer items-center rounded-sm px-2 text-[13px] break-words data-[disabled]:cursor-not-allowed data-[disabled]:opacity-45 data-[highlighted]:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 
 export function CanvasMenu({
   children,
@@ -124,6 +125,18 @@ export function CanvasMenu({
     canvas: t("menu.canvas"),
   }[target?.kind ?? "canvas"];
   const separator = <ContextMenu.Separator className="bg-border my-1 h-px" />;
+  /** Run a canvas command; when it cannot run now, the target's own action does it. */
+  const runCommand = (id: CommandId, fallback: () => void, context?: CommandContext): void => {
+    if (!dispatchCommand(id, context)) fallback();
+  };
+  /**
+   * Commands act on the canvas selection. Use the canonical command when the right-clicked block is
+   * part of it; otherwise the callback does the same for that block alone.
+   */
+  const runForBlock = (id: string, command: CommandId, fallback: () => void): void => {
+    const selected = usePipeline.getState().nodes.find((node) => node.id === id)?.selected === true;
+    if (!selected || !dispatchCommand(command)) fallback();
+  };
   return (
     <ContextMenu.Root modal={false}>
       <ContextMenu.Trigger asChild>
@@ -180,6 +193,9 @@ export function CanvasMenu({
                 aria-label={t("app_menu.auto_run")}
                 value={AUTO_RUN.find(({ value }) => value === autoRun)?.key ?? ""}
               >
+                <ContextMenu.Label className="text-muted-foreground px-2 pt-1 pb-0.5 text-xs">
+                  {t("app_menu.auto_run")}
+                </ContextMenu.Label>
                 {AUTO_RUN.map(({ key, value, label, defaultLabel }) => (
                   <ContextMenu.RadioItem
                     key={key}
@@ -203,7 +219,9 @@ export function CanvasMenu({
                 className={ITEM}
                 onSelect={() => {
                   focusMoves.current = true;
-                  onRename(target.id);
+                  runForBlock(target.id, "block.rename", () => {
+                    onRename(target.id);
+                  });
                 }}
               >
                 {t("app_menu.rename_block")}
@@ -211,7 +229,9 @@ export function CanvasMenu({
               <ContextMenu.Item
                 className={ITEM}
                 onSelect={() => {
-                  onSettings(target.id);
+                  runForBlock(target.id, "block.open_settings", () => {
+                    onSettings(target.id);
+                  });
                 }}
               >
                 {t("app_menu.block_settings")}
@@ -221,7 +241,9 @@ export function CanvasMenu({
                   className={ITEM}
                   onSelect={() => {
                     focusMoves.current = true;
-                    onChangeSource(target.id);
+                    runForBlock(target.id, "block.change_source", () => {
+                      onChangeSource(target.id);
+                    });
                   }}
                 >
                   {t("app_menu.change_source")}
@@ -230,7 +252,9 @@ export function CanvasMenu({
               <ContextMenu.Item
                 className={ITEM}
                 onSelect={() => {
-                  onDuplicate(target.id);
+                  runForBlock(target.id, "edit.duplicate", () => {
+                    onDuplicate(target.id);
+                  });
                 }}
               >
                 {t("menu.duplicate")}
@@ -239,7 +263,9 @@ export function CanvasMenu({
                 <ContextMenu.Item
                   className={ITEM}
                   onSelect={() => {
-                    onLearn(target.id);
+                    runForBlock(target.id, "block.docs", () => {
+                      onLearn(target.id);
+                    });
                   }}
                 >
                   {t("app_menu.block_docs")}
@@ -249,7 +275,9 @@ export function CanvasMenu({
               <ContextMenu.Item
                 className={ITEM}
                 onSelect={() => {
-                  onDelete(target.id);
+                  runForBlock(target.id, "edit.delete", () => {
+                    onDelete(target.id);
+                  });
                 }}
               >
                 {t("menu.delete")}
@@ -341,7 +369,13 @@ export function CanvasMenu({
               >
                 {t("menu.add_block")}
               </ContextMenu.Item>
-              <ContextMenu.Item className={ITEM} disabled={isEmpty} onSelect={onFit}>
+              <ContextMenu.Item
+                className={ITEM}
+                disabled={isEmpty}
+                onSelect={() => {
+                  runCommand("view.fit", onFit);
+                }}
+              >
                 {t("menu.fit")}
               </ContextMenu.Item>
               <ContextMenu.Item className={ITEM} disabled={isEmpty} onSelect={onAutoLayout}>

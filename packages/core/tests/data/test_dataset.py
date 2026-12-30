@@ -62,6 +62,7 @@ def test_fields_shapes_and_defaults() -> None:
     assert ds.classes == ("b", "a", "b", "a")
     assert ds.metadata is not None
     assert list(ds.metadata) == ["origin", "temp"]
+    assert ds.column_types == {}
     assert ds.history == ("Cut(1100-1104)",)
 
     m = minimal_dataset()
@@ -72,6 +73,7 @@ def test_fields_shapes_and_defaults() -> None:
     assert m.classes is None
     assert m.class_column is None
     assert m.metadata is None
+    assert m.column_types == {}
     assert m.spatial is None
     assert m.history == ()
 
@@ -112,6 +114,17 @@ def test_metadata_mapping_is_read_only() -> None:
         ds.metadata["new"] = np.zeros(4)  # type: ignore[index]
 
 
+def test_column_types_are_copied_read_only_and_kept_by_operations() -> None:
+    types = {"origin": "categorical", "temp": "numerical"}
+    ds = make_dataset(column_types=types)
+    types["origin"] = "text"
+    assert dict(ds.column_types) == {"origin": "categorical", "temp": "numerical"}
+    with pytest.raises(TypeError):
+        ds.column_types["other"] = "text"  # type: ignore[index]
+    assert dict(ds.subset([1, 0]).column_types) == dict(ds.column_types)
+    assert dict(ds.with_X(ds.X).column_types) == dict(ds.column_types)
+
+
 def test_numpy_strings_are_stored_as_str() -> None:
     ds = make_dataset(n=2, sample_ids=np.array(["a", "b"]).tolist())
     assert all(type(s) is str for s in ds.sample_ids)
@@ -147,6 +160,10 @@ N = 4  # rows of make_dataset() in the cases below
         ({"classes": None}, "class_column"),
         ({"metadata": {"t": np.zeros(3)}}, "metadata column 't' has 3"),
         ({"metadata": {"t": np.zeros((N, 2))}}, "metadata column 't' must be 1-D"),
+        ({"column_types": {"origin": "numeric"}}, "column_types"),
+        ({"column_types": {"": "text"}}, "column_types"),
+        ({"column_types": [("origin", "text")]}, "column_types must be a mapping"),
+        ({"column_types": {1: "text"}}, "column_types column names must be strings"),
         ({"spatial": Spatial(height=2, width=2, pixel=[0, 1, 2], cube_id="c")}, "spatial"),
         ({"history": ["ok", 3]}, "history must be strings"),
     ],

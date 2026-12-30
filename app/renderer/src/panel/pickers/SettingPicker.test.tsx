@@ -397,6 +397,48 @@ describe("RegionsOnSpectrum", () => {
     expect(onPreview).toHaveBeenLastCalledWith([[1100, 1400]]);
   });
 
+  it("moves a whole range by its middle and keeps its width, inside the axis", () => {
+    render(<Host />);
+    layStrip();
+    const middle = edge("Move range 1");
+    fireEvent.pointerDown(middle, { pointerId: 1, button: 0, clientX: 160 });
+    expect(onPreview).not.toHaveBeenCalled(); // nor does it begin a new range
+    fireEvent.pointerMove(middle, { pointerId: 1, clientX: 180 });
+    expect(onPreview).toHaveBeenLastCalledWith([[1300, 1500]]);
+    fireEvent.pointerMove(middle, { pointerId: 1, clientX: 900 });
+    expect(onPreview).toHaveBeenLastCalledWith([[1800, 2000]]);
+    fireEvent.pointerUp(middle, { pointerId: 1 });
+    fireEvent.lostPointerCapture(middle, { pointerId: 1 });
+    expect(onCommit.mock.calls).toEqual([[[[1800, 2000]]]]);
+    fireEvent.keyDown(middle, { key: "ArrowLeft" });
+    fireEvent.keyUp(middle, { key: "ArrowLeft" });
+    expect(onCommit).toHaveBeenLastCalledWith([[1795, 1995]]);
+  });
+
+  it("moves a range of wavenumbers with the picture", () => {
+    render(<Host spectrum={{ ...spectrum, unit: "cm-1" }} />);
+    fireEvent.keyDown(edge("Move range 1"), { key: "ArrowRight" });
+    expect(onPreview).toHaveBeenLastCalledWith([[1195, 1395]]);
+  });
+
+  it("does not offer to move a range that is open on one side", () => {
+    render(<Host start={[[-1e9, 1400]]} />);
+    expect(screen.queryByRole("slider", { name: "Move range 1" })).toBeNull();
+    expect(edge("Range 1: high end")).toBeTruthy();
+  });
+
+  it("lets go of an edge when the pointer is lost", () => {
+    render(<Host />);
+    layStrip();
+    const high = edge("Range 1: high end");
+    fireEvent.pointerDown(high, { pointerId: 1, clientX: 180 });
+    fireEvent.pointerMove(high, { pointerId: 1, clientX: 200 });
+    fireEvent.lostPointerCapture(high, { pointerId: 1 });
+    fireEvent.pointerMove(high, { pointerId: 1, clientX: 260 });
+    expect(onCommit.mock.calls).toEqual([[[[1200, 1500]]]]);
+    expect(onPreview).toHaveBeenCalledOnce();
+  });
+
   it("moves an edge with the arrow keys", () => {
     render(<Host />);
     fireEvent.keyDown(edge("Range 1: low end"), { key: "ArrowRight" });

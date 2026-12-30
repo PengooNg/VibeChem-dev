@@ -165,7 +165,7 @@ export function PredictPanel({ projectId }: { projectId: string }) {
           aria-label={t("predict.close")}
           title={t("predict.close")}
           onClick={closePredict}
-          className="text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:outline-focus inline-flex size-8 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="text-muted-foreground hover:text-foreground hover:bg-hover focus-visible:outline-focus inline-flex size-8 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
         >
           <X aria-hidden size={16} />
         </button>
@@ -317,7 +317,7 @@ export function PredictPanel({ projectId }: { projectId: string }) {
                     onClick={() => {
                       setFlaggedOnly((only) => !only);
                     }}
-                    className={flaggedOnly ? "border-primary bg-surface-2" : ""}
+                    className={flaggedOnly ? "border-primary hover:border-primary bg-selected" : ""}
                   >
                     {t("predict.flagged_only")}
                   </Button>

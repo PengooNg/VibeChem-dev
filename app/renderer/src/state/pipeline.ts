@@ -447,7 +447,10 @@ export const pillCount = (data: PipelineNode["data"]): number =>
     ? flatTests(testsOf(data)).length
     : Object.keys(data.tryParams ?? {}).length;
 
-/** How the pills are shown now: never saved and never on the undo stack. */
+/**
+ * How the pills are shown now: never on the undo stack. What the user folded or opened is also kept
+ * on this computer, by pipeline and block id: the file has no field for it (DATA_MODEL.md §6.3).
+ */
 export const usePills = create<{
   /** What the user chose, by block or folded group. */
   views: Readonly<Partial<Record<string, PillView>>>;
@@ -459,6 +462,47 @@ export const usePills = create<{
 
 export function setPillView(id: string, view: PillView): void {
   usePills.setState((s) => ({ views: { ...s.views, [id]: view } }));
+  const pipelineId = usePipeline.getState().meta?.pipeline_id;
+  if (pipelineId !== undefined) savePillViews(pipelineId, usePills.getState().views);
+}
+
+const PILL_VIEWS_KEY = "vibechem.pillViews";
+type PillViews = Partial<Record<string, PillView>>;
+
+/** Every pipeline's folded and opened pills; nothing when storage is off or unreadable. */
+function storedPillViews(): Partial<Record<string, PillViews>> {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(PILL_VIEWS_KEY) ?? "{}");
+    return Object(value) as Partial<Record<string, PillViews>>;
+  } catch {
+    return {};
+  }
+}
+
+/** "auto" is what a block without an entry does, so only the choices of the user are kept. */
+function savePillViews(pipelineId: string, views: Readonly<PillViews>): void {
+  const chosen = Object.entries(views).filter(([, view]) => view === "folded" || view === "open");
+  const others = Object.entries(storedPillViews()).filter(([id]) => id !== pipelineId);
+  if (chosen.length > 0) others.push([pipelineId, Object.fromEntries(chosen)]);
+  try {
+    localStorage.setItem(PILL_VIEWS_KEY, JSON.stringify(Object.fromEntries(others)));
+  } catch {
+    // Storage full or off: the pills stay as they are until the app closes.
+  }
+}
+
+/**
+ * The stored views of the blocks and groups a pipeline still has. The others are forgotten: a new
+ * block can take the id of a removed one.
+ */
+function restoredPillViews(pipelineId: string, ids: ReadonlySet<string>): PillViews {
+  const stored = storedPillViews()[pipelineId];
+  if (stored === undefined) return {};
+  const kept = Object.fromEntries(
+    Object.entries(Object(stored) as PillViews).filter(([id]) => ids.has(id)),
+  );
+  savePillViews(pipelineId, kept);
+  return kept;
 }
 export function setPillsOpen(id: string, open: boolean): void {
   if (usePills.getState().open.includes(id) === open) return;
@@ -533,6 +577,38 @@ export const tooDeep = (id: string, group: ExecGroup, groups: readonly ExecGroup
   const inner = groups.find((g) => g.group_id === id);
   return inner !== undefined && (isInside(group, groups) || holdsGroup(inner, groups));
 };
+
+/** Do these blocks stand in groups that already nest, so that a group round them is a third level? */
+export const standsInNest = (id: string, groups: readonly ExecGroup[]): boolean => {
+  const outer = outerGroup(id, groups);
+  return outer !== null && holdsGroup(outer, groups);
+};
+
+/**
+ * A new empty group inside `hostId`, at place `index` of its members, in one change. `null` when
+ * that would be a third level, or the blocks of the host cannot stand in this kind.
+ */
+export function addGroupInside(
+  kind: ExecGroup["kind"],
+  hostId: string,
+  index?: number,
+): string | null {
+  const s = usePipeline.getState();
+  const host = s.execGroups.find((g) => g.group_id === hostId);
+  if (host === undefined || isInside(host, s.execGroups) || !canBeKind(hostId, kind, s))
+    return null;
+  const id = `grp_${String(s.next)}`;
+  const members = host.members ?? [];
+  const around = withMembers(host, members.toSpliced(index ?? members.length, 0, id));
+  usePipeline.setState({
+    execGroups: [
+      ...s.execGroups.map((g) => (g === host ? around : g)),
+      { group_id: id, kind, members: [], folded: false },
+    ],
+    next: s.next + 1,
+  });
+  return id;
+}
 
 /** May this block or group join `group`, as far as its blocks and the two levels allow? */
 export function canJoin(
@@ -1376,6 +1452,12 @@ export const usePipeline = create<PipelineState>()(
           ...frames.map((f) => f.frame_id),
           ...annotations.map((a) => a.id),
         ];
+        // Before the blocks, so that they appear as they were left, without a morph. Block ids start
+        // again in every pipeline: nothing of the one before is kept.
+        usePills.setState({
+          views: restoredPillViews(meta.pipeline_id, new Set(ids)),
+          focus: null,
+        });
         set({
           meta,
           groups: visualGroups,
@@ -1408,7 +1490,6 @@ export const usePipeline = create<PipelineState>()(
           unplaced: 0,
           next: Math.max(0, ...ids.map(serial)) + 1,
         });
-        usePills.setState({ views: {}, focus: null }); // block ids start again in every pipeline
         batchStart = null; // a drag or delete of the previous pipeline must not reach this history
         usePipeline.temporal.getState().resume();
         usePipeline.temporal.getState().clear();

@@ -64,7 +64,7 @@ const DRAG_THRESHOLD = 5;
 
 const FOCUS =
   "focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus";
-const ITEM = `flex min-h-8 cursor-pointer items-center gap-2 rounded-sm px-2 text-[13px] break-words outline-none data-[highlighted]:bg-surface-2 ${FOCUS}`;
+const ITEM = `flex min-h-8 cursor-pointer items-center gap-2 rounded-sm px-2 text-[13px] break-words data-[highlighted]:bg-hover ${FOCUS}`;
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 const tabElementId = (id: string) => `canvas-tab-${id}`;
@@ -242,7 +242,7 @@ function Rename({ tab, onDone }: { tab: Tab; onDone: (byKey: boolean) => void })
           event.currentTarget.blur();
         }
       }}
-      className="bg-background focus-visible:outline-focus mx-1 h-8 min-w-0 flex-1 rounded-md border px-2 text-[13px] outline-none focus-visible:outline-2"
+      className="bg-background focus-visible:outline-focus mx-1 h-8 min-w-0 flex-1 rounded-md border px-2 text-[13px] focus-visible:outline-2"
     />
   );
 }
@@ -301,7 +301,7 @@ function CloseDialog({
               {/* Night's red is light: dark text there keeps the contrast (WCAG AA). */}
               <Button
                 onClick={onConfirm}
-                className="bg-state-error hover:bg-state-error dark:text-background border-transparent text-white hover:opacity-90"
+                className="bg-state-error hover:bg-state-error dark:text-background border-transparent text-white hover:border-transparent hover:opacity-90"
               >
                 {t("tabs.close_item")}
               </Button>
@@ -321,7 +321,7 @@ function focusTab(id: string): void {
   )?.focus();
 }
 
-const ITEM_BUTTON = `text-muted-foreground flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-sm outline-none data-[highlighted]:bg-surface-2 data-[highlighted]:text-foreground ${FOCUS}`;
+const ITEM_BUTTON = `text-muted-foreground flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-sm data-[highlighted]:bg-hover data-[highlighted]:text-foreground ${FOCUS}`;
 
 /**
  * The tabs that do not fit; picking one shows it, which also brings it into the bar. Beside each
@@ -523,7 +523,9 @@ export function CanvasTabs() {
         {active !== null && visible.includes(active) && (
           <motion.div
             {...motionOf(active)}
-            className="pointer-events-none absolute inset-y-0 left-0"
+            className={`pointer-events-none absolute inset-y-0 left-0 ${
+              drag?.id === active ? "z-[5]" : "z-[2]"
+            }`}
             style={{ width: tabWidth }}
           >
             <Notch width={tabWidth} />
@@ -540,6 +542,7 @@ export function CanvasTabs() {
           {visible.flatMap(tabOf).map((tab) => {
             const id = tab.pipeline_id;
             const selected = id === active;
+            const dragging = drag?.id === id;
             const closable = all.length > 1 && renaming !== id;
             return (
               <ContextMenu.Root key={id} modal={false}>
@@ -554,7 +557,13 @@ export function CanvasTabs() {
                       if (event.button === 1) requestClose(tab);
                     }}
                     className={`absolute bottom-0 left-0 flex h-9 items-center select-none ${
-                      drag?.id === id ? "z-10" : ""
+                      dragging
+                        ? selected
+                          ? "z-[6]"
+                          : "z-[4] border border-border bg-surface rounded-md shadow-float"
+                        : selected
+                          ? "z-[3]"
+                          : "z-[1]"
                     }`}
                     style={{ width: tabWidth }}
                   >
@@ -617,7 +626,7 @@ export function CanvasTabs() {
                         }}
                         className={`flex h-8 min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md pl-2.5 text-[13px] font-medium ${
                           closable ? "pr-8" : "pr-2.5"
-                        } ${FOCUS} ${selected ? "" : "text-muted-foreground hover:bg-surface-2"}`}
+                        } ${FOCUS} ${selected ? "" : "text-muted-foreground hover:bg-hover"}`}
                       >
                         <Mark state={tabMark(jobs, id)} />
                         <TabName name={tab.name} width={tabWidth} />
@@ -687,7 +696,7 @@ export function CanvasTabs() {
                   key={id}
                   {...motionOf(id)}
                   className={`pointer-events-none absolute bottom-0 left-0 flex h-9 items-center justify-end pr-0.5 ${
-                    drag?.id === id ? "z-20" : ""
+                    drag?.id === id ? "z-[7]" : id === active ? "z-[4]" : "z-[2]"
                   }`}
                   style={{ width: tabWidth }}
                 >
@@ -704,7 +713,7 @@ export function CanvasTabs() {
                     onClick={() => {
                       requestClose(tab);
                     }}
-                    className={`hover:bg-surface-2 text-muted-foreground pointer-events-auto inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md ${FOCUS}`}
+                    className={`hover:bg-hover text-muted-foreground pointer-events-auto inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md ${FOCUS}`}
                   >
                     <X aria-hidden size={14} />
                   </button>

@@ -4,6 +4,7 @@
 import { type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { Slider, StepperRow } from "@/ui/Slider";
 import { cn } from "@/ui/utils";
 
 import { FIELD, FOCUS } from "./FieldRow";
@@ -52,8 +53,11 @@ export interface FoldChoice {
 function Labelled(props: { label: string; children: (id: string) => ReactNode }) {
   const id = useId();
   return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <label htmlFor={id} className="text-xs font-medium">
+    <div className="flex min-w-0 flex-wrap items-center gap-x-1.5">
+      <label
+        htmlFor={id}
+        className="flex min-h-8 min-w-0 flex-[1_1_6rem] items-center text-xs font-medium"
+      >
         {props.label}
       </label>
       {props.children(id)}
@@ -72,7 +76,7 @@ function Select<T extends string>(props: {
       {(id) => (
         <select
           id={id}
-          className={cn(FIELD, "w-full cursor-pointer")}
+          className={cn(FIELD, "ml-auto max-w-full min-w-0 cursor-pointer")}
           value={props.value}
           onChange={(event) => {
             const picked = props.options.find(([value]) => value === event.target.value);
@@ -113,15 +117,21 @@ function ColumnSelect(props: {
   );
 }
 
+const SHARE_MIN = 5;
+const SHARE_MAX = 80;
+
 /** Moves freely; the new share counts when the slider is let go. An exact one can be typed. */
 function ShareSlider({ share, onChange }: { share: number; onChange: (share: number) => void }) {
   const { t } = useTranslation();
+  const id = useId();
+  const labelId = `${id}-label`;
   const [draft, setDraft] = useState<number | null>(null);
   /** A typed number that is no share of the samples stays in the field, marked. */
   const [refused, setRefused] = useState<number | null>(null);
+  const [editing, setEditing] = useState(false);
   const stored = Number((share * 100).toPrecision(10));
   const percent = draft ?? stored;
-  const label = t("panel.validation.share", { defaultValue: "Share held out" });
+  const label = t("panel.validation.share", { defaultValue: "Test share" });
   const save = (next: number) => {
     setRefused(null);
     if (next !== stored) onChange(Number((next / 100).toPrecision(10)));
@@ -131,50 +141,93 @@ function ShareSlider({ share, onChange }: { share: number; onChange: (share: num
     setDraft(null);
     save(draft);
   };
+  const stepBy = (direction: -1 | 1) => {
+    const next = Math.min(SHARE_MAX, Math.max(SHARE_MIN, Math.round(percent + direction)));
+    setDraft(null);
+    save(next);
+  };
+  const commitTyped = (next: number | null) => {
+    if (next === null) return;
+    const snapped = Math.round(next);
+    if (snapped > 0 && snapped < 100) {
+      setEditing(false);
+      save(snapped);
+    } else {
+      setRefused(snapped);
+    }
+  };
   return (
-    <Labelled label={label}>
-      {(id) => (
-        <>
-          <span className="flex h-8 items-center gap-2">
-            <input
-              id={id}
-              type="range"
-              min={5}
-              max={80}
-              step={1}
-              value={percent}
-              aria-valuetext={`${String(percent)} %`}
-              onChange={(event) => {
-                setRefused(null);
-                setDraft(Number(event.target.value));
-              }}
-              onPointerUp={commit}
-              onPointerCancel={commit}
-              onKeyUp={commit}
-              onBlur={commit}
-              className={cn("accent-primary h-8 min-w-0 flex-1 cursor-pointer", FOCUS)}
-            />
-            <NumberField
-              aria-label={label}
-              value={refused ?? percent}
-              hasError={refused !== null}
-              unit="%"
-              className="w-[9ch] shrink-0 text-right"
-              onCommit={(next) => {
-                if (next === null) return;
-                if (next > 0 && next < 100) save(next);
-                else setRefused(next);
-              }}
-            />
-          </span>
-          {refused !== null && (
-            <p role="alert" className="text-state-error text-xs">
-              {t(`errors.block.param_invalid_reason.${refused <= 0 ? "below_min" : "above_max"}`)}
-            </p>
-          )}
-        </>
+    <div className="flex min-w-0 flex-col gap-1">
+      <div className="flex min-h-8 items-center gap-1">
+        <label
+          id={labelId}
+          htmlFor={editing ? id : undefined}
+          className="text-foreground min-w-0 flex-1 text-xs font-medium break-words"
+        >
+          {label}
+        </label>
+        {editing ? (
+          <NumberField
+            id={id}
+            value={refused ?? percent}
+            hasError={refused !== null}
+            unit="%"
+            className="w-[9ch] shrink-0 text-right"
+            autoFocus
+            onCommit={commitTyped}
+            onCancel={() => {
+              setEditing(false);
+              setRefused(null);
+            }}
+          />
+        ) : (
+          <button
+            type="button"
+            title={t("inspector.click_to_edit", { defaultValue: "Click to type a value" })}
+            onClick={() => {
+              setEditing(true);
+            }}
+            className={cn(
+              "text-foreground hover:bg-hover inline-flex min-h-8 shrink-0 cursor-pointer items-center justify-end rounded-md px-2 text-xs whitespace-nowrap tabular-nums",
+              FOCUS,
+            )}
+          >
+            {`${String(refused ?? percent)}%`}
+          </button>
+        )}
+      </div>
+      <StepperRow
+        label={label}
+        ends={[`${String(SHARE_MIN)}%`, `${String(SHARE_MAX)}%`]}
+        atMin={percent <= SHARE_MIN}
+        atMax={percent >= SHARE_MAX}
+        onStep={stepBy}
+      >
+        <Slider
+          min={SHARE_MIN}
+          max={SHARE_MAX}
+          step={1}
+          value={percent}
+          aria-labelledby={labelId}
+          aria-valuetext={`${String(percent)} %`}
+          onChange={(event) => {
+            setRefused(null);
+            setEditing(false);
+            setDraft(Number(event.target.value));
+          }}
+          onPointerUp={commit}
+          onPointerCancel={commit}
+          onLostPointerCapture={commit}
+          onKeyUp={commit}
+          onBlur={commit}
+        />
+      </StepperRow>
+      {refused !== null && (
+        <p role="alert" className="text-state-error text-xs">
+          {t(`errors.block.param_invalid_reason.${refused <= 0 ? "below_min" : "above_max"}`)}
+        </p>
       )}
-    </Labelled>
+    </div>
   );
 }
 

@@ -1,22 +1,29 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/ui/shell/TopBar.tsx — the bar under the title bar (DC-14, plan_phase7.md §2.2):
-// the menu bar, then Import data, Open, Save & Export; the progress pill; Auto-run, Run/Stop,
-// CPU and RAM, Settings. One button is filled: Import data while the blocks have no data, else Run.
+// the menu bar, then Import data, Open, Save & Export; the progress pill, which also says that Stop
+// has switched Auto-run off; Auto-run, Run/Stop, CPU and RAM, Settings (which has Day and Night).
+// Import data is always filled in its own colour, as on the start screen; Run is filled once the
+// blocks have data.
 // It also autosaves the canvas and shows what went wrong with a project or import action.
 import { useMutation } from "@tanstack/react-query";
-import { FileUp, FolderOpen, Moon, Save, Sun } from "lucide-react";
+import { FileUp, FolderOpen, Save } from "lucide-react";
 import { useCallback, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { errorText } from "@/api/errorText";
-import { importErrorText, importFile } from "@/data/importData";
+import {
+  importErrorText,
+  importFile,
+  importFolder,
+  importPasted,
+  openImportModal,
+} from "@/data/importData";
 import { useStopAutoRunHint } from "@/hints/useHintTriggers";
 import { ExecutionToolbar } from "@/jobs/ExecutionToolbar";
 import { ProgressPill } from "@/jobs/ProgressPill";
 import { ResourceMeter } from "@/jobs/ResourceMeter";
 import { togglePredict, usePredict } from "@/predict/predictData";
 import { SettingsMenu } from "@/settings/SettingsMenu";
-import { isDarkTheme, toggleTheme, useTheme } from "@/settings/theme";
 import { type CommandId, COMMANDS, dispatchCommand, useCommandHandled } from "@/state/commands";
 import { useExecution } from "@/state/execution";
 import { useArchive } from "@/state/openAt";
@@ -29,6 +36,7 @@ import {
   useAutosave,
   useProject,
 } from "@/state/project";
+import { openRecent, splitPath, useRecents } from "@/state/recents";
 import { Button } from "@/ui/Button";
 import { SplitButton } from "@/ui/SplitButton";
 
@@ -38,56 +46,6 @@ import { MenuBar } from "./MenuBar";
 /** Whether this window draws the app's own menu bar (not macOS, with its system menu). */
 function hasMenuBar(): boolean {
   return window.vibechem?.onAppMenu !== undefined && !navigator.userAgent.includes("Mac");
-}
-
-/** Day or night in one click; the new theme spreads from the middle of the button. */
-function ThemeButton() {
-  const { t } = useTranslation();
-  const night = useTheme((s) => isDarkTheme(s.theme));
-  const label = night
-    ? t("topbar.to_day", { defaultValue: "Switch to day theme" })
-    : t("topbar.to_night", { defaultValue: "Switch to night theme" });
-  const Icon = night ? Moon : Sun;
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      onClick={(event) => {
-        const box = event.currentTarget.getBoundingClientRect();
-        toggleTheme({ x: box.left + box.width / 2, y: box.top + box.height / 2 });
-      }}
-      className="text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:outline-focus inline-flex size-8 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
-    >
-      <Icon aria-hidden size={16} />
-    </button>
-  );
-}
-
-/** "Stopped. Auto-run is now off.", until it is dismissed or Auto-run is on again. */
-export function AutoRunStoppedBanner() {
-  const { t } = useTranslation();
-  const shown = useExecution((s) => s.stoppedAutoRunNotice);
-  if (!shown) return null;
-  const { setAutoRunEnabled, dismissStoppedNotice } = useExecution.getState();
-  return (
-    <div
-      role="status"
-      className="bg-surface flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b px-3 py-1 text-xs"
-    >
-      <span className="mr-auto">
-        {t("execution.stopped_notice", { defaultValue: "Stopped. Auto-run is now off." })}
-      </span>
-      <Button
-        onClick={() => {
-          setAutoRunEnabled(true);
-        }}
-      >
-        {t("execution.turn_back_on", { defaultValue: "Turn back on" })}
-      </Button>
-      <Button onClick={dismissStoppedNotice}>{t("engine.dismiss")}</Button>
-    </div>
-  );
 }
 
 export interface TopBarProps {
@@ -128,19 +86,27 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
   const canExportFigure = useCommandHandled("file.export_figure");
 
   const pick = useMutation({
-    mutationFn: (kind: "new" | "open") =>
-      kind === "new" ? newProject(t("project.pick_new")) : openProject(t("project.pick_open")),
+    mutationFn: (kind: "new" | "open" | { path: string }) =>
+      kind === "new"
+        ? newProject(t("project.pick_new"))
+        : kind === "open"
+          ? openProject(t("project.pick_open"))
+          : openRecent(kind.path),
   });
   const read = useMutation({
-    mutationFn: async () => {
-      const target = await ensureProject();
-      await importFile(
-        target.project_id,
-        t("import.pick_title"),
-        t("import.pick_filter"),
-        "canvas",
-        t("import.pick_all_files"),
-      );
+    mutationFn: async (from: "files" | "folder" | "paste" | { path: string }) => {
+      const { project_id: projectId } = await ensureProject();
+      if (from === "folder") await importFolder(projectId, t("import.pick_folder"));
+      else if (from === "paste") await importPasted(projectId);
+      else if (from === "files") {
+        await importFile(
+          projectId,
+          t("import.pick_title"),
+          t("import.pick_filter"),
+          "canvas",
+          t("import.pick_all_files"),
+        );
+      } else await openImportModal({ projectId, paths: [from.path] });
     },
   });
   const write = useMutation({ mutationFn: () => saveProject(t("project.pick_new")) });
@@ -168,19 +134,24 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
         ? errorText(actionError, t)
         : null;
 
-  const pickProject = (kind: "new" | "open") => {
+  const pickProject = (kind: "new" | "open" | { path: string }) => {
     clearErrors();
     pick.mutate(kind);
   };
   const canAutoScratch = window.vibechem?.project?.createScratch !== undefined;
   const importBlocked = project === null && !canAutoScratch;
-  const importData = () => {
+  const importFrom = (from: Parameters<typeof read.mutate>[0]) => {
     if (importBlocked) return;
     clearErrors();
     // Cancelling the import gives the focus back to what has it now: never a closing menu's item.
     importButton.current?.focus();
-    read.mutate();
+    read.mutate(from);
   };
+  const importData = () => {
+    importFrom("files");
+  };
+  const recents = useRecents();
+  const recentProjects = recents.projects.filter((path) => path !== project?.path);
   const savePipeline = () => {
     clearErrors();
     write.mutate();
@@ -194,21 +165,22 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
 
   return (
     <>
-      {/* The light lies behind both rows: they are positioned, so they are drawn over it. */}
-      <div className="bg-surface relative shrink-0 border-b">
-        <PrismArt />
+      {/* One frame with the block menu below it: the same tray, ink lines and hard shadows. */}
+      <div className="brutal-bar shrink-0">
+        {/* The light has the room the menus leave, so it never crosses a word or a button. */}
         {hasMenuBar() && (
-          <div className="relative">
+          <div className="flex min-w-0">
             <MenuBar />
+            <PrismArt />
           </div>
         )}
         {/* The bar wraps to a second row rather than clip a button (R101 (i), R127 (c)). */}
-        <div className="relative flex min-h-11 flex-wrap items-center gap-1.5 px-2 pt-2 pb-1.5">
-          <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex min-h-11 flex-wrap items-center gap-1.5 px-2 pt-2 pb-1.5">
+          <div className="flex flex-wrap items-center gap-2">
             <SplitButton
+              brutal
               ref={importButton}
-              // The start screen has the filled button while the canvas is empty.
-              variant={nodes.length > 0 && !hasData ? "primary" : "outline"}
+              variant="data"
               title={importBlocked ? t("import.button_disabled") : undefined}
               disabled={importBlocked || read.isPending}
               onClick={importData}
@@ -221,6 +193,24 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
                   ...blocked(noImport),
                   onSelect: importData,
                 },
+                ...(window.vibechem?.pickDataFolder === undefined
+                  ? []
+                  : [
+                      {
+                        label: t("import.from_folder"),
+                        ...blocked(noImport),
+                        onSelect: () => {
+                          importFrom("folder");
+                        },
+                      },
+                      {
+                        label: t("import.from_paste"),
+                        ...blocked(noImport),
+                        onSelect: () => {
+                          importFrom("paste");
+                        },
+                      },
+                    ]),
                 {
                   label: predictOpen
                     ? t("predict.close")
@@ -243,12 +233,23 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
                     onExampleData?.();
                   },
                 },
+                ...recents.files.map((path, i) => ({
+                  id: path,
+                  label: splitPath(path).name,
+                  hint: splitPath(path).folder,
+                  ...(i === 0 ? { separator: true, heading: t("import.recent_files") } : {}),
+                  ...blocked(noImport),
+                  onSelect: () => {
+                    importFrom({ path });
+                  },
+                })),
               ]}
             >
               <FileUp aria-hidden size={16} />
               {t("import.button")}
             </SplitButton>
             <SplitButton
+              brutal
               aria-label={t("project.open")}
               title={t("project.open")}
               disabled={pick.isPending}
@@ -277,12 +278,22 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
                     pickProject("new");
                   },
                 },
+                ...recentProjects.map((path, i) => ({
+                  id: path,
+                  label: splitPath(path).name,
+                  hint: splitPath(path).folder,
+                  ...(i === 0 ? { separator: true, heading: t("start.recent") } : {}),
+                  onSelect: () => {
+                    pickProject({ path });
+                  },
+                })),
               ]}
             >
               <FolderOpen aria-hidden size={16} />
               {t("topbar.open", { defaultValue: "Open" })}
             </SplitButton>
             <SplitButton
+              brutal
               title={noPipeline ?? undefined}
               disabled={noPipeline !== null || write.isPending}
               onClick={savePipeline}
@@ -335,13 +346,12 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
             </SplitButton>
           </div>
           {/* The slot keeps its room, so a run that starts never moves the buttons (C16). */}
-          <div className="flex min-w-28 flex-1 basis-0 justify-center">
+          <div className="flex min-w-28 flex-1 basis-0">
             <ProgressPill onFocusNode={requestFocusNode} onOpenJobs={onOpenJobs} />
           </div>
           <div ref={runTools} className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
             <ExecutionToolbar filled={hasData} />
             <ResourceMeter />
-            <ThemeButton />
             <SettingsMenu />
           </div>
         </div>
@@ -363,7 +373,6 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
           )}
         </div>
       )}
-      <AutoRunStoppedBanner />
     </>
   );
 }

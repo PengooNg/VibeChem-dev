@@ -7,14 +7,17 @@ import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
 import { type ReactNode, useContext, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { errorText } from "@/api/errorText";
+import { exportErrorText } from "@/api/exportPoll";
 import { blockName } from "@/drawer/nodes";
 import { addSelectedFigure } from "@/plots/blockFigure";
 import { usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 import { useRun } from "@/state/run";
 import { Button } from "@/ui/Button";
+import { Slider } from "@/ui/Slider";
 import { cn } from "@/ui/utils";
+import { isFigure } from "@/viewers/figure";
+import { figurePanels } from "@/viewers/FigureViewer";
 
 import {
   computeLivePreflight,
@@ -37,6 +40,7 @@ import {
   panelLetter,
   type PanelLetterStyle,
   RECOMMENDED_FORMATS,
+  samePanel,
   SLIDE,
   useFigureComposer,
 } from "./figureComposer";
@@ -69,7 +73,7 @@ const FIELD = cn(
   RING,
 );
 const ICON_BTN = cn(
-  "text-muted-foreground hover:text-foreground hover:bg-surface-2 inline-flex size-8 shrink-0 items-center",
+  "text-muted-foreground hover:text-foreground hover:bg-hover inline-flex size-8 shrink-0 items-center",
   "cursor-pointer justify-center disabled:cursor-not-allowed disabled:opacity-40",
   RING,
 );
@@ -147,9 +151,8 @@ function Slide({
       <span aria-hidden className="tabular-nums">
         {shown}
       </span>
-      <input
+      <Slider
         id={id}
-        type="range"
         min={min}
         max={max}
         step={step}
@@ -158,7 +161,7 @@ function Slide({
         onChange={(event) => {
           onChange(Number(event.target.value));
         }}
-        className={cn("accent-primary col-span-2 m-0 h-8 w-full cursor-pointer", RING)}
+        className="col-span-2"
       />
     </div>
   );
@@ -253,7 +256,7 @@ function Toggles<T extends string | number>({
               onPick(value);
             }}
             className={cn(
-              "hover:bg-surface-2 aria-pressed:border-primary aria-pressed:bg-surface-2 aria-pressed:text-primary flex h-8 min-w-0 flex-1 cursor-pointer items-center justify-center border",
+              "hover:bg-hover aria-pressed:border-primary aria-pressed:bg-selected aria-pressed:text-primary flex h-8 min-w-0 flex-1 cursor-pointer items-center justify-center border",
               RING,
             )}
           >
@@ -435,6 +438,28 @@ function Preflight({
   );
 }
 
+/** `addSelectedFigure` leaves biplots out: take every panel of the figure it has just read instead. */
+function addWholeFigure(
+  queries: QueryClient,
+  nodeId: string,
+  t: ReturnType<typeof useTranslation>["t"],
+): void {
+  const projectId = useProject.getState().project?.project_id;
+  const pipelineId = usePipeline.getState().meta?.pipeline_id;
+  const answer = queries.getQueryData<{
+    outputs: readonly { port_type: string; result_key: string }[];
+  }>(["outputs", projectId, pipelineId, nodeId]);
+  const key = answer?.outputs.find((output) => output.port_type === "Figure")?.result_key;
+  const figure: unknown = queries.getQueryData(["viewer-figure", projectId, key]);
+  if (!isFigure(figure)) return;
+  const whole = figurePanels(figure, t).panels;
+  const { panels, clearPanels, addPanel } = useFigureComposer.getState();
+  // A chart that came from elsewhere meanwhile stays.
+  if (!panels.every((panel) => whole.some((other) => samePanel(panel, other)))) return;
+  clearPanels();
+  for (const panel of whole) addPanel(panel);
+}
+
 /** Add the primary plot of one finished block to the composer, temporarily selecting it. */
 async function addNodeToFigure(
   queries: QueryClient,
@@ -449,6 +474,7 @@ async function addNodeToFigure(
   );
   try {
     await addSelectedFigure(queries, t);
+    addWholeFigure(queries, nodeId, t);
   } finally {
     const now = usePipeline.getState();
     if (now.nodes.some((node) => node.id === nodeId)) {
@@ -474,6 +500,7 @@ function EmptyFigure() {
   const stale = useProject((state) => state.checked?.staleNodes);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
+  const [nothing, setNothing] = useState(false);
   const available = nodes.filter(
     (node) => runs[node.id]?.state === "done" && stale?.includes(node.id) !== true,
   );
@@ -482,28 +509,35 @@ function EmptyFigure() {
       data-figure-empty
       className="text-muted-foreground mx-auto flex max-w-lg flex-col items-center gap-3 px-4 py-16 text-sm"
     >
-      <p>
+      <p className="text-center text-balance">
         {t("plots.figure.empty", {
           button: t("plots.exploration.add_to_figure"),
           tab: t("right_drawer.tab.results"),
         })}
       </p>
-      <label className="flex w-full max-w-sm flex-col gap-1 text-xs">
-        <span>
-          {t("plots.figure.add_from_pipeline", { defaultValue: "Add panel from pipeline…" })}
-        </span>
+      {available.length === 0 ? (
+        <p className="text-xs">
+          {t("plots.figure.no_finished_blocks", {
+            defaultValue: "Run a plot or result block to add a panel.",
+          })}
+        </p>
+      ) : (
         <select
           aria-label={t("plots.figure.add_from_pipeline", {
             defaultValue: "Add panel from pipeline…",
           })}
           value=""
-          disabled={busy || available.length === 0}
+          disabled={busy}
           onChange={(event) => {
             const nodeId = event.target.value;
             if (nodeId === "") return;
             setBusy(true);
             setFailed(null);
+            setNothing(false);
             void addNodeToFigure(queries, nodeId, t)
+              .then(() => {
+                setNothing(useFigureComposer.getState().panels.length === 0);
+              })
               .catch((error: unknown) => {
                 setFailed(error instanceof Error ? error.message : String(error));
               })
@@ -511,7 +545,7 @@ function EmptyFigure() {
                 setBusy(false);
               });
           }}
-          className="bg-surface text-foreground focus-visible:outline-focus h-8 w-full min-w-0 cursor-pointer rounded-md border px-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45"
+          className="bg-surface text-foreground focus-visible:outline-focus h-8 w-full max-w-sm min-w-0 cursor-pointer rounded-md border px-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-45"
         >
           <option value="" disabled>
             {t("plots.figure.add_from_pipeline", { defaultValue: "Add panel from pipeline…" })}
@@ -522,11 +556,12 @@ function EmptyFigure() {
             </option>
           ))}
         </select>
-      </label>
-      {available.length === 0 && (
-        <p className="text-xs">
-          {t("plots.figure.no_finished_blocks", {
-            defaultValue: "Run a plot or result block to add a panel.",
+      )}
+      {nothing && (
+        <p role="status" className="text-xs">
+          {t("plots.figure.nothing_to_add", {
+            defaultValue:
+              "This block has no chart that can be added directly: a figure file holds only lines and points. A heat map over an axis can be added as lines from its result.",
           })}
         </p>
       )}
@@ -925,7 +960,7 @@ export function FigureComposerTab() {
             )}
           >
             {"error" in result
-              ? errorText(result.error, t)
+              ? exportErrorText(result.error, t)
               : t("predict.saved_model", { file: result.path })}
           </p>
         )}

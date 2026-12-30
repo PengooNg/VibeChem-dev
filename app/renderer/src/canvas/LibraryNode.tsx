@@ -23,6 +23,7 @@ import { useShallow } from "zustand/react/shallow";
 
 import type { Schemas } from "@/api/client";
 import { issueText, nodeErrorText } from "@/api/errorText";
+import { type Dataset, useDatasets } from "@/drawer/useDatasets";
 import { WaitingBlockHint } from "@/hints/WaitingBlockHint";
 import { formatGb, formatSeconds } from "@/jobs/format";
 import { type BlockSummary, useBlocks } from "@/library/useBlocks";
@@ -83,6 +84,13 @@ import {
   hitZones,
   portSlots,
 } from "./nodeGeometry";
+import {
+  feedingDatasetIds,
+  modelTask,
+  type ModelTask,
+  readsTestPart,
+  targetNames,
+} from "./modelTarget";
 import { NodeMarkers } from "./NodeMarkers";
 import { NodeSummary } from "./NodeSummary";
 import { PortDots } from "./PortDots";
@@ -187,6 +195,80 @@ function limitText(limits: NodeLimits | undefined, t: TFunction): string | null 
     default:
       return null;
   }
+}
+
+// ---- Tags under the card ----
+
+const TAG =
+  "bg-surface text-muted-foreground border-node-border max-w-40 truncate rounded-full border px-2 py-0.5 text-xs";
+
+/** "Y · octane" or "Class · Variety"; only a model with data upstream asks the datasets query. */
+function TargetTag(props: {
+  task: ModelTask;
+  params: PipelineNode["data"]["params"];
+  /** The upstream dataset ids, as JSON: a stable value for the store selector. */
+  feeding: string;
+}) {
+  const { t } = useTranslation();
+  const { data } = useDatasets();
+  const ids = JSON.parse(props.feeding) as string[];
+  const names = targetNames(
+    props.task,
+    props.params,
+    (data ?? []).filter((dataset) => ids.includes(dataset.dataset_id)),
+  );
+  const [first] = names;
+  if (first === undefined) return null;
+  const text = (name: string) =>
+    props.task === "classification"
+      ? t("canvas.tag.target_class", { name, defaultValue: "Class · {{name}}" })
+      : t("canvas.tag.target_y", { name, defaultValue: "Y · {{name}}" });
+  return (
+    <span data-testid="target-tag" title={text(names.join(", "))} className={TAG}>
+      {text(first)}
+    </span>
+  );
+}
+
+/** What a model predicts, and whether a block reads the test part of a split. */
+function CardTags(props: {
+  id: string;
+  data: PipelineNode["data"];
+  block: BlockSummary;
+  /** The "Leakage-safe" badge holds the first line under the card. */
+  lower: boolean;
+}) {
+  const { t } = useTranslation();
+  const { id } = props;
+  const task = modelTask(props.block);
+  const feeding = usePipeline((s) =>
+    task === null ? "[]" : JSON.stringify(feedingDatasetIds(id, s.nodes, s.edges, s.execGroups)),
+  );
+  const testPart = usePipeline((s) => readsTestPart(id, s.nodes, s.edges));
+  if (feeding === "[]" && !testPart) return null;
+  return (
+    <div
+      className={cn(
+        "absolute top-full left-1/2 flex w-max -translate-x-1/2 flex-col items-center gap-1",
+        props.lower ? "mt-9" : "mt-2",
+      )}
+    >
+      {task !== null && feeding !== "[]" && (
+        <TargetTag task={task} params={props.data.params} feeding={feeding} />
+      )}
+      {testPart && (
+        <span
+          data-testid="test-part-tag"
+          title={t("canvas.tag.test_part_tip", {
+            defaultValue: "This block reads the test part of a split.",
+          })}
+          className={TAG}
+        >
+          {t("canvas.tag.test_part", { defaultValue: "Test part" })}
+        </span>
+      )}
+    </div>
+  );
 }
 
 // ---- Pills (§6.3) ----
@@ -499,20 +581,23 @@ function onFactsChange(listener: () => void): () => void {
   };
 }
 
+type BlockCardProps = Pick<NodeProps<PipelineNode>, "id" | "data" | "selected"> & {
+  scale: number;
+  zoom: Zoom;
+};
+
 /**
  * Reads of each store only what this block shows: a check, a run or an edit touches a few blocks,
  * and the other 200 must not be drawn again for it.
  */
-const BlockCard = memo(function BlockCard({
+const BlockCardView = memo(function BlockCardView({
   id,
   data,
   selected,
   scale,
   zoom,
-}: Pick<NodeProps<PipelineNode>, "id" | "data" | "selected"> & {
-  scale: number;
-  zoom: Zoom;
-}) {
+  dataset,
+}: BlockCardProps & { dataset?: Dataset }) {
   const { t } = useTranslation();
   const blocks = useBlocks().data;
   const compatibility = usePortTypes().data?.compatibility;
@@ -526,6 +611,7 @@ const BlockCard = memo(function BlockCard({
     runsByItself(data.autoRun, s.checked?.limits?.[id], block?.cost),
   );
   const limitSays = useProject((s) => limitText(s.checked?.limits?.[id], t));
+  const leakageSafe = useProject((s) => s.checked?.leakageSafe === true);
   const from = useWireStart((s) => s.from);
   // One result for all blocks each; the selectors below only read this block's share of it.
   const wiredIn = usePipeline(
@@ -594,8 +680,17 @@ const BlockCard = memo(function BlockCard({
 
   if (blocks === undefined || block === undefined) return null; // the block list is still loading
 
+  const datasetName =
+    data.blockId === "data.dataset" &&
+    data.label == null &&
+    dataset !== undefined &&
+    dataset.name !== ""
+      ? dataset.name
+      : undefined;
   const nameOf = (of: PipelineNode["data"]) =>
-    of.label ?? t(blocks.find((b) => b.block_id === of.blockId)?.title_key ?? of.blockId);
+    of.label ??
+    (of === data ? datasetName : undefined) ??
+    t(blocks.find((b) => b.block_id === of.blockId)?.title_key ?? of.blockId);
 
   /** May the wire being drawn end on this port? `undefined` without one, or on its own side. */
   const accepts = (port: string, type: "source" | "target"): boolean | undefined => {
@@ -699,16 +794,27 @@ const BlockCard = memo(function BlockCard({
   const hasResults =
     run?.stored === true && state === "done" && outputs.some((p) => p.port_type === "Results");
   const settings = zoom === "near" ? settingsText(data, t) : "";
+  const dimensions =
+    zoom === "near" && data.blockId === "data.dataset" && dataset !== undefined
+      ? `${String(dataset.n_samples)} × ${String(dataset.n_variables)}`
+      : "";
+  const detail = dimensions !== "" ? dimensions : settings;
   const summary =
-    zoom === "near" && hasResults ? <NodeSummary id={id} fallback={settings} /> : settings;
+    zoom === "near" && hasResults ? <NodeSummary id={id} fallback={detail} /> : detail;
+  const validates =
+    block.block_class === "validate" && block.outputs.some((p) => p.port_type === "Results");
+  // Drawn before the "+", so that its hit area stays on top of a tag.
+  const tags = (
+    <CardTags
+      id={id}
+      data={data}
+      block={block}
+      lower={validates && leakageSafe && locked.length === 0}
+    />
+  );
   const markers = (
     <>
-      <NodeMarkers
-        validates={
-          block.block_class === "validate" && block.outputs.some((p) => p.port_type === "Results")
-        }
-        locked={locked.length > 0}
-      />
+      <NodeMarkers validates={validates} locked={locked.length > 0} />
       {waits && limit !== null && <WaitingBlockHint nodeId={id} />}
     </>
   );
@@ -749,6 +855,7 @@ const BlockCard = memo(function BlockCard({
         onPointerEnter={comeNear}
         onFocus={comeNear}
       >
+        {tags}
         <PillNodeShell
           title={name}
           glyph={block.block_id}
@@ -832,7 +939,7 @@ const BlockCard = memo(function BlockCard({
       <BlockWidget
         glyph={block.block_id}
         titleKey={block.title_key}
-        label={data.label ?? undefined}
+        label={data.label ?? datasetName}
         shortTitleKey={shortTitleKey}
         state={state}
         lane={manual ? "manual" : "auto"}
@@ -859,8 +966,27 @@ const BlockCard = memo(function BlockCard({
         runControl={runControl}
         portSlot={handle}
       />
+      {tags}
       {knob}
       {markers}
     </div>
   );
+});
+
+/** A dataset block shows the dataset's name and size; only it asks the datasets query. */
+function DatasetBlockCard(props: BlockCardProps & { datasetId: string }) {
+  const { data } = useDatasets();
+  const dataset =
+    props.datasetId === ""
+      ? undefined
+      : data?.find((entry) => entry.dataset_id === props.datasetId);
+  return <BlockCardView {...props} dataset={dataset} />;
+}
+
+const BlockCard = memo(function BlockCard(props: BlockCardProps) {
+  if (props.data.blockId === "data.dataset") {
+    const raw = props.data.params?.["dataset_id"];
+    return <DatasetBlockCard {...props} datasetId={typeof raw === "string" ? raw : ""} />;
+  }
+  return <BlockCardView {...props} />;
 });

@@ -12,6 +12,8 @@ import { resetLibraryPrefs, useLibraryPrefs } from "@/state/libraryPrefs";
 
 import { bindHints, markUsed, useHints } from "./hintsState";
 import {
+  activeDefaultFolder,
+  activeProfileSettings,
   emptySettings,
   loadProfiles,
   patchActiveProfile,
@@ -139,6 +141,17 @@ describe("switching profiles", () => {
     await switchTo(null);
     expect(useLibraryPrefs.getState().favorites).toEqual(["preprocess.snv"]);
     expect(updates()).toEqual([]);
+  });
+
+  it("exposes the active defaults and default folder without a hook", async () => {
+    expect(activeProfileSettings()).toBeNull();
+    expect(activeDefaultFolder()).toBeNull();
+    await switchTo("a");
+    expect(activeProfileSettings()?.defaultFolder).toBe("/data/ann");
+    expect(activeDefaultFolder()).toBe("/data/ann");
+    await switchTo(null);
+    expect(activeProfileSettings()).toBeNull();
+    expect(activeDefaultFolder()).toBeNull();
   });
 
   it("applies an imported profile that becomes the active one", async () => {

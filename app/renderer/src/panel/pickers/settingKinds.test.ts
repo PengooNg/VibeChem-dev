@@ -79,10 +79,15 @@ describe("the columns of a setting", () => {
     expect(offered(column, { target: "y" })).toEqual(["Protein"]);
     expect(offered(column, { target: "metadata" })).toEqual(["Moisture"]);
     expect(offered(spec("stats.describe", "group_column", picker), { target: "y" })).toEqual([
+      "Variety", // the class is a factor under its own name
       "Farm",
       "Moisture",
     ]);
-    expect(offered(spec("split.by_column", "column", picker))).toEqual(["Farm", "Moisture"]);
+    expect(offered(spec("split.by_column", "column", picker))).toEqual([
+      "Variety",
+      "Farm",
+      "Moisture",
+    ]);
     expect(offered(spec("preprocess.normalise", "attribute", picker))).toEqual(["Moisture"]);
     expect(offered(spec("data.select", "filter_column", picker))).toEqual([
       "Variety",

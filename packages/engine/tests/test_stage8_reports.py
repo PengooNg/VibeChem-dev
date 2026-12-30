@@ -23,6 +23,7 @@ from pydantic import ValidationError
 from vibechem_core.blocks import default_registry
 from vibechem_core.data import Results
 from vibechem_core.errors import VibeChemWarning
+from vibechem_engine import report as report_module
 from vibechem_engine.report import (
     ReportDataset,
     ReportOptions,
@@ -602,3 +603,69 @@ def test_damaged_presets_are_refused(text: str) -> None:
 def test_report_can_be_imported_before_the_api() -> None:
     code = "import vibechem_engine.report"
     subprocess.run([sys.executable, "-c", code], check=True, capture_output=True)
+
+
+# --- Chinese, and charts that are left out (R144) -----------------------------------------
+
+
+_SAME_IN_CHINESE = {"label_vibechem_version", "label_python", "label_numpy"}  # names
+
+
+def test_every_chinese_text_is_translated() -> None:
+    zh = TEXT["zh"]
+    assert set(zh) == set(EN)
+    assert {key for key in EN if zh[key] == EN[key]} == _SAME_IN_CHINESE
+    for key in EN:
+        assert set(re.findall(r"{\w+}", zh[key])) == set(re.findall(r"{\w+}", EN[key])), key
+    han = re.compile(r"[\u4e00-\u9fff]")
+    assert {key for key in EN if not han.search(zh[key])} == _SAME_IN_CHINESE
+    kana = re.compile(r"[\u3040-\u30ff]")
+    assert not [key for key in zh if kana.search(zh[key])]
+
+
+def test_a_chinese_report_has_no_english_heading_or_label() -> None:
+    options = _opts(language="zh")
+    html = render_report(_source(), KEYS, options)
+    markdown, _ = render_markdown(_source(), KEYS, options, "x_assets")
+    text = render_text(_source(), KEYS, options)
+    assert '<html lang="zh"' in html
+    assert "2026年1月1日" in html
+    for page in (html, markdown, text):
+        for key in ("section_results", "section_data", "section_steps", "section_repeat"):
+            assert TEXT["zh"][key] in page
+    headings = re.findall(r"<h[23][^>]*>([^<]+)</h[23]>", html)
+    assert headings
+    english = {value for key, value in EN.items() if key not in _SAME_IN_CHINESE}
+    assert not english & {heading.strip() for heading in headings}
+    cells = {c.strip() for c in re.findall(r"<t[hd][^>]*>([^<]+)</t[hd]>", html)}
+    assert not english & cells
+
+
+def _columns_source(n: int, bad: tuple[str, ...] = ()) -> ReportSource:
+    truth = np.array([1.0, 2.0, 3.0])
+    predictions: dict[str, Any] = {}
+    for name in (*(f"y{i}" for i in range(n)), *bad):
+        predictions[f"y_true_{name}"] = truth
+        predictions[f"y_pred_{name}"] = truth * np.nan if name in bad else truth + 0.1
+    return _source(results=Results(kind="cv", metrics={"rmsecv": 0.1}, predictions=predictions))
+
+
+@pytest.mark.parametrize("language", ["en", "ja", "vi", "zh"])
+def test_a_column_without_a_chart_is_said_not_hidden(language: str) -> None:
+    notes = report_module._PLOT_NOTES  # pyright: ignore[reportPrivateUsage]
+    assert set(notes) == set(TEXT)
+    options = _opts(language=language)
+    lost = notes[language]["left_out"].format(columns="gone")
+    html = render_report(_columns_source(1, ("gone",)), KEYS, options)
+    assert lost in html
+    assert "<img" in html  # the other column has its chart
+    alone = render_report(_columns_source(0, ("gone",)), KEYS, options)
+    assert lost in alone
+    assert "<img" not in alone
+    first = notes[language]["first"].format(shown=4, total=6)
+    assert first in render_report(_columns_source(6), KEYS, options)
+    quiet = render_report(_columns_source(4), KEYS, options)
+    assert first not in quiet
+    assert lost not in quiet
+    off = _opts(language=language, include_plots=False)
+    assert lost not in render_report(_columns_source(1, ("gone",)), KEYS, off)

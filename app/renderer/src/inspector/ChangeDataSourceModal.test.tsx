@@ -130,9 +130,7 @@ describe("ChangeDataSourceModal", () => {
 
     const wheat = await row("Wheat");
     expect(wheat.getAttribute("aria-current")).toBeNull();
-    expect(wheat.textContent).toContain(
-      "Reference values (Y): Protein and Moisture. Class: Origin.",
-    );
+    expect(wheat.textContent).toContain("Targets (Y): Protein and Moisture. Class: Origin.");
     expect(within(wheat).queryByText("In use")).toBeNull();
   });
 

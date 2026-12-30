@@ -20,6 +20,7 @@ import {
   type RefObject,
   Suspense,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -33,7 +34,13 @@ import { usePipeline } from "@/state/pipeline";
 import { useRun } from "@/state/run";
 import { Button } from "@/ui/Button";
 import { CrashGuard } from "@/ui/CrashGuard";
-import { DUR_DRAWER_IN, EASE_DRAWER } from "@/ui/motion";
+import {
+  DUR_DRAWER_IN,
+  DUR_DRAWER_OUT,
+  EASE_DRAWER,
+  INSTANT_TRANSITION,
+  SPRING_GLIDE,
+} from "@/ui/motion";
 
 import { DataTab } from "./DataTab";
 import {
@@ -64,7 +71,7 @@ const tabId = (tab: DrawerTab) => `right-drawer-tab-${tab}`;
 const KEY_STEP = 5;
 const TIP_DELAY_MS = 400;
 const ICON_BUTTON =
-  "text-muted-foreground hover:text-foreground hover:bg-surface-2 focus-visible:outline-focus relative inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2";
+  "text-muted-foreground hover:text-foreground hover:bg-hover focus-visible:outline-focus relative inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2";
 
 /** Data lists some result or dataset, or Results shows the selected block's: worth a window. */
 function useHasResult(tab: DrawerTab): boolean {
@@ -80,6 +87,29 @@ function useHasResult(tab: DrawerTab): boolean {
     if (tab === "data") return hasDataset || Object.values(s.nodes).some(ran);
     return tab === "results" && selected !== undefined && ran(s.nodes[selected]);
   });
+}
+
+/**
+ * A tab picked with the mouse morphs the card from its old height to the new one. Keys, code and
+ * reduced motion switch at once (UI_GUIDE §1.3).
+ */
+function useHeightMorph(card: RefObject<HTMLElement | null>, tab: DrawerTab) {
+  const from = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const before = from.current;
+    from.current = null;
+    const element = card.current;
+    if (before === null || element === null) return;
+    const after = element.offsetHeight;
+    if (before === after) return;
+    element.animate?.([{ height: `${String(before)}px` }, { height: `${String(after)}px` }], {
+      duration: DUR_DRAWER_OUT * 1000,
+      easing: `cubic-bezier(${EASE_DRAWER.join()})`,
+    });
+  }, [card, tab]);
+  return () => {
+    from.current = card.current?.offsetHeight ?? null;
+  };
 }
 
 /** The block Docs shows: the last one selected, or asked for by a "Learn more" link. */
@@ -163,7 +193,8 @@ function ResizeHandle({ card }: { card: RefObject<HTMLElement | null> }) {
         event.preventDefault();
         setHeightPct(measure().pct + step);
       }}
-      className="group focus-visible:outline-focus flex h-3 shrink-0 cursor-ns-resize touch-none items-center justify-center rounded-b-lg focus-visible:outline-2 focus-visible:-outline-offset-2"
+      // 12 px drawn, 32 px to hit: the zone reaches into the panel's padding and below the card.
+      className="group focus-visible:outline-focus relative flex h-3 shrink-0 cursor-ns-resize touch-none items-center justify-center rounded-b-[2.5px] after:absolute after:inset-x-0 after:-inset-y-2.5 after:content-[''] focus-visible:outline-2 focus-visible:-outline-offset-2"
     >
       <span
         aria-hidden
@@ -197,6 +228,14 @@ export function RightDrawer({ onPopOut, onBringBack, hidden = false }: RightDraw
   const moveFocus = useRef(false);
   /** Slide in only for a mouse click; the keyboard and code get the card at once (UI_GUIDE §1.3). */
   const [slide, setSlide] = useState(false);
+  /** The tab the mouse switched to: its indicator glides and its content fades in. */
+  const [picked, setPicked] = useState<DrawerTab | null>(null);
+  /** The tab that was open when a mouse click closed the card, while the card leaves. */
+  const [leaving, setLeaving] = useState<DrawerTab | null>(null);
+  const measureHeight = useHeightMorph(card, tab);
+  // A close or a tab from elsewhere ends what a click began: the next open starts clean.
+  if (picked !== null && !open) setPicked(null);
+  if (leaving !== null && (!open || leaving !== tab)) setLeaving(null);
   const popOutButton = useRef<HTMLButtonElement>(null);
   const hasResult = useHasResult(tab);
   usePopOutHint(
@@ -207,6 +246,18 @@ export function RightDrawer({ onPopOut, onBringBack, hidden = false }: RightDraw
   useEffect(() => {
     if (!moveFocus.current) return;
     moveFocus.current = false;
+    const active = document.activeElement;
+    // If the user already focused another control during the closing slide (for example clicking
+    // the top-bar ResourceMeter), do not steal focus back to the drawer rail.
+    if (
+      !open &&
+      active !== null &&
+      active !== document.body &&
+      active !== document.documentElement &&
+      !card.current?.contains(active)
+    ) {
+      return;
+    }
     document.getElementById(tabId(tab))?.focus();
   }, [open, tab]);
 
@@ -222,13 +273,17 @@ export function RightDrawer({ onPopOut, onBringBack, hidden = false }: RightDraw
 
   if (hidden) return null;
 
+  // Another tab asked for while the card leaves keeps it open.
+  const closing = open && leaving === tab;
+  const glide = picked === tab && !reducedMotion;
+
   if (!open) {
     return (
       <Tooltip.Provider delayDuration={TIP_DELAY_MS}>
         <aside
           aria-label={title}
           // `nokey`: React Flow must not delete the selected block on Backspace pressed in here.
-          className="nokey bg-surface shadow-float absolute top-3 right-3 z-(--z-panel) flex flex-col gap-1 rounded-lg border p-1"
+          className="nokey brutal-box absolute top-3 right-3 z-(--z-panel) flex flex-col gap-1 p-1"
         >
           {DRAWER_TABS.map((id) => {
             const Icon = TAB[id].icon;
@@ -242,6 +297,7 @@ export function RightDrawer({ onPopOut, onBringBack, hidden = false }: RightDraw
                   onClick={(event) => {
                     moveFocus.current = true;
                     setSlide(event.detail > 0 && !reducedMotion);
+                    setPicked(null);
                     openTab(id);
                   }}
                   className={ICON_BUTTON}
@@ -278,6 +334,7 @@ export function RightDrawer({ onPopOut, onBringBack, hidden = false }: RightDraw
     if (step === 0 || next === undefined) return;
     event.preventDefault();
     moveFocus.current = true;
+    setPicked(null);
     openTab(next);
   };
 
@@ -323,17 +380,23 @@ export function RightDrawer({ onPopOut, onBringBack, hidden = false }: RightDraw
       ref={card}
       aria-label={title}
       initial={slide ? { opacity: 0, x: 16 } : false}
-      animate={{ opacity: 1, x: 0 }}
-      transition={{ duration: DUR_DRAWER_IN, ease: EASE_DRAWER }}
+      animate={closing ? { opacity: 0, x: 16 } : { opacity: 1, x: 0 }}
+      transition={{ duration: closing ? DUR_DRAWER_OUT : DUR_DRAWER_IN, ease: EASE_DRAWER }}
+      onAnimationComplete={() => {
+        if (!closing) return;
+        setLeaving(null);
+        close();
+      }}
+      inert={closing}
       style={
         resized
           ? { height: `${String(heightPct)}%` }
           : { maxHeight: `${String(AUTO_MAX_HEIGHT_PCT)}%` }
       }
       // rem, not px, so the card grows with the root font (UI_GUIDE.md §0.1): 340 / 380 / 464 px at 100 %.
-      className="nokey bg-surface shadow-float absolute top-3 right-3 z-(--z-panel) flex min-h-40 w-[21.25rem] max-w-[calc(100%-1.5rem)] flex-col rounded-lg border sm:w-[23.75rem] lg:w-[29rem]"
+      className="nokey brutal-box absolute top-3 right-3 z-(--z-panel) flex min-h-40 w-[21.25rem] max-w-[calc(100%-1.5rem)] flex-col sm:w-[23.75rem] lg:w-[29rem]"
     >
-      <div className="flex h-10 shrink-0 items-center gap-1 border-b px-1.5">
+      <div className="brutal-bar flex h-10 shrink-0 items-center gap-1 rounded-t-[2.5px] px-1.5">
         <div
           role="tablist"
           aria-label={title}
@@ -351,13 +414,14 @@ export function RightDrawer({ onPopOut, onBringBack, hidden = false }: RightDraw
                 aria-selected={active}
                 aria-controls={active ? PANEL_ID : undefined}
                 tabIndex={active ? 0 : -1}
-                onClick={() => {
+                onClick={(event) => {
+                  const byMouse = event.detail > 0 && !reducedMotion;
+                  setPicked(byMouse && !active ? id : null);
+                  if (byMouse && !active && !resized) measureHeight();
                   openTab(id);
                 }}
-                className={`focus-visible:outline-focus -mb-px inline-flex h-full min-w-0 cursor-pointer items-center gap-1 border-b-2 px-2 text-xs font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 ${
-                  active
-                    ? "text-foreground border-primary"
-                    : "text-muted-foreground hover:text-foreground border-transparent"
+                className={`focus-visible:outline-focus relative inline-flex h-full min-w-0 cursor-pointer items-center gap-1 px-2 text-xs font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 ${
+                  active ? "text-foreground" : "text-muted-foreground hover:text-foreground"
                 }`}
               >
                 {/* The space is for the spoken name; between flex items it is not drawn. */}
@@ -368,6 +432,17 @@ export function RightDrawer({ onPopOut, onBringBack, hidden = false }: RightDraw
                   >
                     {problems.length}
                   </span>
+                )}
+                {active && (
+                  // One indicator for all tabs: it slides from the tab it leaves.
+                  <motion.span
+                    aria-hidden
+                    data-tab-indicator
+                    layoutId="right-drawer-indicator"
+                    layoutDependency={tab}
+                    transition={glide ? SPRING_GLIDE : INSTANT_TRANSITION}
+                    className="bg-primary absolute inset-x-0 bottom-0 h-0.5"
+                  />
                 )}
               </button>
             );
@@ -392,17 +467,22 @@ export function RightDrawer({ onPopOut, onBringBack, hidden = false }: RightDraw
           type="button"
           aria-label={closeText}
           title={closeText}
-          onClick={() => {
+          onClick={(event) => {
             moveFocus.current = true;
-            close();
+            setSlide(false);
+            if (event.detail > 0 && !reducedMotion) setLeaving(tab);
+            else close();
           }}
           className={ICON_BUTTON}
         >
           <PanelRightClose aria-hidden size={16} />
         </button>
       </div>
-      <div
+      <motion.div
         key={tab}
+        initial={glide ? { opacity: 0 } : false}
+        animate={{ opacity: 1 }}
+        transition={{ duration: DUR_DRAWER_OUT, ease: EASE_DRAWER }}
         id={PANEL_ID}
         role="tabpanel"
         aria-labelledby={tabId(tab)}
@@ -412,7 +492,7 @@ export function RightDrawer({ onPopOut, onBringBack, hidden = false }: RightDraw
         <CrashGuard message={t("state.part_failed")} resetKey={`${tab}/${selectedId ?? ""}`}>
           {content()}
         </CrashGuard>
-      </div>
+      </motion.div>
       <ResizeHandle card={card} />
     </motion.aside>
   );

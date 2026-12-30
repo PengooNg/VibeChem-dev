@@ -44,7 +44,7 @@ _NIR_PLS: dict[str, Any] = {
             "block_id": "preprocess.snv",
             "block_version": "1.0.0",
             "params": {},
-            "position": {"x": 300, "y": 120},
+            "position": {"x": 232, "y": 120},
             "label": None,
         },
         {
@@ -52,7 +52,7 @@ _NIR_PLS: dict[str, Any] = {
             "block_id": "preprocess.savgol",
             "block_version": "1.0.0",
             "params": {"window": 15, "polyorder": 2, "deriv": 1},
-            "position": {"x": 560, "y": 120},
+            "position": {"x": 424, "y": 120},
             "label": None,
         },
         {
@@ -60,7 +60,7 @@ _NIR_PLS: dict[str, Any] = {
             "block_id": "model.pls",
             "block_version": "1.3.0",
             "params": {"n_components": 8, "n_components_mode": "search_max"},
-            "position": {"x": 820, "y": 120},
+            "position": {"x": 616, "y": 120},
             "label": None,
         },
         {
@@ -68,7 +68,7 @@ _NIR_PLS: dict[str, Any] = {
             "block_id": "validate.validation",
             "block_version": "1.0.2",
             "params": {},
-            "position": {"x": 1080, "y": 120},
+            "position": {"x": 808, "y": 120},
             "label": None,
             "tests": (
                 {
@@ -139,7 +139,7 @@ _EXPLORE_PCA: dict[str, Any] = {
             "block_id": "preprocess.snv",
             "block_version": "1.0.0",
             "params": {},
-            "position": {"x": 300, "y": 120},
+            "position": {"x": 232, "y": 120},
             "label": None,
         },
         {
@@ -147,7 +147,7 @@ _EXPLORE_PCA: dict[str, Any] = {
             "block_id": "explore.pca",
             "block_version": "1.0.0",
             "params": {"n_components": 5},
-            "position": {"x": 560, "y": 120},
+            "position": {"x": 424, "y": 120},
             "label": None,
         },
     ),
@@ -192,7 +192,7 @@ _CLASSIFICATION_PLSDA: dict[str, Any] = {
             "block_id": "preprocess.snv",
             "block_version": "1.0.0",
             "params": {},
-            "position": {"x": 300, "y": 120},
+            "position": {"x": 232, "y": 120},
             "label": None,
         },
         {
@@ -200,7 +200,7 @@ _CLASSIFICATION_PLSDA: dict[str, Any] = {
             "block_id": "model.plsda",
             "block_version": "1.0.0",
             "params": {"n_components": 6, "n_components_mode": "search_max"},
-            "position": {"x": 560, "y": 120},
+            "position": {"x": 424, "y": 120},
             "label": None,
         },
         {
@@ -208,7 +208,7 @@ _CLASSIFICATION_PLSDA: dict[str, Any] = {
             "block_id": "validate.validation",
             "block_version": "1.0.2",
             "params": {},
-            "position": {"x": 820, "y": 120},
+            "position": {"x": 616, "y": 120},
             "label": None,
             "tests": (
                 {"id": "t1", "type": "kfold", "params": {"k": 5, "shuffle": True, "seed": 0}},

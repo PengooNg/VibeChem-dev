@@ -10,7 +10,9 @@ infinite X or Y (``DATASET_VALUES_NOT_FINITE``, R74) and writes ``data/<dataset_
 pipeline's ``data.dataset`` node names it, unless ``?force=true``).
 
 Files are read by an :class:`ImportJob` in its own thread, and datasets are built and
-written without a lock, so an import never stalls another route (A1, F-01). Work whose
+written without a lock, so an import never stalls another route (A1, F-01). Large files are
+read in a process of their own (:func:`_read_apart`): the reader's long C calls keep the
+interpreter lock, and one small request waits for several of them. Work whose
 project was closed meanwhile is dropped. ``POST …/imports`` waits for its job;
 ``POST …/imports/jobs`` answers at once, and the job is polled and cancelled by its id.
 """
@@ -22,14 +24,16 @@ import logging
 import math
 import re
 import shutil
+import tempfile
 import threading
 import time
 import unicodedata
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import CancelledError, Future, InvalidStateError
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
+from types import MappingProxyType
 from typing import Annotated, Any, Literal
 
 import numpy as np
@@ -48,6 +52,7 @@ from vibechem_engine.api.errors import (
     _invalid,  # pyright: ignore[reportPrivateUsage]
 )
 from vibechem_engine.api.models import (
+    ColumnType,
     DatasetInfo,
     DatasetList,
     ImportJobStatus,
@@ -57,6 +62,7 @@ from vibechem_engine.api.models import (
 )
 from vibechem_engine.api.projects import Session, absolute, invalid
 from vibechem_engine.errors import ApiError
+from vibechem_engine.executor import ProcessExecutor
 from vibechem_engine.formats import load_pipeline
 from vibechem_engine.formats._files import file_sha256
 from vibechem_engine.ids import new_id
@@ -89,6 +95,12 @@ _log = logging.getLogger(__name__)
 IMPORT_NOT_FOUND = "IMPORT_NOT_FOUND"
 PREVIEW_ROWS = 20
 """Rows of ``preview_rows`` in the inspect response."""
+_APART_BYTES = 4 * 1024 * 1024
+"""Files of this size together are read in their own process, which takes 0.3 s to start; smaller
+ones stall a request for some 30 ms at most."""
+_APART_BYTES_EXCEL = 24 * 1024 * 1024
+"""The same for Excel files. They take three times as long to read as text of that size and are
+near the 2 s an import may take, so the start has to be worth it: 19 MB stall a request for 0.16 s."""
 _CATEGORY_MAX_UNIQUE = 0.7  # a text column with more distinct values per value is plain text
 
 
@@ -160,6 +172,7 @@ class Commit(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     name: Annotated[str, Field(min_length=1)]
     roles: Roles
+    column_types: dict[str, ColumnType] = Field(default_factory=dict[str, ColumnType])
     # shortcut: no interpolation yet, only null; add the target axis with the interpolation step.
     interpolate_to: None = None
 
@@ -201,12 +214,71 @@ def _cell(value: Any) -> str:
     return str(value)
 
 
+def _is_large(paths: Sequence[Path]) -> bool:
+    """Whether the files are read in their own process."""
+    excel = all(path.suffix.lower() in (".xlsx", ".xlsm") for path in paths)
+    try:
+        size = sum(path.stat().st_size for path in paths)
+    except OSError:  # the reader reports it
+        return False
+    return size >= (_APART_BYTES_EXCEL if excel else _APART_BYTES)
+
+
+def _read_apart(
+    paths: Sequence[Path],
+    format_hint: str,
+    options: Mapping[str, Any],
+    stopped: Future[Any],
+) -> TableImport:
+    """``read_files`` in a process of its own; ``CancelledError``, and the process is killed, as
+    soon as ``stopped`` is cancelled."""
+
+    # A local function goes to the worker by value: by name, the worker would first import this
+    # module with the whole API, which takes longer than reading the files.
+    def read(paths: list[Path], format_hint: str, options: dict[str, Any]) -> dict[str, Any]:
+        from dataclasses import fields  # noqa: PLC0415
+
+        import numpy as np  # noqa: PLC0415
+
+        from vibechem_core.io import read_files  # noqa: PLC0415
+
+        table = read_files(paths, format_hint, **options)
+        found = {field.name: getattr(table, field.name) for field in fields(table)}
+        # The numbers as one array: a thousand small ones take 0.1 s to send
+        numbers = [values for values in table.columns.values() if values.dtype.kind == "f"]
+        found["columns"] = {
+            name: None if values.dtype.kind == "f" else values
+            for name, values in table.columns.items()
+        }
+        return {**found, "numbers": np.stack(numbers) if numbers else None}
+
+    wake = threading.Event()
+    with ProcessExecutor(1, Path(tempfile.gettempdir())) as pool:  # nothing is shared as a file
+        reading = pool.submit(read, list(paths), format_hint, dict(options))
+        reading.add_done_callback(lambda _: wake.set())
+        stopped.add_done_callback(lambda _: wake.set())
+        wake.wait()
+        if stopped.cancelled():
+            raise CancelledError  # leaving the pool with an error kills its worker
+        found = reading.result()
+    matrix = found.pop("numbers")
+    numbers = iter(() if matrix is None else matrix)
+    columns: dict[str, NDArray[Any]] = {
+        name: next(numbers) if values is None else values
+        for name, values in found.pop("columns").items()
+    }
+    for values in columns.values():
+        values.flags.writeable = False  # as the reader left them; pickling drops the flag
+    return TableImport(columns=MappingProxyType(columns), **found)
+
+
 class ImportJob:
     """Reads the files of one import in a thread: the table, then each file's SHA-256.
 
     ``done`` of ``total`` steps are finished (the table is one step, each hash another).
     :meth:`cancel` ends the job at once for whoever waits in :meth:`result`; the thread
-    stops at the next step and what it read is dropped. :meth:`release` lets go of the result.
+    stops at the next step (large files: at once) and what it read is dropped. :meth:`release`
+    lets go of the result.
     """
 
     # shortcut: reading the table is one step, however many files it has; count files when
@@ -249,7 +321,10 @@ class ImportJob:
 
     def _work(self) -> None:
         try:
-            table = read_files(self._paths, self._format_hint, **self._options)
+            if _is_large(self._paths):
+                table = _read_apart(self._paths, self._format_hint, self._options, self._future)
+            else:
+                table = read_files(self._paths, self._format_hint, **self._options)
             self.done += 1
             source_files: list[dict[str, str]] = []
             for path in self._paths:
@@ -446,6 +521,13 @@ def _check_roles(table: TableImport, roles: Roles) -> list[list[str]]:
     return spectral
 
 
+def _check_column_types(table: TableImport, column_types: Mapping[str, str]) -> None:
+    """``REQUEST_INVALID`` at ``body.column_types.<name>`` for a column not in the table."""
+    for column in column_types:
+        if column not in table.columns:
+            raise invalid(("body", "column_types", column), f"No column {column!r}")
+
+
 def _port_ids(ranges: Sequence[NamedRange]) -> list[str]:
     """A different snake_case output port id for each range, made from its name; one range
     alone is the block's default output."""
@@ -478,11 +560,25 @@ def _infinite(role: str, columns: list[str], values: NDArray[np.float64]) -> Api
     )
 
 
+def _spectral_axis(columns: list[str], unit: AxisUnit) -> Axis:
+    """The range's axis from numeric headers, else 1..n when the headers are names."""
+    try:
+        values = [float(c) for c in columns]
+    except ValueError:
+        return Axis(np.arange(1, len(columns) + 1, dtype=float), "index")
+    return Axis(values, unit)
+
+
 def _dataset(
-    table: TableImport, roles: Roles, dataset_id: str
+    table: TableImport,
+    roles: Roles,
+    dataset_id: str,
+    column_types: Mapping[str, str] | None = None,
 ) -> tuple[SpectralDataset, dict[str, Range], list[dict[str, Any]]]:
     """The dataset with its first range, the further ranges by port id, and ``outputs``."""
     spectral = _check_roles(table, roles)
+    column_types = column_types or {}
+    _check_column_types(table, column_types)
     matrices = [
         np.column_stack([table.columns[c] for c in columns]).astype(np.float64)
         for columns in spectral
@@ -502,7 +598,7 @@ def _dataset(
 
     n = table.n_rows
     try:
-        axes = [Axis([float(c) for c in columns], roles.axis_unit) for columns in spectral]
+        axes = [_spectral_axis(columns, roles.axis_unit) for columns in spectral]
         data = SpectralDataset(
             matrices[0],
             axes[0],
@@ -517,6 +613,7 @@ def _dataset(
             classes=text(roles.class_label),
             class_column=roles.class_label,
             metadata={c: table.columns[c] for c in roles.all_metadata()} or None,
+            column_types=column_types,
         )
     except ValueError as exc:  # e.g. repeated sample IDs, an axis that is not monotonic
         raise invalid(("body", "roles"), str(exc)) from exc
@@ -555,6 +652,7 @@ def _info(
         "metadata_columns": list(data.metadata or {}),
         "factor_columns": list(dict.fromkeys(body.roles.factors)),
         "info_columns": list(dict.fromkeys(body.roles.info)),
+        "column_types": dict(data.column_types),
         "outputs": outputs,
         "has_groups": data.group_ids is not None,
         "n_groups": len(groups),
@@ -760,7 +858,9 @@ def make_datasets_router(session: Session) -> APIRouter:
             del session.imports[import_id]  # claimed: one import makes one dataset
             state = jobs.get(import_id)  # None: read by the blocking route
         try:
-            data, extra, outputs = _dataset(pending.table, body.roles, new_id("ds"))
+            data, extra, outputs = _dataset(
+                pending.table, body.roles, new_id("ds"), body.column_types
+            )
             info = _info(data, body, pending.source_files, outputs)
             saved = store(project_id, generation, path, data, info, extra)
         except BaseException:  # refused: the import can be committed again with other roles

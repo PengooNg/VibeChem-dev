@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Component tests for the window frame: TitleBar, TopBar, the "Auto-run is off" banner, Settings.
+// Component tests for the window frame: TitleBar, TopBar, the "Auto-run off" pill, Settings.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,6 +12,7 @@ import { registerCommandHandler } from "@/state/commands";
 import { useExecution } from "@/state/execution";
 import { usePipeline } from "@/state/pipeline";
 import { markSaved, useProject } from "@/state/project";
+import { useRecents } from "@/state/recents";
 import { EMPTY, EMPTY_HUD, useRun } from "@/state/run";
 
 import { TitleBar } from "./TitleBar";
@@ -184,13 +185,62 @@ describe("TitleBar", () => {
     render(<TitleBar />);
     const name = screen.getByRole("button", { name: "My Demo" });
     fireEvent.click(name);
-    const popover = screen.getByRole("dialog", { name: "Project folder" });
+    const popover = screen.getByRole("dialog", { name: "Project" });
     expect(within(popover).getByText(PROJECT.path)).toBeDefined();
     fireEvent.keyDown(popover, { key: "Escape" });
     await waitFor(() => {
       expect(document.activeElement).toBe(name);
     });
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("the name of the project", () => {
+  it("is changed from the title bar, and only when it is another one", async () => {
+    useProject.setState({ project: PROJECT, isScratch: false });
+    render(<TitleBar />);
+    fireEvent.click(screen.getByRole("button", { name: "My Demo" }));
+    const field = screen.getByRole<HTMLInputElement>("textbox", { name: "Project name" });
+    const rename = screen.getByRole<HTMLButtonElement>("button", { name: "Rename" });
+    expect(field.value).toBe("My Demo");
+    expect(rename.disabled).toBe(true);
+    fireEvent.change(field, { target: { value: "  " } });
+    expect(rename.disabled).toBe(true);
+    fireEvent.change(field, { target: { value: " Honey " } });
+    expect(rename.disabled).toBe(false);
+    requestMock.mockImplementation((_c: unknown, method: string) =>
+      Promise.resolve(
+        method === "patch"
+          ? { ...PROJECT, name: "Honey" }
+          : { valid: true, leakage_safe: true, stale_nodes: [], issues: [] },
+      ),
+    );
+    fireEvent.click(rename);
+    expect(await screen.findByRole("button", { name: "Honey" })).toBeTruthy();
+    expect(requestMock.mock.calls[0]?.slice(1)).toEqual([
+      "patch",
+      "/api/v1/projects/{project_id}",
+      { path: { project_id: "prj_1" }, body: { name: "Honey" } },
+    ]);
+  });
+});
+
+describe("recent projects and files", () => {
+  afterEach(() => {
+    useRecents.setState({ projects: [], files: [] });
+  });
+
+  it("are in the menus of Open and Import data, without the open project", async () => {
+    useProject.setState({ project: PROJECT });
+    useRecents.setState({ projects: [PROJECT.path, "C:/lab/Oil"], files: ["C:/data/honey.csv"] });
+    renderBar();
+    const project = await openMenu("More project options");
+    expect(project(/^Oil/).textContent).toBe("OilC:/lab");
+    expect(screen.queryByText(PROJECT.path.split("/").at(-1) ?? "")).toBeNull();
+    cleanup();
+    renderBar();
+    const file = await openMenu("More ways to bring in data");
+    expect(file(/^honey/).textContent).toBe("honey.csvC:/data");
   });
 });
 
@@ -434,14 +484,18 @@ describe("Save & Export", () => {
   });
 });
 
-describe("Stop and the Auto-run banner", () => {
+describe("Stop and the Auto-run notice in the pill", () => {
   it("Stop says that Auto-run is off, until it is turned back on", () => {
     openPipeline();
     useExecution.setState({ manualRunId: "run_1" });
     renderBar();
     expect(screen.queryByText("Stopped. Auto-run is now off.")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
-    expect(screen.getByRole("status").textContent).toContain("Stopped. Auto-run is now off.");
+    const notice = screen.getByRole("status");
+    expect(notice.textContent).toContain("Stopped. Auto-run is now off.");
+    expect(within(notice).getByText("Stopped · Auto-run off")).toBeDefined();
+    // In the ribbon, not over the canvas.
+    expect(notice.closest(".brutal-bar")).not.toBeNull();
     const auto = screen.getByRole("switch", { name: "Auto-run" });
     expect(auto.getAttribute("aria-checked")).toBe("false");
     fireEvent.click(screen.getByRole("button", { name: "Turn back on" }));
@@ -459,6 +513,16 @@ describe("Stop and the Auto-run banner", () => {
 });
 
 describe("the rest of the bar", () => {
+  it("draws its buttons, and only those, with the ink line and hard shadow of the block menu", () => {
+    openPipeline();
+    renderBar();
+    for (const name of ["Import data", "Open project", "Save & Export", "Run", "Settings"])
+      expect(screen.getByRole("button", { name }).classList, name).toContain("brutal-btn");
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    const all = screen.getByRole("button", { name: "All settings…" });
+    expect(all.classList).not.toContain("brutal-btn");
+  });
+
   it("shows why a run failed when no block did, and opens the runs (R124)", () => {
     useRun.setState({
       hud: {
@@ -478,11 +542,10 @@ describe("the rest of the bar", () => {
     expect(onOpenJobs).toHaveBeenCalledTimes(1);
   });
 
-  it("fills Import data while the blocks have no data, else Run, and nothing on an empty canvas", () => {
-    const filled = () =>
-      ["Import data", "Run"].filter((name) =>
-        screen.getByRole("button", { name }).className.split(" ").includes("bg-primary"),
-      );
+  it("always fills Import data in the data colour, and Run once the blocks have data", () => {
+    const has = (name: string, color: string) =>
+      screen.getByRole("button", { name }).className.split(" ").includes(color);
+    const filled = () => [has("Import data", "bg-(--block-data)"), has("Run", "bg-primary")];
     const dataset = (params: object) =>
       act(() => {
         usePipeline.getState().load({
@@ -492,20 +555,20 @@ describe("the rest of the bar", () => {
       });
     useProject.setState({ project: PROJECT });
     renderBar();
-    expect(filled()).toEqual([]); // the start screen has the filled button
+    expect(filled()).toEqual([true, false]);
     dataset({ dataset_id: "" });
-    expect(filled()).toEqual(["Import data"]);
+    expect(filled()).toEqual([true, false]);
     dataset({ dataset_id: "ds_1" });
-    expect(filled()).toEqual(["Run"]);
+    expect(filled()).toEqual([true, true]);
   });
 
-  it("switches day and night with one click beside Settings", () => {
+  it("switches day and night in Settings, and nowhere else in the bar", () => {
     useTheme.setState({ theme: "daylight" });
     renderBar();
-    fireEvent.click(screen.getByRole("button", { name: "Switch to night theme" }));
+    expect(screen.queryByRole("button", { name: /theme/i })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Night theme" }));
     expect(useTheme.getState().theme).toBe("moonlight");
-    fireEvent.click(screen.getByRole("button", { name: "Switch to day theme" }));
-    expect(useTheme.getState().theme).toBe("daylight");
   });
 
   it("keeps the theme and quick controls inside Settings, and hides the menu bar wrapper when absent", () => {

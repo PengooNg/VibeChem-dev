@@ -186,6 +186,9 @@ Phase 7 steps are generated at intake; these are inputs for it, not steps. R150 
 - Apply `docs/UI_GUIDE.md` §1.3 Color Principle (60-30-10 balance, crisp surface steps, `>= 3:1` UI/ring contrast, prism-derived accent) + Emil Kowalski / Taste Skill critique + `motion` (if approved by Quan).
 - Build and run `app/e2e/layout-stress.spec.ts` (`@axe-core/playwright` + visual checks across `800×600`–`2560×1440`, `125%–200%` zoom, 4 themes × locales, worst-case data).
 
+### T7.12 · Stage 12 UX/UI polish, Waves A–C & layout-stress gate
+- Stage 12 UI/UX craft overhaul (Neo-Brutal L-frame + `Config: D` + `Tables: B` + `Drawer: C` + `Settings: A` + `Font: D` Space Grotesk Compact + `Motion: A`), unified Ruler/Capsule Spring Detent sliders, Import column roles/types persistence (`column_types`), 86 Learn visuals, Waves B–C hardening (`<200 ms` import health, calibrated limits, fold warnings, rotated supervisor log, `zh` i18n/docs/reports, dead-code retirement), and `app/e2e/layout-stress.spec.ts`.
+
 ### Track 7C — Deferred debt & Phase 7 gate (`T7.99` 👤)
 - Debt sweep (`R122` first-launch guide, `R124` coded error logs, `R125` native KS latch/NaN guard, `R108` compile/cache speed, private-repo CI trimming before flipping `VibeChem-dev` private).
 - Gate (`T7.99` 👤): `mle-reviewer`, `ponytail-audit`, `ponytail-debt`, full `layout-stress.spec.ts`, `/audit-ui full`, and full `check.py --fast`, then Quan merges `phase-7 → main`.

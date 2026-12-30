@@ -75,6 +75,9 @@ def test_a_log_folder_that_cannot_be_made_is_reported_not_raised(
     assert not setup_logging(blocker / "logs")
 
     assert "no engine log file" in capsys.readouterr().err
+    # R124 b: the app keeps stderr, so the records of this engine are not lost
+    logging.getLogger("vibechem_engine.sample").error("it failed: 光谱")
+    assert "ERROR vibechem_engine.sample: it failed: 光谱" in capsys.readouterr().err
 
 
 def test_the_engine_logs_into_the_folder_the_app_names(

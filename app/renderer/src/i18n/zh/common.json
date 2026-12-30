@@ -32,7 +32,8 @@
       "no_selection": "请先选择模块、组或框。"
     },
     "stopped_notice": "已停止。自动运行现已关闭。",
-    "turn_back_on": "重新开启"
+    "turn_back_on": "重新开启",
+    "stopped_pill": "已停止 · 自动运行已关"
   },
   "hud": {
     "pipeline": "流程",
@@ -96,7 +97,7 @@
       "choose_dataset": "导入或选择数据集"
     },
     "pill": {
-      "add_inner": "向 {{name}} 添加内层折",
+      "add_inner": "添加内层：{{name}}",
       "card_one": "{{name}}，{{count}} 项",
       "card_other": "{{name}}，{{count}} 项",
       "more_one": "还有 {{count}} 项",
@@ -164,7 +165,13 @@
     },
     "drop_files": "将文件拖放到此处以导入",
     "test_set_twice": "验证只能包含一个测试集。",
-    "test_refused": "请将检验拖到验证模块或模型上。"
+    "test_refused": "请将检验拖到验证模块或模型上。",
+    "tag": {
+      "target_y": "Y · {{name}}",
+      "target_class": "类别 · {{name}}",
+      "test_part": "测试部分",
+      "test_part_tip": "此模块读取划分出的测试部分。"
+    }
   },
   "state": {
     "part_failed": "由于 VibeChem 的故障，无法显示此部分。您的工作内容没有丢失。请通过“帮助”→“报告问题”告诉我们。",
@@ -189,6 +196,7 @@
       },
       "select": {
         "title": "选择样品和区间",
+        "short_title": "选择数据",
         "tip": "保留或去除样品和光谱区间。用于排除已确认的异常样品或没有信息的区域。",
         "search": "选择, 排除, 行, 列, 样品 ID, 筛选, 波长区间, select, exclude, rows, columns, sample IDs, filter, wavelength range",
         "params": {
@@ -291,7 +299,7 @@
       },
       "transform_columns": {
         "title": "列变换",
-        "tip": "对 Y 或数值型元数据取对数、平方根、幂或 1/x。当参考值分布偏斜或呈曲线关系时使用。光谱保持不变。",
+        "tip": "当参考值分布偏斜或呈曲线关系时，对 Y 或数值型元数据取对数、平方根、幂或 1/x。光谱保持不变。",
         "search": "变换, 列, Y, 参考值, 元数据, 对数, 自然对数, 平方根, 幂, 指数, 倒数, 偏斜, transform, columns, reference values, metadata, log, log10, ln, logarithm, square root, sqrt, power, exponent, inverse, reciprocal, skew",
         "params": {
           "target": "作用对象",
@@ -500,6 +508,7 @@
       },
       "normalise_reference": {
         "title": "参比归一化",
+        "short_title": "参比归一化",
         "tip": "将每条光谱逐点除以您连接的参比光谱。用于去除光源、背景或白板参比的轮廓。",
         "search": "参比归一化, 归一化, 逐点, 比值, 背景, 白板, normalise by reference, normalize, pointwise, ratio, background, white reference"
       },
@@ -744,6 +753,7 @@
       },
       "mlr": {
         "title": "多元线性回归",
+        "short_title": "MLR",
         "tip": "由少数选定的波长 / 波数或谱带面积预测参考值，每个变量一个系数。样品数必须多于变量数，因此请先选择或截取变量。",
         "search": "MLR, 多元线性回归, 普通最小二乘, 回归, multiple linear regression, ordinary least squares, OLS, regression",
         "params": {}
@@ -784,6 +794,7 @@
       },
       "lda": {
         "title": "线性判别分析",
+        "short_title": "LDA",
         "tip": "用直线边界区分类别。变量数应少于样品数；处理整条光谱请用 PCA-LDA 或 PLS-DA。",
         "search": "LDA, 线性判别分析, 分类, 判别, linear discriminant analysis, classification, discriminant",
         "params": {
@@ -800,6 +811,7 @@
       },
       "qda": {
         "title": "二次判别分析",
+        "short_title": "QDA",
         "tip": "用弯曲边界区分离散程度不同的类别。每个类别的样品数都必须多于变量数。",
         "search": "QDA, 二次判别分析, 分类, 判别, quadratic discriminant analysis, classification, discriminant",
         "params": {
@@ -831,6 +843,7 @@
       },
       "knn": {
         "title": "k 近邻",
+        "short_title": "kNN",
         "tip": "把每条光谱归为与它最近的训练光谱中最常见的类别。方法简单，也能适应弯曲的边界；请先对光谱做标度化。",
         "search": "kNN, k 近邻, 分类, 距离, k-nearest neighbours, classification, distance",
         "params": {
@@ -923,6 +936,7 @@
       },
       "contiguous_blocks": {
         "title": "连续块交叉验证",
+        "short_title": "连续块 CV",
         "tip": "按表中顺序把样品切成连续的几段。适用于相邻样品彼此相关的情况，例如时间序列。",
         "search": "CV, 连续块, 交叉验证, contiguous blocks, consecutive, cross-validation",
         "params": {
@@ -970,6 +984,7 @@
       },
       "grid_search": {
         "title": "预处理网格搜索",
+        "short_title": "网格搜索",
         "tip": "尝试您列出的所有预处理组合并排名。最佳结果看起来会比实际更好，因此请报告嵌套交叉验证的误差。",
         "search": "网格搜索, 调参, 优化, 预处理, 比较, grid search, tuning, optimise, optimize, preprocessing, compare",
         "params": {
@@ -1009,6 +1024,7 @@
       },
       "nested_cv": {
         "title": "嵌套交叉验证",
+        "short_title": "嵌套 CV",
         "tip": "在一部分样品上选择预处理和潜变量，再用另一部分检验这一选择。用来在调整设置后报告可信的误差。",
         "search": "CV, 嵌套, 双重交叉验证, 调参, nested, double cross-validation, tuning",
         "params": {
@@ -1179,6 +1195,7 @@
     "split": {
       "kennard_stone": {
         "title": "Kennard–Stone 划分",
+        "short_title": "Kennard–Stone",
         "tip": "选取均匀覆盖整个光谱范围的训练样品，其余作为测试集。因此这样的测试比面对新样品时更容易。",
         "search": "KS, 训练测试划分, 校正集, Kennard-Stone, train test split, calibration set",
         "params": {
@@ -1450,6 +1467,7 @@
     "stats": {
       "describe": {
         "title": "描述性统计",
+        "short_title": "描述统计",
         "tip": "按组列出某个 Y 列、元数据列或光谱上某一波长 / 波数的均值、离散程度、中位数和范围。用于在划分或建模之前了解数据。",
         "search": "描述, 汇总, 统计, 均值, 标准差, 中位数, 四分位数, 置信区间, 偏度, 峰度, describe, summary, statistics, mean, standard deviation, median, quartiles, confidence interval, skewness, kurtosis",
         "params": {
@@ -1470,6 +1488,7 @@
       },
       "normality": {
         "title": "正态性与方差检验",
+        "short_title": "正态性检验",
         "tip": "检查数值是否服从正态分布，或各组方差是否相等。在 t 检验或方差分析之前使用。",
         "search": "正态性, 方差, 齐性, 检验, normality, Shapiro-Wilk, Levene, variance, homogeneity, test",
         "params": {
@@ -1577,7 +1596,7 @@
       },
       "correlation": {
         "title": "相关性检验",
-        "tip": "检验样品的两个性质是否同升同降，例如某一波长 / 波数的信号与蛋白质含量。如需一次分析整条光谱，请使用“$t(blocks.explore.correlation.title)”。",
+        "tip": "检验样品的两个性质是否同升同降，例如某一波长 / 波数的信号与蛋白质含量。如需分析整条光谱，请使用“$t(blocks.explore.correlation.title)”。",
         "search": "相关性, 关联, 显著性, p 值, correlation, Pearson, Spearman, association, significance, p-value",
         "params": {
           "method.tip": "Pearson 寻找直线关系，对异常值敏感。Spearman 只使用数值的秩次，因此也能识别持续上升或下降的曲线关系。",
@@ -2162,7 +2181,8 @@
         "roc_curve": "ROC 曲线",
         "permutation": "置换检验",
         "selection_stability": "选中的变量",
-        "pca_variance": "PCA 解释方差"
+        "pca_variance": "PCA 解释方差",
+        "heatmap": "热图"
       },
       "summary_variance": "{{title}}：{{components}} 个成分。累积解释方差为 {{cumulative}}。"
     },
@@ -2255,7 +2275,12 @@
       "rows": "行",
       "add_from_pipeline": "从流程添加面板…",
       "no_finished_blocks": "请运行绘图或结果模块以添加面板。",
-      "add_failed": "无法添加面板：{{reason}}"
+      "add_failed": "无法添加面板：{{reason}}",
+      "nothing_to_add": "此模块没有可直接添加的图表：图件仅支持折线和散点。带坐标轴的热图可在结果中按行以折线形式添加。",
+      "scores": "得分",
+      "add_rows": "按行以折线添加到图件",
+      "add_all": "将所有图表添加到图件",
+      "left_out": "因图件仅支持折线和散点而被跳过的图表：{{left}}"
     },
     "signal_absorbance": "吸光度",
     "signal_reflectance": "反射率",
@@ -2589,7 +2614,11 @@
         "roles": "所选角色与此文件不符。请检查是否有重复的样品 ID、顺序错乱的波长，或具有两个角色的列。",
         "paths": "无法打开文件。它可能正在其他程序中打开，或已被移动或删除：请在该程序中关闭它，或重新选择文件。",
         "body": "按这些设置无法读取文件。请更改文件的读取方式，然后重试。",
-        "ranges": "有光谱区间与此文件不符。请为每个区间选择两个数值列，左侧的列在前。"
+        "ranges": "有光谱区间与此文件不符。请为每个区间选择两个数值列，左侧的列在前。",
+        "roles_duplicate_ids": "存在重复的样本 ID。请修正重复项或选择其他样本 ID 列。",
+        "roles_axis_order": "变量轴数值必须严格递增或递减且无重复。请检查列顺序或列标题。",
+        "roles_overlap": "同一列被分配了多个角色。请为每列仅指定一个角色。",
+        "roles_non_numeric_axis": "无法将变量列标题解析为数值轴。"
       }
     },
     "dataset": {
@@ -2615,7 +2644,8 @@
     "export": {
       "format_unavailable": "VibeChem 无法在此保存 {{format}} 文件。请选择其他格式。",
       "file_name_invalid": "项目中有一个文件的名称在某些计算机上无法使用：“{{file}}”。请在项目文件夹中重命名或删除该文件，然后重试。",
-      "too_large": "此项目过大，无法保存为一个文件：{{gigabytes}} GB、{{entries, number}} 个文件（上限 {{max_gigabytes}} GB、{{max_entries, number}} 个文件）。请删除不再需要的数据集，或直接复制项目文件夹。"
+      "too_large": "此项目过大，无法保存为一个文件：{{gigabytes}} GB、{{entries, number}} 个文件（上限 {{max_gigabytes}} GB、{{max_entries, number}} 个文件）。请删除不再需要的数据集，或直接复制项目文件夹。",
+      "timed_out": "保存耗时超出预期，但仍可能完成。请几分钟后查看“{{file}}”再决定是否重试。"
     },
     "result": {
       "not_found": "此结果已不可用。请重新运行流程。",
@@ -2660,14 +2690,16 @@
       "all_of": "使用其中的全部模块，并始终按此顺序。"
     },
     "test": {
-      "kfold": "5 折交叉验证",
+      "kfold": "k折交叉验证",
       "repeated_kfold": "重复 k 折",
       "group_kfold": "分组 k 折",
       "loo": "留一法",
       "monte_carlo": "蒙特卡罗",
       "test_set": "测试集",
       "permutation": "置换检验"
-    }
+    },
+    "collapse_all": "全部折叠",
+    "expand_all": "全部展开"
   },
   "project": {
     "none": "未打开项目",
@@ -2758,14 +2790,49 @@
       "motion": "动画",
       "decimal_sign": "小数分隔符",
       "computing": "计算",
-      "help": "帮助",
+      "categories": "设置分类",
+      "updates_nav": "更新",
       "updates": "更新与隐私",
       "privacy_note": "您的数据保留在本机。应用仅在检查更新时使用网络。",
       "title": "全部设置",
       "close": "关闭",
       "open": "全部设置…",
       "advanced": "高级",
-      "versions": "引擎 {{engine}} · Python {{python}} · 内存 {{memory}} GB"
+      "versions": "引擎 {{engine}} · Python {{python}} · 内存 {{memory}} GB",
+      "autosave_interval": "自动保存",
+      "autosave_0": "每次更改后",
+      "autosave_30": "每 30 秒",
+      "autosave_60": "每分钟",
+      "autosave_300": "每 5 分钟",
+      "missing_value_words": "缺失值标记词",
+      "missing_value_words_help": "读取数据文件时视为空单元格的词语，以逗号分隔。",
+      "app_default": "应用默认",
+      "only_desktop": "仅桌面版可用。",
+      "default_folder_pick": "选择默认文件夹",
+      "profile_defaults": "配置文件默认值",
+      "profile_defaults_hint": "切换或创建配置文件以设置其默认值。",
+      "default_folder": "默认文件夹",
+      "not_set": "未设置",
+      "default_folder_choose": "选择默认文件夹",
+      "choose": "选择…",
+      "default_folder_clear": "清除默认文件夹",
+      "clear": "清除",
+      "validation_scheme": "默认验证",
+      "validation_folds": "默认折数",
+      "validation_seed": "默认随机种子",
+      "figure_journal": "默认图表尺寸",
+      "figure_dpi": "默认图表分辨率 (DPI)",
+      "figure_file_type": "默认图表文件格式",
+      "report_type": "默认报告文件格式",
+      "open_logs_unavailable": "此版本无法打开日志。",
+      "open_logs_failed": "无法打开日志文件夹。",
+      "open_logs": "打开日志",
+      "reset": "重置设置…",
+      "reset_confirm": "是否将外观、数值、语言、主题、提示和自动保存重置为默认值？",
+      "reset_done": "设置已重置为默认值。",
+      "reset_undo": "撤销",
+      "reset_button": "重置",
+      "cancel": "取消"
     }
   },
   "shortcuts": {
@@ -2776,7 +2843,6 @@
     "double_click": "双击画布",
     "space_drag": "空格 + 拖动",
     "add_here": "在该处添加模块",
-    "group": "将所选模块编组",
     "ungroup": "取消编组",
     "escape": "取消、关闭或清除选择",
     "next_tab": "下一个流程"
@@ -2906,9 +2972,6 @@
     "empty": "在画布上选择一个模块即可查看其设置。",
     "loading": "正在加载设置…",
     "no_params": "此模块无需设置。",
-    "reset_default": "恢复默认值",
-    "reset_field": "将 {{name}} 恢复默认值",
-    "reset_to": "恢复为 {{value}}",
     "on": "开",
     "off": "关",
     "unit_points": "点",
@@ -2948,7 +3011,10 @@
     "help_unit": "单位",
     "try_free": "1 次拟合测试全部潜变量",
     "try_times": "×{{n, number}} 个值",
-    "try_shortened": "在 {{total, number}} 个值中保留了 {{n, number}} 个（含首尾值）。"
+    "try_shortened": "在 {{total, number}} 个值中保留了 {{n, number}} 个（含首尾值）。",
+    "decrease": "减少",
+    "increase": "增加",
+    "click_to_edit": "点击输入数值"
   },
   "jobs": {
     "title": "运行记录",
@@ -3045,7 +3111,8 @@
     "export_figure": "导出图片…",
     "popout_panel": "模块面板",
     "bring_all_back": "将所有窗口移回",
-    "example_datasets": "示例数据集"
+    "example_datasets": "示例数据集",
+    "open_recent": "打开最近项目"
   },
   "diagnostics": {
     "copied": "诊断信息已复制",
@@ -3161,15 +3228,15 @@
       "ranges_other": "{{count, number}} 个样品，{{ranges, number}} 个区间共 {{variables, number}} 个变量。",
       "samples_one": "{{count, number}} 个样品。",
       "samples_other": "{{count, number}} 个样品。",
-      "y_one": "参考值 (Y)：{{names}}。",
-      "y_other": "参考值 (Y)：{{names}}。",
+      "y_one": "目标 (Y)：{{names}}。",
+      "y_other": "目标 (Y)：{{names}}。",
       "class": "类别：{{names}}。",
       "more": "另外 {{count, number}} 列",
       "missing": "{{count}} 个缺失"
     },
     "same_ids_in_files": "这些文件含有相同的样品 ID。如果它们描述的是同一批样品，请选择“相同的样品”。",
     "use_as_replicate": "将此列用作重复测定",
-    "leave_out": "不导入 {{column}}",
+    "leave_out": "跳过 {{column}}",
     "empty_column": "列 {{column}} 为空。",
     "y_missing_one": "{{rows, number}} 行中有 {{count, number}} 行没有 {{column}} 的值。",
     "y_missing_other": "{{rows, number}} 行中有 {{count, number}} 行没有 {{column}} 的值。",
@@ -3179,37 +3246,37 @@
       "drop": "改用建议的设置"
     },
     "ranges": {
-      "title": "光谱区间",
+      "title": "特征范围",
       "name": "区间名称",
       "name_tip": "数据集模块会为每个区间提供一个以此命名的输出。",
-      "add_tip": "为数据集模块增加一个只含部分光谱的输出。",
+      "add_tip": "为数据集模块添加另一个特征范围输出。",
       "first": "从",
       "last": "到",
       "variables_one": "{{count, number}} 个变量",
       "variables_other": "{{count, number}} 个变量",
       "add": "添加区间",
       "remove": "移除区间 {{name}}",
-      "none": "请至少为一列选择“光谱 (X)”。",
+      "none": "请至少为一列选择“特征”。",
       "unnamed": "请为每个区间命名。",
-      "duplicate": "有两个区间同名。请重命名其中一个。"
+      "duplicate": "有两个区间同名。请重命名其中一个。",
+      "decrease": "减少 {{label}}",
+      "increase": "增加 {{label}}"
     },
     "column_role": {
-      "features": "光谱 (X)",
-      "y": "参考值 (Y)",
-      "class_label": "类别",
+      "features": "特征",
+      "y": "目标",
       "sample_id": "样品 ID",
       "group_id": "重复测定",
       "factor": "因子",
       "info": "元数据",
-      "skip": "不导入"
+      "skip": "跳过"
     },
     "role_tip": {
-      "features": "光谱上一个波长 / 波数的测量信号。",
+      "features": "用作 X 的测量变量（波长、波数或特征）。",
       "y": "要由光谱预测的数值，例如蛋白质含量。",
-      "class_label": "要由光谱预测的类别，例如品种或产地。",
       "sample_id": "每个样品的名称。",
       "group_id": "多行内容相同，表示对同一样品的重复测定。验证时它们始终放在一起。",
-      "factor": "用于比较或分组的条件，例如农场或年份。",
+      "factor": "每个样品所属的组，例如品种、农场或年份。第一个这样的列也是分类模块要预测的类别。",
       "info": "随样品保存，用于标签和着色。模型不使用它。",
       "skip": "此列不会导入。"
     },
@@ -3229,17 +3296,33 @@
       "fold": "隐藏各列",
       "show_more": "显示更多（已隐藏 {{count, number}} 项）",
       "spectrum": "第 {{row}} 行的光谱，{{range}}",
-      "missing_pct": "{{pct}}% 缺失"
+      "missing_pct": "{{pct}}% 缺失",
+      "auto": "自动",
+      "auto_tip": "VibeChem 从文件中识别出此数据类型。您可以更改。",
+      "type_of": "{{name}} 的数据类型"
     },
     "read_in": "读取用时 {{seconds}} 秒",
     "type": {
-      "boolean": "是/否",
-      "category": "类别",
-      "date": "日期",
-      "number": "数值",
-      "text": "文本"
+      "numerical": "数值",
+      "ordinal": "有序",
+      "categorical": "分类",
+      "text": "文本",
+      "datetime": "日期/时间"
     },
-    "drop_here": "将文件拖放到此处以导入"
+    "drop_here": "将文件拖放到此处以导入",
+    "from_folder": "导入文件夹…",
+    "from_paste": "粘贴表格",
+    "pick_folder": "选择存放光谱的文件夹",
+    "recent_files": "最近的文件",
+    "folder_empty": "此文件夹中没有 VibeChem 可以读取的数据文件。请选择直接存放这些文件的文件夹。",
+    "paste_empty": "没有可粘贴的表格。请先在 Excel 中复制单元格，并包含列名所在的行。",
+    "type_tip": {
+      "numerical": "测得的数值，例如蛋白质含量或吸光度。",
+      "ordinal": "有先后顺序的等级，例如 1、2、3 级或低、中、高。",
+      "categorical": "没有顺序的少数名称，例如品种、农场或是/否。",
+      "text": "自由文本，例如样品名称或备注。",
+      "datetime": "日期或时间。"
+    }
   },
   "metrics": {
     "undefined": "无法计算",
@@ -3422,7 +3505,10 @@
     "save_failed": "保存失败",
     "show_in_folder": "在文件夹中显示",
     "folder_not_shown": "无法打开文件夹。它可能已被移动或删除。",
-    "save_untitled": "此项目尚未保存。点击为其选择文件夹。"
+    "save_untitled": "此项目尚未保存。点击为其选择文件夹。",
+    "project": "项目",
+    "project_name": "项目名称",
+    "rename": "重命名"
   },
   "topbar": {
     "import_menu": "更多导入数据的方式",
@@ -3431,15 +3517,14 @@
     "open": "打开",
     "open_menu": "更多项目选项",
     "save_export": "保存与导出",
-    "save_menu": "保存和导出选项",
-    "to_day": "切换到日间主题",
-    "to_night": "切换到夜间主题"
+    "save_menu": "保存和导出选项"
   },
   "start": {
     "welcome": "欢迎使用 VibeChem",
     "welcome_hint": "项目是存放数据、流程和结果的文件夹。",
     "data": "从您的数据开始",
-    "datasets": "使用此项目中的数据"
+    "datasets": "使用此项目中的数据",
+    "recent": "最近的项目"
   },
   "right_drawer": {
     "title": "数据与结果",
@@ -3464,7 +3549,8 @@
       "sort": {
         "name": "名称",
         "type": "类型",
-        "size": "大小"
+        "size": "大小",
+        "missing": "缺失值"
       },
       "descending": "降序",
       "datasets": "数据集",
@@ -3809,7 +3895,8 @@
       "add": "添加区间",
       "draw": "也可以在光谱上拖动选取",
       "remove": "移除区间 {{n}}",
-      "overlap": "区间 {{a}} 与 {{b}} 重叠，重叠部分只计一次。"
+      "overlap": "区间 {{a}} 与 {{b}} 重叠，重叠部分只计一次。",
+      "move": "移动区间 {{n}}"
     },
     "column": {
       "none": "选择一列",
@@ -3842,7 +3929,7 @@
     },
     "validation": {
       "map_note_one": "每列为一个样品。",
-      "map_note": "每行为一折，每列为一个样品。",
+      "map_note": "行：折 · 列：样本",
       "train": "训练",
       "val": "验证",
       "test": "测试",
@@ -3851,7 +3938,7 @@
       "more_folds_other": "还有 {{count, number}} 折",
       "choose_column": "选择一列",
       "column": "列",
-      "share": "用于测试的样品比例",
+      "share": "测试集比例",
       "use_this": "使用此项",
       "agreement": "在 {{folds, number}} 折中有 {{chosen, number}} 折选中",
       "combination": "组合",
@@ -3863,9 +3950,9 @@
       "best": "最佳",
       "use_named": "使用此项：{{name}}",
       "from_column": "来自某一列",
-      "same_folds": "同一批折既选择最佳组合又对其评判，因此误差会显得略低。请添加内层折。",
-      "add_inner": "添加 5 个内层折",
-      "waits": "计算量较大，不会自动开始。请点击“运行”开始。",
+      "same_folds": "同一组折同时用于调参和评估，请添加内层折。",
+      "add_inner": "添加内层",
+      "waits": "计算量较大，请点击运行开始。",
       "test_method": "测试集",
       "scheme": "交叉验证方案",
       "tests": "检验",
@@ -3878,7 +3965,7 @@
       "runs_itself_other": "在此数据下，不超过 {{count, number}} 轮时自动运行。",
       "group_column": "分组列",
       "kind": {
-        "kfold": "5 折交叉验证",
+        "kfold": "k折交叉验证",
         "repeated_kfold": "重复 k 折交叉验证",
         "group_kfold": "分组 k 折交叉验证",
         "venetian": "百叶窗交叉验证",
@@ -3893,23 +3980,26 @@
       "move_up": "上移",
       "move_down": "下移",
       "edit_tests": "更改检验",
-      "add_test": "添加检验",
-      "remove_inner": "移除内层折",
-      "nest_inner": "添加内层折",
-      "last_test": "验证需要一个检验。",
+      "add_test": "添加外层",
+      "remove_inner": "移除内层",
+      "nest_inner": "添加内层",
+      "last_test": "至少保留一项验证。",
       "remove_test": "移除",
       "plan_folds_data": "折数取决于数据。",
       "plan_folds_one": "将运行 {{count, number}} 折。",
       "plan_folds_other": "将运行 {{count, number}} 折。",
-      "plan_test_column": "由某一列指明哪些样品属于测试集。",
-      "plan_test": "{{share, number}}% 的样品留作测试集。",
-      "plan_sketch": "示意图。运行后，您的样品会显示在这里。",
-      "test_set_chooses": "测试集不能用于选择——请添加内层折。"
+      "plan_test_column": "按列划分测试集。",
+      "plan_test": "留出 {{share, number}}% 作为测试集。",
+      "plan_sketch": "预览 — 运行后更新。",
+      "test_set_chooses": "测试集不能用于调参，请添加内层折。",
+      "fold_count_one": "{{count, number}} 折",
+      "fold_count_other": "{{count, number}} 折"
     },
     "try_several": "尝试多个值",
     "previewing": "预览中",
     "try_no_validation": "尚未选定数值。请添加验证。",
-    "add_validation": "添加验证"
+    "add_validation": "添加验证",
+    "reset_all": "重置设置"
   },
   "ports": {
     "figure": "图片"
@@ -4030,7 +4120,14 @@
     "decimal_sign": "小数分隔符",
     "decimal_point": "点号 (.)",
     "decimal_comma": "逗号 (,)",
-    "precision": "精度"
+    "precision": "精度",
+    "preset": "已保存预设",
+    "preset_none": "未选择",
+    "preset_name": "预设名称",
+    "preset_save": "保存预设",
+    "preset_update": "更新预设",
+    "preset_delete": "删除预设",
+    "preset_failed": "无法在此电脑上保存预设。"
   },
   "examples": {
     "illustrative": "示意数据",

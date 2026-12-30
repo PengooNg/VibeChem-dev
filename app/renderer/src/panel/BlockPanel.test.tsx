@@ -108,6 +108,10 @@ const DETAILS: Readonly<Record<string, BlockDetail>> = {
   "validate.group_kfold": detail("validate.group_kfold", [
     of("validate.group_kfold", "group_column", { type: "string", default: "" }),
   ]),
+  "validate.kfold": detail("validate.kfold", [
+    of("validate.kfold", "k", { type: "int", default: 5, min: 2, max: 20 }),
+    of("validate.kfold", "seed", { type: "int", default: 0, min: 0 }),
+  ]),
   "validate.cv": detail("validate.cv", []),
   "validate.validation": detail("validate.validation", []),
   "data.transform_columns": detail("data.transform_columns", [
@@ -375,6 +379,27 @@ describe("BlockPanel", () => {
     expect(document.activeElement).not.toBe(pill);
   });
 
+  it("puts Try several in the row of its setting, and keeps the focus when it opens", async () => {
+    await show("nd_sg");
+    const row = document.querySelector('[data-param-id="window"]');
+    expect(row?.contains(tryBoxes()[0] as HTMLElement)).toBe(true);
+    fireEvent.click(tryBoxes()[0] as HTMLElement);
+    await tick(20);
+    const editor = row?.querySelector<HTMLElement>('[data-try-editor="window"]');
+    expect(editor?.getAttribute("role")).toBe("group");
+    expect(editor?.contains(document.activeElement)).toBe(true);
+  });
+
+  it("has the ink frame and a heading in the display face", async () => {
+    await show("nd_sg");
+    const card = panel() as HTMLElement;
+    expect(card.classList.contains("brutal-box")).toBe(true);
+    expect(card.className).not.toContain("shadow-float");
+    expect(card.querySelector("header")?.classList.contains("brutal-bar")).toBe(true);
+    const title = screen.getByRole("heading", { name: "Savitzky–Golay" });
+    expect(title.classList.contains("font-display")).toBe(true);
+  });
+
   it("shows settings beside the live preview, with the full data", async () => {
     await show("nd_sg");
     expect(within(panel() as HTMLElement).getByRole("region", { name: "Settings" })).toBeTruthy();
@@ -437,6 +462,29 @@ describe("BlockPanel", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Close the panel" }));
     expect(panel()).toBeNull();
+  });
+
+  it("has one Reset settings button that resets every changed setting in one undo step", async () => {
+    usePipeline.getState().setParam("nd_sg", "window", 21);
+    usePipeline.getState().setParam("nd_sg", "edge", 11);
+    usePipeline.temporal.getState().clear();
+    await show("nd_sg");
+    const resets = screen.getAllByRole("button", { name: "Reset settings" });
+    expect(resets).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /^Reset .* default/ })).toBeNull();
+    const reset = resets[0] as HTMLButtonElement;
+    expect(reset.disabled).toBe(false);
+    fireEvent.click(reset);
+    expect(stored("nd_sg")).toEqual({});
+    expect(usePipeline.temporal.getState().pastStates).toHaveLength(1);
+    usePipeline.temporal.getState().undo();
+    expect(stored("nd_sg")).toEqual({ window: 21, edge: 11 });
+  });
+
+  it("disables Reset settings when every setting is at its default", async () => {
+    await show("nd_pls");
+    const reset = screen.getByRole<HTMLButtonElement>("button", { name: "Reset settings" });
+    expect(reset.disabled).toBe(true);
   });
 
   it("goes between the settings and the result in one step in a small window", async () => {
@@ -513,11 +561,12 @@ describe("BlockPanel", () => {
     taken.preventDefault();
     fireEvent(document.body, taken);
     fireEvent.keyDown(document.body, { key: "Escape", isComposing: true });
+    fireEvent.click(screen.getByTitle("Click to type a value"));
     const field = screen.getByRole("textbox");
     fireEvent.change(field, { target: { value: "2" } });
     fireEvent.keyDown(field, { key: "Escape" });
     expect(panel()).not.toBeNull();
-    fireEvent.keyDown(field, { key: "Escape" });
+    fireEvent.keyDown(panel() as HTMLElement, { key: "Escape" });
     expect(panel()).toBeNull();
   });
 
@@ -632,7 +681,8 @@ describe("opening the panel", () => {
   it.each(["data.interpolate", "stats.describe", "split.by_column"])(
     "of an untouched %s changes nothing: no undo step, nothing to save, nothing out of date",
     async (blockId) => {
-      datasets = [{ ...dataset("ds_1", ["c0"]), metadata_columns: ["Farm"] }];
+      // One column to group by, so that there is one to offer: a class would be a second.
+      datasets = [{ ...dataset("ds_1", ["c0"]), class_columns: [], metadata_columns: ["Farm"] }];
       usePipeline.getState().setParam("nd_data", "dataset_id", "ds_1");
       usePipeline.setState((s) => ({
         nodes: [...s.nodes, node("nd_x", blockId)],
@@ -750,11 +800,33 @@ describe("a Validation block", () => {
     const own = { group_by: "classes", select_by: "fraction", test_fraction: 0.25 };
     usePipeline.getState().setTests("nd_val", [{ id: "t1", type: "test_set", params: split(own) }]);
     await show("nd_val");
-    const share = screen.getByRole("textbox", { name: "Share of samples for the test" });
+    fireEvent.click(screen.getByRole("button", { name: "25%" }));
+    const share = screen.getByRole<HTMLInputElement>("textbox");
     fireEvent.change(share, { target: { value: "30" } });
     fireEvent.blur(share);
     const [test] = usePipeline.getState().nodes.find((n) => n.id === "nd_val")?.data.tests ?? [];
     expect(test?.["params"]).toEqual(split({ ...own, test_fraction: 0.3 }));
+  });
+
+  it("resets the edited test's changed settings in the same undo step", async () => {
+    validation();
+    usePipeline
+      .getState()
+      .setTests("nd_val", [{ id: "t1", type: "kfold", params: { k: 8, seed: 12 } }]);
+    usePipeline.temporal.getState().clear();
+    await show("nd_val");
+    await tick(10);
+    const reset = screen.getByRole<HTMLButtonElement>("button", { name: "Reset settings" });
+    expect(reset.disabled).toBe(false);
+    fireEvent.click(reset);
+    const tests = () =>
+      (usePipeline.getState().nodes.find((n) => n.id === "nd_val")?.data.tests ?? []) as {
+        params?: object;
+      }[];
+    expect(tests()[0]?.params).toEqual({});
+    expect(usePipeline.temporal.getState().pastStates).toHaveLength(1);
+    usePipeline.temporal.getState().undo();
+    expect(tests()[0]?.params).toEqual({ k: 8, seed: 12 });
   });
 
   it("says how much there is to calculate, as a model does", async () => {
@@ -824,6 +896,7 @@ describe("in a window of its own", () => {
     await show("nd_sg", { windowed: true, prepare });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByRole("region", { name: "Savitzky–Golay" }).className).toContain("h-full");
+    expect(document.querySelector(".brutal-box, .brutal-bar")).toBeNull(); // the window has a frame
     for (const name of ["Make the panel larger", "Close the panel"]) {
       expect(screen.queryByRole("button", { name })).toBeNull();
     }

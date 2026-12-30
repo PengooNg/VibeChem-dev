@@ -4,13 +4,23 @@
 // the table that edits the column roles. It asks nothing about units or signal type.
 import * as Dialog from "@radix-ui/react-dialog";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, FileText, Plus, RotateCw, Trash2, TriangleAlert, X } from "lucide-react";
+import {
+  ChevronRight,
+  FileText,
+  Minus,
+  Plus,
+  RotateCw,
+  Trash2,
+  TriangleAlert,
+  X,
+} from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { type DragEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { unitSymbol } from "@/plots/units";
 import { Button } from "@/ui/Button";
+import { type RangeEndName, RangeSlider } from "@/ui/Slider";
 import { cn } from "@/ui/utils";
 
 import {
@@ -43,6 +53,7 @@ import {
   setRoles,
   settingsOf,
   showSheet,
+  snapRangeIndex,
   summarize,
   targetGaps,
   tickSheet,
@@ -55,6 +66,11 @@ import { ImportTableEditor } from "./ImportTableEditor";
 const RING = "focus-visible:outline-focus focus-visible:outline-2 focus-visible:outline-offset-2";
 const FIELD = cn("bg-surface text-foreground h-8 min-w-0 rounded-md border px-2 text-xs", RING);
 const CHECKBOX = cn("accent-primary size-4 cursor-pointer", RING);
+/** Half of a stepper: 30 px inside its border, 32 px to hit. */
+const STEP = cn(
+  "text-muted-foreground hover:text-foreground hover:bg-hover relative inline-flex h-full w-8 shrink-0 cursor-pointer items-center justify-center after:absolute after:-inset-px first:rounded-l-[3px] last:rounded-r-[3px] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent",
+  "focus-visible:outline-focus focus-visible:outline-2 focus-visible:-outline-offset-2",
+);
 
 /** Focus the element that opened the window, else an Import button: never `body` (R127 (b)). */
 function returnFocus(label: string, tries = 20): void {
@@ -142,8 +158,8 @@ function Choice<T extends string>({
             "min-h-8 cursor-pointer px-2.5 text-xs font-medium first:rounded-l-md last:rounded-r-md",
             RING,
             option === value
-              ? "bg-surface-2 text-foreground outline-primary outline-1 -outline-offset-1"
-              : "text-muted-foreground hover:bg-surface-2",
+              ? "bg-selected text-foreground outline-primary outline-1 -outline-offset-1"
+              : "text-muted-foreground hover:bg-hover",
           )}
           onClick={() => {
             if (option !== value) onChange(option);
@@ -469,7 +485,7 @@ function ReadingRules({ pending, draft }: { pending: Pending; draft: Draft | und
         type="button"
         aria-expanded={open}
         className={cn(
-          "hover:bg-surface-2 -mx-2 flex min-h-8 w-fit cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-semibold",
+          "hover:bg-hover -mx-2 flex min-h-8 w-fit cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-semibold",
           RING,
         )}
         onClick={() => {
@@ -686,7 +702,7 @@ function Sheets({ pending }: { pending: Pending }) {
               key={sheet}
               className={cn(
                 "flex items-center rounded-md border pr-1",
-                sheet === active && "border-primary bg-surface-2",
+                sheet === active && "border-primary bg-selected",
               )}
             >
               <label className="inline-flex size-8 cursor-pointer items-center justify-center">
@@ -747,6 +763,91 @@ function Sheets({ pending }: { pending: Pending }) {
   );
 }
 
+/**
+ * One end of a range as one field: −, the value, +. Its place beside the slider says which end it is;
+ * a typed value snaps to the closest column.
+ */
+function RangeEnd({
+  label,
+  display,
+  value,
+  min,
+  max,
+  onStep,
+  onSnap,
+}: {
+  label: string;
+  display: string;
+  value: number;
+  min: number;
+  max: number;
+  onStep: (delta: number) => void;
+  onSnap: (text: string) => void;
+}) {
+  const { t } = useTranslation();
+  /** What is being typed, until it is taken over or dropped. */
+  const [typed, setTyped] = useState<string | null>(null);
+  const decrease = t("import.ranges.decrease", { defaultValue: "Decrease {{label}}", label });
+  const increase = t("import.ranges.increase", { defaultValue: "Increase {{label}}", label });
+  const commit = () => {
+    if (typed !== null) onSnap(typed);
+    setTyped(null);
+  };
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className="bg-surface has-[input:focus-visible]:outline-focus inline-flex h-8 shrink-0 items-center rounded-md border has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2"
+    >
+      <button
+        type="button"
+        aria-label={decrease}
+        title={decrease}
+        disabled={value <= min}
+        className={STEP}
+        onClick={() => {
+          onStep(-1);
+        }}
+      >
+        <Minus aria-hidden size={14} />
+      </button>
+      <input
+        type="text"
+        inputMode="decimal"
+        aria-label={label}
+        title={label}
+        value={typed ?? display}
+        data-typing={typed === null ? undefined : ""}
+        className="text-foreground h-full w-[8ch] min-w-0 bg-transparent text-center text-xs tabular-nums outline-none"
+        onChange={(event) => {
+          setTyped(event.target.value);
+        }}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            commit();
+          } else if (event.key === "Escape") {
+            setTyped(null);
+          }
+        }}
+      />
+      <button
+        type="button"
+        aria-label={increase}
+        title={increase}
+        disabled={value >= max}
+        className={STEP}
+        onClick={() => {
+          onStep(1);
+        }}
+      >
+        <Plus aria-hidden size={14} />
+      </button>
+    </div>
+  );
+}
+
 function Ranges({ draft }: { draft: Draft }) {
   const { t } = useTranslation();
   const { columns, ranges, preview } = draft;
@@ -760,35 +861,29 @@ function Ranges({ draft }: { draft: Draft }) {
     <Strip title={t("import.ranges.title")}>
       {ranges.length > 0 && (
         <ul className="flex flex-col gap-2">
-          {ranges.map((range, i) => {
+          {ranges.map((range) => {
             const [lo, hi] = featureRun(draft, range.from);
-            const slider = (end: "from" | "to", label: string) => (
-              <label className="inline-flex min-w-0 flex-1 items-center gap-1.5">
-                <span className="shrink-0">{label}</span>
-                <input
-                  type="range"
-                  aria-label={several ? `${label}, ${range.name}` : label}
-                  aria-valuetext={nameAt(range[end])}
-                  min={lo}
-                  max={hi}
-                  step={1}
-                  value={range[end]}
-                  className={cn("accent-primary h-8 min-w-24 flex-1 cursor-pointer", RING)}
-                  onChange={(event) => {
-                    const index = Number(event.target.value);
-                    editDraft((d) => moveRange(d, range.id, end, index));
-                  }}
-                />
-              </label>
-            );
+            const endLabel = (end: RangeEndName) => {
+              const label = t(`import.ranges.${end === "from" ? "first" : "last"}`);
+              return several ? `${label}, ${range.name}` : label;
+            };
+            const moveEnd = (end: RangeEndName, index: number) => {
+              editDraft((d) => moveRange(d, range.id, end, index));
+            };
+            const snap = (end: RangeEndName, text: string) => {
+              const index = snapRangeIndex(columns, lo, hi, text, preview.decimal ?? null);
+              if (index !== null) moveEnd(end, index); // `moveRange` keeps the ends in order
+            };
             return (
               <li key={range.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
                 {named && (
                   <input
                     aria-label={t("import.ranges.name")}
                     title={t("import.ranges.name_tip")}
-                    className={cn(FIELD, "field-sizing-content max-w-full min-w-[18ch]")}
-                    value={range.name}
+                    // An automatic name is the two ends, which stand beside it.
+                    placeholder={t("import.ranges.name")}
+                    className={cn(FIELD, "field-sizing-content max-w-full min-w-[16ch]")}
+                    value={range.named ? range.name : ""}
                     onChange={(event) => {
                       const name = event.target.value;
                       editDraft((d) => renameRange(d, range.id, name));
@@ -798,12 +893,47 @@ function Ranges({ draft }: { draft: Draft }) {
                     }}
                   />
                 )}
-                {slider("from", t("import.ranges.first"))}
-                <span className="min-w-[12ch] font-mono whitespace-nowrap tabular-nums">
-                  {`${nameAt(range.from)} … ${nameAt(range.to)}`}
-                </span>
-                {slider("to", t("import.ranges.last"))}
-                {unit !== "" && <span>{unit}</span>}
+                {/* The line reads as the axis does: first value, slider, last value, unit. */}
+                <div className="flex min-w-0 flex-[1_1_25rem] items-center gap-2">
+                  <RangeEnd
+                    label={endLabel("from")}
+                    display={nameAt(range.from)}
+                    value={range.from}
+                    min={lo}
+                    max={range.to}
+                    onStep={(delta) => {
+                      moveEnd("from", range.from + delta);
+                    }}
+                    onSnap={(text) => snap("from", text)}
+                  />
+                  <RangeSlider
+                    variant="ruler"
+                    descending={
+                      Number.isFinite(Number(columns[lo]?.name)) &&
+                      Number.isFinite(Number(columns[hi]?.name)) &&
+                      Number(columns[lo]?.name) > Number(columns[hi]?.name)
+                    }
+                    min={lo}
+                    max={hi}
+                    from={range.from}
+                    to={range.to}
+                    labels={{ from: endLabel("from"), to: endLabel("to") }}
+                    valueText={nameAt}
+                    onMove={moveEnd}
+                  />
+                  <RangeEnd
+                    label={endLabel("to")}
+                    display={nameAt(range.to)}
+                    value={range.to}
+                    min={range.from}
+                    max={hi}
+                    onStep={(delta) => {
+                      moveEnd("to", range.to + delta);
+                    }}
+                    onSnap={(text) => snap("to", text)}
+                  />
+                  {unit !== "" && <span className="text-muted-foreground shrink-0">{unit}</span>}
+                </div>
                 {several && (
                   <>
                     <span className="text-muted-foreground min-w-[12ch] whitespace-nowrap tabular-nums">
@@ -816,7 +946,7 @@ function Ranges({ draft }: { draft: Draft }) {
                       aria-label={t("import.ranges.remove", { name: range.name })}
                       title={t("import.ranges.remove", { name: range.name })}
                       className={cn(
-                        "hover:bg-surface-2 inline-flex size-8 cursor-pointer items-center justify-center rounded-md border",
+                        "text-muted-foreground hover:text-foreground hover:bg-hover inline-flex size-8 cursor-pointer items-center justify-center rounded-md",
                         RING,
                       )}
                       onClick={() => {
@@ -827,12 +957,12 @@ function Ranges({ draft }: { draft: Draft }) {
                     </button>
                   </>
                 )}
-                {i === ranges.length - 1 && <AddRange />}
               </li>
             );
           })}
         </ul>
       )}
+      {ranges.length > 0 && <AddRange />}
       {problem !== null && (
         <p role="alert" className="text-state-error flex min-h-8 items-center text-xs">
           {t(
@@ -850,7 +980,7 @@ function AddRange() {
   const { t } = useTranslation();
   return (
     <Button
-      className="text-xs"
+      className="self-start text-xs"
       title={t("import.ranges.add_tip")}
       onClick={() => {
         editDraft(addRange);
@@ -1048,6 +1178,10 @@ export function ImportModal({ pending }: { pending: Pending }) {
             onKeyDown={(event) => {
               event.stopPropagation(); // the canvas shortcuts stay out of the window
             }}
+            onEscapeKeyDown={(event) => {
+              // The first Esc drops what is being typed in a field; the next one closes the window.
+              if ((event.target as Element).hasAttribute("data-typing")) event.preventDefault();
+            }}
             onInteractOutside={(event) => {
               event.preventDefault(); // a click beside the window must not throw the roles away
             }}
@@ -1087,7 +1221,7 @@ export function ImportModal({ pending }: { pending: Pending }) {
                 aria-label={t("import.close")}
                 disabled={commit.isPending}
                 className={cn(
-                  "hover:bg-surface-2 inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md disabled:cursor-not-allowed disabled:opacity-45",
+                  "hover:bg-hover inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md disabled:cursor-not-allowed disabled:opacity-45",
                   RING,
                 )}
               >
@@ -1168,7 +1302,7 @@ export function ImportModal({ pending }: { pending: Pending }) {
                     {t("import.cancel")}
                   </Button>
                   <Button
-                    variant="primary"
+                    variant="data"
                     disabled={!ready || commit.isPending}
                     onClick={() => {
                       commit.mutate(pending);

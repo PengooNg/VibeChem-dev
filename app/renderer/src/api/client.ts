@@ -117,6 +117,10 @@ declare global {
         filterName: string,
         allFilesFilterName?: string,
       ): Promise<string | string[] | null>;
+      /** Folder dialog: the data files in the folder, or null when cancelled. */
+      pickDataFolder?(title: string): Promise<string[] | null>;
+      /** The table on the clipboard as a file to import: its path, or null when there is none. */
+      pasteTable?(): Promise<string | null>;
       /** Path of a file the user dropped on the window; "" when it is not a file on disk. */
       pathForFile?(file: File): string;
       /** File dialog for a saved model package (.vcm): its path, or null when cancelled. */
@@ -191,7 +195,7 @@ export type Problem = Schemas["Problem"];
 /** One message of the `/events` WebSocket; narrow it on `type` (DATA_MODEL.md §3). */
 export type EngineEvent = Schemas["EngineEvent"];
 
-type Method = "get" | "put" | "post" | "delete";
+type Method = "get" | "put" | "post" | "patch" | "delete";
 type Operation<P extends keyof paths, M extends Method> = Exclude<paths[P][M], undefined>;
 type Success<O> = O extends { responses: infer R } ? R[keyof R & (200 | 201 | 202 | 204)] : never;
 /** The JSON body of a successful answer; `undefined` without a body, `never` if not JSON. */

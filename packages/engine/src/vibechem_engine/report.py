@@ -519,25 +519,55 @@ def _y_columns(results: Results) -> list[str]:
     return [name for name in names if f"y_pred_{name}" in found]
 
 
-def _plot(results: Results, options: ReportOptions, model: str) -> _Block | None:
-    """Predicted against measured values of the first four Y columns."""
+# What a chart does not show, beside the texts of report_text.py
+_PLOT_NOTES = {
+    "en": {
+        "left_out": "No chart for {columns}: there are no pairs of measured and predicted numbers.",
+        "first": "The chart shows the first {shown} of {total} Y columns.",
+    },
+    "ja": {
+        "left_out": "{columns} のグラフはありません。実測値と予測値の数値の組がないためです。",
+        "first": "グラフは {total} 個の Y 列のうち最初の {shown} 個を示します。",
+    },
+    "vi": {
+        "left_out": "Không có biểu đồ cho {columns}: không có cặp giá trị đo và giá trị dự đoán nào.",
+        "first": "Biểu đồ cho thấy {shown} cột Y đầu tiên trong tổng số {total} cột.",
+    },
+    "zh": {
+        "left_out": "{columns} 没有图表：没有成对的实测值和预测值。",  # noqa: RUF001
+        "first": "图表仅显示 {total} 个 Y 列中的前 {shown} 个。",
+    },
+}
+MAX_PLOTS = 4
+
+
+def _plot(results: Results, options: ReportOptions, model: str) -> list[_Block]:
+    """Predicted against measured values of the first ``MAX_PLOTS`` Y columns that have them,
+    and a note about the columns that are not drawn (R144)."""
     t = TEXT[options.language]
     predictions = results.predictions or {}
     unit = f" ({results.y_unit})" if results.y_unit else ""
     # A computer without a Japanese or Chinese font labels the axes in English, not in boxes
     axes = t if can_draw(t["col_measured"] + t["col_predicted"]) else TEXT["en"]
     panels: list[dict[str, object]] = []
-    n_points = 0
+    left_out: list[str] = []
+    n_points = n_drawable = 0
     for name in _y_columns(results):
         try:
             truth = np.asarray(predictions[f"y_true_{name}"], dtype=np.float64)
             pred = np.asarray(predictions[f"y_pred_{name}"], dtype=np.float64)
         except (TypeError, ValueError):
+            left_out.append(name)
             continue
         if truth.shape != pred.shape or truth.ndim != 1:
+            left_out.append(name)
             continue
         finite = np.isfinite(truth) & np.isfinite(pred)
         if not bool(finite.any()):
+            left_out.append(name)
+            continue
+        n_drawable += 1
+        if n_drawable > MAX_PLOTS:
             continue
         n_points += int(finite.sum())
         panels.append(
@@ -548,10 +578,14 @@ def _plot(results: Results, options: ReportOptions, model: str) -> _Block | None
                 "y_label": axes["col_predicted"].format(column=name) + unit,
             }
         )
-        if len(panels) >= 4:
-            break
+    notes: list[_Block] = []
+    texts = _PLOT_NOTES[options.language]
+    if n_drawable > MAX_PLOTS:
+        notes.append(_Block("text", texts["first"].format(shown=MAX_PLOTS, total=n_drawable)))
+    if left_out:
+        notes.append(_Block("text", texts["left_out"].format(columns=", ".join(left_out))))
     if not panels:
-        return None
+        return notes
 
     several = len(panels) > 1
     spec = FigureSpec.model_validate(
@@ -566,7 +600,7 @@ def _plot(results: Results, options: ReportOptions, model: str) -> _Block | None
     fmt = "svg" if n_points <= SVG_MAX_POINTS else "png"
     data, _ = render_figure(spec, fmt, equal_line=True)
     caption = t["plot_caption_model"].format(model=model) if model else t["plot_caption"]
-    return _Block("picture", caption, data=data, extension=fmt)
+    return [_Block("picture", caption, data=data, extension=fmt), *notes]
 
 
 def _n_folds(results: Results) -> int:
@@ -841,8 +875,7 @@ def _results(part: _Part, options: ReportOptions) -> _Section:
     blocks = [*_leak(source, options), *_summary(part, options)]
     if options.include_plots:
         tested = _tested(part, _Names(options))[0]
-        plot = _plot(source.results, options, tested[0].model if len(tested) > 1 else "")
-        blocks += [] if plot is None else [plot]
+        blocks += _plot(source.results, options, tested[0].model if len(tested) > 1 else "")
     blocks += _warnings(source, options)
     return _Section("results", TEXT[options.language]["section_results"], blocks)
 

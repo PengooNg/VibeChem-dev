@@ -66,7 +66,8 @@ export function shortcutFor(event: KeyboardEvent): Action | null {
     if (key === "z") return event.shiftKey ? "redo" : "undo";
     if (key === "y" && event.ctrlKey) return "redo";
     if (key === "tab") return event.shiftKey ? "prev-tab" : "next-tab";
-    if (key === "g") return event.shiftKey ? "ungroup" : "group";
+    // The group menu makes executable groups; `Ctrl+G` no longer makes legacy visual groups.
+    if (key === "g" && event.shiftKey) return "ungroup";
     if (key === "f" && event.shiftKey) return "focus-mode";
     if (key === "l" && event.shiftKey) return "auto-layout";
     if (event.shiftKey) return null;

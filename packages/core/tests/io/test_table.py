@@ -191,6 +191,15 @@ def test_roles_by_name_and_type(tmp_path: Path) -> None:
     assert table.columns["Fat %"].dtype == np.float64
 
 
+@pytest.mark.parametrize("name", ["Replicate", "rep", "replicate_id"])
+def test_replicate_named_text_column_is_a_group_not_a_class(tmp_path: Path, name: str) -> None:
+    text = f"Sample,{name},Class,1100,1102\nS1,R1,A,0.1,0.2\nS2,R2,B,0.3,0.4\n"
+    roles = read_table(write(tmp_path, "a.csv", text)).suggested_roles
+    assert roles["group_id"] == name
+    assert roles["class_label"] == "Class"
+    assert roles["metadata"] == []
+
+
 def test_sample_id_falls_back_to_first_unique_text_column(tmp_path: Path) -> None:
     text = "origin,code,1,2\nJP,a,1,2\nJP,b,3,4\n"
     roles = read_table(write(tmp_path, "a.csv", text)).suggested_roles

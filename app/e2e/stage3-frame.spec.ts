@@ -167,7 +167,7 @@ test("DC-14: the title bar shows the VibeChem logo and the project name on the a
 
     // The name says where the project lives.
     await project.click();
-    await expect(window.getByRole("dialog", { name: "Project folder" })).toContainText(
+    await expect(window.getByRole("dialog", { name: "Project", exact: true })).toContainText(
       folder.replaceAll("\\", "/"),
     );
   });

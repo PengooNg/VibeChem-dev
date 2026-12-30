@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// app/renderer/src/ui/shell/BarArt.tsx — the light behind the menu bar and the ribbon (UI_GUIDE.md §5;
-// Quan, 2026-12-25): a white beam runs under the menus to a glass prism above CPU and RAM, and leaves
-// it as a slow rainbow. Decoration only: it lies behind everything and takes no pointer events. The
-// moving part and its speed are in `index.css` (`.prism-ray`), which also stops it for reduced motion.
+// app/renderer/src/ui/shell/BarArt.tsx — the light beside the menus (UI_GUIDE.md §5; Quan, 2026-12-25):
+// a thin beam fades in after the last menu, meets a glass prism at the right and leaves it as a slow
+// rainbow. It is laid out in the free room of the menu row, so it cannot lie behind a word or a
+// button at any width or language. Decoration only: it takes no pointer events. The moving part and its speed are in `index.css` (`.prism-ray`), which also
+// stops it for reduced motion.
 import type { CSSProperties } from "react";
 
-/** Direction of each colour behind the prism, degrees: red bends least, violet most, and still passes
-    over the gear of the settings. */
+/** Direction of each colour behind the prism, degrees: red bends least, violet most. The whole fan
+    stays inside the 32 px menu row. */
 const RAYS = [
-  { color: "red", angle: -20 },
-  { color: "orange", angle: -15.5 },
-  { color: "yellow", angle: -11 },
-  { color: "green", angle: -6.5 },
-  { color: "cyan", angle: -2 },
-  { color: "indigo", angle: 2.5 },
-  { color: "violet", angle: 7 },
+  { color: "red", angle: -6.6 },
+  { color: "orange", angle: -4.4 },
+  { color: "yellow", angle: -2.2 },
+  { color: "green", angle: 0 },
+  { color: "cyan", angle: 2.2 },
+  { color: "indigo", angle: 4.4 },
+  { color: "violet", angle: 6.6 },
 ] as const;
 
 export function PrismArt() {

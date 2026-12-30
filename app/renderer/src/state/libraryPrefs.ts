@@ -69,6 +69,7 @@ interface LibraryPrefsState {
   recordRecent: (blockId: string) => void;
   isFavorite: (blockId: string) => boolean;
   toggleSection: (id: string) => void;
+  setCollapsedSections: (ids: readonly string[]) => void;
   isSectionCollapsed: (id: string) => boolean;
 }
 
@@ -91,6 +92,11 @@ export const useLibraryPrefs = create<LibraryPrefsState>()((set, get) => ({
   isFavorite: (blockId) => get().favorites.includes(blockId),
   toggleSection: (id) => {
     const collapsedSections = toggled(get().collapsedSections, id);
+    writeList(COLLAPSED_KEY, collapsedSections);
+    set({ collapsedSections });
+  },
+  setCollapsedSections: (ids) => {
+    const collapsedSections = [...ids];
     writeList(COLLAPSED_KEY, collapsedSections);
     set({ collapsedSections });
   },

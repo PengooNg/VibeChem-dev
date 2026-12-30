@@ -40,6 +40,7 @@ test("shows a newer version, switches the check off and copies diagnostics", asy
     await expect(page.getByText("VibeChem 99.0.0 is available.")).toBeVisible();
     await page.getByRole("button", { name: "Settings" }).click();
     await page.getByRole("button", { name: "All settings…" }).click();
+    await page.getByRole("button", { name: "Updates", exact: true }).click();
     const check = page.getByRole("switch", { name: "Check for updates daily" });
     await expect(check).toHaveAttribute("aria-checked", "true");
     await check.click();
