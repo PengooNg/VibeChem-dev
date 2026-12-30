@@ -258,7 +258,9 @@ function CanvasCards({ focusMode }: { focusMode: boolean }) {
         <div
           ref={cards}
           className={`pointer-events-none absolute inset-y-0 left-0 ${
-            drawerOpen ? "right-[24.5rem] lg:right-[29.75rem] @max-2xl/canvas:hidden" : "right-14"
+            drawerOpen
+              ? "right-[24.5rem] lg:right-[29.75rem] @max-2xl/canvas:hidden"
+              : "right-[3.5rem]"
           }`}
         >
           {showRegion ? (

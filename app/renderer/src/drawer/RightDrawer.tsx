@@ -246,6 +246,18 @@ export function RightDrawer({ onPopOut, onBringBack, hidden = false }: RightDraw
   useEffect(() => {
     if (!moveFocus.current) return;
     moveFocus.current = false;
+    const active = document.activeElement;
+    // If the user already focused another control during the closing slide (for example clicking
+    // the top-bar ResourceMeter), do not steal focus back to the drawer rail.
+    if (
+      !open &&
+      active !== null &&
+      active !== document.body &&
+      active !== document.documentElement &&
+      !card.current?.contains(active)
+    ) {
+      return;
+    }
     document.getElementById(tabId(tab))?.focus();
   }, [open, tab]);
 

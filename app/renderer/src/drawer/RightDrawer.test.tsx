@@ -264,6 +264,25 @@ describe("tabs", () => {
     expect(drawer().hasAttribute("inert")).toBe(false);
   });
 
+  it("does not steal focus from another control focused during the closing slide", async () => {
+    show();
+    openTab("problems");
+    const outside = document.createElement("button");
+    outside.textContent = "Outside";
+    document.body.append(outside);
+    try {
+      fireEvent.click(button("Close the panel"), { detail: 1 });
+      outside.focus();
+      expect(document.activeElement).toBe(outside);
+      await waitFor(() => {
+        expect(useDrawer.getState().open).toBe(false);
+      });
+      expect(document.activeElement).toBe(outside);
+    } finally {
+      outside.remove();
+    }
+  });
+
   it("Results follows the selected block", () => {
     usePipeline.setState({ nodes: [node("nd_1", "preprocess.snv", true)] });
     show();

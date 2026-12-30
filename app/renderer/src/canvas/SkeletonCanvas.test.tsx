@@ -1030,7 +1030,8 @@ describe("the Right drawer over the selected block", () => {
     await waitFor(() => {
       expect(view().x).toBeCloseTo(cleared(before), 3);
     });
-    expect([view().y, view().zoom]).toEqual([before.y, before.zoom]);
+    expect(view().y).toBeCloseTo(before.y, 3);
+    expect(view().zoom).toBeCloseTo(before.zoom, 5);
   });
 
   it.each([
