@@ -61,7 +61,7 @@ describe("errorText of a refused run", () => {
     const id = usePipeline.getState().add("validate.kfold");
     const title = t("blocks.validate.kfold.title");
     const missingSpectra =
-      "This block needs spectra, but nothing is connected there. Connect a block that gives it.";
+      "This node needs spectra, but nothing is connected there. Connect a node that gives it.";
     const missing = issue(id, "PIPELINE_REQUIRED_INPUT_MISSING", "spectra");
     expect(errorText(refused([missing]), t)).toBe(`Cannot run. ${title}: ${missingSpectra}`);
     expect(errorText(refused([missing, { ...missing, port_id: "folds" }]), t)).toBe(
@@ -81,7 +81,7 @@ describe("issueText", () => {
       port_id: "folds",
       message_key: "errors.pipeline.required_input_missing",
     };
-    expect(issueText(missing, "validate.cv", t)).toMatch(/^This block needs folds,/);
+    expect(issueText(missing, "validate.cv", t)).toMatch(/^This node needs folds,/);
     for (const name of ["input_multiple_edges", "required_input_missing"]) {
       const text = issueText({ ...missing, message_key: `errors.pipeline.${name}` }, undefined, t);
       expect(text).toContain("folds");
@@ -143,7 +143,7 @@ describe("issueText", () => {
       params: { port_id: "model", requirement: "predictive_model" },
     };
     expect(issueText(issue, "validate.cv", t)).toBe(
-      `This block needs a model that predicts Y or classes. Connect one, for example ${t("blocks.model.pls.title")}.`,
+      `This node needs a model that predicts Y or classes. Connect one, for example ${t("blocks.model.pls.title")}.`,
     );
   });
 
@@ -176,7 +176,7 @@ describe("nodeErrorText", () => {
         { code: "BLOCK_NEW_THING", messageKey: "errors.block.new_thing", params: {} },
         t,
       ),
-    ).toMatch(/^This block stopped with an unexpected error(?!.*BLOCK_)/);
+    ).toMatch(/^This node stopped with an unexpected error(?!.*BLOCK_)/);
     expect(nodeErrorText({ code: null, messageKey: null, params: {} }, t)).toMatch(/unexpected/);
     // the setting and its limit, as before a run (they read "Invalid value (constraint).")
     expect(

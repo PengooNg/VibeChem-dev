@@ -68,6 +68,7 @@ import { importErrorText, openImportModal, useImport } from "@/data/importData";
 import { comparisonOf } from "@/drawer/compareModels";
 import { useDrawer } from "@/drawer/drawerState";
 import { blockName } from "@/drawer/nodes";
+import { useDatasets } from "@/drawer/useDatasets";
 import { markUsed } from "@/hints/hintsState";
 import { useCanvasHints } from "@/hints/useHintTriggers";
 import { downstreamNodeIds } from "@/inspector/schema";
@@ -1722,12 +1723,18 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
   const labels = usePipeline(
     useShallow((s) => Object.fromEntries(s.nodes.map((n) => [n.id, n.data.label]))),
   );
-  /** The named ranges of a dataset, which are its outputs (`outputPorts`). */
+  /** The named ranges and dataset IDs of datasets, for output port labels (`outputPorts`). */
   const ranges = usePipeline(
     useShallow((s) =>
       Object.fromEntries(s.nodes.map((n) => [n.id, n.data.params?.["output_ports"]])),
     ),
   );
+  const datasetIds = usePipeline(
+    useShallow((s) =>
+      Object.fromEntries(s.nodes.map((n) => [n.id, n.data.params?.["dataset_id"]])),
+    ),
+  );
+  const { data: datasets } = useDatasets();
   const wires = useMemo(() => {
     const blockOf = (id: string) => blocks?.find((b) => b.block_id === blockIds[id]);
     // Edges are announced by block names, not internal node ids (R107 (d)).
@@ -1741,7 +1748,13 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
     const channelOf = (e: Edge) => {
       const [from, to] = [blockOf(e.source), blockOf(e.target)];
       const outputs =
-        from === undefined ? [] : outputPorts(from, { output_ports: ranges[e.source] });
+        from === undefined
+          ? []
+          : outputPorts(
+              from,
+              { output_ports: ranges[e.source], dataset_id: datasetIds[e.source] },
+              datasets,
+            );
       const inputs = to?.inputs ?? [];
       const output = outputs.find((p) => p.port_id === e.sourceHandle);
       const input = inputs.find((p) => p.port_id === e.targetHandle);
@@ -1785,7 +1798,21 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
       drawnGroups,
       (e) => blockOf(e.target)?.inputs[0]?.port_id === e.targetHandle,
     );
-  }, [edges, groups, inGroup, blockIds, labels, ranges, blocks, titles, t, drawnGroups, openLinks]);
+  }, [
+    edges,
+    groups,
+    inGroup,
+    blockIds,
+    labels,
+    ranges,
+    datasetIds,
+    datasets,
+    blocks,
+    titles,
+    t,
+    drawnGroups,
+    openLinks,
+  ]);
   const drawnView = useMemo((): CanvasNode[] => {
     const shown = groupView(labelled, edges, groups, frames, inGroup, sizes);
     if (graph.groups.length === 0) return shown.nodes;
@@ -2073,7 +2100,7 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
     if (tie !== null && tie.group.kind !== "best_of") {
       return t("canvas.exec_group.no_wires", {
         name: t(`canvas.exec_group.${tie.group.kind}`),
-        defaultValue: "{{name}} needs no wires between its blocks.",
+        defaultValue: "{{name}} needs no wires between its nodes.",
       });
     }
     // A group takes one wire, whichever of its blocks that ends at.
@@ -2665,6 +2692,10 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
         onPaneClick={() => {
           pickGroup(null);
           useCanvasView.getState().select(null);
+          // The picked pill stays marked while the Block panel is open, so deselecting its block is
+          // not enough.
+          usePills.setState({ focus: null });
+          useDrawer.getState().close();
         }}
         // No `fitView` prop: on an empty canvas it would fit the first dropped block and move it
         // away from the drop point. Showing a tab fits its blocks (effect above).

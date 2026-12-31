@@ -657,7 +657,7 @@ describe("a node's stored outputs", () => {
     cleanup();
     stored([model]);
     show(<ResultViewer nodeId="nd_1" />);
-    expect(await screen.findByText(/Connect it to a Validation block/)).toBeTruthy();
+    expect(await screen.findByText(/Connect it to a Validation node/)).toBeTruthy();
   });
 
   it("marks outputs that are out of date", async () => {
@@ -690,7 +690,7 @@ describe("a node's stored outputs", () => {
 
   it("says that a block has not run, or that its outputs could not be read", async () => {
     show(<ResultViewer nodeId="nd_1" />);
-    expect(screen.getByText("Run this block to see its results.")).toBeTruthy();
+    expect(screen.getByText("Run this node to see its results.")).toBeTruthy();
     cleanup();
     stored([]);
     engine.request.mockRejectedValue(new Error("boom"));

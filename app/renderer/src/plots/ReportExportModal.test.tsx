@@ -24,7 +24,7 @@ const TEXT = {
   title: "Export report",
   scope: "Range",
   project: "Whole project",
-  selected: "Selected blocks",
+  selected: "Selected nodes",
   form: "Contents",
   full: "Full report",
   methods: "Methods text",
@@ -220,7 +220,7 @@ describe("the preview", () => {
       return Promise.resolve({});
     }) as never);
     render(<ReportExportModal open onClose={vi.fn()} text={TEXT} />);
-    expect(await screen.findByText(/needs at least one finished block/)).toBeTruthy();
+    expect(await screen.findByText(/needs at least one finished node/)).toBeTruthy();
     choose("Range", "project");
     expect((await screen.findByTitle("Preview of the report")).getAttribute("srcdoc")).toBe(
       "<p>other tab</p>",
@@ -285,7 +285,7 @@ describe("the preview", () => {
   it("shows an empty state and asks the engine for no preview before any block has finished", async () => {
     useRun.setState({ ...EMPTY });
     render(<ReportExportModal open onClose={vi.fn()} text={TEXT} />);
-    expect(await screen.findByText(/needs at least one finished block/)).toBeTruthy();
+    expect(await screen.findByText(/needs at least one finished node/)).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(bodies(PREVIEW)).toEqual([]);
     expect(screen.getByRole("button", { name: /^Save report as/ }).hasAttribute("disabled")).toBe(

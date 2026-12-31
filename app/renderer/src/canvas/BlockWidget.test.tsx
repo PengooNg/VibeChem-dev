@@ -13,6 +13,17 @@ import { zoomTier } from "./cardLook";
 import type { PortPair } from "./connection";
 import { PortPickerPopover } from "./PortPickerPopover";
 
+const DATASETS = vi.hoisted(() => [
+  {
+    dataset_id: "ds_ranges",
+    outputs: [
+      { port_id: "nir", name: "NIR", n_variables: 5, axis: { min: 900, max: 1700 } },
+      { port_id: "ch", name: "C–H", n_variables: 5, axis: { min: 1300, max: 1700 } },
+    ],
+  },
+]);
+vi.mock("@/drawer/useDatasets", () => ({ useDatasets: () => ({ data: DATASETS }) }));
+
 const PLS: BlockWidgetProps = {
   glyph: "model.pls",
   titleKey: "blocks.model.pls.title",
@@ -446,12 +457,12 @@ describe("PortPickerPopover", () => {
   });
   const sourcePort = { port_id: "spectra", port_type: "Spectra" as const };
   const pairs: PortPair[] = ["train", "test"].map((id) => ({ sourcePort, targetPort: input(id) }));
-  const show = (current?: PortPair) => {
+  const show = (current?: PortPair, of = pairs) => {
     const [onPick, onClose] = [vi.fn(), vi.fn()];
     render(
       <PortPickerPopover
         at={{ x: 5, y: 6 }}
-        pairs={pairs}
+        pairs={of}
         current={current}
         onPick={onPick}
         onClose={onClose}
@@ -472,6 +483,20 @@ describe("PortPickerPopover", () => {
     fireEvent.click(items[1] as HTMLElement);
     expect(onPick).toHaveBeenCalledWith(pairs[1]);
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("says which range of a dataset each pair takes", async () => {
+    const ranges = ["nir", "ch"].map((port_id) => ({
+      sourcePort: { port_id, port_type: "Spectra" as const },
+      targetPort: input("spectra"),
+      datasetId: "ds_ranges",
+    }));
+    show(undefined, ranges);
+    const items = await screen.findAllByRole("menuitemradio");
+    expect(items.map((i) => i.textContent)).toEqual([
+      "NIR [900, 1700]Spectra and Y",
+      "C–H [1300, 1700]Spectra and Y",
+    ]);
   });
 
   it("marks the port a wire already uses, and Esc closes without a pick", async () => {

@@ -151,7 +151,7 @@ function NodeView({
       <p className="text-muted-foreground text-xs">
         {fetching
           ? t("viewers.loading", { defaultValue: "Loading the result…" })
-          : t("viewers.not_run", { defaultValue: "Run this block to see its results." })}
+          : t("viewers.not_run", { defaultValue: "Run this node to see its results." })}
       </p>
     );
   }

@@ -168,7 +168,7 @@ function step(before: Partial<Drawn> = {}, after: Partial<Drawn> = {}): Step | n
   return moved.length > 0 ? { action: "move", nodes: moved } : null;
 }
 
-/** "delete SNV", "move 3 blocks", "connect blocks". */
+/** "delete SNV", "move 3 blocks", "connect nodes". */
 function stepText({ action, nodes }: Step): string {
   const [node] = nodes;
   const name =
@@ -184,7 +184,7 @@ function stepText({ action, nodes }: Step): string {
     case "move":
       return i18n.t("app_menu.step_move", { name, defaultValue: "move {{name}}" });
     case "connect":
-      return i18n.t("app_menu.step_connect", { defaultValue: "connect blocks" });
+      return i18n.t("app_menu.step_connect", { defaultValue: "connect nodes" });
   }
 }
 
@@ -573,7 +573,7 @@ const DEFINITIONS = {
   "edit.find_block": {
     menu: "edit",
     labelKey: "library.search",
-    defaultLabel: "Search blocks",
+    defaultLabel: "Search nodes",
     shortcut: { display: "/", accelerator: "/" },
     execute: findBlock,
   },
@@ -587,7 +587,7 @@ const DEFINITIONS = {
   "view.toggle_library": {
     menu: "view",
     labelKey: "app_menu.toggle_library",
-    defaultLabel: "Show or hide the block library",
+    defaultLabel: "Show or hide the node library",
   },
   "view.toggle_drawer": {
     menu: "view",
@@ -611,7 +611,7 @@ const DEFINITIONS = {
   "view.fit": {
     menu: "view",
     labelKey: "menu.fit",
-    defaultLabel: "Fit all blocks in view",
+    defaultLabel: "Fit all nodes in view",
     shortcut: { display: "F", accelerator: "F" },
     when: (s) => s.hasBlocks,
   },
@@ -642,7 +642,7 @@ const DEFINITIONS = {
   "block.open_settings": {
     menu: "block",
     labelKey: "app_menu.block_settings",
-    defaultLabel: "Block settings",
+    defaultLabel: "Node settings",
     when: one,
     execute: () => {
       const [node] = selectedNodes();
@@ -660,13 +660,13 @@ const DEFINITIONS = {
   "block.rename": {
     menu: "block",
     labelKey: "app_menu.rename_block",
-    defaultLabel: "Rename block",
+    defaultLabel: "Rename node",
     when: one,
   },
   "block.align": {
     menu: "block",
     labelKey: "selection.label",
-    defaultLabel: "Arrange selected blocks",
+    defaultLabel: "Arrange selected nodes",
     // Distributing two blocks changes nothing: it needs a third between them.
     when: (s, { how } = {}) =>
       s.selected.length >= (how?.startsWith("distribute") === true ? 3 : 2),
@@ -685,7 +685,7 @@ const DEFINITIONS = {
   "block.docs": {
     menu: "block",
     labelKey: "app_menu.block_docs",
-    defaultLabel: "Block documentation",
+    defaultLabel: "Node documentation",
     when: one,
     execute: () => {
       openDocs(selectedNodes()[0]?.data.blockId ?? null);
@@ -755,7 +755,7 @@ const DEFINITIONS = {
   "window.focus_popout:panel": {
     menu: "window",
     labelKey: "app_menu.popout_panel",
-    defaultLabel: "Block panel",
+    defaultLabel: "Node panel",
     when: (s) => s.openPopouts.includes("panel"),
     execute: () => {
       focusPopout("panel");

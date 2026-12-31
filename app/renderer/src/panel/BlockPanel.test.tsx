@@ -287,9 +287,9 @@ describe("panelState", () => {
 });
 
 describe("BlockPanel", () => {
-  const tryBoxes = () => screen.queryAllByRole("button", { name: /^Try several: / });
+  const tryBoxes = () => screen.queryAllByRole("button", { name: /^Tune: / });
 
-  it("offers Try several on steps and models, also before there is a Validation block", async () => {
+  it("offers Tune on steps and models, also before there is a Validation block", async () => {
     await show("nd_sg");
     expect(tryBoxes()).toHaveLength(1);
     act(() => {
@@ -379,7 +379,7 @@ describe("BlockPanel", () => {
     expect(document.activeElement).not.toBe(pill);
   });
 
-  it("puts Try several in the row of its setting, and keeps the focus when it opens", async () => {
+  it("puts Tune in the row of its setting, and keeps the focus when it opens", async () => {
     await show("nd_sg");
     const row = document.querySelector('[data-param-id="window"]');
     expect(row?.contains(tryBoxes()[0] as HTMLElement)).toBe(true);
@@ -446,7 +446,7 @@ describe("BlockPanel", () => {
   it("has docs, size, window and close buttons", async () => {
     const onPopOut = vi.fn();
     await show("nd_sg", { onPopOut });
-    fireEvent.click(screen.getByRole("button", { name: "Help for this block" }));
+    fireEvent.click(screen.getByRole("button", { name: "Help for this node" }));
     expect(onOpenDocs).toHaveBeenCalledExactlyOnceWith("preprocess.savgol");
     expect(panel()?.dataset["expanded"]).toBe("false");
     fireEvent.click(screen.getByRole("button", { name: "Make the panel larger" }));

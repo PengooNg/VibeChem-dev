@@ -151,14 +151,14 @@ export function ExecutableGroupFrame(props: ExecutableGroupFrameProps) {
   if (lacking) {
     problem =
       kind === "all_of"
-        ? t("canvas.exec_group.add_first", { defaultValue: "Drag blocks in here." })
-        : t("canvas.exec_group.add_member", { defaultValue: "Drag two or more blocks in here." });
+        ? t("canvas.exec_group.add_first", { defaultValue: "Drag nodes in here." })
+        : t("canvas.exec_group.add_member", { defaultValue: "Drag two or more nodes in here." });
   } else if (refused) {
     problem = t("canvas.exec_group.too_many", {
       count,
       limit: MAX_COMBINATIONS,
       defaultValue:
-        "{{count, number}} combinations; the limit is {{limit, number}}. Remove a block or some values to try.",
+        "{{count, number}} combinations; the limit is {{limit, number}}. Remove a node or some values to try.",
     });
     if (canTie(group)) {
       const hint = t("canvas.exec_group.tie_hint", {

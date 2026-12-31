@@ -81,7 +81,7 @@ describe("CanvasMenu through the command registry", () => {
     stops.push(registerCommandHandler("block.rename", canonical));
     show(true, { onRename: fallback });
     fireEvent.contextMenu(screen.getByText("snv"));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Rename block" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Rename node" }));
     expect(canonical).toHaveBeenCalledOnce();
     expect(fallback).not.toHaveBeenCalled();
   });
@@ -92,7 +92,7 @@ describe("CanvasMenu through the command registry", () => {
     stops.push(registerCommandHandler("block.rename", canonical));
     show(false, { onRename: fallback });
     fireEvent.contextMenu(screen.getByText("snv"));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Rename block" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Rename node" }));
     expect(canonical).not.toHaveBeenCalled();
     expect(fallback).toHaveBeenCalledWith("snv");
   });
@@ -122,7 +122,7 @@ describe("CanvasMenu through the command registry", () => {
     expect(onDelete).not.toHaveBeenCalled();
 
     fireEvent.contextMenu(screen.getByText("pane"));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Fit all blocks in view" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Fit all nodes in view" }));
     expect(fit).toHaveBeenCalledOnce();
     expect(onFit).not.toHaveBeenCalled();
   });
@@ -131,7 +131,7 @@ describe("CanvasMenu through the command registry", () => {
     const onFit = vi.fn();
     show(true, { onFit });
     fireEvent.contextMenu(screen.getByText("pane"));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Fit all blocks in view" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Fit all nodes in view" }));
     expect(onFit).toHaveBeenCalledOnce();
   });
 });

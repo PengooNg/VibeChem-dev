@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/panel/FieldRow.test.tsx — what stands on the line of a setting's name (Config D):
-// the control, and "Try several" as a chip, last for the keyboard.
+// the control, and "Tune" as a chip, last for the keyboard.
 import { cleanup, render, screen } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -39,7 +39,7 @@ describe("FieldRow", () => {
     expect(row().querySelector("[data-previewing]")).toBeNull();
   });
 
-  it("has Try several in the row, after the control in Tab order", () => {
+  it("has Tune in the row, after the control in Tab order", () => {
     show({ editor: <button type="button">try</button>, previewing: null });
     expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual([
       "", // the "?" beside the name

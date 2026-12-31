@@ -251,7 +251,7 @@ describe("TopBar actions", () => {
     expect(screen.getByRole("button", { name: "Open project" }).textContent).toBe("Open");
     expect(screen.getByRole("button", { name: "Save & Export" }).textContent).toBe("Save & Export");
     expect(screen.getByRole("button", { name: "Run" }).textContent).toBe("Run");
-    for (const name of ["Predict", "Guided", "Export", "Run next block", "Group selected blocks"]) {
+    for (const name of ["Predict", "Guided", "Export", "Run next node", "Group selected nodes"]) {
       expect(screen.queryByRole("button", { name })).toBeNull();
     }
   });
@@ -428,7 +428,7 @@ describe("Save & Export", () => {
       usePipeline.setState({ nodes: [] });
     });
     for (const name of [/Export Python script/, /Export report/]) {
-      expect(item(name).textContent).toContain("Add blocks to the pipeline first.");
+      expect(item(name).textContent).toContain("Add nodes to the pipeline first.");
     }
   });
 

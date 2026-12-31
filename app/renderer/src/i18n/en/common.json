@@ -17,9 +17,9 @@
     "focus_mode": "Focus mode",
     "focus_mode_exit": "Leave focus mode",
     "tip": {
-      "auto_run": "Runs quick blocks after every change. Slow blocks wait for Run.",
-      "run": "Run all blocks (Ctrl+Enter)",
-      "run_disabled": "Open a project and add blocks first.",
+      "auto_run": "Runs quick nodes after every change. Slow nodes wait for Run.",
+      "run": "Run all nodes (Ctrl+Enter)",
+      "run_disabled": "Open a project and add nodes first.",
       "stop": "Stop the run and switch Auto-run off"
     },
     "auto_run": "Auto-run",
@@ -28,8 +28,8 @@
   "execution": {
     "refuse": {
       "no_project": "Open or create a project first.",
-      "empty_pipeline": "Add blocks to the pipeline first.",
-      "no_selection": "Select a block, group or frame first."
+      "empty_pipeline": "Add nodes to the pipeline first.",
+      "no_selection": "Select a node, group or frame first."
     },
     "stopped_notice": "Stopped. Auto-run is now off.",
     "turn_back_on": "Turn back on",
@@ -53,7 +53,7 @@
     "controls": "Canvas controls",
     "zoom_in": "Zoom in",
     "zoom_out": "Zoom out",
-    "fit_view": "Fit all blocks",
+    "fit_view": "Fit all nodes",
     "run_block": "Run {{name}}",
     "run_block_est": "Run {{name}} (about {{est}})",
     "stop_block": "Stop {{name}}",
@@ -111,7 +111,7 @@
       "p_value": "p-value",
       "range": "{{from}}–{{to}} (step {{step}})",
       "penalty": "Penalty",
-      "add_try": "Try several values in {{name}}",
+      "add_try": "Tune values in {{name}}",
       "remove": "Remove {{name}}",
       "short": {
         "window": "Window",
@@ -127,23 +127,23 @@
       "combinations_other": "{{count, number}} combinations",
       "options_one": "{{count, number}} option",
       "options_other": "{{count, number}} options",
-      "add_member": "Drag two or more blocks in here.",
-      "too_many": "{{count, number}} combinations; the limit is {{limit, number}}. Remove a block or some values to try.",
+      "add_member": "Drag two or more nodes in here.",
+      "too_many": "{{count, number}} combinations; the limit is {{limit, number}}. Remove a node or some values to try.",
       "winner": "Best after the last run: {{name}}",
       "use_winner": "Use this: {{name}}",
       "use_this": "Use this",
       "fold": "Fold {{name}}",
-      "does_not_fit": "{{name}} takes only preprocessing and variable selection blocks.",
-      "does_not_fit_one_of": "{{name}} takes only models, or only preprocessing and variable selection blocks.",
+      "does_not_fit": "{{name}} takes only preprocessing and variable selection nodes.",
+      "does_not_fit_one_of": "{{name}} takes only models, or only preprocessing and variable selection nodes.",
       "allow_skip": "Steps may be left out",
       "scaling_last": "Scaling comes last",
       "allow_none": "Using none is an option",
       "ungroup": "Ungroup {{name}}",
       "too_deep": "A group can stand in another one, but not three deep.",
-      "no_wires": "{{name}} needs no wires between its blocks.",
+      "no_wires": "{{name}} needs no wires between its nodes.",
       "settings": "Settings of {{name}}",
       "unit": "1 unit",
-      "add_first": "Drag blocks in here.",
+      "add_first": "Drag nodes in here.",
       "tie_hint": "Tie related steps with a wire to reduce combinations."
     },
     "click_to_run": "Click to run it.",
@@ -170,7 +170,7 @@
       "target_y": "Y · {{name}}",
       "target_class": "Class · {{name}}",
       "test_part": "Test part",
-      "test_part_tip": "This block reads the test part of a split."
+      "test_part_tip": "This node reads the test part of a split."
     }
   },
   "state": {
@@ -393,7 +393,7 @@
           "p": "Asymmetry (p)",
           "p.tip": "Small values keep the baseline under the peaks. Larger values let it rise into them.",
           "iterations": "Max iterations",
-          "iterations.tip": "How often the baseline may be improved before the block stops. The usual value is enough in most cases.",
+          "iterations.tip": "How often the baseline may be improved before the node stops. The usual value is enough in most cases.",
           "window": "Half width of the widest peak",
           "window.tip": "Set it a little larger than half the width of your widest real peak. Smaller values cut into the peaks, larger ones leave background behind."
         }
@@ -666,7 +666,7 @@
           "output.options.mean": "Mean",
           "output.options.std": "Standard deviation",
           "group_by": "Group by",
-          "group_by.tip": "Tells the block which spectra are repeated measurements of the same thing.",
+          "group_by.tip": "Tells the node which spectra are repeated measurements of the same thing.",
           "group_by.options.group_ids": "Sample groups",
           "group_by.options.classes": "Classes",
           "group_by.options.metadata": "Metadata column",
@@ -711,7 +711,7 @@
           "n_components": "Latent variables (LVs)",
           "n_components.tip": "Too few miss part of the chemistry; too many also fit the noise and predict new samples worse. Pick the point where the validation error stops falling.",
           "n_components_mode": "LV choice",
-          "n_components_mode.tip": "“Choose by validation” lets the Validation block pick the best number up to your limit. “Use exactly this number” keeps your number, and stops if the data have too few samples for it.",
+          "n_components_mode.tip": "“Choose by validation” lets the Validation node pick the best number up to your limit. “Use exactly this number” keeps your number, and stops if the data have too few samples for it.",
           "n_components_mode.options.search_max": "Choose by validation, up to this number",
           "n_components_mode.options.fixed": "Use exactly this number",
           "scale": "Scale spectra and Y to unit variance",
@@ -731,7 +731,7 @@
           "n_components": "Latent variables (LVs)",
           "n_components.tip": "Too few miss part of the chemistry; too many also fit the noise and predict new samples worse. Pick the point where the validation error stops falling.",
           "n_components_mode": "LV choice",
-          "n_components_mode.tip": "“Choose by validation” lets the Validation block pick the best number up to your limit. “Use exactly this number” keeps your number, and stops if the data have too few samples for it.",
+          "n_components_mode.tip": "“Choose by validation” lets the Validation node pick the best number up to your limit. “Use exactly this number” keeps your number, and stops if the data have too few samples for it.",
           "n_components_mode.options.search_max": "Choose by validation, up to this number",
           "n_components_mode.options.fixed": "Use exactly this number"
         },
@@ -745,7 +745,7 @@
           "n_components": "Principal components (PCs)",
           "n_components.tip": "Too few miss part of the chemistry; too many also fit the noise and predict new samples worse. Pick the point where the validation error stops falling.",
           "n_components_mode": "PC choice",
-          "n_components_mode.tip": "“Choose by validation” lets the Validation block pick the best number up to your limit. “Use exactly this number” keeps your number, and stops if the data have too few samples for it.",
+          "n_components_mode.tip": "“Choose by validation” lets the Validation node pick the best number up to your limit. “Use exactly this number” keeps your number, and stops if the data have too few samples for it.",
           "n_components_mode.options.search_max": "Choose by validation, up to this number",
           "n_components_mode.options.fixed": "Use exactly this number"
         },
@@ -827,7 +827,7 @@
           "n_components": "Principal components (PCs)",
           "n_components.tip": "Too few miss part of the chemistry; too many also fit the noise and predict new samples worse. Pick the point where the validation error stops falling.",
           "n_components_mode": "PC choice",
-          "n_components_mode.tip": "“Choose by validation” lets the Validation block pick the best number up to your limit. “Use exactly this number” keeps your number, and stops if the data have too few samples for it.",
+          "n_components_mode.tip": "“Choose by validation” lets the Validation node pick the best number up to your limit. “Use exactly this number” keeps your number, and stops if the data have too few samples for it.",
           "n_components_mode.options.search_max": "Choose by validation, up to this number",
           "n_components_mode.options.fixed": "Use exactly this number",
           "solver": "Calculation method",
@@ -892,7 +892,7 @@
       },
       "cv": {
         "title": "Cross-validation",
-        "tip": "Tests the connected model on each fold, reports the error and chooses the number of latent variables. Connect it to a model and to a fold block.",
+        "tip": "Tests the connected model on each fold, reports the error and chooses the number of latent variables. Connect it to a model and to a fold node.",
         "search": "CV, cross-validation, validation, RMSECV",
         "params": {
           "aggregation": "Error over all folds",
@@ -1156,7 +1156,7 @@
       },
       "validation": {
         "title": "Validation",
-        "tip": "Tests the connected models on samples they were not trained on, and chooses the settings on the way. Every model needs this block before you trust its numbers.",
+        "tip": "Tests the connected models on samples they were not trained on, and chooses the settings on the way. Every model needs this node before you trust its numbers.",
         "search": "validation, CV, cross-validation, test set, permutation, folds, nested, RMSECV, RMSEP",
         "params": {
           "aggregation": "Error over all folds",
@@ -1188,7 +1188,7 @@
           "y_variance_ratio": "Warn when Y variances differ by more than (×)",
           "y_variance_ratio.tip": "Matters for PLS with several Y columns: a column with a much larger spread dominates the model. You get a warning when the spreads differ by more than this.",
           "tests": "Tests",
-          "tests.tip": "The first test gives the numbers shown on the block and the settings of the final model. Add a second one to check the result in another way."
+          "tests.tip": "The first test gives the numbers shown on the node and the settings of the final model. Add a second one to check the result in another way."
         }
       }
     },
@@ -1336,7 +1336,7 @@
           "test_value": "Label for the test",
           "test_value.tip": "Samples with this label are used for the test. It must differ from the label for training.",
           "group_aware": "Keep groups together",
-          "group_aware.tip": "On: if your column separates the replicates of a sample group, the block stops with an error. Off: the split is used anyway, and the test can look better than it is."
+          "group_aware.tip": "On: if your column separates the replicates of a sample group, the node stops with an error. Off: the split is used anyway, and the test can look better than it is."
         }
       }
     },
@@ -2188,7 +2188,7 @@
     },
     "figure": {
       "modal_title": "Figure composer",
-      "empty": "There is no chart here yet. Select a block with a line or scatter chart and press “{{button}}” in the {{tab}} tab.",
+      "empty": "There is no chart here yet. Select a node with a line or scatter chart and press “{{button}}” in the {{tab}} tab.",
       "preview": "Preview of the figure",
       "size": {
         "label": "Size",
@@ -2274,9 +2274,9 @@
       },
       "rows": "Rows",
       "add_from_pipeline": "Add panel from pipeline…",
-      "no_finished_blocks": "Run a plot or result block to add a panel.",
+      "no_finished_blocks": "Run a plot or result node to add a panel.",
       "add_failed": "The panel could not be added: {{reason}}",
-      "nothing_to_add": "This block has no chart that can be added directly: a figure file holds only lines and points. A heat map over an axis can be added as lines from its result.",
+      "nothing_to_add": "This node has no chart that can be added directly: a figure file holds only lines and points. A heat map over an axis can be added as lines from its result.",
       "scores": "Scores",
       "add_rows": "Add to figure as lines, one per row",
       "add_all": "Add all charts to figure",
@@ -2428,7 +2428,7 @@
         "ward": "Ward works only with the Euclidean distance between samples. Choose that distance, or another option than Ward.",
         "try_order": "The first value must be the smaller one, and the step must be above 0.",
         "try_count": "Enter 2 to {{max}} values to try.",
-        "try_where": "Only steps and models can try several values. Enter one value.",
+        "try_where": "Only steps and models can be tuned. Enter one value.",
         "train_value": "Enter the value that marks the training samples.",
         "same_value": "Enter the value that marks the test samples. It must differ from the training value.",
         "two_values": "Some samples have “{{value}}” in this column, which is neither the training nor the test value. Choose another column, or remove these samples first.",
@@ -2482,12 +2482,12 @@
       },
       "member": {
         "model": "A model can only be in a group “$t(canvas.exec_group.one_of)”. Remove it from this group.",
-        "not_a_step": "Only models and steps that change the spectra can be in a group. Remove this block from the group.",
-        "rows_change": "This block changes the number of samples, so it cannot be in a group. Connect it before the group.",
-        "mixed": "A group holds either models or steps. Remove this block from the group."
+        "not_a_step": "Only models and steps that change the spectra can be in a group. Remove this node from the group.",
+        "rows_change": "This node changes the number of samples, so it cannot be in a group. Connect it before the group.",
+        "mixed": "A group holds either models or steps. Remove this node from the group."
       },
       "needs_validation": {
-        "rows_change": "A block between this choice and “$t(blocks.validate.validation.title)” changes the number of samples. Connect that block before this one."
+        "rows_change": "A node between this choice and “$t(blocks.validate.validation.title)” changes the number of samples. Connect that node before this one."
       }
     },
     "engine": {
@@ -2496,25 +2496,25 @@
       "internal_error": "An unexpected error happened. Use $t(app_menu.help) → $t(app_menu.copy_diagnostics) to report it."
     },
     "pipeline": {
-      "port_type_mismatch": "This output gives {{from_type}}, but the input needs {{to_type}}. Connect a block that gives {{to_type}}.",
+      "port_type_mismatch": "This output gives {{from_type}}, but the input needs {{to_type}}. Connect a node that gives {{to_type}}.",
       "input_multiple_edges": "The input for {{to_port}} takes only one connection. Remove the existing connection first.",
-      "cycle": "This connection would make a loop. Connect to a block further on in the pipeline instead.",
-      "port_unknown": "This connection no longer fits the block. Remove the connection, then connect the blocks again.",
+      "cycle": "This connection would make a loop. Connect to a node further on in the pipeline instead.",
+      "port_unknown": "This connection no longer fits the node. Remove the connection, then connect the nodes again.",
       "revision_conflict": "The pipeline was changed elsewhere, so your last change was not saved. Open the project again.",
-      "required_input_missing": "This block needs {{port}}, but nothing is connected there. Connect a block that gives it.",
-      "block_unknown": "This version of VibeChem does not have this block. Update VibeChem, or remove the block.",
-      "conversion_unsupported": "This output gives {{from_type}}, which cannot be used as {{to_type}} here. Connect a block that gives {{to_type}}.",
-      "block_version_mismatch": "This block was made with another version of VibeChem and cannot run. Remove it, then add it again.",
-      "folds_source_mismatch": "The folds and the model come from different data. Connect both to the same “$t(blocks.data.dataset.title)” block.",
+      "required_input_missing": "This node needs {{port}}, but nothing is connected there. Connect a node that gives it.",
+      "block_unknown": "This version of VibeChem does not have this node. Update VibeChem, or remove the node.",
+      "conversion_unsupported": "This output gives {{from_type}}, which cannot be used as {{to_type}} here. Connect a node that gives {{to_type}}.",
+      "block_version_mismatch": "This node was made with another version of VibeChem and cannot run. Remove it, then add it again.",
+      "folds_source_mismatch": "The folds and the model come from different data. Connect both to the same “$t(blocks.data.dataset.title)” node.",
       "leakage": "This step would learn from the test samples, so the results would look too good. Split the data before this step.",
       "test_branch_mismatch": "The test samples do not go through the same first steps as the training samples. Connect the test set directly after the split, or add the same first steps to it.",
-      "group_member_invalid": "This block cannot be in the group “{{kind}}”. Remove the block from the group.",
+      "group_member_invalid": "This node cannot be in the group “{{kind}}”. Remove the node from the group.",
       "group_too_deep": "Groups can be at most {{limit}} levels deep. Remove one of the groups inside each other.",
-      "group_too_small": "The group “{{kind}}” needs at least {{minimum}} blocks. Add a block, or remove the group.",
-      "group_ties_invalid": "Two blocks in this group cannot be kept in the order you set. Change the order of the blocks in the group.",
+      "group_too_small": "The group “{{kind}}” needs at least {{minimum}} nodes. Add a node, or remove the group.",
+      "group_ties_invalid": "Two nodes in this group cannot be kept in the order you set. Change the order of the nodes in the group.",
       "group_unresolved": "This plot needs one chosen way through the group before it. Connect the group to “$t(blocks.validate.validation.title)” and run it, then choose the result with “$t(canvas.exec_group.use_this)”.",
-      "validation_required": "There are several ways to try here, but nothing compares them. Add a “$t(blocks.validate.validation.title)” block after the model.",
-      "too_many_combinations": "This pipeline would try {{n_combinations, number}} combinations; the limit is {{limit, number}}. Remove some blocks from the groups, or reduce the values to try.",
+      "validation_required": "There are several ways to try here, but nothing compares them. Add a “$t(blocks.validate.validation.title)” node after the model.",
+      "too_many_combinations": "This pipeline would try {{n_combinations, number}} combinations; the limit is {{limit, number}}. Remove some nodes from the groups, or reduce the values to try.",
       "file_invalid": "This pipeline file cannot be read; it may be damaged or come from a newer version. Update VibeChem, or use another copy of the file.",
       "not_found": "This pipeline is no longer in the project. Open the project again.",
       "running": "This cannot be changed during a run. Stop the run or wait for it to end, then try again."
@@ -2537,10 +2537,10 @@
         "not_odd": "Enter an odd number, for example 11.",
         "not_a_choice": "This option does not exist here. Choose one from the list.",
         "constraint": "This value does not fit the data or the other settings. Change it.",
-        "unknown": "This version of VibeChem does not have this setting. Remove the block, then add it again.",
-        "unknown_block": "This block does not exist in this version of VibeChem. Choose another one.",
-        "not_a_fold_block": "This block does not make cross-validation folds. Choose one that does.",
-        "not_a_spectra_step": "This block does not change spectra. Choose a preprocessing or variable selection block.",
+        "unknown": "This version of VibeChem does not have this setting. Remove the node, then add it again.",
+        "unknown_block": "This node does not exist in this version of VibeChem. Choose another one.",
+        "not_a_fold_block": "This node does not make cross-validation folds. Choose one that does.",
+        "not_a_spectra_step": "This node does not change spectra. Choose a preprocessing or variable selection node.",
         "too_many_candidates": "There are too many combinations to try. Remove some steps or values.",
         "too_many_lv": "There are too many latent variables to try. Enter a lower maximum.",
         "search_too_large": "This search is too large. Reduce the values to try, the folds or the repeats."
@@ -2548,33 +2548,33 @@
       "constant_spectra": "Some spectra, or the reference spectrum, are flat lines, so this step cannot be calculated. Remove those samples, or check the import.",
       "msc_slope_invalid": "Some spectra run opposite to the reference spectrum, so they cannot be corrected against it. Check those samples, or use $t(blocks.preprocess.snv.title) instead.",
       "values_not_positive": "Some spectra have values of 0 or below, which cannot be converted. Check those samples, or remove that part of the spectra with “$t(blocks.preprocess.cut.title)” first.",
-      "missing_values": "Some spectra or Y values are missing, and this block needs complete data. For missing Y, add “$t(blocks.data.select.title)” before this block and turn on “$t(blocks.data.select.params.drop_missing_y)”; for gaps in spectra, add “$t(blocks.data.impute.title)”.",
+      "missing_values": "Some spectra or Y values are missing, and this node needs complete data. For missing Y, add “$t(blocks.data.select.title)” before this node and turn on “$t(blocks.data.select.params.drop_missing_y)”; for gaps in spectra, add “$t(blocks.data.impute.title)”.",
       "constant_response": "All samples have the same reference value (Y) or the same class, so there is nothing to learn. Check that column, or connect other data.",
-      "input_requirement_missing": "The connected data lack something this block needs. Check the input, or connect other data.",
+      "input_requirement_missing": "The connected data lack something this node needs. Check the input, or connect other data.",
       "input_rows_mismatch": "The inputs do not hold the same samples with the same reference values. Connect inputs that come from the same dataset, and check for repeated sample IDs.",
-      "input_axis_mismatch": "The spectra are measured at other wavelengths / wavenumbers than this block needs: {{found}} instead of {{expected}}. Add “$t(blocks.data.interpolate.title)” before this block, or connect spectra with the same axis.",
+      "input_axis_mismatch": "The spectra are measured at other wavelengths / wavenumbers than this node needs: {{found}} instead of {{expected}}. Add “$t(blocks.data.interpolate.title)” before this node, or connect spectra with the same axis.",
       "selection_empty": "No variable passed the selection, so nothing would be left. Lower the threshold.",
       "class_too_small": "There are too few classes, or too few samples in a class. Add samples, or reduce the variables first.",
       "requirement": {
         "y_named": "These data do not have the same Y columns as the data the model was trained on ({{expected}}). Connect data with those columns.",
-        "y": "This block needs reference values (Y), but the data have none. Import the data with a Y column, or connect other data.",
-        "classes": "This block needs a class for every sample, but the data have none. Import the data with a class column, or connect other data.",
-        "groups": "This block needs to know which spectra belong to one sample. Import the data with a replicate column that has no empty cells.",
-        "spatial": "This block needs the position of every pixel. Connect a hyperspectral image, or choose the two position columns.",
-        "predictive_model": "This block needs a model that predicts Y or classes. Connect one, for example $t(blocks.model.pls.title).",
-        "data": "There is nothing to show yet: no data are connected, or they are empty. Connect a block that has data.",
+        "y": "This node needs reference values (Y), but the data have none. Import the data with a Y column, or connect other data.",
+        "classes": "This node needs a class for every sample, but the data have none. Import the data with a class column, or connect other data.",
+        "groups": "This node needs to know which spectra belong to one sample. Import the data with a replicate column that has no empty cells.",
+        "spatial": "This node needs the position of every pixel. Connect a hyperspectral image, or choose the two position columns.",
+        "predictive_model": "This node needs a model that predicts Y or classes. Connect one, for example $t(blocks.model.pls.title).",
+        "data": "There is nothing to show yet: no data are connected, or they are empty. Connect a node that has data.",
         "single_input": "This plot draws one input at a time. Remove all connections but one.",
         "spectral_model": "This plot needs a model that was made from spectra. Connect one, for example $t(blocks.model.pls.title).",
-        "predictions": "This block needs predicted values, which these results do not hold. Connect the results of a validation.",
-        "regression_predictions": "This block needs predicted Y values, not classes. Connect the results of a regression model, for example $t(blocks.model.pls.title).",
+        "predictions": "This node needs predicted values, which these results do not hold. Connect the results of a validation.",
+        "regression_predictions": "This node needs predicted Y values, not classes. Connect the results of a regression model, for example $t(blocks.model.pls.title).",
         "validated_n_components": "Nothing has chosen the size of this model (its number of latent variables or components) yet. Add a cross-validation, or set a fixed number in the model.",
-        "y_column": "This block needs exactly one Y column. Choose the column, or connect data with only one.",
-        "y_scaling_transform": "Only a step that scales Y can be connected to this input. Connect a scaling block that is set to Y.",
-        "y_scaled_by_transform": "The Y values do not come from the connected Y scaling step. Connect the spectra from that same scaling block."
+        "y_column": "This node needs exactly one Y column. Choose the column, or connect data with only one.",
+        "y_scaling_transform": "Only a step that scales Y can be connected to this input. Connect a scaling node that is set to Y.",
+        "y_scaled_by_transform": "The Y values do not come from the connected Y scaling step. Connect the spectra from that same scaling node."
       },
       "divisor_invalid": "Some spectra would be divided by zero, a negative or a missing value. Remove those samples, or choose another normalisation.",
       "mlr_underdetermined": "MLR cannot work with {{n_variables, number}} variables and {{n_train, number}} training samples: there are too many variables, or some repeat each other. Select fewer variables first, or use $t(blocks.model.pls.title).",
-      "not_found": "This version of VibeChem does not have this block. Update VibeChem, or remove the block.",
+      "not_found": "This version of VibeChem does not have this node. Update VibeChem, or remove the node.",
       "stats_insufficient_samples": "There are too few samples or groups for this test, or all values are the same. Check the data and the chosen groups."
     },
     "run": {
@@ -2625,7 +2625,7 @@
       "not_found": "This dataset is not in the open project. Choose another dataset, or import the data again.",
       "damaged": "The files of the dataset “{{name}}” are damaged or missing. Import the original data again, or use another copy of the project.",
       "values_not_finite": "Column “{{column}}” has infinite values (cells in all: {{count}}). Correct the file, or leave this column out.",
-      "in_use": "A pipeline still uses this dataset. Remove its block there first, then delete the dataset."
+      "in_use": "A pipeline still uses this dataset. Remove its node there first, then delete the dataset."
     },
     "model": {
       "axis_mismatch": "The spectra are measured at other wavelengths / wavenumbers than the model needs: {{found}} instead of {{expected}}. Use data with the same axis, or add “$t(blocks.data.interpolate.title)” first.",
@@ -2657,12 +2657,12 @@
     }
   },
   "library": {
-    "title": "Blocks",
-    "search": "Search blocks",
-    "loading": "Loading blocks…",
+    "title": "Nodes",
+    "search": "Search nodes",
+    "loading": "Loading nodes…",
     "retry": "Try again",
-    "empty": "The blocks could not be listed.",
-    "no_match": "No block matches “{{query}}”.",
+    "empty": "The nodes could not be listed.",
+    "no_match": "No node matches “{{query}}”.",
     "favorites": "Favourites",
     "recent": "Recent",
     "star_add": "Add {{name}} to favourites",
@@ -2685,9 +2685,9 @@
     "search_short": "Search (/)",
     "groups": "Groups",
     "group_tip": {
-      "best_of": "Tries the blocks inside in every order, also without some of them, and keeps the best.",
-      "one_of": "Tries each block inside and keeps the best one.",
-      "all_of": "Uses all blocks inside, always in this order."
+      "best_of": "Tries the nodes inside in every order, also without some of them, and keeps the best.",
+      "one_of": "Tries each node inside and keeps the best one.",
+      "all_of": "Uses all nodes inside, always in this order."
     },
     "test": {
       "kfold": "k-fold CV",
@@ -2769,7 +2769,7 @@
       "memory_help": "How much of the free memory a run may use. Choose less when other programs become slow, more when VibeChem says that memory is short.",
       "auto_run_limit_help": "Longer calculations wait until you press Run.",
       "seed_help": "Random steps, such as shuffling samples, give the same result again as long as this number stays the same. Any number is fine.",
-      "cache_help": "VibeChem keeps results on the disk, so that unchanged blocks need not run again. The oldest go first when the space is full.",
+      "cache_help": "VibeChem keeps results on the disk, so that unchanged nodes need not run again. The oldest go first when the space is full.",
       "cache_used": "This project uses {{size}}.",
       "cache_clear": "Delete unused results",
       "density_comfortable": "Comfortable",
@@ -2842,29 +2842,29 @@
     "action": "Action",
     "double_click": "Double-click the canvas",
     "space_drag": "Space + drag",
-    "add_here": "Add a block there",
+    "add_here": "Add a node there",
     "ungroup": "Ungroup",
     "escape": "Cancel, close or clear the selection",
     "next_tab": "Next pipeline"
   },
   "picker": {
-    "add_block": "Add block",
-    "palette": "Find a block or action",
-    "search": "Search blocks and actions",
+    "add_block": "Add node",
+    "palette": "Find a node or action",
+    "search": "Search nodes and actions",
     "empty": "Nothing matches.",
     "commands": "Actions"
   },
   "commands": {
     "run": "Run",
-    "fit": "Fit all blocks in view",
-    "fit_selection": "Fit selected blocks in view",
+    "fit": "Fit all nodes in view",
+    "fit_selection": "Fit selected nodes in view",
     "learn": "Open documentation"
   },
   "menu": {
-    "block": "Block actions",
+    "block": "Node actions",
     "canvas": "Canvas actions",
-    "add_block": "Add block…",
-    "fit": "Fit all blocks in view",
+    "add_block": "Add node…",
+    "fit": "Fit all nodes in view",
     "duplicate": "Duplicate",
     "delete": "Delete",
     "auto_run_wait": "Do not run automatically",
@@ -2884,21 +2884,21 @@
     "disconnect": "Disconnect"
   },
   "selection": {
-    "label": "Arrange selected blocks",
+    "label": "Arrange selected nodes",
     "align_left": "Align left edges",
     "align_top": "Align top edges",
     "distribute_h": "Distribute horizontally",
     "distribute_v": "Distribute vertically",
     "duplicate": "Duplicate",
     "group": "Plain group (Ctrl+G)",
-    "group_disabled": "Plain group: select two blocks that are in no group",
-    "frame": "Draw a frame around the blocks",
+    "group_disabled": "Plain group: select two nodes that are in no group",
+    "frame": "Draw a frame around the nodes",
     "delete": "Delete"
   },
   "region": {
     "default_group": "Group {{n}}",
-    "blocks_one": "{{count}} block",
-    "blocks_other": "{{count}} blocks",
+    "blocks_one": "{{count}} node",
+    "blocks_other": "{{count}} nodes",
     "run_group": "Run group {{name}}",
     "run_frame": "Run frame {{name}}",
     "collapse": "Collapse group {{name}}",
@@ -2958,7 +2958,6 @@
   },
   "inspector": {
     "note": "Note",
-    "note_placeholder": "Add a note for yourself or your team",
     "region_label": "Name",
     "frame_color": "Colour",
     "frame_color_none": "None",
@@ -2966,12 +2965,12 @@
     "remove_frame": "Remove frame",
     "ungroup": "Ungroup",
     "promoted_title": "Group settings",
-    "promoted_empty": "No settings here yet. Open a block of the group and pin a setting to show it here.",
+    "promoted_empty": "No settings here yet. Open a node of the group and pin a setting to show it here.",
     "pin_param": "Show “{{name}}” on the group",
     "unpin_param": "Take “{{name}}” off the group",
-    "empty": "Select a block on the canvas to see its settings.",
+    "empty": "Select a node on the canvas to see its settings.",
     "loading": "Loading the settings…",
-    "no_params": "This block has nothing to set.",
+    "no_params": "This node has nothing to set.",
     "on": "On",
     "off": "Off",
     "unit_points": "points",
@@ -3051,7 +3050,7 @@
     "gpu_indexed": "GPU {{index}}"
   },
   "run_error": {
-    "unknown": "This block stopped with an unexpected error. Run it again; if it stops again, use $t(app_menu.help) → $t(app_menu.copy_diagnostics) to report it.",
+    "unknown": "This node stopped with an unexpected error. Run it again; if it stops again, use $t(app_menu.help) → $t(app_menu.copy_diagnostics) to report it.",
     "run_failed": "The run stopped with an unexpected error. Run again; if it stops again, use $t(app_menu.help) → $t(app_menu.copy_diagnostics) to report it."
   },
   "app_menu": {
@@ -3082,19 +3081,19 @@
     "help": "Help",
     "copy_diagnostics": "Copy diagnostics",
     "cite_vibechem": "Cite VibeChem",
-    "block": "Block",
+    "block": "Node",
     "run": "Run",
     "save": "Save",
     "save_copy": "Save project copy (.vcz)…",
     "switch_profile": "Switch profile",
-    "toggle_library": "Show or hide the block library",
+    "toggle_library": "Show or hide the node library",
     "toggle_drawer": "Show or hide data and results",
     "toggle_minimap": "Show or hide the minimap",
     "toggle_theme": "Switch between day and night",
-    "block_settings": "Block settings",
+    "block_settings": "Node settings",
     "change_source": "Change data source…",
-    "rename_block": "Rename block",
-    "block_docs": "Block documentation",
+    "rename_block": "Rename node",
+    "block_docs": "Node documentation",
     "run_all": "Run all",
     "auto_run": "Auto-run",
     "docs": "Documentation",
@@ -3106,10 +3105,10 @@
     "step_add": "add {{name}}",
     "step_delete": "delete {{name}}",
     "step_move": "move {{name}}",
-    "step_connect": "connect blocks",
+    "step_connect": "connect nodes",
     "export_model": "Export model (.vcm)…",
     "export_figure": "Export figures…",
-    "popout_panel": "Block panel",
+    "popout_panel": "Node panel",
     "bring_all_back": "Bring all windows back",
     "example_datasets": "Example datasets",
     "open_recent": "Open recent project"
@@ -3145,8 +3144,8 @@
     "no_spectra": "No spectra found. The headers of the spectral columns must be numbers in order, such as 1100, 1102, 1104. If every sample is a column, choose “Samples in columns” below.",
     "warnings": {
       "IMPORT_DUPLICATE_SAMPLE_IDS": "Repeated sample IDs: {{count}}. If they are repeated measurements of the same samples, use the column as replicate.",
-      "IMPORT_NON_NUMERIC_VALUES": "Spectral cells without a number: {{count}}, the first in column {{column}}. Correct the file, or add a “Missing values” block after the import.",
-      "IMPORT_AXIS_MISMATCH": "The spectra were measured at different wavelengths / wavenumbers ({{axes}} sets), so the table has gaps. After the import, add an “Interpolate” block.",
+      "IMPORT_NON_NUMERIC_VALUES": "Spectral cells without a number: {{count}}, the first in column {{column}}. Correct the file, or add a “Missing values” node after the import.",
+      "IMPORT_AXIS_MISMATCH": "The spectra were measured at different wavelengths / wavenumbers ({{axes}} sets), so the table has gaps. After the import, add an “Interpolate” node.",
       "IMPORT_FILE_INVALID": "The numbers in the column headers are out of order at {{column}}. If that column is not part of the spectra, leave it out."
     },
     "cancel": "Cancel",
@@ -3240,7 +3239,7 @@
     "empty_column": "Column {{column}} is empty.",
     "y_missing_one": "{{count, number}} of {{rows, number}} rows has no {{column}} value.",
     "y_missing_other": "{{count, number}} of {{rows, number}} rows have no {{column}} value.",
-    "y_missing_hint": "They are imported, but a model cannot use them: put a “Select samples and ranges” block before it and turn on “Remove samples without Y”.",
+    "y_missing_hint": "They are imported, but a model cannot use them: put a “Select samples and ranges” node before it and turn on “Remove samples without Y”.",
     "preset": {
       "found": "The columns are set as in your last import of such a file.",
       "drop": "Use the suggested setup"
@@ -3248,8 +3247,8 @@
     "ranges": {
       "title": "Feature range",
       "name": "Range name",
-      "name_tip": "The Dataset block gets one output per range, with this name.",
-      "add_tip": "Add another feature range output to the Dataset block.",
+      "name_tip": "The Dataset node gets one output per range, with this name.",
+      "add_tip": "Add another feature range output to the Dataset node.",
       "first": "From",
       "last": "To",
       "variables_one": "{{count, number}} variable",
@@ -3276,7 +3275,7 @@
       "y": "A number to predict from the spectra, such as protein content.",
       "sample_id": "The name of each sample.",
       "group_id": "The same entry in several rows means repeated measurements of one sample. They stay together in validation.",
-      "factor": "A group each sample belongs to, such as variety, farm or year. The first such column is also the class that classification blocks predict.",
+      "factor": "A group each sample belongs to, such as variety, farm or year. The first such column is also the class that classification nodes predict.",
       "info": "Kept with the samples for labels and colours. Models do not use it.",
       "skip": "This column is not imported."
     },
@@ -3415,7 +3414,7 @@
     "saved_model": "Saved to {{file}}",
     "model_label": "Model",
     "choose_model": "Choose model…",
-    "no_model": "Select a model block first",
+    "no_model": "Select a model node first",
     "pick_model_title": "Choose a model file",
     "pick_model_filter": "VibeChem model (.vcm)",
     "dataset_label": "Spectra to predict",
@@ -3426,7 +3425,7 @@
     "import_csv": "Import…",
     "run": "Predict",
     "running": "Predicting…",
-    "empty_hint": "No model file yet? Select the model block of a finished pipeline and choose “Save model”.",
+    "empty_hint": "No model file yet? Select the model node of a finished pipeline and choose “Save model”.",
     "all_alike_one": "The {{count}} spectrum is within the model's applicability domain.",
     "all_alike_other": "All {{count}} spectra are within the model's applicability domain.",
     "unlike_one": "{{count}} of {{total}} spectra exceeds T² or Q limits; the prediction is an extrapolation.",
@@ -3457,7 +3456,7 @@
     "block": {
       "values_not_drawn": "Rows left out of the plot because a value is missing: {{count}}.",
       "selection_insignificant_kept": "{{count}} of the kept variables are not significant on their own. They stay because the cross-validation error did not drop without them.",
-      "axis_not_uniform": "The points of these spectra are unevenly spaced, so this filter counts in points. Add “$t(blocks.data.interpolate.title)” before this block for an even spacing.",
+      "axis_not_uniform": "The points of these spectra are unevenly spaced, so this filter counts in points. Add “$t(blocks.data.interpolate.title)” before this node for an even spacing.",
       "constant_columns": "Some variables have the same value in every sample, so they tell nothing about the samples. Remove them if you do not need them.",
       "constant_spectra": "Some spectra are flat lines, so they cannot be compared with the others. Check or remove those samples.",
       "input_requirement_missing": "Nothing has chosen the size of this model (its number of latent variables or components), so this test may not show its real performance. Add “$t(blocks.validate.validation.title)”, or set a fixed number in the model.",
@@ -3468,15 +3467,15 @@
       "pls_components_capped": "These data allow at most {{to}} latent variables, so {{to}} were used instead of {{from}}. Enter a lower number.",
       "pls_equivalent_mlr": "The model uses all {{n_components}} latent variables that are possible, so it also fits the noise, as MLR does. Use fewer latent variables.",
       "pls_precision_lost": "SIMPLS was no longer exact from latent variable {{n_components}} on, so those were left out. Use fewer latent variables, or choose NIPALS.",
-      "selection_empty": "In {{count}} of {{n_permutations}} rounds with shuffled Y, no variable passed the selection. Check the threshold of the selection block.",
+      "selection_empty": "In {{count}} of {{n_permutations}} rounds with shuffled Y, no variable passed the selection. Check the threshold of the selection node.",
       "simca_components_capped": "The class “{{class_name}}” allows at most {{to}} components, so {{to}} were used instead of {{from}}. Enter a lower number, or add samples of this class.",
       "simca_rejects_own": "The class “{{class_name}}” has only {{n}} samples, so its limits are uncertain: about {{percent}}% of its own new samples would be rejected instead of {{expected}}%. Add more samples of this class before you trust a rejection.",
-      "solver_not_converged": "The calculation stopped after {{max_iter, number}} rounds before it was finished, so the coefficients may be inexact. Allow more rounds if the block has that setting, or use fewer variables.",
+      "solver_not_converged": "The calculation stopped after {{max_iter, number}} rounds before it was finished, so the coefficients may be inexact. Allow more rounds if the node has that setting, or use fewer variables.",
       "split_stratum_too_small": "Some classes or value ranges have only one sample, so these samples are all in the training set. Add samples there, or choose another way to split.",
       "pca_q_limit_approximated": "The usual Q limit cannot be calculated for these data, so an approximate one is shown. Check samples close to this limit yourself."
     },
     "data": {
-      "missing_values_removed": "Spectra left out because of missing values: {{count}}. To keep them, add “$t(blocks.data.impute.title)” before this block."
+      "missing_values_removed": "Spectra left out because of missing values: {{count}}. To keep them, add “$t(blocks.data.impute.title)” before this node."
     },
     "metric": {
       "classes_severely_unbalanced": "One class has {{ratio}} times as many samples as another ({{set}}), so the overall accuracy can mislead. Check the result of each class.",
@@ -3487,11 +3486,11 @@
       "signal_unit_mismatch": "This conversion starts from {{expected}}, but the data are marked as {{found}}. Check that you chose the right conversion."
     },
     "pipeline": {
-      "block_version_changed": "VibeChem now calculates these blocks differently from the version this pipeline was saved with: {{blocks}}. Run it again and compare before you use old results."
+      "block_version_changed": "VibeChem now calculates these nodes differently from the version this pipeline was saved with: {{blocks}}. Run it again and compare before you use old results."
     },
     "validation": {
       "class_missing_in_fold": "In one fold no training sample is of the class “{{class}}”, so that fold cannot predict it. Use fewer folds, or add samples of this class.",
-      "groups_ignored": "Spectra of the same sample group are in both training and test data, so the results may look better than they are. Turn on “$t(blocks.split.random.params.group_aware)” where the block has it, or use “$t(blocks.validate.group_kfold.title)”.",
+      "groups_ignored": "Spectra of the same sample group are in both training and test data, so the results may look better than they are. Turn on “$t(blocks.split.random.params.group_aware)” where the node has it, or use “$t(blocks.validate.group_kfold.title)”.",
       "replicates_mismatch": "The models do not name the same replicates, so each of the {{n_samples}} samples counts on its own and the p-values may be too small. Set the same replicate column in all datasets.",
       "search_parallel_only": "This search needs {{n_iterations, number}} calculations and may take a long time. Reduce the values to try if it is too slow.",
       "y_scales_differ": "The Y columns have very different ranges, so the widest one decides the number of latent variables. Turn on “$t(blocks.model.pls.params.scale)” in the model, or use one model for each Y column."
@@ -3554,7 +3553,7 @@
       },
       "descending": "Descending order",
       "datasets": "Datasets",
-      "outputs": "Results of blocks",
+      "outputs": "Results of nodes",
       "type_spectra": "Spectra",
       "type_table": "Table",
       "spectra_line": "{{n}} spectra with {{p}} variables",
@@ -3565,11 +3564,11 @@
       "damaged": "The files of “{{name}}” are damaged or missing. Import the original data again, then delete this dataset.",
       "damaged_unnamed": "The files of a dataset are damaged or missing. Import the original data again, then delete this dataset.",
       "delete_dataset": "Delete dataset",
-      "delete_note": "This removes it from the project permanently. Blocks that use it need another dataset."
+      "delete_note": "This removes it from the project permanently. Nodes that use it need another dataset."
     },
     "results": {
-      "empty": "Select one block on the canvas to see its results.",
-      "this_block": "This block",
+      "empty": "Select one node on the canvas to see its results.",
+      "this_block": "This node",
       "compare": "Compare models",
       "view": "Results view"
     },
@@ -3578,12 +3577,12 @@
       "label": "Problems {{n}}",
       "error": "Error",
       "warning": "Warning",
-      "show": "Show block",
+      "show": "Show node",
       "settings": "Open settings"
     },
     "compare": {
       "verdict": {
-        "untested": "{{name}} has the lowest error. To see whether it is really better, add a Model comparison block.",
+        "untested": "{{name}} has the lowest error. To see whether it is really better, add a Model comparison node.",
         "none": "{{name}} has the lowest error, but the others may be just as good.",
         "best": "{{name}} is clearly the best.",
         "some": "{{name}} has the lowest error, but {{others}} may be just as good."
@@ -3615,10 +3614,10 @@
       "export_csv": "Save as CSV",
       "more_columns": "More columns",
       "overlay_title": "Predicted against measured",
-      "empty": "Connect two or more models to one Validation block to compare them.",
+      "empty": "Connect two or more models to one Validation node to compare them.",
       "partial": "These stored numbers belong to one model only. Run the pipeline again to see every model.",
       "different_folds": "These models were tested on different folds, so their errors cannot be compared.",
-      "wire_one": "Connect all to one Validation block",
+      "wire_one": "Connect all to one Validation node",
       "group": "Models tested on the same folds ({{n}})",
       "not_run": "Run the pipeline to compare these models.",
       "one_model": "There is only one model. Duplicate it and change a setting to compare.",
@@ -3632,8 +3631,8 @@
       "fold_errors_hint": "Each dot is the error on one fold; the line is the error over all folds.",
       "overlay_hint": "Show this model in a predicted against measured plot",
       "repeat_hint": "Makes the comparison more reliable; the next run may take a long time.",
-      "repeat_unavailable": "Use a Repeated k-fold block to repeat these folds.",
-      "choose_group": "Validation block",
+      "repeat_unavailable": "Use a Repeated k-fold node to repeat these folds.",
+      "choose_group": "Validation node",
       "repeat_manual_auto_off": "Auto-run is off. Press Run to repeat the folds.",
       "repeat_manual_limit": "This comparison is over the Auto-run limit. Press Run to repeat the folds.",
       "repeat_busy": "A run is already in progress. Run again when it finishes."
@@ -3641,7 +3640,7 @@
   },
   "viewers": {
     "loading": "Loading the result…",
-    "not_run": "Run this block to see its results.",
+    "not_run": "Run this node to see its results.",
     "outdated": "These results may be out of date. Run the pipeline to update them.",
     "numbers": {
       "label": "Key numbers",
@@ -3655,8 +3654,8 @@
     "text": {
       "leakage": "Some test samples may have been used for training, so these numbers can look better than they are.",
       "groups_kept": "Samples of one sample group always stay in the same fold.",
-      "model_ready": "The model is trained. Connect it to a Validation block to see how well it predicts.",
-      "transform_ready": "This preprocessing is ready. The blocks connected after it use it."
+      "model_ready": "The model is trained. Connect it to a Validation node to see how well it predicts.",
+      "transform_ready": "This preprocessing is ready. The nodes connected after it use it."
     },
     "plot": {
       "histogram_summary": "Histogram of {{x}}: {{n}} values from {{from}} to {{to}}.",
@@ -3688,7 +3687,7 @@
     },
     "figure": {
       "selected_area": "Selected area",
-      "no_points": "This plot cannot be drawn. Run the block again."
+      "no_points": "This plot cannot be drawn. Run the node again."
     },
     "column": {
       "sample_id": "Sample",
@@ -3793,7 +3792,7 @@
     "pick": {
       "run": "Run them",
       "connect": "Connect data first",
-      "not_run": "Run the blocks before this one to choose from their data.",
+      "not_run": "Run the nodes before this one to choose from their data.",
       "typed": "Names, separated by commas",
       "column_first": "Choose a column first",
       "no_groups": "The data has none",
@@ -3828,7 +3827,7 @@
       "outside": "Outside the spectrum, which goes from {{from}} to {{to}}.",
       "typed_one": "Name of the column"
     },
-    "docs": "Help for this block",
+    "docs": "Help for this node",
     "expand": "Make the panel larger",
     "shrink": "Make the panel smaller",
     "pop_out": "Open in a separate window",
@@ -3837,7 +3836,7 @@
     "more_settings": "More settings",
     "group_title": "Group settings",
     "frame_title": "Frame settings",
-    "window_title": "Block settings",
+    "window_title": "Node settings",
     "window_waiting": "Waiting for the main window…",
     "preview": {
       "columns": {
@@ -3995,7 +3994,7 @@
       "fold_count_one": "{{count, number}} fold",
       "fold_count_other": "{{count, number}} folds"
     },
-    "try_several": "Try several",
+    "try_several": "Tune",
     "previewing": "Previewing",
     "try_no_validation": "Values are not chosen yet. Add Validation.",
     "add_validation": "Add Validation",
@@ -4018,11 +4017,11 @@
     }
   },
   "hints": {
-    "double_click_block": "Double-click a block to change its settings and see its result.",
-    "drag_from_port": "To connect two blocks, drag from the dot of one to the other.",
+    "double_click_block": "Double-click a node to change its settings and see its result.",
+    "drag_from_port": "To connect two nodes, drag from the dot of one to the other.",
     "middle_button_pan": "To move the canvas, hold the middle mouse button or Space and drag.",
     "stop_autorun_off": "Stop also turned Auto-run off. Turn it on again here.",
-    "block_waiting": "This block is too big for Auto-run. Click its play badge to run it.",
+    "block_waiting": "This node is too big for Auto-run. Click its play badge to run it.",
     "drag_plot_out": "This button opens the tab in its own window.",
     "label": "Hint",
     "dismiss": "Close hint",
@@ -4089,7 +4088,7 @@
     "title": "Export report",
     "scope": "Scope",
     "project": "Whole project",
-    "selected": "Selected blocks",
+    "selected": "Selected nodes",
     "form": "Report format",
     "summary": "Summary",
     "full": "Full report",
@@ -4106,7 +4105,7 @@
     "preview": "Preview of the report",
     "loading": "Preparing the preview…",
     "save": "Save report as {{type}}",
-    "no_finished": "Run the pipeline first. A report needs at least one finished block.",
+    "no_finished": "Run the pipeline first. A report needs at least one finished node.",
     "saving": "Saving…",
     "type_md": "Markdown",
     "type_pdf": "PDF",

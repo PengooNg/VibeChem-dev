@@ -79,6 +79,14 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("RegionPanel", () => {
+  it("edits a frame's note in a field with only its label", () => {
+    wrap(<RegionPanel region={{ kind: "frame", id: "frm_4" }} />);
+    const note = screen.getByRole("textbox", { name: "Frame note" });
+    expect(note.hasAttribute("placeholder")).toBe(false);
+    fireEvent.change(note, { target: { value: "Check drift" } });
+    expect(usePipeline.getState().frames[0]?.notes).toBe("Check drift");
+  });
+
   it("edits a promoted parameter on the inner block", async () => {
     wrap(<RegionPanel region={{ kind: "group", id: "grp_3" }} />);
     fireEvent.click(await screen.findByTitle("Click to type a value"));

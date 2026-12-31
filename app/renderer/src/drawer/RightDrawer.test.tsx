@@ -217,7 +217,7 @@ describe("tabs", () => {
     openTab("data");
     expect(screen.getByText("Open a project to see its data.")).toBeTruthy();
     fireEvent.click(tab("Results"));
-    expect(screen.getByText("Select one block on the canvas to see its results.")).toBeTruthy();
+    expect(screen.getByText("Select one node on the canvas to see its results.")).toBeTruthy();
     fireEvent.click(tab("Docs"));
     expect(await screen.findByText("docs of null")).toBeTruthy();
     fireEvent.keyDown(tab("Docs"), { key: "ArrowRight" });
@@ -288,7 +288,7 @@ describe("tabs", () => {
     show();
     openTab("results");
     expect(screen.getByRole("heading", { name: "SNV" })).toBeTruthy();
-    expect(screen.getByText("Run this block to see its results.")).toBeTruthy();
+    expect(screen.getByText("Run this node to see its results.")).toBeTruthy();
   });
 
   it("Docs follows the selection, a block picked in it, and a Learn more link", async () => {
@@ -322,14 +322,14 @@ describe("Data", () => {
   it("says in one line what each dataset and result holds", async () => {
     show();
     openTab("data");
-    await screen.findByRole("region", { name: "Results of blocks" });
+    await screen.findByRole("region", { name: "Results of nodes" });
     expect(names("Datasets")).toEqual(["Apple", "Honey"]);
     const honey = button(/Honey/).textContent;
     expect(honey).toContain("240 spectra with 1,557 variables");
     expect(honey).toContain("1,100 to 2,498\u2009nm");
     // Three or more items get the search and sort bar.
     expect(screen.getByRole("searchbox", { name: "Search data" })).toBeTruthy();
-    expect(names("Results of blocks")).toHaveLength(1);
+    expect(names("Results of nodes")).toHaveLength(1);
   });
 
   it("sorts both ways and searches a long list", async () => {
@@ -358,7 +358,7 @@ describe("Data", () => {
   it("opens an item in place, and then says how many values are missing", async () => {
     show();
     openTab("data");
-    const outputs = await screen.findByRole("region", { name: "Results of blocks" });
+    const outputs = await screen.findByRole("region", { name: "Results of nodes" });
     const item = within(outputs).getByRole("button", { expanded: false });
     expect(item.textContent).not.toContain("Missing");
     expect(engine.requestArrow).not.toHaveBeenCalled();
@@ -394,7 +394,7 @@ describe("Problems", () => {
     expect(within(items[1] as HTMLElement).queryByRole("button")).toBeNull();
 
     // A missing connection is made on the canvas, a failed block is put right in its settings.
-    expect(items[2]?.textContent).toContain("Show block");
+    expect(items[2]?.textContent).toContain("Show node");
     fireEvent.click(within(items[0] as HTMLElement).getByRole("button", { name: /Open settings/ }));
     expect(usePanel.getState()).toMatchObject({ open: true, nodeId: "nd_2" });
     usePanel.setState({ open: false, nodeId: null });
@@ -455,7 +455,7 @@ describe("separate windows", () => {
     fireEvent.click(button("Bring back"));
     expect(onBringBack).toHaveBeenCalledWith("results");
     expect(useDrawer.getState().poppedOut).toEqual([]);
-    expect(screen.getByText(/Select one block/)).toBeTruthy();
+    expect(screen.getByText(/Select one node/)).toBeTruthy();
     expect(document.activeElement).toBe(tab("Results"));
   });
 

@@ -557,13 +557,6 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
         <div
           ref={searchBox}
           className="relative p-3 pb-1.5"
-          onFocus={() => {
-            if (suppressRecentOnFocus.current) {
-              suppressRecentOnFocus.current = false;
-              return;
-            }
-            setRecentOpen(true);
-          }}
           onBlur={(event) => {
             // The focus may move on to a recent block, or into the Learn card a recent block opened.
             const next = event.relatedTarget;
@@ -588,6 +581,14 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
               id={LIBRARY_SEARCH_ID}
               type="search"
               value={query}
+              // On the input alone: the button beside it must not open Recent.
+              onFocus={() => {
+                if (suppressRecentOnFocus.current) {
+                  suppressRecentOnFocus.current = false;
+                  return;
+                }
+                setRecentOpen(true);
+              }}
               onClick={() => {
                 setRecentOpen(true); // it may have the focus already
               }}
@@ -607,6 +608,7 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
               title={toggleLabel}
               disabled={searching || visibleSectionIds.length === 0}
               onClick={() => {
+                setRecentOpen(false);
                 setGlide(false);
                 // Hidden sections (for example Favourites while empty) keep their own fold state.
                 const collapsed = useLibraryPrefs.getState().collapsedSections;
@@ -623,7 +625,7 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
           {/* Floats over the list: pushing the rows down would move them away under a click that
               takes the focus from the search box. */}
           {recentItems.length > 0 && (
-            <div className="brutal-box absolute inset-x-3 top-full z-(--z-popover) max-h-72 overflow-y-auto p-1">
+            <div className="bg-surface border-border shadow-float absolute inset-x-3 top-full z-(--z-popover) max-h-72 overflow-y-auto rounded-md border p-1">
               <PrefSection
                 label={t("library.recent")}
                 icon={History}

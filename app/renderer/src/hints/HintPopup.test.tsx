@@ -20,7 +20,7 @@ vi.mock("motion/react", () => ({
   MotionGlobalConfig: {}, // settings/appSettings.ts sets it
 }));
 
-const TEXT = "To connect two blocks, drag from the dot of one to the other.";
+const TEXT = "To connect two nodes, drag from the dot of one to the other.";
 
 let anchor: HTMLElement;
 beforeEach(() => {

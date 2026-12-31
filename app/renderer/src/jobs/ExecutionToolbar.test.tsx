@@ -153,7 +153,7 @@ describe("ExecutionToolbar", () => {
       await vi.advanceTimersByTimeAsync(450);
     });
     expect(screen.getByRole("tooltip").textContent).toContain(
-      "Open a project and add blocks first.",
+      "Open a project and add nodes first.",
     );
   });
 

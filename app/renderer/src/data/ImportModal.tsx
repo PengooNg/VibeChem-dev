@@ -880,8 +880,12 @@ function Ranges({ draft }: { draft: Draft }) {
                   <input
                     aria-label={t("import.ranges.name")}
                     title={t("import.ranges.name_tip")}
-                    // An automatic name is the two ends, which stand beside it.
-                    placeholder={t("import.ranges.name")}
+                    // What the range is called while the field is empty.
+                    placeholder={
+                      several
+                        ? autoNameRange(draft, range.id).ranges.find((r) => r.id === range.id)?.name
+                        : t("import.ranges.name")
+                    }
                     className={cn(FIELD, "field-sizing-content max-w-full min-w-[16ch]")}
                     value={range.named ? range.name : ""}
                     onChange={(event) => {

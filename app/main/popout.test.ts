@@ -19,6 +19,11 @@ class FakeWindow implements PopoutWindow {
   });
   show = vi.fn();
   focus = vi.fn();
+  menuBar = true;
+  removeMenu = vi.fn(() => {
+    this.menuBar = false;
+  });
+  setMenuBarVisibility = vi.fn();
   isDestroyed = () => this.destroyed;
   isMinimized = () => this.minimized;
   on = (_event: "closed", listener: () => void) => this.closed.push(listener);
@@ -157,6 +162,21 @@ describe("createPopoutManager", () => {
     expect(onClosed.mock.calls).toEqual([["data"], ["panel"]]);
     manager.closeAll();
     expect(onClosed).toHaveBeenCalledTimes(2);
+  });
+
+  it("never keeps a menu bar, also when the application menu is set again", () => {
+    const { made, manager } = setup();
+    manager.open("data", target);
+    manager.open("panel", target);
+    manager.open("results", target);
+    const windows = made.map((m) => m.window);
+    expect(windows.map((w) => w.menuBar)).toEqual([false, false, false]);
+    windows[2]?.close();
+    // What `Menu.setApplicationMenu` does on Windows and Linux.
+    for (const window of windows) window.menuBar = true;
+    manager.hideMenuBars();
+    expect(windows.map((w) => w.menuBar)).toEqual([false, false, true]); // the closed one is left alone
+    expect(windows[0]?.setMenuBarVisibility.mock.calls).toEqual([[false], [false]]);
   });
 
   it("logs a page that does not load", async () => {

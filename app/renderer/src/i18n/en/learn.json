@@ -1,6 +1,6 @@
 {
   "panel": {
-    "unavailable": "The page about this block is not written yet.",
+    "unavailable": "The page about this node is not written yet.",
     "loading": "Opening the page…",
     "load_error": "This page did not open. Restart VibeChem and try again.",
     "use_for": "When to use it",
@@ -131,7 +131,7 @@
       },
       "dataset": {
         "summary": "Brings an imported dataset into the pipeline.",
-        "overview": "Every pipeline starts with a Dataset block. It passes on the spectra (X), the reference values (Y) if there are any, the classes, the sample groups and the metadata. It does not change any value.",
+        "overview": "Every pipeline starts with a Dataset node. It passes on the spectra (X), the reference values (Y) if there are any, the classes, the sample groups and the metadata. It does not change any value.",
         "popover_use": "Start here once your files are imported. Connect one dataset to several branches to compare methods side by side.",
         "sym": {
           "X": "spectra, one row per sample and one column per variable",
@@ -140,7 +140,7 @@
           "lambda": "spectral axis (wavelength, wavenumber or Raman shift)",
           "Y": "reference values, with k columns"
         },
-        "param_dataset_id_effect": "The imported dataset this block passes on.",
+        "param_dataset_id_effect": "The imported dataset this node passes on.",
         "param_output_ports_effect": "For a dataset with several spectral ranges: each range you choose gets its own output. If you choose none, the first range is used.",
         "limit_missing": "Spectra with missing values are left out when the run starts, with a warning. To keep them, connect this output only to “Missing values” or “Interpolate”.",
         "limit_axis": "All spectra of one range share the same axis. Put spectra measured at different wavelengths / wavenumbers on a common axis with “Interpolate” first.",
@@ -148,11 +148,11 @@
       },
       "impute": {
         "summary": "Finds missing values in the spectra and fills or removes them.",
-        "overview": "Most methods cannot work with missing values. This block fills each one with a typical value of the same variable, removes the samples or variables concerned, or stops the run. What it fills in and which variables it removes is decided from the training samples only, so nothing leaks from the test samples.",
-        "popover_use": "Repairing spectra with a dead detector point or gaps after an import, directly after the Dataset block.",
+        "overview": "Most methods cannot work with missing values. This node fills each one with a typical value of the same variable, removes the samples or variables concerned, or stops the run. What it fills in and which variables it removes is decided from the training samples only, so nothing leaks from the test samples.",
+        "popover_use": "Repairing spectra with a dead detector point or gaps after an import, directly after the Dataset node.",
         "sym": {
-          "x_tilde": "value of sample i at variable j after the block",
-          "x_ij": "value of sample i at variable j before the block",
+          "x_tilde": "value of sample i at variable j after the node",
+          "x_ij": "value of sample i at variable j before the node",
           "s_j": "fill value of variable j: mean, median or most frequent value of the training samples, or your fixed value"
         },
         "param_action_effect": "Filling keeps all samples and variables. Removing samples makes the dataset smaller; removing variables leaves holes in the spectra.",
@@ -160,11 +160,11 @@
         "param_fill_value_effect": "This number is written into every missing place.",
         "limit_all_nan": "If a variable has no value in any training sample, only a fixed value can fill it. The other choices stop with an error.",
         "limit_spectral": "The fill value ignores the neighbouring points of the same spectrum, so it can stand out as a step. If the gap lies in an important band, remove the sample or the variable instead.",
-        "limit_placement": "Connect it directly to the Dataset block. If that output also goes to a block other than “Missing values” or “Interpolate”, spectra with missing values are left out before they get here."
+        "limit_placement": "Connect it directly to the Dataset node. If that output also goes to a node other than “Missing values” or “Interpolate”, spectra with missing values are left out before they get here."
       },
       "interpolate": {
         "summary": "Puts all spectra on the same wavelength or wavenumber axis.",
-        "overview": "Calculates each spectrum at new wavelengths / wavenumbers: those of a second dataset, or evenly spaced ones. It works only between measured points and never bridges a gap of missing values. Each spectrum is treated on its own, so the block is safe inside cross-validation.",
+        "overview": "Calculates each spectrum at new wavelengths / wavenumbers: those of a second dataset, or evenly spaced ones. It works only between measured points and never bridges a gap of missing values. Each spectrum is treated on its own, so the node is safe inside cross-validation.",
         "popover_use": "Combining spectra from two instruments, or giving new spectra the axis a finished model expects.",
         "sym": {
           "x_tilde": "new value of sample i at wavelength / wavenumber λ'_k",
@@ -199,13 +199,13 @@
         "param_column_mode_effect": "Keeps the whole spectrum, only the ranges you mark, or everything outside them.",
         "param_column_ranges_effect": "The parts of the spectrum to keep or remove, in the unit of the axis. Both ends belong to the range.",
         "param_reason_effect": "Your note on why something was removed. It is saved in the history of the dataset.",
-        "limit_empty": "At least one sample and one point of the spectrum must remain, otherwise the block stops with an error.",
-        "limit_unknown_id": "Every sample ID and factor value must exist in the data. A typing mistake stops the block with an error.",
+        "limit_empty": "At least one sample and one point of the spectrum must remain, otherwise the node stops with an error.",
+        "limit_unknown_id": "Every sample ID and factor value must exist in the data. A typing mistake stops the node with an error.",
         "limit_comma": "Sample IDs and factor values that contain a comma cannot be used here, because commas separate the entries."
       },
       "transform_columns": {
         "summary": "Applies a logarithm, square root, power or 1/x to the Y or metadata columns you choose.",
-        "overview": "Adds an offset to each value of the chosen columns, then applies one function. The result replaces the column or becomes a new one. The spectra never change. Nothing is learned from the data, so the block is safe inside cross-validation.",
+        "overview": "Adds an offset to each value of the chosen columns, then applies one function. The result replaces the column or becomes a new one. The spectra never change. Nothing is learned from the data, so the node is safe inside cross-validation.",
         "popover_use": "Taking the logarithm of a concentration that spans several orders of magnitude, so a few high samples do not control the PLS model.",
         "sym": {
           "z": "transformed value",
@@ -220,7 +220,7 @@
         "param_exponent_effect": "Used only for a power: 2 squares the values, 0.5 takes the square root. Negative values need a whole number.",
         "param_offset_effect": "Added before the function. A small positive offset makes a logarithm possible when a column contains zeros, but it also changes the result near zero.",
         "param_overwrite_effect": "On: the column gets the new values. Off: it stays, and a new column such as “protein_log10” is added; that name must not exist yet.",
-        "limit_domain": "With the offset added, values must be above 0 for a logarithm, 0 or more for the square root, and not 0 for 1/x. Otherwise the block stops with an error. Missing values stay missing.",
+        "limit_domain": "With the offset added, values must be above 0 for a logarithm, 0 or more for the square root, and not 0 for 1/x. Otherwise the node stops with an error. Missing values stay missing.",
         "limit_units": "A model trained on transformed Y also predicts transformed values, and they are not changed back. So do not compare its RMSE with that of a model on the original Y.",
         "limit_export": "A model cannot be exported as a file (.vcm) if its Y values were transformed before it in the pipeline.",
         "limit_not_needed": "You do not need it when Y is roughly symmetric and the residuals show no curve. To change the spectra themselves, use “Signal conversion”."
@@ -264,7 +264,7 @@
       },
       "integrate": {
         "summary": "Measures area, height or wavelength / wavenumber of the bands you mark.",
-        "overview": "You mark one or more bands on the spectrum. For every spectrum and every band the block gives one number: the area, the height or the wavelength / wavenumber of the peak, or the signal in the middle of the band. The numbers go into a table that you can plot, test or use in a model.",
+        "overview": "You mark one or more bands on the spectrum. For every spectrum and every band the node gives one number: the area, the height or the wavelength / wavenumber of the peak, or the signal in the middle of the band. The numbers go into a table that you can plot, test or use in a model.",
         "popover_use": "Isolated IR or Raman bands, band ratios, and quick calibration curves.",
         "sym": {
           "A": "band area (trapezoidal rule)",
@@ -323,7 +323,7 @@
       },
       "snr": {
         "summary": "Shows at every wavelength / wavenumber how large the signal is compared with its noise, from repeated measurements.",
-        "overview": "The spectra of one group are repeated measurements of the same thing. At every wavelength / wavenumber the block takes their mean and their standard deviation and divides the two. A high value means that the measurement repeats well there. You get one curve per group.",
+        "overview": "The spectra of one group are repeated measurements of the same thing. At every wavelength / wavenumber the node takes their mean and their standard deviation and divides the two. A high value means that the measurement repeats well there. You get one curve per group.",
         "popover_use": "Checking how well an instrument repeats, and finding noisy regions to cut.",
         "sym": {
           "snr": "signal-to-noise ratio of group g at wavelength / wavenumber j",
@@ -333,7 +333,7 @@
           "ddof": "1 for “Sample (n − 1)”, 0 for “Population (n)”"
         },
         "param_output_effect": "The ratio shows where the signal is reliable. Mean and standard deviation show its two parts one by one.",
-        "param_group_by_effect": "Tells the block which spectra are repeated measurements of the same thing.",
+        "param_group_by_effect": "Tells the node which spectra are repeated measurements of the same thing.",
         "param_group_column_effect": "The column that names the groups. With several columns, every combination of their values is one group.",
         "param_ddof_effect": "“Sample” is right for a few repeated measurements. “Population” gives a slightly smaller standard deviation, so a slightly higher SNR; with many replicates the two are almost equal.",
         "limit_singleton": "A group with only one spectrum, or with identical spectra, has no noise to compare with. Its curve stays empty and you get a warning.",
@@ -360,7 +360,7 @@
       },
       "baseline": {
         "summary": "Estimates the smooth background under each spectrum and subtracts it.",
-        "overview": "Fluorescence, scatter and drift add a slowly changing background to a spectrum. This block estimates it and subtracts it, so the peaks stand on zero. Six methods are available, from a straight line to flexible curves that stay under the peaks. Each spectrum is treated on its own.",
+        "overview": "Fluorescence, scatter and drift add a slowly changing background to a spectrum. This node estimates it and subtracts it, so the peaks stand on zero. Six methods are available, from a straight line to flexible curves that stay under the peaks. Each spectrum is treated on its own.",
         "popover_use": "Raman spectra with fluorescence, and FTIR or NIR spectra with a tilted baseline, before scaling or modelling.",
         "sym": {
           "b_hat": "estimated baseline: close to the points under the peaks and smooth at the same time (AsLS, airPLS)",
@@ -374,7 +374,7 @@
         "param_poly_order_effect": "A higher degree follows a more curved background. Too high, and it bends up into broad peaks.",
         "param_lam_effect": "Larger values give a stiffer, flatter baseline. Smaller values follow the spectrum more closely and can cut into broad peaks.",
         "param_p_effect": "Small values keep the baseline under the peaks. Larger values let it rise into them.",
-        "param_iterations_effect": "How often the baseline may be improved before the block stops. The usual value is enough in most cases.",
+        "param_iterations_effect": "How often the baseline may be improved before the node stops. The usual value is enough in most cases.",
         "param_window_effect": "Set it a little larger than half the width of your widest real peak. Smaller values cut into the peaks, larger ones leave background behind.",
         "limit_overfit": "A baseline that is too flexible bends up into broad peaks and removes real signal. Make it smoother, lower the degree or widen the peak width.",
         "limit_negative_peaks": "AsLS, airPLS, SNIP and rubber band expect peaks that point up. Convert transmittance to absorbance first.",
@@ -383,7 +383,7 @@
       },
       "convert": {
         "summary": "Converts between transmittance and absorbance, or turns reflectance into log(1/R) or Kubelka–Munk.",
-        "overview": "Detectors measure how much light is transmitted or reflected, but models need a signal that grows with concentration. This block recalculates every point, one by one, with the formula you choose, and changes the signal name of the data to match.",
+        "overview": "Detectors measure how much light is transmitted or reflected, but models need a signal that grows with concentration. This node recalculates every point, one by one, with the formula you choose, and changes the signal name of the data to match.",
         "popover_use": "FTIR spectra measured in transmittance, or diffuse reflectance NIR spectra before a calibration.",
         "sym": {
           "A": "absorbance (−log₁₀ T)",
@@ -393,12 +393,12 @@
         },
         "param_conversion_effect": "What your spectra contain now and what you need. For NIR reflectance log(1/R) is the usual choice; Kubelka–Munk is made for strongly scattering powders.",
         "limit_percent": "The values must be fractions between 0 and 1. Multiply percent data by 0.01 with “Shift and scale” first.",
-        "limit_nonpositive": "Transmittance and reflectance must be above 0 everywhere. Otherwise the block stops with an error.",
+        "limit_nonpositive": "Transmittance and reflectance must be above 0 everywhere. Otherwise the node stops with an error.",
         "limit_km_assumptions": "Kubelka–Munk holds for thick layers that absorb weakly and scatter evenly. It amplifies noise where the reflectance is very low."
       },
       "cut": {
         "summary": "Keeps only the wavelength or wavenumber ranges you mark.",
-        "overview": "Cuts the spectra down to one or more ranges; everything else is removed. The later blocks then see less noise and only the bands that matter.",
+        "overview": "Cuts the spectra down to one or more ranges; everything else is removed. The later nodes then see less noise and only the bands that matter.",
         "popover_use": "Noisy ends of the spectrum, the laser line in Raman, the diamond band in ATR, or a focus on the fingerprint region.",
         "sym": {
           "J_keep": "the variables that are kept, in their original order",
@@ -406,7 +406,7 @@
           "bounds": "lower and upper end of range r, both included"
         },
         "param_ranges_effect": "The parts of the spectrum that stay. Drag on the spectrum to mark them; both ends belong to the range.",
-        "limit_empty": "At least one point of the spectrum must lie inside a range, otherwise the block stops with an error.",
+        "limit_empty": "At least one point of the spectrum must lie inside a range, otherwise the node stops with an error.",
         "limit_gap_derivative": "If you cut a piece out of the middle, take derivatives before the cut. Otherwise the jump there gives false peaks.",
         "limit_order": "Cut before SNV or normalisation, so the noisy parts do not influence the scaling."
       },
@@ -462,7 +462,7 @@
         "param_order_effect": "0 removes a constant offset, 1 also a slope, 2 also a simple curve. Higher degrees can remove broad real bands.",
         "param_scaling_effect": "On: differences in overall intensity caused by scatter are removed too. Off: only the baseline is subtracted.",
         "limit_fitted": "The mean spectrum comes from the training samples. In cross-validation it is calculated again in every fold, so test samples never influence it.",
-        "limit_slope": "With the scatter factor on, a flat spectrum or one that looks nothing like the reference stops the block with an error. Remove such outliers first.",
+        "limit_slope": "With the scatter factor on, a flat spectrum or one that looks nothing like the reference stops the node with an error. Remove such outliers first.",
         "limit_poly_ref": "The reference needs real bands. If it is flat or as smooth as the baseline, scatter and baseline cannot be told apart."
       },
       "mean_centre": {
@@ -478,7 +478,7 @@
         "param_target_effect": "Usually the spectra (X). The reference values (Y) rarely need it, because the models centre them themselves.",
         "limit_scale": "Variables with different units or very different sizes stay unequal. Use “Autoscaling” or “Pareto scaling” for them.",
         "limit_fitted": "Its numbers come from the training samples. In cross-validation they are learned again in every fold, so test samples never influence them.",
-        "limit_duplicate": "PCA and PLS centre the data themselves. An extra block in front of them does no harm but is not needed."
+        "limit_duplicate": "PCA and PLS centre the data themselves. An extra node in front of them does no harm but is not needed."
       },
       "msc": {
         "summary": "Fits each spectrum to a reference spectrum and removes its offset and scale.",
@@ -492,7 +492,7 @@
           "x_tilde": "scatter-corrected spectrum of sample i"
         },
         "limit_fitted": "The mean spectrum comes from the training samples. In cross-validation it is calculated again in every fold, so test samples never influence it.",
-        "limit_slope": "A spectrum that looks nothing like the reference stops the block with an error. Remove such outliers first.",
+        "limit_slope": "A spectrum that looks nothing like the reference stops the node with an error. Remove such outliers first.",
         "limit_curved": "It removes only a constant offset and one scale. Use “EMSC” when the baseline is curved."
       },
       "normalise": {
@@ -506,7 +506,7 @@
         },
         "param_method_effect": "Vector length and area remove overall intensity. The range sets the lowest point of each spectrum to 0 and the highest to 1. A metadata column divides by a value you recorded, such as the exposure time.",
         "param_attribute_effect": "The numeric column each spectrum is divided by, for example sample weight or exposure time. All its values must be above 0.",
-        "limit_zero_divisor": "Spectra that are flat or zero, or whose area or metadata value is not above 0, stop the block with an error.",
+        "limit_zero_divisor": "Spectra that are flat or zero, or whose area or metadata value is not above 0, stop the node with an error.",
         "limit_area_negative": "Correct the baseline before you divide by the area. Negative parts cancel positive peaks.",
         "limit_absolute": "Differences in overall intensity disappear. Avoid it when the intensity itself follows the concentration you want to predict."
       },
@@ -520,7 +520,7 @@
           "r_j": "reference spectrum at variable j (the mean, if there are several)"
         },
         "limit_axis": "Spectra and reference must have the same axis and the same unit. Use “Interpolate” first if they differ.",
-        "limit_zero": "A zero or a missing value in the reference spectrum stops the block with an error.",
+        "limit_zero": "A zero or a missing value in the reference spectrum stops the node with an error.",
         "limit_noise": "Where the reference is very weak, the noise becomes large. Cut those regions off afterwards."
       },
       "pareto": {
@@ -604,7 +604,7 @@
         "param_offset_effect": "Added to every value after the multiplication. It moves the whole spectrum up or down.",
         "param_scale_effect": "Every value is multiplied by this number, for example 0.01 to turn percent into a fraction.",
         "limit_unit": "The name of the signal does not change with the numbers.",
-        "limit_zero_scale": "A factor of 0 makes every spectrum flat, and later blocks such as “SNV” then stop with an error.",
+        "limit_zero_scale": "A factor of 0 makes every spectrum flat, and later nodes such as “SNV” then stop with an error.",
         "limit_not_adaptive": "Every spectrum gets the same correction. To correct each spectrum on its own, use “SNV”, “MSC” or “Baseline correction”."
       },
       "smooth": {
@@ -637,14 +637,14 @@
           "ddof": "1 for the sample, 0 for the population standard deviation"
         },
         "param_ddof_effect": "Which formula the standard deviation uses. With hundreds of points per spectrum the difference is tiny, so change it only to match other software.",
-        "limit_flat": "A completely flat spectrum has no spread to divide by, so the block stops with an error.",
+        "limit_flat": "A completely flat spectrum has no spread to divide by, so the node stops with an error.",
         "limit_noise": "Every point counts, also the noisy ones. Cut noisy ends off first.",
         "limit_curved": "It does not straighten a curved baseline. Add “Detrend” after it if a curve remains.",
         "limit_intensity": "Differences in overall intensity disappear. Avoid it when the height of the spectrum itself carries the information."
       },
       "scale": {
         "summary": "Centres or scales each variable with one of five methods, for the spectra or for Y.",
-        "overview": "Puts mean centring, autoscaling, Pareto scaling, range scaling, and shift and scale in one block, so you can compare them by changing one setting. The first four learn their numbers from the training samples; shift and scale uses the two numbers you give. The results are the same as with the separate blocks.",
+        "overview": "Puts mean centring, autoscaling, Pareto scaling, range scaling, and shift and scale in one node, so you can compare them by changing one setting. The first four learn their numbers from the training samples; shift and scale uses the two numbers you give. The results are the same as with the separate nodes.",
         "popover_use": "Mean centring spectra before PCA or PLS, or autoscaling variables or several Y columns that have different units.",
         "sym": {
           "z_ij": "scaled value of sample i for variable j",
@@ -694,7 +694,7 @@
         "param_alpha_effect": "Stronger: fewer and smaller coefficients, but the predictions move towards the mean. Weaker: a closer fit, with more risk of fitting noise.",
         "param_l1_ratio_effect": "Near 1 it behaves like Lasso and keeps few single wavelengths / wavenumbers. Lower values keep whole groups of similar wavelengths / wavenumbers.",
         "param_max_iter_effect": "The calculation stops after this many steps. Raise it if you get a warning that the model did not converge.",
-        "limit_fitted": "Connect a Validation block. The result on the samples used for training always looks better than on new samples.",
+        "limit_fitted": "Connect a Validation node. The result on the samples used for training always looks better than on new samples.",
         "limit_scaling": "Weak bands are penalised more than strong ones, because the spectra are not scaled here. Put Autoscaling before the model if weak bands matter.",
         "limit_collinearity": "The selected bands can still change a little with other samples. Check that they make chemical sense.",
         "limit_linear": "The model assumes that the signal changes in proportion to Y. Correct scatter and baseline drift first."
@@ -722,8 +722,8 @@
         "param_n_neighbors_effect": "Few neighbours follow small details but also noise. Many neighbours give smoother boundaries, but small classes get outvoted.",
         "param_weights_effect": "“Closer counts more” helps when the nearest spectra are very similar and the others are far away. “All equal” is steadier with noisy spectra.",
         "param_metric_effect": "Euclidean is the usual choice. Manhattan reacts less to a single extreme point, and cosine compares only the shape of the spectra, not how strong they are.",
-        "limit_fitted": "Connect a Validation block. The result on the samples used for training always looks better than on new samples.",
-        "limit_preprocessing": "Scatter and baseline shifts change the distances. Correct them before this block.",
+        "limit_fitted": "Connect a Validation node. The result on the samples used for training always looks better than on new samples.",
+        "limit_preprocessing": "Scatter and baseline shifts change the distances. Correct them before this node.",
         "limit_dimensionality": "Noisy regions make all spectra look equally far apart. Cut them away first.",
         "limit_imbalance": "A large class wins votes simply because it has more spectra. Look at the results of every class, not only at the accuracy."
       },
@@ -751,7 +751,7 @@
         },
         "param_alpha_effect": "Stronger: fewer wavelengths / wavenumbers stay in the model, but the predictions move towards the mean. Weaker: more wavelengths / wavenumbers stay, with more risk of fitting noise.",
         "param_max_iter_effect": "The calculation stops after this many steps. Raise it if you get a warning that the model did not converge.",
-        "limit_fitted": "Connect a Validation block. The result on the samples used for training always looks better than on new samples.",
+        "limit_fitted": "Connect a Validation node. The result on the samples used for training always looks better than on new samples.",
         "limit_selection": "From a group of similar neighbouring wavelengths / wavenumbers Lasso keeps one almost by chance, so the list can change with other samples. It never keeps more wavelengths / wavenumbers than there are samples.",
         "limit_scaling": "Weak bands are penalised more than strong ones, because the spectra are not scaled here. Put Autoscaling before the model if weak bands matter.",
         "limit_linear": "The model assumes that the signal changes in proportion to Y. Correct scatter and baseline drift first."
@@ -775,7 +775,7 @@
         },
         "param_solver_effect": "The predictions are nearly the same. Choose “Least squares” or “Eigenvalues” if you want to use “Shrinkage”.",
         "param_shrinkage_effect": "“Automatic” makes the boundaries steadier when there are almost as many variables as samples, or more. “None” takes the spread of the classes as measured.",
-        "limit_fitted": "Connect a Validation block. The result on the samples used for training always looks better than on new samples.",
+        "limit_fitted": "Connect a Validation node. The result on the samples used for training always looks better than on new samples.",
         "limit_collinearity": "With whole spectra the boundaries become unsteady. Use PCA-LDA, select variables first, or set “Shrinkage” to “Automatic”.",
         "limit_linearity": "If one class spreads much more than another, a straight boundary fits badly. Try Quadratic discriminant analysis.",
         "limit_imbalance": "Larger classes are favoured, because they were more frequent in training. When class sizes differ, look at the results of every class, not only at the accuracy."
@@ -799,9 +799,9 @@
           "r": "numerical rank of X₀",
           "p": "number of variables"
         },
-        "limit_underdetermined": "It needs more training samples than variables, and no variable may be a copy or a mix of the others. Otherwise it stops: put “Select samples and ranges” or a variable selection block before it.",
+        "limit_underdetermined": "It needs more training samples than variables, and no variable may be a copy or a mix of the others. Otherwise it stops: put “Select samples and ranges” or a variable selection node before it.",
         "limit_collinearity": "When two variables rise and fall together, their coefficients are unreliable even if the prediction looks good. Keep only one of them.",
-        "limit_fitted": "Connect a Validation block. The result on the samples used for training always looks better than on new samples.",
+        "limit_fitted": "Connect a Validation node. The result on the samples used for training always looks better than on new samples.",
         "limit_linear": "The model assumes that every variable changes in proportion to Y. A single wrong sample can shift it strongly."
       },
       "pca_lda": {
@@ -824,10 +824,10 @@
           "pi_g": "prior probability of class g"
         },
         "param_n_components_effect": "Too few miss part of the chemistry; too many also fit the noise and predict new samples worse. Pick the point where the validation error stops falling.",
-        "param_n_components_mode_effect": "“Choose by validation” lets the Validation block pick the best number up to your limit. “Use exactly this number” keeps your number, and stops if the data have too few samples for it.",
+        "param_n_components_mode_effect": "“Choose by validation” lets the Validation node pick the best number up to your limit. “Use exactly this number” keeps your number, and stops if the data have too few samples for it.",
         "param_solver_effect": "The predictions are nearly the same. Choose “Least squares” or “Eigenvalues” if you want to use “Shrinkage”.",
         "param_shrinkage_effect": "“Automatic” makes the boundaries steadier when you use almost as many components as you have samples. “None” takes the spread of the classes as measured.",
-        "limit_fitted": "Connect a Validation block. The result on the samples used for training always looks better than on new samples.",
+        "limit_fitted": "Connect a Validation node. The result on the samples used for training always looks better than on new samples.",
         "limit_unsupervised": "PCA does not know the classes. The difference between them can sit in a later component, so do not stop too early.",
         "limit_collinearity": "Many components with few samples per class give unsteady boundaries. Use fewer components, or set “Shrinkage” to “Automatic”.",
         "limit_imbalance": "Larger classes are favoured, because they were more frequent in training. When class sizes differ, look at the results of every class, not only at the accuracy."
@@ -856,9 +856,9 @@
           "xbar": "mean training spectrum"
         },
         "param_n_components_effect": "Too few miss part of the chemistry; too many also fit the noise and predict new samples worse. Pick the point where the validation error stops falling.",
-        "param_n_components_mode_effect": "“Choose by validation” lets the Validation block pick the best number up to your limit. “Use exactly this number” keeps your number, and stops if the data have too few samples for it.",
+        "param_n_components_mode_effect": "“Choose by validation” lets the Validation node pick the best number up to your limit. “Use exactly this number” keeps your number, and stops if the data have too few samples for it.",
         "limit_unsupervised": "The largest variation in the spectra may have nothing to do with Y. PCR then needs more components than PLS.",
-        "limit_fitted": "Connect a Validation block. The result on the samples used for training always looks better than on new samples.",
+        "limit_fitted": "Connect a Validation node. The result on the samples used for training always looks better than on new samples.",
         "limit_scaling": "Spectra are centred but not scaled, so strong bands dominate the first components. Scale them before if weak bands matter.",
         "limit_rank": "The number of components must be smaller than the number of training samples."
       },
@@ -885,10 +885,10 @@
           "w_q_elem": "weight of wavelength / wavenumber j in component a and loading of Y column m in component a"
         },
         "param_n_components_effect": "Too few miss part of the chemistry; too many also fit the noise and predict new samples worse. Pick the point where the validation error stops falling.",
-        "param_n_components_mode_effect": "“Choose by validation” lets the Validation block pick the best number up to your limit. “Use exactly this number” keeps your number, and stops if the data have too few samples for it.",
+        "param_n_components_mode_effect": "“Choose by validation” lets the Validation node pick the best number up to your limit. “Use exactly this number” keeps your number, and stops if the data have too few samples for it.",
         "param_scale_effect": "Off, spectra and Y are only centred, the usual choice for spectra. On, every wavelength / wavenumber and every Y column counts equally, which also lifts the noise of weak regions.",
         "param_algorithm_effect": "Two ways to calculate the model. With one Y column the predictions are the same; with several they can differ slightly.",
-        "limit_fitted": "Connect a Validation block. The result on the samples used for training always looks better than on new samples.",
+        "limit_fitted": "Connect a Validation node. The result on the samples used for training always looks better than on new samples.",
         "limit_overfit": "A very small training error with many latent variables usually means that the model also fits the noise. Compare it with the validation error.",
         "limit_linear": "PLS assumes that the signal changes in proportion to Y. Correct scatter and baseline drift first.",
         "limit_pls2_simpls": "With several Y columns, the VIP values depend on how these columns are scaled. With very many latent variables SIMPLS can stop early, with a warning."
@@ -911,8 +911,8 @@
           "yhat_ig": "predicted value of class g for sample i"
         },
         "param_n_components_effect": "Too few miss part of the chemistry; too many also fit the noise and predict new samples worse. Pick the point where the validation error stops falling.",
-        "param_n_components_mode_effect": "“Choose by validation” lets the Validation block pick the best number up to your limit. “Use exactly this number” keeps your number, and stops if the data have too few samples for it.",
-        "limit_fitted": "Connect a Validation block. The result on the samples used for training always looks better than on new samples.",
+        "param_n_components_mode_effect": "“Choose by validation” lets the Validation node pick the best number up to your limit. “Use exactly this number” keeps your number, and stops if the data have too few samples for it.",
+        "limit_fitted": "Connect a Validation node. The result on the samples used for training always looks better than on new samples.",
         "limit_dummy_coding": "The predicted values are not probabilities. When one class is much larger, look at the results of every class, not only at the accuracy.",
         "limit_missing_class": "A class with very few samples can be missing from the training part of a fold; that fold then cannot recognise it, and you get a warning.",
         "limit_linear": "It separates classes with straight boundaries. If a class lies inside or around another one, try k-nearest neighbours."
@@ -938,9 +938,9 @@
           "I": "p × p identity matrix"
         },
         "param_reg_param_effect": "Higher values make the class regions rounder and steadier, which helps with few samples. Too high, and the differences between the classes get lost.",
-        "limit_sample_size": "Every class needs more training samples than there are variables; otherwise the block stops. Select a few variables first.",
+        "limit_sample_size": "Every class needs more training samples than there are variables; otherwise the node stops. Select a few variables first.",
         "limit_overfit": "Curved boundaries follow noise and outliers easily. If the validation result is poor, raise “Regularisation” or use Linear discriminant analysis.",
-        "limit_fitted": "Connect a Validation block. The result on the samples used for training always looks better than on new samples.",
+        "limit_fitted": "Connect a Validation node. The result on the samples used for training always looks better than on new samples.",
         "limit_imbalance": "Larger classes are favoured, because they were more frequent in training. When class sizes differ, look at the results of every class, not only at the accuracy."
       },
       "ridge": {
@@ -960,9 +960,9 @@
           "xbar": "mean training spectrum"
         },
         "param_alpha_effect": "Stronger: smaller, steadier coefficients, but the predictions move towards the mean. Weaker: a closer fit to the training samples, with more risk of fitting noise.",
-        "limit_fitted": "Connect a Validation block. The result on the samples used for training always looks better than on new samples.",
+        "limit_fitted": "Connect a Validation node. The result on the samples used for training always looks better than on new samples.",
         "limit_scaling": "Weak bands are penalised more than strong ones, because the spectra are not scaled here. Put Autoscaling before the model if weak bands matter.",
-        "limit_collinearity": "Ridge keeps every wavelength / wavenumber, so it does not tell you which few are enough. Use Lasso or a variable selection block for that.",
+        "limit_collinearity": "Ridge keeps every wavelength / wavenumber, so it does not tell you which few are enough. Use Lasso or a variable selection node for that.",
         "limit_linear": "The model assumes that the signal changes in proportion to Y. Correct scatter and baseline drift first."
       },
       "simca": {
@@ -1007,7 +1007,7 @@
         "param_acceptance_effect": "“Data-driven” combines both distances of a spectrum to the class model into one limit. “Classic” checks T² and Q one by one, so it rejects about twice as many of the class's own samples.",
         "param_alpha_effect": "The share of a class's own samples that may be rejected by chance: 0.05 means about 5 in 100. A lower value rejects fewer of them, but accepts more foreign samples.",
         "limit_small_class": "With few samples per class, far more new samples are rejected than the setting says. You get a warning when a class rejects too many of its own; collect more samples of it.",
-        "limit_fitted": "Connect a Validation block. The result on the samples used for training always looks better than on new samples.",
+        "limit_fitted": "Connect a Validation node. The result on the samples used for training always looks better than on new samples.",
         "limit_components": "Choose the number of components by looking at samples that were not used for training: are they accepted by their own class and rejected by the others?",
         "limit_acceptance": "Two similar classes can both accept the same sample. The limit controls how often a class rejects its own samples, not how often it accepts foreign ones."
       }
@@ -1032,7 +1032,7 @@
         "param_sample_ratio_effect": "How much of the training samples each step draws at random. Smaller shares make the steps differ more; replicates of a sample group stay together.",
         "param_seed_effect": "The same number gives the same random draws again. Try a few others to see whether the selection stays similar.",
         "limit_seed": "The result depends on chance. Repeat it with other random seeds and check that the chosen bands make chemical sense.",
-        "limit_leakage": "Never select on all samples first and validate afterwards: the results would look too good. Place this block between the data and the model, so the selection is repeated in every fold with the training samples only.",
+        "limit_leakage": "Never select on all samples first and validate afterwards: the results would look too good. Place this node between the data and the model, so the selection is repeated in every fold with the training samples only.",
         "limit_single_target": "It works with exactly one Y column. Choose one when you import, or remove the others.",
         "limit_empty_and_cost": "Some variables are always kept, even from pure noise, so compare the error with that of the full spectrum. Large datasets may take a long time, because every step is cross-validated."
       },
@@ -1052,7 +1052,7 @@
         "param_n_segments_effect": "Into how many parts the samples are divided to test each selection. More folds use the samples better but may take a long time; replicates of a sample group stay together.",
         "param_n_intervals_effect": "More intervals are narrower: they locate bands more precisely, but the search takes longer and follows chance more easily.",
         "param_direction_effect": "Adding starts from the best single interval and tends to keep few. Removing starts from the full spectrum and tends to keep more.",
-        "limit_leakage": "Never select on all samples first and validate afterwards: the results would look too good. Place this block between the data and the model, so the selection is repeated in every fold with the training samples only.",
+        "limit_leakage": "Never select on all samples first and validate afterwards: the results would look too good. Place this node between the data and the model, so the selection is repeated in every fold with the training samples only.",
         "limit_greedy": "The search changes one interval at a time and can miss the best combination. Try both directions and compare.",
         "limit_bounds": "The intervals have a fixed width. A narrow band can share its interval with noise or be cut in two, so try another number of intervals.",
         "limit_empty": "At least one interval is always kept, even when no region predicts Y. Check the cross-validation error before you trust the selection."
@@ -1073,14 +1073,14 @@
         "param_n_segments_effect": "The model is fitted again without each part of the samples in turn, to see how stable the coefficients are. More folds may take a long time; replicates of a sample group stay together.",
         "param_t_threshold_effect": "Higher values are stricter and keep only the most stable variables.",
         "param_iterative_effect": "Repeats the selection with the remaining variables as long as the cross-validation error does not get worse. It usually leaves fewer variables and takes longer.",
-        "limit_leakage": "Never select on all samples first and validate afterwards: the results would look too good. Place this block between the data and the model, so the selection is repeated in every fold with the training samples only.",
+        "limit_leakage": "Never select on all samples first and validate afterwards: the results would look too good. Place this node between the data and the model, so the selection is repeated in every fold with the training samples only.",
         "limit_single_target": "It works with exactly one Y column. Choose one when you import, or remove the others.",
         "limit_threshold": "Many variables are tested, so a few pass by chance. Confirm the selection with samples that took no part in it.",
         "limit_iterative": "With few samples, the step-by-step removal can fit the noise of its own cross-validation. The result also changes with the number of folds."
       },
       "selectivity_ratio": {
         "summary": "Keeps the variables that follow the predicted property closely and carry little else.",
-        "overview": "From a PLS model the block takes the one direction in the spectra that predicts Y. For each variable it compares the variation along this direction with all the rest. The ratio is high where a band changes almost only with Y. Variables above the threshold are kept.",
+        "overview": "From a PLS model the node takes the one direction in the spectra that predicts Y. For each variable it compares the variation along this direction with all the rest. The ratio is high where a band changes almost only with Y. Variables above the threshold are kept.",
         "popover_use": "Finding the bands that really belong to the property you predict, for example one substance in a mixture.",
         "sym": {
           "SR_j": "selectivity ratio of variable j",
@@ -1095,7 +1095,7 @@
         "param_alpha_effect": "Smaller values are stricter and keep fewer variables.",
         "param_threshold_effect": "Only variables with a ratio above this value are kept. Higher values keep fewer variables.",
         "limit_single_target": "It works with exactly one Y column. Choose one when you import, or remove the others.",
-        "limit_leakage": "Never select on all samples first and validate afterwards: the results would look too good. Place this block between the data and the model, so the selection is repeated in every fold with the training samples only.",
+        "limit_leakage": "Never select on all samples first and validate afterwards: the results would look too good. Place this node between the data and the model, so the selection is repeated in every fold with the training samples only.",
         "limit_f_test": "The F-test needs at least four training samples. It tests every variable separately, so with many variables a few pass by chance.",
         "limit_score_interpretation": "A high ratio shows that a band moves together with Y, not that it causes Y. The ratio also depends on the number of LVs."
       },
@@ -1113,12 +1113,12 @@
         "param_max_variables_effect": "The most variables the result may contain. More variables may take a long time to search, and MLR with many variables overfits easily.",
         "limit_single_target": "It works with exactly one Y column. Choose one when you import, or remove the others.",
         "limit_collinearity_not_relevance": "Variables that differ from each other are not always the ones that predict Y. Compare the error with a PLS model on the full spectrum.",
-        "limit_cost_and_constant": "With thousands of variables the search takes long, so cut or select ranges first. If Y is the same for all samples, or all spectra are identical, the block stops with an error.",
-        "limit_leakage": "Never select on all samples first and validate afterwards: the results would look too good. Place this block between the data and the model, so the selection is repeated in every fold with the training samples only."
+        "limit_cost_and_constant": "With thousands of variables the search takes long, so cut or select ranges first. If Y is the same for all samples, or all spectra are identical, the node stops with an error.",
+        "limit_leakage": "Never select on all samples first and validate afterwards: the results would look too good. Place this node between the data and the model, so the selection is repeated in every fold with the training samples only."
       },
       "vip": {
         "summary": "Keeps the variables whose VIP score in a PLS model is above a threshold.",
-        "overview": "VIP (variable importance in projection) rates how much each variable contributes to a PLS model. The block fits such a model on the training samples and removes every variable whose score is not above the threshold. New samples are reduced to the same variables.",
+        "overview": "VIP (variable importance in projection) rates how much each variable contributes to a PLS model. The node fits such a model on the training samples and removes every variable whose score is not above the threshold. New samples are reduced to the same variables.",
         "popover_use": "A quick look at which parts of the spectrum carry the information, before you refit or interpret a PLS model.",
         "sym": {
           "VIP_j": "VIP score of variable j",
@@ -1133,10 +1133,10 @@
         "param_n_segments_effect": "Into how many parts the samples are divided to choose the number of LVs. Replicates of a sample group stay together.",
         "param_algorithm_effect": "Both give the same predictions for one Y column, but slightly different VIP scores, so a few other variables can be kept. SIMPLS matches MATLAB's plsregress; NIPALS gives the original definition by Wold.",
         "param_threshold_effect": "Higher values keep fewer variables. 1 is the usual choice: it is the average importance of all variables.",
-        "limit_leakage": "Never select on all samples first and validate afterwards: the results would look too good. Place this block between the data and the model, so the selection is repeated in every fold with the training samples only.",
+        "limit_leakage": "Never select on all samples first and validate afterwards: the results would look too good. Place this node between the data and the model, so the selection is repeated in every fold with the training samples only.",
         "limit_threshold": "The threshold is a rule of thumb, not a significance test. Try a lower and a higher value and compare the validation results.",
         "limit_collinearity_pls2": "Neighbouring variables often all score high, because they carry the same information. With several Y columns the scores also depend on the scaling of Y.",
-        "limit_empty": "If no variable is above the threshold, the block stops with an error. Lower the threshold and check that the spectra can predict Y at all."
+        "limit_empty": "If no variable is above the threshold, the node stops with an error. Lower the threshold and check that the spectra can predict Y at all."
       }
     },
     "split": {
@@ -1152,14 +1152,14 @@
         "param_column_effect": "The metadata column that says for each sample whether it is for training or for the test.",
         "param_train_value_effect": "Samples with this label are used for training.",
         "param_test_value_effect": "Samples with this label are used for the test. It must differ from the label for training.",
-        "param_group_aware_effect": "On: if your column separates the replicates of a sample group, the block stops with an error. Off: the split is used anyway, and the test can look better than it is.",
-        "limit_labels": "Every sample needs one of the two labels, and both labels must occur. Otherwise the block stops with an error.",
-        "limit_leakage": "If “Keep groups together” stops the block, correct the labels of the replicates rather than turning it off.",
-        "limit_balance": "The block follows your labels as they are. Check that both sets contain all classes or the full range of Y."
+        "param_group_aware_effect": "On: if your column separates the replicates of a sample group, the node stops with an error. Off: the split is used anyway, and the test can look better than it is.",
+        "limit_labels": "Every sample needs one of the two labels, and both labels must occur. Otherwise the node stops with an error.",
+        "limit_leakage": "If “Keep groups together” stops the node, correct the labels of the replicates rather than turning it off.",
+        "limit_balance": "The node follows your labels as they are. Check that both sets contain all classes or the full range of Y."
       },
       "by_group": {
         "summary": "Keeps whole groups for the test, so no group is in both sets.",
-        "overview": "Samples from one batch, farm or day resemble each other. If they are in both sets, the test is too easy. This block puts complete groups into the test set: the ones you name, or some drawn at random.",
+        "overview": "Samples from one batch, farm or day resemble each other. If they are in both sets, the test is too easy. This node puts complete groups into the test set: the ones you name, or some drawn at random.",
         "popover_use": "Testing how well a model carries over to new batches, sites, instruments or years.",
         "sym": {
           "G": "all groups",
@@ -1257,7 +1257,7 @@
         "param_start_effect": "The first training samples: the two that differ most, or the most average one.",
         "param_space_effect": "Differences between samples are measured on the full spectra or on a few PCA scores. PCA scores ignore most of the noise.",
         "param_variance_effect": "How much of the variation in the spectra the PCA scores must cover. Lower values use fewer components and ignore more detail.",
-        "limit_constant_y": "The reference values must differ between samples. If they are all the same, the block stops with an error; use “Kennard–Stone split” then.",
+        "limit_constant_y": "The reference values must differ between samples. If they are all the same, the node stops with an error; use “Kennard–Stone split” then.",
         "limit_outliers": "One extreme reference value makes all other differences in Y look small, so only the spectra decide. Check Y for typing errors first.",
         "limit_optimistic_groups": "The extreme samples all go to training, so the test set is easier than real new samples. Expect somewhat larger errors in practice."
       }
@@ -1265,7 +1265,7 @@
     "validate": {
       "compare": {
         "summary": "Checks whether the difference between models is real or just chance, sample by sample.",
-        "overview": "Two models never have exactly the same error. This block compares their errors on the same samples and asks how often a difference of this size would come up by chance. It uses three tests: van der Voet's randomisation test, the paired t-test and the Wilcoxon signed-rank test. If they agree, you can rely on the answer.",
+        "overview": "Two models never have exactly the same error. This node compares their errors on the same samples and asks how often a difference of this size would come up by chance. It uses three tests: van der Voet's randomisation test, the paired t-test and the Wilcoxon signed-rank test. If they agree, you can rely on the answer.",
         "popover_use": "Deciding between two or more models that were tested on the same samples.",
         "sym": {
           "d_i": "difference of squared prediction errors of models a and b on common sample i",
@@ -1297,7 +1297,7 @@
         },
         "param_k_effect": "More folds leave more samples for training in every round, but may take a long time. With few samples use more folds.",
         "limit_order": "If the table is sorted by reference value, each block holds only low or only high values, and the error looks too bad.",
-        "limit_groups": "As a test inside the Validation block it keeps replicates together. The separate block of older projects can cut through them at the border of two blocks, with a warning.",
+        "limit_groups": "As a test inside the Validation node it keeps replicates together. The separate node of older projects can cut through them at the border of two blocks, with a warning.",
         "limit_k": "There must be at least as many samples as folds."
       },
       "cv": {
@@ -1368,7 +1368,7 @@
         "param_k_effect": "More folds leave more samples for training in every round, but may take a long time. With few samples use more folds.",
         "param_shuffle_effect": "On, the groups are divided at random into folds with about the same number of groups. Off, they are placed so that the folds get about the same number of spectra.",
         "param_seed_effect": "The same number gives the same folds again. Change it to see how much the result depends on the folds.",
-        "limit_missing_groups": "Every spectrum needs a group name; empty cells stop the block. Fill them in your table and import it again.",
+        "limit_missing_groups": "Every spectrum needs a group name; empty cells stop the node. Fill them in your table and import it again.",
         "limit_k_bound": "There must be at least as many groups as folds.",
         "limit_shuffle_false": "One very large group can fill a fold alone, and its result then dominates the error."
       },
@@ -1392,7 +1392,7 @@
         "param_alpha_effect": "At 0.05 a correct model is flagged by chance in about 5 of 100 checks. A lower value flags only larger errors.",
         "limit_samples": "You need at least 3 samples. ISO 12099 asks for 10 for the bias and 20 for the standard error (SEP); below that you get a warning.",
         "limit_repeats": "Replicates are averaged for the two tests. RMSEP and SEP still describe the error of a single spectrum.",
-        "limit_zero_variance": "The tests need predictions that differ from each other. If the model predicts the same value for every sample, the block stops.",
+        "limit_zero_variance": "The tests need predictions that differ from each other. If the model predicts the same value for every sample, the node stops.",
         "limit_interpretation": "No significant bias does not mean that the model is accurate. Look at RMSEP and at the predicted-against-measured plot as well."
       },
       "kfold": {
@@ -1407,7 +1407,7 @@
         "param_k_effect": "More folds leave more samples for training in every round, but may take a long time. With few samples use more folds.",
         "param_shuffle_effect": "On, the samples are mixed first, so sorted tables do no harm. Off, neighbouring samples stay in the same fold.",
         "param_seed_effect": "The same number gives the same folds again. Change it to see how much the result depends on the folds.",
-        "limit_replicates": "As a test inside the Validation block it keeps replicates together. The separate k-fold block of older projects does not; use Group k-fold there.",
+        "limit_replicates": "As a test inside the Validation node it keeps replicates together. The separate k-fold node of older projects does not; use Group k-fold there.",
         "limit_small_n": "With few samples the error changes a lot from one division to another. Use Repeated k-fold to see by how much.",
         "limit_k_bound": "There must be at least as many samples as folds."
       },
@@ -1510,7 +1510,7 @@
         "param_seed_effect": "The same number gives the same folds again. Change it to see how much the result depends on the folds.",
         "limit_repeat_variability": "It shows the variability of the division, not the variability of the sampling: the samples are the same every time.",
         "limit_cost": "The time is the number of folds times the number of repeats. For slow models use fewer of either.",
-        "limit_not_grouped": "As a test inside the Validation block it keeps replicates together. The separate block of older projects does not; use Group k-fold there."
+        "limit_not_grouped": "As a test inside the Validation node it keeps replicates together. The separate node of older projects does not; use Group k-fold there."
       },
       "test_set": {
         "summary": "Tests a finished model on samples it has never seen.",
@@ -1525,7 +1525,7 @@
         },
         "param_micro_metrics_effect": "Adds results counted over all samples instead of per class, so large classes count more. Only for classification.",
         "param_severe_imbalance_ratio_effect": "You get a warning when the largest class has more than this many times the samples of the smallest. The accuracy can then look good even if the small class is never recognised.",
-        "limit_leakage": "No sample may be in both the training and the test set; otherwise the block stops. Use the two outputs of one split block.",
+        "limit_leakage": "No sample may be in both the training and the test set; otherwise the node stops. Use the two outputs of one split node.",
         "limit_no_refit": "If you change the preprocessing or the model after seeing the test result, the test is used up and you need new samples.",
         "limit_representativeness": "The test samples should cover the range you will meet later: values, origins, seasons, instruments. Outside that range the error can be much larger.",
         "limit_selection": "Do not compare many models on the test set and keep the best. Choose by cross-validation and use the test set once."
@@ -1547,22 +1547,22 @@
       },
       "validation": {
         "summary": "Tests the connected models on samples they were not trained on.",
-        "overview": "A model can always describe the samples it was built from. What counts is how well it predicts new ones. This block leaves out part of the samples, builds the whole pipeline without them, preprocessing included, and predicts them; then it repeats this with other samples. It also picks the number of latent variables and, if there are groups such as “Best of” before the model, the best combination.",
+        "overview": "A model can always describe the samples it was built from. What counts is how well it predicts new ones. This node leaves out part of the samples, builds the whole pipeline without them, preprocessing included, and predicts them; then it repeats this with other samples. It also picks the number of latent variables and, if there are groups such as “Best of” before the model, the best combination.",
         "popover_use": "After every model, before you trust or report its error.",
         "sym": {
-          "n_models": "number of models connected to the Validation block",
+          "n_models": "number of models connected to the Validation node",
           "n_folds": "number of outer folds, or test samples",
           "n_combinations": "number of combinations of preprocessing and settings before a model",
           "inner": "inner test that chooses the settings within each training fold",
           "outer": "outer test that judges the samples left out",
           "p_value": "p-value of the outer test, when a permutation or comparison test is included"
         },
-        "param_tests_effect": "The first test gives the numbers shown on the block and the settings of the final model. Add a second one to check the result in another way.",
+        "param_tests_effect": "The first test gives the numbers shown on the node and the settings of the final model. Add a second one to check the result in another way.",
         "limit_selection_bias": "If the same folds choose the settings and measure the error, the error is optimistic. Add an inner test that chooses, or report the error from a test set.",
         "limit_folds": "Every sample is left out once per round of folds. Only Monte-Carlo splits can leave a sample out several times or never.",
         "limit_groups": "Replicates of one sample always stay together, so tell the import window which spectra are replicates.",
         "limit_combinations": "At most 1,000 combinations of preprocessing and settings are tried. Remove some choices if there are more.",
-        "limit_validation_required": "Groups such as “Best of” need this block after the model; without it nothing decides which choice is best.",
+        "limit_validation_required": "Groups such as “Best of” need this node after the model; without it nothing decides which choice is best.",
         "param_aggregation_effect": "“From all samples together” takes the error over all predicted samples at once. “Average of the folds” calculates one error per fold first; it differs mainly when the folds have different sizes.",
         "param_lv_rule_effect": "“Lowest error” takes the number with the smallest validation error. The other rules stop earlier when one more latent variable does not clearly help, which gives simpler, steadier models.",
         "param_alpha_effect": "How sure the t-test must be before one more latent variable is accepted. A lower value gives fewer latent variables.",
@@ -1578,7 +1578,7 @@
     "stats": {
       "correlation": {
         "summary": "Tests whether two properties of the samples rise and fall together.",
-        "overview": "The block compares two values of every sample, for example the signal at one wavelength / wavenumber and the protein content. The correlation r runs from −1 (one falls when the other rises) through 0 (no relation) to +1 (both rise together). The p-value tells how easily such an r could arise by chance.",
+        "overview": "The node compares two values of every sample, for example the signal at one wavelength / wavenumber and the protein content. The correlation r runs from −1 (one falls when the other rises) through 0 (no relation) to +1 (both rise together). The p-value tells how easily such an r could arise by chance.",
         "popover_use": "Checking a band that you expect to follow a property, or whether two reference values depend on each other.",
         "sym": {
           "r": "Pearson correlation",
@@ -1813,7 +1813,7 @@
       },
       "line": {
         "summary": "Joins the points of a column with a line.",
-        "overview": "The points are put in order along the horizontal axis and joined. With groups, you can draw their means with an error band. The block also draws the loadings of a model, or RMSECV for each number of latent variables with the chosen number marked.",
+        "overview": "The points are put in order along the horizontal axis and joined. With groups, you can draw their means with an error band. The node also draws the loadings of a model, or RMSECV for each number of latent variables with the chosen number marked.",
         "popover_use": "Reading loadings, choosing the number of latent variables, or following a value over time.",
         "limit_x": "If several samples share one value on the horizontal axis, the line jumps up and down there. Draw the mean of each group instead.",
         "limit_error_curve": "An error band for RMSECV needs the errors of the single folds. It cannot be drawn when the results do not hold them."
@@ -1834,7 +1834,7 @@
       },
       "linear_projection": {
         "summary": "Shows PCA scores as points and the most important variables as arrows.",
-        "overview": "The block calculates a PCA of the columns you choose. Each point is a sample and each arrow a variable. Samples in the direction of an arrow are high in that variable, and arrows in the same direction belong to variables that rise together.",
+        "overview": "The node calculates a PCA of the columns you choose. Each point is a sample and each arrow a variable. Samples in the direction of an arrow are high in that variable, and arrows in the same direction belong to variables that rise together.",
         "popover_use": "Understanding why samples group together: which variables pull them apart.",
         "limit_vectors": "The arrows are stretched to fit the plot. Compare their directions and lengths with each other, not with the numbers on the axes.",
         "limit_rank": "There are at most as many components as columns, and fewer than samples. Columns with the same value in every sample have no arrow."

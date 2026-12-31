@@ -278,7 +278,7 @@ function Surface({
           </button>
         )}
         <HeaderButton
-          label={t("panel.docs", { defaultValue: "Open the docs of this block" })}
+          label={t("panel.docs", { defaultValue: "Open the docs of this node" })}
           icon={CircleHelp}
           onClick={() => {
             onOpenDocs(blockId);
@@ -495,7 +495,7 @@ function Body({
   const running = useExecution((s) => s.manualRunId !== null);
   const hasResult = failed?.stored === true;
 
-  // "Try several": a step or a model (`_try_issues` of graph/groups.py). Only a Validation block after
+  // "Tune": a step or a model (`_try_issues` of graph/groups.py). Only a Validation block after
   // it compares the values; until there is one, the panel says so.
   const compared = usePipeline(
     (s) =>

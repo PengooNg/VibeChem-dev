@@ -174,7 +174,7 @@ function ThisBlock() {
     return (
       <p className="text-muted-foreground text-xs">
         {t("right_drawer.results.empty", {
-          defaultValue: "Select one block on the canvas to see its results.",
+          defaultValue: "Select one node on the canvas to see its results.",
         })}
       </p>
     );
@@ -186,7 +186,7 @@ export function ResultsTab() {
   const { t } = useTranslation();
   const [view, setView] = useState<"block" | "compare">("block");
   const views = [
-    ["block", t("right_drawer.results.this_block", { defaultValue: "This block" })],
+    ["block", t("right_drawer.results.this_block", { defaultValue: "This node" })],
     ["compare", t("right_drawer.results.compare", { defaultValue: "Compare models" })],
   ] as const;
   return (

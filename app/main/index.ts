@@ -223,6 +223,7 @@ function showMenu(): void {
     menu.state,
   );
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+  popouts.hideMenuBars();
   shownMenu = pageMenu(template);
   // Windows, Linux: a window with its own title bar shows no native menu; the page draws it.
   if (process.platform !== "darwin") menu.page?.send("menu:show", shownMenu);
@@ -282,10 +283,10 @@ const popouts = createPopoutManager({
       minWidth: 360,
       minHeight: 320,
       show: false,
+      autoHideMenuBar: true, // popout.ts takes the menu bar off
       ...(icon !== undefined ? { icon } : {}),
       webPreferences,
     });
-    window.removeMenu(); // Windows, Linux: the commands of the menu act on the main window
     window.once("ready-to-show", () => {
       window.show();
     });

@@ -12,12 +12,21 @@ import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } f
 import { useTranslation } from "react-i18next";
 
 import { blockName } from "@/drawer/nodes";
+import { useDatasets } from "@/drawer/useDatasets";
 import type { BlockSummary } from "@/library/useBlocks";
 import { usePipeline } from "@/state/pipeline";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/utils";
 
-import { type Compatibility, outputPorts, portLabel, refusalText, typeLabel } from "./connection";
+import {
+  type Compatibility,
+  type KnownDataset,
+  type OutputPort as Port,
+  outputPorts,
+  portLabel,
+  refusalText,
+  typeLabel,
+} from "./connection";
 import { BlockGlyph } from "./glyphs/Glyph";
 import {
   defaultLinks,
@@ -32,7 +41,6 @@ import {
 import { returnFocus } from "./shortcuts";
 
 type Side = "source" | "target";
-type Port = BlockSummary["outputs"][number];
 
 /** Height of a port, rem: the lines are drawn from it, so nothing has to be measured. */
 const ROW_REM = 2.75;
@@ -98,14 +106,30 @@ function PortButton(props: {
   );
 }
 
-export function EditLinksDialog(props: {
+interface EditLinksDialogProps {
   ends: Ends;
   blocks: readonly BlockSummary[];
   compatibility: readonly Compatibility[];
   onClose: () => void;
-}) {
+}
+
+/** The ports of a Dataset block are named after its ranges; only it asks the datasets query. */
+function DatasetLinksDialog(props: EditLinksDialogProps) {
+  return <LinksDialog {...props} datasets={useDatasets().data} />;
+}
+
+export function EditLinksDialog(props: EditLinksDialogProps) {
+  const ofDataset = usePipeline(
+    (s) => s.nodes.find((n) => n.id === props.ends.source)?.data.blockId === "data.dataset",
+  );
+  return ofDataset ? <DatasetLinksDialog {...props} /> : <LinksDialog {...props} />;
+}
+
+function LinksDialog(
+  props: EditLinksDialogProps & { datasets?: readonly KnownDataset[] | undefined },
+) {
   const { t } = useTranslation();
-  const { ends, blocks, compatibility, onClose } = props;
+  const { ends, blocks, compatibility, onClose, datasets } = props;
   const nodes = usePipeline((s) => s.nodes);
   const edges = usePipeline((s) => s.edges);
   const [links, setLinks] = useState<readonly Link[]>(() => linksBetween(edges, ends));
@@ -165,7 +189,7 @@ export function EditLinksDialog(props: {
   };
   const [from, to] = [find(ends.source), find(ends.target)];
   if (from === undefined || to === undefined) return null;
-  const outputs = outputPorts(from.block, from.node.data.params);
+  const outputs = outputPorts(from.block, from.node.data.params, datasets);
   const { inputs } = to.block;
   const names = { source: blockName(from.node, t), target: blockName(to.node, t) };
 

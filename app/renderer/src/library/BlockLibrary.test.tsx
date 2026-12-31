@@ -94,13 +94,13 @@ describe("BlockLibrary", () => {
       "Groups3",
     ]);
 
-    const search = screen.getByRole("searchbox", { name: "Search blocks" });
+    const search = screen.getByRole("searchbox", { name: "Search nodes" });
     fireEvent.change(search, { target: { value: "scatter" } }); // only in the SNV tooltip
     expect(screen.queryByRole("button", { name: "PLS regression" })).toBeNull();
     expect(screen.getByRole("button", { name: "SNV" })).toBeDefined();
 
     fireEvent.change(search, { target: { value: "zzz" } });
-    expect(screen.getByRole("status").textContent).toBe("No block matches “zzz”.");
+    expect(screen.getByRole("status").textContent).toBe("No node matches “zzz”.");
   });
 
   it("shows Learn popover for blocks with Learn content, plain tooltip for others, and supports drag/click", async () => {
@@ -175,7 +175,7 @@ describe("BlockLibrary", () => {
     expect(screen.getByRole("region", { name: "Favourites" })).toBeDefined();
     expect(screen.queryByRole("region", { name: "Recent" })).toBeNull();
 
-    const search = screen.getByRole("searchbox", { name: "Search blocks" });
+    const search = screen.getByRole("searchbox", { name: "Search nodes" });
     act(() => {
       search.focus();
     });
@@ -207,6 +207,31 @@ describe("BlockLibrary", () => {
     ]);
     fireEvent.change(search, { target: { value: "" } });
     expect(screen.getByRole("region", { name: "Recent" })).toBeDefined();
+  });
+
+  it("does not open Recent from Collapse all, and closes it there", async () => {
+    request.mockResolvedValue({ blocks: BLOCKS });
+    useLibraryPrefs.setState({ recent: ["preprocess.snv"] });
+    renderLibrary();
+    await screen.findByRole("button", { name: "SNV" });
+    const recent = () => screen.queryByRole("region", { name: "Recent" });
+    const toggle = () => screen.getByRole("button", { name: /^(Collapse|Expand) all$/ });
+    act(() => {
+      toggle().focus(); // as a press does
+    });
+    expect(recent()).toBeNull();
+    fireEvent.click(toggle());
+    expect(recent()).toBeNull();
+
+    act(() => {
+      screen.getByRole("searchbox").focus();
+    });
+    expect(recent()).not.toBeNull();
+    act(() => {
+      toggle().focus(); // still inside the search box, so the blur keeps the list
+    });
+    fireEvent.click(toggle());
+    expect(recent()).toBeNull();
   });
 
   it("keeps Recent open while the focus is in the Learn card of a recent block", async () => {
@@ -260,7 +285,7 @@ describe("BlockLibrary", () => {
     request.mockResolvedValue({ blocks: BLOCKS });
     renderLibrary();
     await screen.findByRole("button", { name: "SNV" });
-    const search = screen.getByRole("searchbox", { name: "Search blocks" });
+    const search = screen.getByRole("searchbox", { name: "Search nodes" });
     expect(search.getAttribute("placeholder")).toBe("Search (/)");
     expect(search.id).toBe("library-search");
     // The class banners are the only headings: the panel has no title of its own.
@@ -269,8 +294,8 @@ describe("BlockLibrary", () => {
       "Model2",
       "Groups3",
     ]);
-    expect(screen.queryByText("Drag a block onto the canvas, or click it.")).toBeNull();
-    expect(screen.getByRole("complementary", { name: "Blocks" }).classList).toContain("w-60");
+    expect(screen.queryByText("Drag a node onto the canvas, or click it.")).toBeNull();
+    expect(screen.getByRole("complementary", { name: "Nodes" }).classList).toContain("w-60");
   });
 
   it("heads each section in the colour of its class, with an icon and an item count", async () => {
