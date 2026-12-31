@@ -172,9 +172,12 @@ test("move, undo, redo; F fits; / focuses search; shortcuts sleep in fields and 
     const viewport = canvas.locator(".react-flow__viewport");
     const transform = () => viewport.evaluate((el) => (el as HTMLElement).style.transform);
     await expect(block).toBeVisible();
-    // Adding the first block creates the scratch project and mounts the tab bar; wait for it so
-    // the canvas height has settled before measuring F's fitted transform.
+    // Adding the first block creates the scratch project and mounts the tab bar; wait for it and
+    // for React Flow's ResizeObserver to flush the shorter canvas height before measuring F.
     await expect(window.getByRole("tab").first()).toBeVisible({ timeout: 30_000 });
+    await window.evaluate(
+      () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))),
+    );
     const pane = await box(canvas);
     await window.mouse.click(pane.x + 5, pane.y + 5); // focus leaves the library entry
 
