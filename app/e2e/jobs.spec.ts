@@ -296,7 +296,7 @@ test("Jobs panel under the resource meter shows progress, cancels a long run whi
 
     // Stop the run and verify the UI stays responsive immediately after the click.
     await cancelButton.click();
-    const search = window.getByRole("searchbox", { name: "Search blocks" });
+    const search = window.getByRole("searchbox", { name: "Search nodes" });
     await search.fill("SNV");
     await expect(search).toHaveValue("SNV");
 

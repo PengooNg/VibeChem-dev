@@ -155,13 +155,16 @@ describe("drawer state", () => {
   });
 });
 
-describe("ink frame", () => {
-  it("is on the open card too, with its tabs on the tray", () => {
+/** The look of a floating card (UI_GUIDE.md §1.3). */
+const CARD = ["rounded-lg", "border", "border-border", "bg-surface", "shadow-float"];
+
+describe("floating card", () => {
+  it("has its tabs on a recessed strip above a hairline", () => {
     show();
     openTab("data");
-    expect(drawer().classList.contains("brutal-box")).toBe(true);
-    expect(drawer().className).not.toContain("shadow-float");
-    expect(screen.getByRole("tablist").parentElement?.classList.contains("brutal-bar")).toBe(true);
+    for (const name of CARD) expect(drawer().classList).toContain(name);
+    for (const name of ["bg-surface-2/75", "border-b"])
+      expect(screen.getByRole("tablist").parentElement?.classList).toContain(name);
   });
 });
 
@@ -174,8 +177,7 @@ describe("closed", () => {
         .map((b) => b.getAttribute("aria-label")),
     ).toEqual(["Data", "Results", "Docs", "Problems"]);
     expect(drawer().className).toContain("absolute");
-    expect(drawer().classList.contains("brutal-box")).toBe(true);
-    expect(drawer().className).not.toContain("shadow-float");
+    for (const name of CARD) expect(drawer().classList).toContain(name);
     expect(document.querySelector("[data-severity]")).toBeNull();
   });
 

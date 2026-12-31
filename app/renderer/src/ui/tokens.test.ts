@@ -70,6 +70,7 @@ describe("theme tokens", () => {
       "--hover",
       "--selected",
       "--border",
+      "--chrome-divider",
       "--node-border",
       "--node-border-done",
       "--node-border-selected",
@@ -83,6 +84,9 @@ describe("theme tokens", () => {
       "--titlebar-fg",
       "--state-error",
       "--state-warning",
+      "--shadow-control",
+      "--shadow-solid",
+      "--shadow-card",
       "--shadow-float",
       "--block-data",
       "--block-deploy",
@@ -156,7 +160,7 @@ describe("theme tokens", () => {
         "--state-warning",
         "--state-done",
       ]) {
-        for (const background of ["--surface", "--bg"]) {
+        for (const background of ["--surface", "--surface-2", "--bg"]) {
           expect(
             contrast(token(selector, state), token(selector, background)),
             `${theme}: ${state} on ${background}`,
@@ -172,22 +176,37 @@ describe("theme tokens", () => {
     },
   );
 
-  it.each(THEMES)("%s keeps the marks of the role chips and the block menu readable", (theme) => {
-    const selector = `[data-theme="${theme}"]`;
-    const of = (name: string) => token(selector, name);
-    const marks = day.filter((n) => n.startsWith("--role-") && !n.endsWith("-fg"));
-    expect(marks).toHaveLength(7);
-    const pairs = [
-      ...marks.map((n) => [n === "--role-skip" ? "--role-skip-fg" : "--role-fg", n] as const),
-      ["--text", "--brutal-surface"] as const,
-      ["--text-muted", "--brutal-surface"] as const,
-      ["--text-muted", "--brutal-tray"] as const,
-    ];
-    for (const [text, background] of pairs) {
-      expect(
-        contrast(of(text), of(background)),
-        `${theme}: ${text} on ${background}`,
-      ).toBeGreaterThanOrEqual(4.5);
+  it.each(THEMES)(
+    "%s keeps the marks of the role chips and the text on the L-frame readable",
+    (theme) => {
+      const selector = `[data-theme="${theme}"]`;
+      const of = (name: string) => token(selector, name);
+      const marks = day.filter((n) => n.startsWith("--role-") && !n.endsWith("-fg"));
+      expect(marks).toHaveLength(7);
+      const pairs = [
+        ...marks.map((n) => [n === "--role-skip" ? "--role-skip-fg" : "--role-fg", n] as const),
+        ...["--surface", "--surface-2", "--bg"].flatMap((background) =>
+          ["--text", "--text-muted", "--primary", "--state-error", "--state-warning"].map(
+            (text) => [text, background] as const,
+          ),
+        ),
+      ];
+      for (const [text, background] of pairs) {
+        expect(
+          contrast(of(text), of(background)),
+          `${theme}: ${text} on ${background}`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    },
+  );
+
+  it.each(THEMES)("%s parts the L-frame from the canvas and the tabs", (theme) => {
+    const of = (name: string) => token(`[data-theme="${theme}"]`, name);
+    expect(new Set(["--bg", "--surface", "--surface-2"].map(of)).size).toBe(3);
+    for (const ground of ["--bg", "--surface", "--surface-2"]) {
+      const line = contrast(of("--chrome-divider"), of(ground));
+      expect(line, `${theme}: divider on ${ground}`).toBeGreaterThanOrEqual(1.25);
+      expect(line).toBeGreaterThan(contrast(of("--border"), of(ground)));
     }
   });
 

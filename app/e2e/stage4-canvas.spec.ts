@@ -148,7 +148,7 @@ test("a template over existing data runs by itself and fits at a readable zoom (
     for (const id of NIR_NODES)
       await expect(inState(window, id, "done")).toBeVisible({ timeout: 90_000 });
 
-    await window.getByRole("button", { name: "Fit all blocks" }).click();
+    await window.getByRole("button", { name: "Fit all nodes" }).click();
     await expect.poll(() => zoomOf(window)).toBeGreaterThan(0.5);
     const canvas = await box(window.locator(".react-flow"));
     for (const id of NIR_NODES) {
@@ -194,7 +194,7 @@ test("one click never takes the focus into a field; the minimap is 120 × 80 and
     // One click opens nothing. A double-click opens the Block panel with the focus in it, so Tab
     // goes to its first setting; it then follows a click on another block without taking the focus.
     const panel = blockPanel(window);
-    await window.getByRole("button", { name: "Fit all blocks" }).click();
+    await window.getByRole("button", { name: "Fit all nodes" }).click();
     await nodeOnCanvas(window, "nd_snv").getByText("SNV").click();
     await expect(panel).toHaveCount(0);
     const ddof = panel.locator('[data-param-id="ddof"]').getByRole("radio");
@@ -282,7 +282,7 @@ test("cards: a pale icon until it ran, one lock at the root cause, PCA into CV r
     await window.mouse.down();
     await window.mouse.move(dot.x + 60, pane.y + 40, { steps: 8 });
     await window.mouse.up();
-    await expect(window.getByRole("combobox", { name: "Add block" })).toBeVisible();
+    await expect(window.getByRole("combobox", { name: "Add node" })).toBeVisible();
     await window.keyboard.press("Escape");
 
     // Its Run button computes the block: the icon gets its full colour.

@@ -82,7 +82,7 @@ test("import two JCAMP files together, merge metadata CSV, delete Dataset block 
     await expect(window.locator(".react-flow__node")).toHaveCount(0);
 
     await window
-      .getByRole("complementary", { name: "Blocks" })
+      .getByRole("complementary", { name: "Nodes" })
       .getByRole("button", { name: "Dataset", exact: true })
       .first()
       .click();

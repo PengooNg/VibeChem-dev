@@ -17,7 +17,7 @@ test("every engine block is listed; search, tooltip and drag onto the canvas wor
   });
   try {
     const window = await app.firstWindow();
-    const library = window.getByRole("complementary", { name: "Blocks" });
+    const library = window.getByRole("complementary", { name: "Nodes" });
     const entries = library.getByRole("listitem");
     await expect(entries.first()).toBeVisible({ timeout: 90_000 });
     // The live registry: every block has translated strings, and rows are text only (DC-15).
@@ -27,7 +27,7 @@ test("every engine block is listed; search, tooltip and drag onto the canvas wor
     await expect(library.locator("[data-glyph]")).not.toHaveCount(0);
     await expect(library).not.toContainText("blocks.");
     // T6.01a blocks, found by title.
-    const search = library.getByRole("searchbox", { name: "Search blocks" });
+    const search = library.getByRole("searchbox", { name: "Search nodes" });
     await expect(search).toHaveAttribute("placeholder", "Search (/)");
 
     // A class banner has a plain tint, no gradient, and folds its rows away.

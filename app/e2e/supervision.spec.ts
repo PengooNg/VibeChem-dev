@@ -78,7 +78,7 @@ test("a suspended engine is noticed, restarted and the project reopened", async 
   let family: number[] = [];
   try {
     const window = await roomy(app);
-    const library = window.getByRole("complementary", { name: "Blocks" });
+    const library = window.getByRole("complementary", { name: "Nodes" });
     await library
       .getByRole("button", { name: "Savitzky–Golay", exact: true })
       .first()

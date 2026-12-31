@@ -22,7 +22,7 @@ const SEARCH_BLOCKS = new Set(["validate.grid_search", "validate.nested_cv"]);
 
 /** A part of the pill that is a button: as tall as the pill inside its line, 32 px to hit (C1). */
 const SEGMENT =
-  "hover:bg-hover focus-visible:outline-focus relative inline-flex shrink-0 cursor-pointer items-center justify-center self-stretch border-l-(length:--brutal-line) border-(--brutal-ink) after:absolute after:inset-x-0 after:-inset-y-(--brutal-line) focus-visible:outline-2 focus-visible:-outline-offset-2";
+  "hover:bg-hover focus-visible:outline-focus relative inline-flex shrink-0 cursor-pointer items-center justify-center self-stretch border-border border-l after:absolute after:inset-x-0 after:-inset-y-px focus-visible:outline-2 focus-visible:-outline-offset-2";
 
 /** Stop has switched Auto-run off: says so, until it is dismissed or Auto-run is on again. */
 function StoppedNotice() {
@@ -146,7 +146,7 @@ export function ProgressPill({ onFocusNode, onOpenJobs }: ProgressPillProps) {
   return (
     // Never `shrink-0`: the pill truncates in its own flex slot and never covers the top bar
     // buttons in a small window (R101 (i)).
-    <div className="@container relative flex h-8 w-full min-w-0 items-center justify-center overflow-hidden">
+    <div className="@container relative flex h-8 w-full min-w-0 items-center justify-center overflow-x-clip">
       {/* Read out: the start and the end of a run, not every tick of its clock (R127 (e)). */}
       <span data-testid="run-announce" aria-live="polite" aria-atomic="true" className="sr-only">
         {hud.kind === "running" ? t("tabs.run.running") : text}
@@ -160,7 +160,7 @@ export function ProgressPill({ onFocusNode, onOpenJobs }: ProgressPillProps) {
           transition={reduced ? INSTANT_TRANSITION : SPRING_MORPH}
           style={{ borderRadius: 16 }}
           className={cn(
-            "text-foreground flex h-8 max-w-full min-w-0 items-center border-(length:--brutal-line) border-(--brutal-ink) bg-(--brutal-surface) text-xs",
+            "text-foreground flex h-8 max-w-full min-w-0 items-center border-border bg-surface shadow-(--shadow-control) border text-xs",
             !notice && "hover:bg-hover",
             !notice && hud.kind === "error" && "border-state-error text-state-error",
           )}
@@ -195,7 +195,7 @@ export function ProgressPill({ onFocusNode, onOpenJobs }: ProgressPillProps) {
                   }
                 }}
                 // Over the line of the pill, so all 32 px of it can be hit (C1).
-                className="focus-visible:outline-focus relative -my-(--brutal-line) flex h-8 min-w-0 cursor-pointer items-center gap-1.5 overflow-hidden rounded-full px-2.5 tabular-nums focus-visible:outline-2 focus-visible:-outline-offset-2"
+                className="focus-visible:outline-focus relative -my-px flex h-8 min-w-0 cursor-pointer items-center gap-1.5 overflow-hidden rounded-full px-2.5 tabular-nums focus-visible:outline-2 focus-visible:-outline-offset-2"
               >
                 {hud.kind === "done" && (
                   <Check aria-hidden size={13} className="text-primary shrink-0" />
@@ -215,7 +215,7 @@ export function ProgressPill({ onFocusNode, onOpenJobs }: ProgressPillProps) {
                 {hud.kind === "running" && (
                   <span
                     aria-hidden
-                    className="bg-border absolute inset-x-0 bottom-(--brutal-line) h-0.5 overflow-hidden"
+                    className="bg-border absolute inset-x-0 bottom-px h-0.5 overflow-hidden"
                   >
                     {share !== null ? (
                       <span

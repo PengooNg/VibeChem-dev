@@ -165,8 +165,8 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
 
   return (
     <>
-      {/* One frame with the block menu below it: the same tray, ink lines and hard shadows. */}
-      <div className="brutal-bar shrink-0">
+      {/* The other arm of the block menu's L-frame: the same fill, one line towards the canvas. */}
+      <div className="bg-surface-2 shrink-0 border-b border-(--chrome-divider)">
         {/* The light has the room the menus leave, so it never crosses a word or a button. */}
         {hasMenuBar() && (
           <div className="flex min-w-0">
@@ -178,7 +178,6 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
         <div className="flex min-h-11 flex-wrap items-center gap-1.5 px-2 pt-2 pb-1.5">
           <div className="flex flex-wrap items-center gap-2">
             <SplitButton
-              brutal
               ref={importButton}
               variant="data"
               title={importBlocked ? t("import.button_disabled") : undefined}
@@ -249,7 +248,6 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
               {t("import.button")}
             </SplitButton>
             <SplitButton
-              brutal
               aria-label={t("project.open")}
               title={t("project.open")}
               disabled={pick.isPending}
@@ -293,7 +291,6 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
               {t("topbar.open", { defaultValue: "Open" })}
             </SplitButton>
             <SplitButton
-              brutal
               title={noPipeline ?? undefined}
               disabled={noPipeline !== null || write.isPending}
               onClick={savePipeline}

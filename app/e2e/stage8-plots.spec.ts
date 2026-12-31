@@ -37,7 +37,7 @@ test("a Spectra plot block draws its figure, and the Docs tab searches and goes 
     await source.focus();
     await window.keyboard.press("Space");
     await expect(source).toHaveClass(/selected/);
-    const library = window.getByRole("complementary", { name: "Blocks" });
+    const library = window.getByRole("complementary", { name: "Nodes" });
     await library.getByRole("searchbox").fill("Spectra plot");
     await library.getByRole("button", { name: "Spectra plot", exact: true }).first().press("Enter");
     await expect(window.locator(".react-flow__node")).toHaveCount(2);

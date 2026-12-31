@@ -159,7 +159,7 @@ test("group three blocks, run the group, ungroup; the note survives a reload", a
     await block("nd_detrend")
       .getByText("Detrend")
       .click({ modifiers: [modifier] });
-    const bar = window.getByRole("toolbar", { name: "Arrange selected blocks" });
+    const bar = window.getByRole("toolbar", { name: "Arrange selected nodes" });
     await expect(bar).toBeVisible();
     await bar.getByRole("button", { name: "Groups" }).click();
     await window.getByRole("menuitem", { name: "All of" }).click();

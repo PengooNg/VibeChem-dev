@@ -311,15 +311,21 @@ describe("BlockLibrary", () => {
     expect(color("Validate")).toBe("var(--banner-validation, var(--banner-data))");
     expect(color("Plot")).toBe("var(--banner-plot, var(--banner-data))");
     expect(color("Groups")).toBe("var(--banner-groups, var(--banner-data))");
-    for (const name of ["brutal-header", "min-h-8", "w-full"])
+    for (const name of ["bg-(--section)", "text-white", "min-h-8", "w-full"])
       expect(banner.classList).toContain(name);
-    // A box of its own per section. The line under the header goes with the rows it parts from it.
+    // A flat card of its own per section, on the recessed frame that ends in the chrome divider.
     const section = screen.getByRole("region", { name: "Model" });
-    expect(section.classList).toContain("brutal-box");
-    expect(section.querySelectorAll(".brutal-rows .brutal-row")).toHaveLength(2);
+    for (const name of ["rounded-lg", "border", "bg-surface", "shadow-(--shadow-card)"])
+      expect(section.classList).toContain(name);
+    const frame = screen.getByRole("complementary", { name: "Nodes" });
+    for (const name of ["bg-surface-2", "border-r", "border-(--chrome-divider)"])
+      expect(frame.classList).toContain(name);
+    const rows = [...section.querySelectorAll("li > div")];
+    expect(rows).toHaveLength(2);
+    for (const row of rows) expect(row.classList).toContain("hover:bg-hover");
     fireEvent.click(banner);
     await waitFor(() => {
-      expect(section.querySelector(".brutal-rows")).toBeNull();
+      expect(section.querySelector("li")).toBeNull();
     });
     fireEvent.click(banner);
     expect(banner.querySelector("svg")?.getAttribute("width")).toBe("16");

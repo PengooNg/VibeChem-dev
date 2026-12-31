@@ -390,12 +390,13 @@ describe("BlockPanel", () => {
     expect(editor?.contains(document.activeElement)).toBe(true);
   });
 
-  it("has the ink frame and a heading in the display face", async () => {
+  it("is a flat floating card with a recessed header and a heading in the display face", async () => {
     await show("nd_sg");
     const card = panel() as HTMLElement;
-    expect(card.classList.contains("brutal-box")).toBe(true);
-    expect(card.className).not.toContain("shadow-float");
-    expect(card.querySelector("header")?.classList.contains("brutal-bar")).toBe(true);
+    for (const name of ["rounded-lg", "border", "border-border", "bg-surface", "shadow-float"])
+      expect(card.classList).toContain(name);
+    for (const name of ["bg-surface-2/75", "border-b"])
+      expect(card.querySelector("header")?.classList).toContain(name);
     const title = screen.getByRole("heading", { name: "Savitzky–Golay" });
     expect(title.classList.contains("font-display")).toBe(true);
   });
@@ -896,7 +897,7 @@ describe("in a window of its own", () => {
     await show("nd_sg", { windowed: true, prepare });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByRole("region", { name: "Savitzky–Golay" }).className).toContain("h-full");
-    expect(document.querySelector(".brutal-box, .brutal-bar")).toBeNull(); // the window has a frame
+    expect(document.querySelector(".shadow-float")).toBeNull(); // the window has a frame
     for (const name of ["Make the panel larger", "Close the panel"]) {
       expect(screen.queryByRole("button", { name })).toBeNull();
     }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// app/renderer/src/ui/SplitButton.test.tsx — the top bar's look of the split button, and the motion of
-// its menu. What the button does is tested in uiPrimitives.test.tsx.
+// app/renderer/src/ui/SplitButton.test.tsx — how the split button presses, and the motion of its
+// menu. What the button does is tested in uiPrimitives.test.tsx.
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -8,9 +8,9 @@ import { SplitButton } from "./SplitButton";
 
 afterEach(cleanup);
 
-const button = (brutal: boolean) =>
+const button = () =>
   render(
-    <SplitButton brutal={brutal} variant="data" menuLabel="More" items={[]} onClick={vi.fn()}>
+    <SplitButton variant="data" menuLabel="More" items={[]} onClick={vi.fn()}>
       Import data
     </SplitButton>,
   );
@@ -22,22 +22,22 @@ async function indexCss() {
 }
 
 describe("SplitButton", () => {
-  it("presses as one piece onto one hard shadow in the top bar, and stays plain elsewhere", () => {
-    button(true);
+  it("presses as one piece, and not at all for reduced motion", () => {
+    button();
     const main = screen.getByRole("button", { name: "Import data" });
-    expect(main.classList).toContain("brutal-btn");
     expect(main.classList).toContain("bg-(--block-data)");
-    expect(main.classList).not.toContain("active:scale-[0.97]");
-    expect(main.parentElement?.classList).toContain("brutal-split");
-    cleanup();
-    button(false);
-    const plain = screen.getByRole("button", { name: "Import data" });
-    expect(plain.classList).not.toContain("brutal-btn");
-    expect(plain.parentElement?.classList).not.toContain("brutal-split");
+    expect(main.classList).not.toContain("active:scale-[0.98]");
+    const whole = main.parentElement?.classList;
+    for (const name of [
+      "has-[button:enabled:active]:scale-[0.98]",
+      "motion-reduce:has-[button:enabled:active]:scale-100",
+      "in-data-[motion=reduced]:has-[button:enabled:active]:scale-100",
+    ])
+      expect(whole).toContain(name);
   });
 
   it("opens its menu at once for the keyboard, and lets it grow for the pointer", async () => {
-    button(true);
+    button();
     const more = screen.getByRole("button", { name: "More" });
     fireEvent.keyDown(more, { key: "Enter" });
     expect((await screen.findByRole("menu")).hasAttribute("data-instant")).toBe(true);
@@ -54,7 +54,6 @@ describe("SplitButton", () => {
       .filter((_, i) => i > 0)
       .join("");
     for (const rule of [
-      ':root:not([data-motion="reduced"]) .brutal-btn:enabled:active',
       ':is(.menu-pop, .popover-pop)[data-state="open"]:not([data-instant])',
       ':is(.menu-pop, .popover-pop)[data-state="closed"]:not([data-instant])',
     ])

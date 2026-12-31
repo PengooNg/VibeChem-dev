@@ -46,7 +46,6 @@ export function SplitButton({
   menuLabel,
   menuDisabled = false,
   variant = "outline",
-  brutal = false,
   ...main
 }: SplitButtonProps) {
   /** The keyboard opened or closed the menu: it is there, or gone, at once (UI_GUIDE.md §1.3). */
@@ -54,18 +53,15 @@ export function SplitButton({
   return (
     <span
       className={cn(
-        "inline-flex",
-        brutal
-          ? "brutal-split rounded-md"
-          : "transition-[scale] duration-[140ms] ease-(--ease-out) has-[button:enabled:active]:scale-[0.97] motion-reduce:transition-none",
+        "inline-flex transition-[scale] duration-(--dur-1) ease-(--ease-out) has-[button:enabled:active]:scale-[0.98]",
+        "motion-reduce:transition-none motion-reduce:has-[button:enabled:active]:scale-100 in-data-[motion=reduced]:transition-none in-data-[motion=reduced]:has-[button:enabled:active]:scale-100",
       )}
     >
-      <Button variant={variant} brutal={brutal} className={cn(HALF, "rounded-r-none")} {...main} />
+      <Button variant={variant} className={cn(HALF, "rounded-r-none")} {...main} />
       <DropdownMenu.Root modal={false}>
         <DropdownMenu.Trigger asChild disabled={menuDisabled}>
           <Button
             variant={variant}
-            brutal={brutal}
             onPointerDown={() => {
               setByKey(false);
             }}

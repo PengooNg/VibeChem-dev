@@ -230,7 +230,7 @@ function Surface({
         "nokey bg-surface @container pointer-events-auto flex flex-col overflow-hidden outline-none",
         windowed
           ? "h-full"
-          : "brutal-box transition-[opacity,translate] duration-(--dur-2) ease-(--ease-out) motion-reduce:transition-none in-data-[motion=reduced]:transition-none starting:translate-y-2 starting:opacity-0 absolute inset-x-0 bottom-(--clear) z-(--z-panel) mx-auto [--clear:3.5rem] @max-md/canvas:[--clear:6rem]",
+          : "border-border shadow-float rounded-lg border transition-[opacity,translate] duration-(--dur-2) ease-(--ease-out) motion-reduce:transition-none in-data-[motion=reduced]:transition-none starting:translate-y-2 starting:opacity-0 absolute inset-x-0 bottom-(--clear) z-(--z-panel) mx-auto [--clear:3.5rem] @max-md/canvas:[--clear:6rem]",
         !windowed &&
           (expanded
             ? "h-[calc(100%-var(--clear)-0.75rem)] w-[min(100%-1.5rem,96rem)]"
@@ -244,7 +244,8 @@ function Surface({
       <header
         className={cn(
           "flex shrink-0 flex-wrap items-center gap-1 py-1 pr-1 pl-3 @max-sm:gap-0.5 @max-sm:pl-2",
-          windowed ? "border-b" : "brutal-bar rounded-t-[2.5px]",
+          "border-border border-b",
+          !windowed && "bg-surface-2/75",
         )}
       >
         <span
