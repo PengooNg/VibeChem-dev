@@ -23,7 +23,7 @@ test("theme and tips survive a restart, reach the engine, gate library tips and 
   await withApp(async (_folder, launch) => {
     const first = await launch();
     const window = first.window;
-    const library = window.getByRole("complementary", { name: "Blocks" });
+    const library = window.getByRole("complementary", { name: "Nodes" });
     await expect(library.getByRole("button", { name: "SNV", exact: true })).toBeVisible({
       timeout: 90_000,
     });
@@ -54,7 +54,7 @@ test("theme and tips survive a restart, reach the engine, gate library tips and 
     // Relaunch on the same user data: both choices come back and the engine gets them again.
     const second = await launch();
     const reopened = second.window;
-    const lib = reopened.getByRole("complementary", { name: "Blocks" });
+    const lib = reopened.getByRole("complementary", { name: "Nodes" });
     await expect(lib.getByRole("button", { name: "SNV", exact: true })).toBeVisible({
       timeout: 90_000,
     });

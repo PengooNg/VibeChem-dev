@@ -171,21 +171,21 @@ describe("App", () => {
     useCanvasView.setState({ focusMode: false });
     renderApp();
 
-    expect(screen.getByRole("complementary", { name: "Blocks" })).toBeDefined();
+    expect(screen.getByRole("complementary", { name: "Nodes" })).toBeDefined();
     expect(screen.getByRole("complementary", { name: "Data and results" })).toBeDefined();
 
     act(() => {
       dispatchCommand("view.focus_mode");
     });
     expect(useCanvasView.getState().focusMode).toBe(true);
-    expect(screen.queryByRole("complementary", { name: "Blocks" })).toBeNull();
+    expect(screen.queryByRole("complementary", { name: "Nodes" })).toBeNull();
     expect(screen.queryByRole("complementary", { name: "Data and results" })).toBeNull();
 
     act(() => {
       dispatchCommand("view.focus_mode");
     });
     expect(useCanvasView.getState().focusMode).toBe(false);
-    expect(screen.getByRole("complementary", { name: "Blocks" })).toBeDefined();
+    expect(screen.getByRole("complementary", { name: "Nodes" })).toBeDefined();
     expect(screen.getByRole("complementary", { name: "Data and results" })).toBeDefined();
   });
 
@@ -204,7 +204,7 @@ describe("App", () => {
     const panel = screen.getByRole("dialog", { name: "SNV" });
     // Both float inside the canvas's own box.
     expect(panel.closest("main")).not.toBeNull();
-    fireEvent.click(within(panel).getByRole("button", { name: "Help for this block" }));
+    fireEvent.click(within(panel).getByRole("button", { name: "Help for this node" }));
     expect(screen.getByRole("tab", { name: "Docs" }).getAttribute("aria-selected")).toBe("true");
     fireEvent.click(within(panel).getByRole("button", { name: "Open in a separate window" }));
     await waitFor(() => {
@@ -307,15 +307,15 @@ describe("App", () => {
 
   it("toggles the block library from the unified view.toggle_library command", () => {
     renderApp();
-    expect(screen.getByRole("complementary", { name: "Blocks" })).toBeDefined();
+    expect(screen.getByRole("complementary", { name: "Nodes" })).toBeDefined();
     act(() => {
       dispatchCommand("view.toggle_library");
     });
-    expect(screen.queryByRole("complementary", { name: "Blocks" })).toBeNull();
+    expect(screen.queryByRole("complementary", { name: "Nodes" })).toBeNull();
     act(() => {
       dispatchCommand("view.toggle_library");
     });
-    expect(screen.getByRole("complementary", { name: "Blocks" })).toBeDefined();
+    expect(screen.getByRole("complementary", { name: "Nodes" })).toBeDefined();
   });
 
   it("shows a refused Run's reason in the banner and clears it on Dismiss (R101 (h))", () => {

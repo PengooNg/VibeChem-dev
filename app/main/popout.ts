@@ -20,6 +20,8 @@ export interface PopoutWindow {
   show(): void;
   focus(): void;
   close(): void;
+  removeMenu(): void;
+  setMenuBarVisibility(visible: boolean): void;
   on(event: "closed", listener: () => void): unknown;
 }
 
@@ -41,7 +43,18 @@ export interface PopoutManager {
   /** Opens the window of `kind`, or shows the one already open. Throws on an unsafe argument. */
   open(kind: unknown, target: { projectId: unknown; nodeId?: unknown }): void;
   isOpen(kind: PopoutKind): boolean;
+  /**
+   * Takes the menu bar off every open window. Call it after each `Menu.setApplicationMenu`, which
+   * puts the new menu on all windows (Windows, Linux), also on those that had theirs removed.
+   */
+  hideMenuBars(): void;
   closeAll(): void;
+}
+
+/** Windows, Linux: the commands of the menu act on the main window. */
+function hideMenuBar(window: PopoutWindow): void {
+  window.removeMenu();
+  window.setMenuBarVisibility(false);
 }
 
 function isPopoutKind(value: unknown): value is PopoutKind {
@@ -89,6 +102,7 @@ export function createPopoutManager(deps: PopoutDeps): PopoutManager {
     const window = deps.createWindow(kind, {
       webPreferences: { ...WEB_PREFERENCES, preload: deps.preload },
     });
+    hideMenuBar(window);
     windows.set(kind, { window, url });
     window.on("closed", () => {
       // A window replaced meanwhile must not take its successor off the list.
@@ -102,6 +116,11 @@ export function createPopoutManager(deps: PopoutDeps): PopoutManager {
   return {
     open,
     isOpen: (kind) => windows.get(kind)?.window.isDestroyed() === false,
+    hideMenuBars: () => {
+      for (const { window } of windows.values()) {
+        if (!window.isDestroyed()) hideMenuBar(window);
+      }
+    },
     closeAll: () => {
       for (const { window } of [...windows.values()]) {
         if (!window.isDestroyed()) window.close();

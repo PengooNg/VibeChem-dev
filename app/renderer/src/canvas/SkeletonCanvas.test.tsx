@@ -22,7 +22,7 @@ import { usePanel } from "@/panel/panelState";
 import { SettingsMenu } from "@/settings/SettingsMenu";
 import { useCanvasView } from "@/state/canvasView";
 import { dispatchCommand } from "@/state/commands";
-import { usePipeline } from "@/state/pipeline";
+import { usePills, usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 import { useTabs } from "@/state/tabs";
 
@@ -33,6 +33,7 @@ const port = (port_id: string, port_type: string) => ({
   multiple: false,
 });
 vi.mock("@/library/useBlocks", () => ({ useBlocks: () => ({ data: blocks }) }));
+vi.mock("@/drawer/useDatasets", () => ({ useDatasets: () => ({ data: undefined }) }));
 vi.mock("./usePortTypes", () => {
   const portTypes = { data: { compatibility: [] }, error: null }; // one object, as the query has it
   return { usePortTypes: () => portTypes };
@@ -183,7 +184,7 @@ describe("control bar", () => {
     await waitFor(() => {
       expect(zoom()).toBeCloseTo(fitted * 1.2, 3);
     });
-    fireEvent.click(button("Fit all blocks"));
+    fireEvent.click(button("Fit all nodes"));
     await waitFor(() => {
       expect(zoom()).toBeCloseTo(fitted, 3);
     });
@@ -275,7 +276,7 @@ describe("control bar", () => {
 
   it("has nothing to fit, tidy up or map on an empty canvas", () => {
     render(<SkeletonCanvas />);
-    const NAMES = ["Fit all blocks", "Tidy up", "Minimap"];
+    const NAMES = ["Fit all nodes", "Tidy up", "Minimap"];
     const disabled = () => NAMES.map((name) => button(name).hasAttribute("disabled"));
     expect(disabled()).toEqual([true, true, true]);
     act(() => {
@@ -480,7 +481,7 @@ describe("selection bar", () => {
     );
     render(<SkeletonCanvas />);
     // The box runs from x 100 to 680 and starts at y 200 (zoom 1): centred on 390, 8 px above 200.
-    const bar = screen.getByRole("toolbar", { name: "Arrange selected blocks" });
+    const bar = screen.getByRole("toolbar", { name: "Arrange selected nodes" });
     expect(bar.style.translate).toBe(
       "clamp(8px, calc(390px - 50%), calc(1192px - 100%)) clamp(8px, calc(192px - 100%), calc(692px - 100%))",
     );
@@ -497,7 +498,7 @@ describe("selection bar without room above", () => {
       2,
     );
     render(<SkeletonCanvas />);
-    const bar = screen.getByRole("toolbar", { name: "Arrange selected blocks" });
+    const bar = screen.getByRole("toolbar", { name: "Arrange selected nodes" });
     // The blocks end at y 100: 8 px below that.
     expect(bar.style.translate).toContain("clamp(8px, calc(108px), calc(692px - 100%))");
     expect(bar.className).toContain("z-(--z-panel)");
@@ -740,6 +741,58 @@ describe("the Block panel", () => {
   });
 });
 
+describe("a click on the empty canvas", () => {
+  const show = async () => {
+    draw([
+      [0, 0],
+      [400, 0],
+    ]);
+    render(<SkeletonCanvas />);
+    await waitFor(() => {
+      expect(document.querySelectorAll(".react-flow__node")).toHaveLength(2);
+    });
+  };
+  const clickNode = (id: string) =>
+    fireEvent.click(document.querySelector(`.react-flow__node[data-id="${id}"]`) as Element);
+  /** Where a drag selects, React Flow takes a press and release in place as the click. */
+  const clickPane = () => {
+    const pane = document.querySelector(".react-flow__pane") as Element;
+    fireEvent.pointerDown(pane, { button: 0, isPrimary: true });
+    fireEvent.pointerUp(pane, { button: 0, isPrimary: true });
+  };
+  afterEach(() => {
+    useDrawer.getState().close();
+    usePanel.getState().closePanel();
+    usePills.setState({ focus: null });
+  });
+
+  it("closes the Right drawer; a click on another block keeps it open for that one", async () => {
+    await show();
+    clickNode("nd_1");
+    act(() => {
+      useDrawer.getState().openTab("results");
+    });
+    clickNode("nd_2");
+    expect(useDrawer.getState()).toMatchObject({ open: true, tab: "results" });
+    expect(state().nodes.map((n) => n.selected)).toEqual([false, true]);
+    clickPane();
+    expect(useDrawer.getState().open).toBe(false);
+  });
+
+  it("lets go of the picked pill, also while the Block panel is open", async () => {
+    await show();
+    act(() => {
+      usePanel.getState().openPanel("nd_1");
+      usePills.setState({ focus: { nodeId: "nd_1", pillId: "t2" } });
+    });
+    clickNode("nd_1");
+    expect(usePills.getState().focus).toEqual({ nodeId: "nd_1", pillId: "t2" });
+    clickPane();
+    expect(usePills.getState().focus).toBeNull();
+    expect(usePanel.getState()).toMatchObject({ open: true, nodeId: "nd_1" });
+  });
+});
+
 describe("Esc clears the selection (audit F16)", () => {
   const selected = () => state().nodes.filter((n) => n.selected === true).length;
   const esc = (target: Element = document.body, more = {}) =>
@@ -868,7 +921,7 @@ describe("Block menu commands on the canvas", () => {
       expect(dispatchCommand("block.change_source")).toBe(false);
       expect(dispatchCommand("block.rename")).toBe(true);
     });
-    expect(screen.getByRole("textbox", { name: "Rename block" })).toBeDefined();
+    expect(screen.getByRole("textbox", { name: "Rename node" })).toBeDefined();
   });
 
   it("gives Change data source the selected Dataset block", () => {

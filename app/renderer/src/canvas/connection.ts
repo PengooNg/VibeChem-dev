@@ -29,23 +29,67 @@ interface CanvasNode {
 }
 
 type InputPort = BlockSummary["inputs"][number];
-type OutputPort = BlockSummary["outputs"][number];
+/** The range of a dataset that a port gives, as far as it is known. */
+interface PortRange {
+  rangeName?: string;
+  /** Its lowest and highest axis value. */
+  bounds?: readonly [string, string];
+}
+export type OutputPort = BlockSummary["outputs"][number] & PortRange;
+
+/** What the ports need of `DatasetInfo`: the ranges a dataset was imported with. */
+export type KnownDataset = Pick<Schemas["DatasetInfo"], "dataset_id"> &
+  Partial<Pick<Schemas["DatasetInfo"], "outputs">>;
+
+/** The port of a dataset that names no ranges: its first one (DATA_MODEL.md §4.3). */
+const DATASET_PORT = "spectra";
+const crisp = (value: number) => String(Number(value.toPrecision(6)));
+/** The name of a range whose dataset is not known: `feature_1` was made from the automatic name. */
+const nameOfId = (portId: string) => portId.replace(/^feature_(\d+)$/, "Feature $1");
+
+/** `port` of the dataset `datasetId` with the name and the ends of its range. */
+export function withRange(
+  port: OutputPort,
+  datasetId: unknown,
+  datasets: readonly KnownDataset[] = [],
+): OutputPort {
+  const outputs = datasets.find((d) => d.dataset_id === datasetId)?.outputs ?? [];
+  const range =
+    outputs.find((o) => o.port_id === port.port_id) ??
+    (port.port_id === DATASET_PORT ? outputs[0] : undefined);
+  if (range === undefined) return port;
+  const { name, axis } = range;
+  return {
+    ...port,
+    // The engine calls the one range that the user did not name after its port.
+    ...(name === DATASET_PORT ? {} : { rangeName: name }),
+    bounds: [crisp(axis.min), crisp(axis.max)],
+  };
+}
 
 /**
  * The output ports a block shows. A dataset with several named ranges lists them in `output_ports`
  * (DATA_MODEL.md §4.3); every other block, and a dataset with one range, has its declared ports.
+ * With the project's `datasets`, the ports of a dataset know their range (`portLabel`).
  */
 export function outputPorts(
   block: BlockSummary,
   params: CanvasNode["data"]["params"],
+  datasets?: readonly KnownDataset[],
 ): readonly OutputPort[] {
+  if (block.block_id !== "data.dataset") return block.outputs;
   const list = params?.["output_ports"];
-  if (block.block_id !== "data.dataset" || typeof list !== "string") return block.outputs;
-  const ids = list.split(",").map((id) => id.trim());
+  const ids = typeof list === "string" ? list.split(",").map((id) => id.trim()) : [];
   const named = [...new Set(ids)].filter((id) => /^[a-z][a-z0-9_]*$/.test(id));
-  return named.length === 0
-    ? block.outputs
-    : named.map((port_id) => ({ port_id, port_type: "Spectra" as const }));
+  const ports: readonly OutputPort[] =
+    named.length === 0
+      ? block.outputs
+      : named.map((port_id) => ({
+          port_id,
+          port_type: "Spectra" as const,
+          rangeName: nameOfId(port_id),
+        }));
+  return ports.map((port) => withRange(port, params?.["dataset_id"], datasets));
 }
 
 /**
@@ -156,6 +200,8 @@ export function matchingPort(
 export interface PortPair {
   sourcePort: OutputPort;
   targetPort: InputPort;
+  /** The dataset of the source, whose ranges name its ports (`withRange`). */
+  datasetId?: string;
 }
 
 /**
@@ -175,8 +221,10 @@ export function compatiblePorts(
   const nodes = [sourceNode, targetNode];
   const source = blockOf(sourceNode);
   const outputs = source === undefined ? [] : outputPorts(source, sourceNode.data.params);
+  const id = sourceNode.data.params?.["dataset_id"];
+  const of = source?.block_id === "data.dataset" && typeof id === "string" ? { datasetId: id } : {};
   const pairs = outputs.flatMap((sourcePort) =>
-    (blockOf(targetNode)?.inputs ?? []).map((targetPort) => ({ sourcePort, targetPort })),
+    (blockOf(targetNode)?.inputs ?? []).map((targetPort) => ({ sourcePort, targetPort, ...of })),
   );
   const rank = ({ sourcePort, targetPort }: PortPair) =>
     (sourcePort.port_type === targetPort.port_type ? 0 : 2) + (targetPort.required ? 0 : 1);
@@ -194,7 +242,7 @@ export function compatiblePorts(
 }
 
 /** A port as it is named: `Figure` may be newer than the generated API types. */
-interface NamedPort {
+interface NamedPort extends PortRange {
   port_id: string;
   port_type: OutputPort["port_type"] | "Figure";
 }
@@ -221,16 +269,21 @@ const wordsFor = (port: NamedPort) =>
   NAMED_PORTS.has(port.port_id) ? `canvas.carries.${port.port_id}` : TYPE_WORDS[port.port_type];
 
 /**
- * What a port carries ("Predictions", "Model"), for its dot and the port picker. Where two of its
- * `siblings` (the ports of its side) carry the same, the port's own name tells them apart, such as
- * the name the user gave to a range of a dataset.
+ * What a port carries ("Predictions", "Model"), for its dot and the port picker. The port of a
+ * dataset is its range: "Feature 1 [900, 1700]". Where two other `siblings` (the ports of its side)
+ * carry the same, the port's own name tells them apart.
  */
 export function portLabel(port: NamedPort, siblings: readonly NamedPort[], t: TFunction): string {
+  const { rangeName, bounds } = port;
+  if (rangeName !== undefined || bounds !== undefined) {
+    const name = rangeName ?? t("import.column_role.features");
+    return bounds === undefined ? name : `${name} [${bounds.join(", ")}]`;
+  }
   const words = wordsFor(port);
   const label = t(words);
-  return siblings.filter((p) => wordsFor(p) === words).length > 1
-    ? `${label} (${port.port_id})`
-    : label;
+  if (siblings.filter((p) => wordsFor(p) === words).length < 2) return label;
+  // Only a dataset gives the same spectra on several ports: its ranges, here without their dataset.
+  return words === TYPE_WORDS.Spectra ? nameOfId(port.port_id) : `${label} (${port.port_id})`;
 }
 
 /** What the type of a port is called, whatever the port itself is called. */

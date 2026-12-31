@@ -658,7 +658,7 @@ describe("wires of groups", () => {
     await showCanvas();
     draw_(handle("nd_2", "source"), drawn("nd_3"));
     expect(state().edges).toHaveLength(3);
-    expect(screen.getByText("All of needs no wires between its blocks.")).toBeDefined();
+    expect(screen.getByText("All of needs no wires between its nodes.")).toBeDefined();
   });
 
   it("start and end at a folded group, for its first and last block", async () => {
@@ -963,7 +963,7 @@ describe("dragging with groups and open pills", () => {
     drag("nd_4", gx + 60 - x, gy + 40 - y);
     expect(state().execGroups[0]?.members).toEqual(["nd_2", "nd_3"]);
     expect(
-      screen.getByText("Best of takes only preprocessing and variable selection blocks."),
+      screen.getByText("Best of takes only preprocessing and variable selection nodes."),
     ).toBeDefined();
   });
 

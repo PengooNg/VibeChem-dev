@@ -124,6 +124,14 @@ const DATASETS = vi.hoisted(() => [
     y_columns: ["octane", "protein"],
     class_columns: ["Variety"],
   },
+  {
+    dataset_id: "ds_ranges",
+    name: "Two ranges",
+    outputs: [
+      { port_id: "nir", name: "NIR", n_variables: 5, axis: { min: 900, max: 1700 } },
+      { port_id: "ch", name: "C–H", n_variables: 5, axis: { min: 1300, max: 1700 } },
+    ],
+  },
 ]);
 vi.mock("@/drawer/useDatasets", () => ({ useDatasets: () => ({ data: DATASETS }) }));
 vi.mock("./usePortTypes", () => ({ usePortTypes: () => ({ data: { compatibility: [] } }) }));
@@ -295,8 +303,17 @@ describe("LibraryNode outputs of a dataset with several named ranges", () => {
     dataset({ dataset_id: "ds_1", output_ports: "nir, ch,nir," });
     show("data");
     expect(sources()).toEqual([
-      ["nir", "Spectra and Y (nir)"],
-      ["ch", "Spectra and Y (ch)"],
+      ["nir", "nir"],
+      ["ch", "ch"],
+    ]);
+  });
+
+  it("titles each port with the name and the ends of its range", () => {
+    dataset({ dataset_id: "ds_ranges", output_ports: "nir,ch" });
+    show("data");
+    expect(sources()).toEqual([
+      ["nir", "NIR [900, 1700]"],
+      ["ch", "C–H [1300, 1700]"],
     ]);
   });
 
@@ -878,7 +895,7 @@ describe("the + of a block", () => {
     });
     usePipeline.setState({ nodes: [node("snv", "preprocess.snv")], edges: [] });
     render(<Shown id="snv" />);
-    const name = "Try several values in SNV";
+    const name = "Tune values in SNV";
     expect(screen.queryByRole("button", { name })).toBeNull();
     expect(details).not.toHaveBeenCalled();
     fireEvent.pointerEnter(screen.getByTestId("block-widget").parentElement as HTMLElement);

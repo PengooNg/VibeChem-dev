@@ -208,7 +208,7 @@ describe("Rename block", () => {
     usePipeline.setState({ nodes: [node("a", "preprocess.snv", 0)] });
     useRenameBlock.setState({ id: "a" });
     render(<RenameBlockDialog />);
-    const field = screen.getByRole("textbox", { name: "Rename block" });
+    const field = screen.getByRole("textbox", { name: "Rename node" });
     fireEvent.change(field, { target: { value: "<b>mine</b>" } });
     fireEvent.click(screen.getByRole("button", { name: "Rename" }));
     expect(label()).toBe("<b>mine</b>"); // plain text, never markup
@@ -340,9 +340,9 @@ describe("CanvasMenu on a block", () => {
     const onChangeSource = vi.fn();
     show({ onRename, onChangeSource, hasSource: (id) => id === "data" });
     fireEvent.contextMenu(screen.getByText("snv"));
-    expect(await screen.findByRole("menuitem", { name: "Block settings" })).toBeDefined();
+    expect(await screen.findByRole("menuitem", { name: "Node settings" })).toBeDefined();
     expect(screen.queryByRole("menuitem", { name: "Change data source…" })).toBeNull();
-    fireEvent.click(screen.getByRole("menuitem", { name: "Rename block" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Rename node" }));
     expect(onRename).toHaveBeenCalledWith("snv");
     fireEvent.contextMenu(screen.getByText("data"));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Change data source…" }));

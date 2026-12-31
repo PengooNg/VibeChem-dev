@@ -31,7 +31,7 @@ test("the Block panel edits parameters live, shows BLOCK_PARAM_INVALID on bad va
     const window = await roomy(app);
     await clickNewProject(window, { timeout: 90_000 });
 
-    const library = window.getByRole("complementary", { name: "Blocks" });
+    const library = window.getByRole("complementary", { name: "Nodes" });
     const panel = blockPanel(window);
     await expect(panel).toHaveCount(0);
 

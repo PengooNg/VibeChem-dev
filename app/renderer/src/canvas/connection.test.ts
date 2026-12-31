@@ -10,6 +10,7 @@ import type { BlockSummary } from "@/library/useBlocks";
 
 import {
   compatiblePorts,
+  type KnownDataset,
   matchingPort,
   outputPorts,
   portLabel,
@@ -235,13 +236,14 @@ describe("portLabel", () => {
     expect(label("table", "Table")).toBe("Table");
   });
 
-  it("adds the port's name where two ports of a side carry the same", () => {
-    const side = [port("nir", "Spectra"), port("ch", "Spectra"), port("model", "Model")];
-    expect(side.map((p) => portLabel(p, side, t))).toEqual([
-      "Spectra and Y (nir)",
-      "Spectra and Y (ch)",
-      "Model",
-    ]);
+  it("names the ranges of a dataset, also where the dataset is not known", () => {
+    const side = [port("feature_1", "Spectra"), port("ch", "Spectra"), port("model", "Model")];
+    expect(side.map((p) => portLabel(p, side, t))).toEqual(["Feature 1", "ch", "Model"]);
+  });
+
+  it("adds the port's name where two other ports of a side carry the same", () => {
+    const side = [port("a", "Table"), port("b", "Table")];
+    expect(side.map((p) => portLabel(p, side, t))).toEqual(["Table (a)", "Table (b)"]);
   });
 });
 
@@ -280,7 +282,7 @@ describe("matchingPort", () => {
 
 describe("outputs of a Dataset block", () => {
   const blocks = [block("data.dataset", [], [["spectra", "Spectra"]]), ...BLOCKS];
-  const [dataset, snv] = blocks as [BlockSummary, BlockSummary];
+  const [source, snv] = blocks as [BlockSummary, BlockSummary];
   const data = (output_ports?: string) => ({
     id: "d",
     data: { blockId: "data.dataset", params: { output_ports } },
@@ -290,10 +292,58 @@ describe("outputs of a Dataset block", () => {
     outputPorts(b, { output_ports }).map((p) => p.port_id);
 
   it("are the named ranges, else the declared port", () => {
-    expect(ids(dataset, "nir, ch")).toEqual(["nir", "ch"]);
-    expect(ids(dataset, "")).toEqual(["spectra"]);
-    expect(ids(dataset, undefined)).toEqual(["spectra"]);
+    expect(ids(source, "nir, ch")).toEqual(["nir", "ch"]);
+    expect(ids(source, "")).toEqual(["spectra"]);
+    expect(ids(source, undefined)).toEqual(["spectra"]);
     expect(ids(snv, "nir,ch")).toEqual(["spectra"]); // no other block names its ports
+  });
+
+  describe("with the ranges the dataset was imported with", () => {
+    const t = i18next.t.bind(i18next);
+    const range = (port_id: string, name: string, min: number, max: number) => ({
+      port_id,
+      name,
+      n_variables: 5,
+      axis: { unit: "nm", min, max, step: 1 },
+    });
+    const several = {
+      dataset_id: "ds_1",
+      outputs: [
+        range("feature_1", "Feature 1", 900, 1700),
+        range("reference", "Reference", 1300.00004, 1700.5),
+      ],
+    };
+    const labels = (dataset: KnownDataset, output_ports?: string, dataset_id = "ds_1") => {
+      const ports = outputPorts(source, { dataset_id, output_ports }, [dataset]);
+      return ports.map((p) => portLabel(p, ports, t));
+    };
+
+    it("are called by the name and the ends of their range", () => {
+      expect(labels(several, "feature_1,reference")).toEqual([
+        "Feature 1 [900, 1700]",
+        "Reference [1300, 1700.5]",
+      ]);
+      expect(labels(several, "reference")).toEqual(["Reference [1300, 1700.5]"]);
+      expect(labels(several)).toEqual(["Feature 1 [900, 1700]"]); // the first range
+    });
+
+    it("keep the name without the ends while the dataset is not known", () => {
+      expect(labels(several, "feature_1,nir", "other")).toEqual(["Feature 1", "nir"]);
+      expect(labels(several, undefined, "other")).toEqual(["Spectra and Y"]);
+    });
+
+    it("say the ends of a single range, with its name if it has one", () => {
+      const single = (name: string) => ({
+        dataset_id: "ds_1",
+        outputs: [range("spectra", name, 900, 1700)],
+      });
+      expect(labels(single("spectra"))).toEqual(["Feature [900, 1700]"]);
+      expect(labels(single("NIR"))).toEqual(["NIR [900, 1700]"]);
+    });
+
+    it("leaves the ports of other blocks alone", () => {
+      expect(outputPorts(snv, { dataset_id: "ds_1" }, [several])).toBe(snv.outputs);
+    });
   });
 
   it("are what an edge may start from", () => {

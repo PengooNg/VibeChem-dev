@@ -56,7 +56,7 @@ test("favourites survive an Electron restart", async () => {
     const first = await launch(userData);
     try {
       const window = await roomy(first);
-      const library = window.getByRole("complementary", { name: "Blocks" });
+      const library = window.getByRole("complementary", { name: "Nodes" });
       const star = library.getByRole("button", { name: "Add SNV to favourites" });
       await expect(star).toBeVisible({ timeout: 90_000 });
       await expect(library.getByRole("region", { name: "Favourites" })).toHaveCount(0);
@@ -74,7 +74,7 @@ test("favourites survive an Electron restart", async () => {
     const second = await launch(userData);
     try {
       const window = await roomy(second);
-      const library = window.getByRole("complementary", { name: "Blocks" });
+      const library = window.getByRole("complementary", { name: "Nodes" });
       const favourites = library.getByRole("region", { name: "Favourites" });
       await expect(favourites).toBeVisible({ timeout: 90_000 });
       await expect(favourites.getByRole("button", { name: "SNV", exact: true })).toBeVisible();
@@ -94,7 +94,7 @@ test("focus mode hides the block library and Right drawer, then restores them", 
   const app = await launch(userData);
   try {
     const window = await roomy(app);
-    const library = window.getByRole("complementary", { name: "Blocks" });
+    const library = window.getByRole("complementary", { name: "Nodes" });
     const drawer = rightDrawer(window);
     await expect(library.getByRole("button", { name: "SNV", exact: true })).toBeVisible({
       timeout: 90_000,
@@ -123,7 +123,7 @@ test("auto-layout separates overlapping blocks as one undoable action", async ()
   const app = await launch(userData);
   try {
     const window = await roomy(app);
-    const library = window.getByRole("complementary", { name: "Blocks" });
+    const library = window.getByRole("complementary", { name: "Nodes" });
     await library.getByRole("button", { name: "Dataset", exact: true }).click({ timeout: 90_000 });
     await library.getByRole("button", { name: "SNV", exact: true }).click();
     await library.getByRole("button", { name: "Savitzky–Golay", exact: true }).click();

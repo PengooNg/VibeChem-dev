@@ -23,7 +23,7 @@ const pipelineTabs = (window: Page) =>
 test("U02: Edit → Undo takes back a block on the canvas and typing in a text field", async () => {
   await withApp(async (_folder, launch) => {
     const { app, window } = await launch();
-    const library = window.getByRole("complementary", { name: "Blocks" });
+    const library = window.getByRole("complementary", { name: "Nodes" });
     const nodes = window.locator(".react-flow__node");
     await library.getByRole("button", { name: "SNV", exact: true }).click({ timeout: 90_000 });
     await expect(nodes).toHaveCount(1);
@@ -37,7 +37,7 @@ test("U02: Edit → Undo takes back a block on the canvas and typing in a text f
     await expect(nodes).toHaveCount(1);
 
     // In a text field the same item undoes the typing and leaves the canvas alone.
-    const search = library.getByRole("searchbox", { name: "Search blocks" });
+    const search = library.getByRole("searchbox", { name: "Search nodes" });
     await search.click();
     await window.keyboard.type("pls");
     await expect(search).toHaveValue("pls");
@@ -179,7 +179,7 @@ test("the menu bar of the page: Edit acts on the field in use; Alt and the zoom 
     const { app, window } = await launch();
     const bar = window.getByRole("menubar", { name: "Main menu" });
     await expect(bar.getByRole("menuitem")).toHaveText([
-      ...["File", "Edit", "View", "Block", "Run", "Window", "Help"],
+      ...["File", "Edit", "View", "Node", "Run", "Window", "Help"],
     ]);
     // The system draws the window buttons: the name in the title bar stays clear of them.
     const room = await window.evaluate(() => {
@@ -194,7 +194,7 @@ test("the menu bar of the page: Edit acts on the field in use; Alt and the zoom 
     expect(room.width).toBeLessThan(await window.evaluate(() => globalThis.innerWidth));
 
     // Not Paste, which means the same field: the clipboard is the user's.
-    const search = window.getByRole("searchbox", { name: "Search blocks" });
+    const search = window.getByRole("searchbox", { name: "Search nodes" });
     await search.fill("SNV");
     await bar.getByRole("menuitem", { name: "Edit" }).click();
     await window.getByRole("menuitem", { name: "Select all", exact: true }).click();

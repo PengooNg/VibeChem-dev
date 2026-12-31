@@ -5,7 +5,7 @@
   "toolbar": {
     "label": "运行控制",
     "run": "运行",
-    "run_selected": "运行到所选模块",
+    "run_selected": "运行到所选节点",
     "export": "导出",
     "export_pipeline": "导出流程 (.vcp.json)…",
     "export_project_title": "保存项目副本",
@@ -17,9 +17,9 @@
     "focus_mode": "专注模式",
     "focus_mode_exit": "退出专注模式",
     "tip": {
-      "auto_run": "每次更改后自动运行较快的模块，较慢的模块等待手动运行。",
-      "run": "运行全部模块 (Ctrl+Enter)",
-      "run_disabled": "请先打开项目并添加模块。",
+      "auto_run": "每次更改后自动运行较快的节点，较慢的节点等待手动运行。",
+      "run": "运行全部节点 (Ctrl+Enter)",
+      "run_disabled": "请先打开项目并添加节点。",
       "stop": "停止运行并关闭自动运行"
     },
     "auto_run": "自动运行",
@@ -28,8 +28,8 @@
   "execution": {
     "refuse": {
       "no_project": "请先打开或新建项目。",
-      "empty_pipeline": "请先在流程中添加模块。",
-      "no_selection": "请先选择模块、组或框。"
+      "empty_pipeline": "请先在流程中添加节点。",
+      "no_selection": "请先选择节点、组或框。"
     },
     "stopped_notice": "已停止。自动运行现已关闭。",
     "turn_back_on": "重新开启",
@@ -53,7 +53,7 @@
     "controls": "画布控件",
     "zoom_in": "放大",
     "zoom_out": "缩小",
-    "fit_view": "显示全部模块",
+    "fit_view": "显示全部节点",
     "run_block": "运行 {{name}}",
     "run_block_est": "运行 {{name}}（约 {{est}}）",
     "stop_block": "停止 {{name}}",
@@ -111,7 +111,7 @@
       "p_value": "p 值",
       "range": "{{from}}–{{to}}（步长 {{step}}）",
       "penalty": "惩罚",
-      "add_try": "在 {{name}} 中尝试多个值",
+      "add_try": "调优 {{name}} 中的值",
       "remove": "移除 {{name}}",
       "short": {
         "window": "窗口",
@@ -127,23 +127,23 @@
       "combinations_other": "{{count, number}} 种组合",
       "options_one": "{{count, number}} 个选项",
       "options_other": "{{count, number}} 个选项",
-      "add_member": "请拖入两个或更多模块。",
-      "too_many": "共 {{count, number}} 种组合；上限为 {{limit, number}}。请移除一个模块或部分待尝试的取值。",
+      "add_member": "请拖入两个或更多节点。",
+      "too_many": "共 {{count, number}} 种组合；上限为 {{limit, number}}。请移除一个节点或部分待尝试的取值。",
       "winner": "上次运行的最佳项：{{name}}",
       "use_winner": "使用此项：{{name}}",
       "use_this": "使用此项",
       "fold": "折叠 {{name}}",
-      "does_not_fit": "“{{name}}”只能放入预处理和变量选择模块。",
-      "does_not_fit_one_of": "“{{name}}”只能全部放模型，或全部放预处理和变量选择模块。",
+      "does_not_fit": "“{{name}}”只能放入预处理和变量选择节点。",
+      "does_not_fit_one_of": "“{{name}}”只能全部放模型，或全部放预处理和变量选择节点。",
       "allow_skip": "可以省略步骤",
       "scaling_last": "标度化放在最后",
       "allow_none": "可以一个都不用",
       "ungroup": "取消分组 {{name}}",
       "too_deep": "组可以放在另一个组里，但不能嵌套三层。",
-      "no_wires": "“{{name}}”中的模块之间不需要连线。",
+      "no_wires": "“{{name}}”中的节点之间不需要连线。",
       "settings": "“{{name}}”的设置",
       "unit": "1 个单元",
-      "add_first": "请将模块拖入此处。",
+      "add_first": "请将节点拖入此处。",
       "tie_hint": "用连线连接相关步骤以减少组合。"
     },
     "click_to_run": "点击即可运行。",
@@ -165,12 +165,12 @@
     },
     "drop_files": "将文件拖放到此处以导入",
     "test_set_twice": "验证只能包含一个测试集。",
-    "test_refused": "请将检验拖到验证模块或模型上。",
+    "test_refused": "请将检验拖到验证节点或模型上。",
     "tag": {
       "target_y": "Y · {{name}}",
       "target_class": "类别 · {{name}}",
       "test_part": "测试部分",
-      "test_part_tip": "此模块读取划分出的测试部分。"
+      "test_part_tip": "此节点读取划分出的测试部分。"
     }
   },
   "state": {
@@ -186,7 +186,7 @@
     "data": {
       "dataset": {
         "title": "数据集",
-        "tip": "将光谱及其参考值带入流程。每个流程都从此模块开始。",
+        "tip": "将光谱及其参考值带入流程。每个流程都从此节点开始。",
         "search": "数据, 光谱, 导入, 表格, 样品, data, spectra, import, table, samples",
         "params": {
           "dataset_id": "数据集",
@@ -711,7 +711,7 @@
           "n_components": "潜变量数 (LV)",
           "n_components.tip": "太少会漏掉部分化学信息；太多会连噪声也拟合，对新样品的预测反而变差。请选取验证误差不再下降时的数目。",
           "n_components_mode": "潜变量数的选择",
-          "n_components_mode.tip": "“由验证选择”由验证模块在您的上限内选出最佳数目。“固定为此数”始终采用您给出的数目，样品太少而无法达到时会停止。",
+          "n_components_mode.tip": "“由验证选择”由验证节点在您的上限内选出最佳数目。“固定为此数”始终采用您给出的数目，样品太少而无法达到时会停止。",
           "n_components_mode.options.search_max": "由验证选择，不超过此数",
           "n_components_mode.options.fixed": "固定为此数",
           "scale": "将光谱和 Y 标度化为单位方差",
@@ -731,7 +731,7 @@
           "n_components": "潜变量数 (LV)",
           "n_components.tip": "太少会漏掉部分化学信息；太多会连噪声也拟合，对新样品的预测反而变差。请选取验证误差不再下降时的数目。",
           "n_components_mode": "潜变量数的选择",
-          "n_components_mode.tip": "“由验证选择”由验证模块在您的上限内选出最佳数目。“固定为此数”始终采用您给出的数目，样品太少而无法达到时会停止。",
+          "n_components_mode.tip": "“由验证选择”由验证节点在您的上限内选出最佳数目。“固定为此数”始终采用您给出的数目，样品太少而无法达到时会停止。",
           "n_components_mode.options.search_max": "由验证选择，不超过此数",
           "n_components_mode.options.fixed": "固定为此数"
         },
@@ -745,7 +745,7 @@
           "n_components": "主成分数 (PC)",
           "n_components.tip": "太少会漏掉部分化学信息；太多会连噪声也拟合，对新样品的预测反而变差。请选取验证误差不再下降时的数目。",
           "n_components_mode": "主成分数的选择",
-          "n_components_mode.tip": "“由验证选择”由验证模块在您的上限内选出最佳数目。“固定为此数”始终采用您给出的数目，样品太少而无法达到时会停止。",
+          "n_components_mode.tip": "“由验证选择”由验证节点在您的上限内选出最佳数目。“固定为此数”始终采用您给出的数目，样品太少而无法达到时会停止。",
           "n_components_mode.options.search_max": "由验证选择，不超过此数",
           "n_components_mode.options.fixed": "固定为此数"
         },
@@ -827,7 +827,7 @@
           "n_components": "主成分数 (PC)",
           "n_components.tip": "太少会漏掉部分化学信息；太多会连噪声也拟合，对新样品的预测反而变差。请选取验证误差不再下降时的数目。",
           "n_components_mode": "主成分数的选择",
-          "n_components_mode.tip": "“由验证选择”由验证模块在您的上限内选出最佳数目。“固定为此数”始终采用您给出的数目，样品太少而无法达到时会停止。",
+          "n_components_mode.tip": "“由验证选择”由验证节点在您的上限内选出最佳数目。“固定为此数”始终采用您给出的数目，样品太少而无法达到时会停止。",
           "n_components_mode.options.search_max": "由验证选择，不超过此数",
           "n_components_mode.options.fixed": "固定为此数",
           "solver": "计算方法",
@@ -892,7 +892,7 @@
       },
       "cv": {
         "title": "交叉验证",
-        "tip": "在每一折上检验所连接的模型，给出误差并选择潜变量数。请连接一个模型和一个分折模块。",
+        "tip": "在每一折上检验所连接的模型，给出误差并选择潜变量数。请连接一个模型和一个分折节点。",
         "search": "CV, 交叉验证, 验证, cross-validation, validation, RMSECV",
         "params": {
           "aggregation": "各折误差的合并",
@@ -1156,7 +1156,7 @@
       },
       "validation": {
         "title": "验证",
-        "tip": "用未参与训练的样品检验所连接的模型，并同时选择设置。每个模型的数值都要经过此模块检验才可信。",
+        "tip": "用未参与训练的样品检验所连接的模型，并同时选择设置。每个模型的数值都要经过此节点检验才可信。",
         "search": "验证, 交叉验证, 测试集, 置换, 折, 嵌套, validation, CV, cross-validation, test set, permutation, folds, nested, RMSECV, RMSEP",
         "params": {
           "aggregation": "各折误差的合并",
@@ -1188,7 +1188,7 @@
           "y_variance_ratio": "Y 列方差相差超过此倍数时警告 (×)",
           "y_variance_ratio.tip": "与含多个 Y 列的 PLS 有关：离散程度大得多的列会主导模型。差距超过此倍数时会给出警告。",
           "tests": "检验",
-          "tests.tip": "第一个检验决定模块上显示的数值和最终模型的设置。可再添加一个，用另一种方式核对结果。"
+          "tests.tip": "第一个检验决定节点上显示的数值和最终模型的设置。可再添加一个，用另一种方式核对结果。"
         }
       }
     },
@@ -1336,7 +1336,7 @@
           "test_value": "测试集标签",
           "test_value.tip": "带有此标签的样品用于测试。它必须与训练集标签不同。",
           "group_aware": "保持各组完整",
-          "group_aware.tip": "开启：若该列把同一样品组的重复测定分开，模块会报错并停止。关闭：仍按此划分，但测试结果可能显得比实际更好。"
+          "group_aware.tip": "开启：若该列把同一样品组的重复测定分开，节点会报错并停止。关闭：仍按此划分，但测试结果可能显得比实际更好。"
         }
       }
     },
@@ -2188,7 +2188,7 @@
     },
     "figure": {
       "modal_title": "组图编排",
-      "empty": "这里还没有图表。请选择带有折线图或散点图的模块，然后在“{{tab}}”标签页中点击“{{button}}”。",
+      "empty": "这里还没有图表。请选择带有折线图或散点图的节点，然后在“{{tab}}”标签页中点击“{{button}}”。",
       "preview": "图片预览",
       "size": {
         "label": "尺寸",
@@ -2274,9 +2274,9 @@
       },
       "rows": "行",
       "add_from_pipeline": "从流程添加面板…",
-      "no_finished_blocks": "请运行绘图或结果模块以添加面板。",
+      "no_finished_blocks": "请运行绘图或结果节点以添加面板。",
       "add_failed": "无法添加面板：{{reason}}",
-      "nothing_to_add": "此模块没有可直接添加的图表：图件仅支持折线和散点。带坐标轴的热图可在结果中按行以折线形式添加。",
+      "nothing_to_add": "此节点没有可直接添加的图表：图件仅支持折线和散点。带坐标轴的热图可在结果中按行以折线形式添加。",
       "scores": "得分",
       "add_rows": "按行以折线添加到图件",
       "add_all": "将所有图表添加到图件",
@@ -2428,7 +2428,7 @@
         "ward": "Ward 法只能使用样品间的欧氏距离。请选择该距离，或选择 Ward 法以外的选项。",
         "try_order": "起始值必须是较小的值，且步长必须大于 0。",
         "try_count": "请输入 2 至 {{max}} 个待尝试的值。",
-        "try_where": "只有处理步骤和模型可以尝试多个值。请输入一个值。",
+        "try_where": "只有处理步骤和模型可以调优。请输入一个值。",
         "train_value": "请输入标记训练样品的值。",
         "same_value": "请输入标记测试样品的值，且不能与训练值相同。",
         "two_values": "部分样品在此列中的值为“{{value}}”，既不是训练值也不是测试值。请选择其他列，或先移除这些样品。",
@@ -2482,12 +2482,12 @@
       },
       "member": {
         "model": "模型只能放在“$t(canvas.exec_group.one_of)”组中。请将其移出此组。",
-        "not_a_step": "组中只能放模型和会改变光谱的步骤。请将此模块移出该组。",
-        "rows_change": "此模块会改变样品数，不能放在组中。请将其连接到该组之前。",
-        "mixed": "一个组只能全是模型或全是处理步骤。请将此模块移出该组。"
+        "not_a_step": "组中只能放模型和会改变光谱的步骤。请将此节点移出该组。",
+        "rows_change": "此节点会改变样品数，不能放在组中。请将其连接到该组之前。",
+        "mixed": "一个组只能全是模型或全是处理步骤。请将此节点移出该组。"
       },
       "needs_validation": {
-        "rows_change": "此选择与“$t(blocks.validate.validation.title)”之间有一个会改变样品数的模块。请将该模块连接到此模块之前。"
+        "rows_change": "此选择与“$t(blocks.validate.validation.title)”之间有一个会改变样品数的节点。请将该节点连接到此节点之前。"
       }
     },
     "engine": {
@@ -2496,25 +2496,25 @@
       "internal_error": "发生意外错误。请使用“$t(app_menu.help) → $t(app_menu.copy_diagnostics)”进行报告。"
     },
     "pipeline": {
-      "port_type_mismatch": "此输出提供{{from_type}}，但该输入需要{{to_type}}。请连接能提供{{to_type}}的模块。",
+      "port_type_mismatch": "此输出提供{{from_type}}，但该输入需要{{to_type}}。请连接能提供{{to_type}}的节点。",
       "input_multiple_edges": "“{{to_port}}”输入只接受一个连接。请先移除现有连接。",
-      "cycle": "此连接会形成环路。请改为连接到流程中更靠后的模块。",
-      "port_unknown": "此连接已不适用于该模块。请删除连接后重新连接。",
+      "cycle": "此连接会形成环路。请改为连接到流程中更靠后的节点。",
+      "port_unknown": "此连接已不适用于该节点。请删除连接后重新连接。",
       "revision_conflict": "流程已在别处被更改，因此您最后的更改未保存。请重新打开项目。",
-      "required_input_missing": "此模块需要{{port}}，但尚未连接。请连接能提供该内容的模块。",
-      "block_unknown": "此版本的 VibeChem 没有该模块。请更新 VibeChem，或移除该模块。",
-      "conversion_unsupported": "此输出提供{{from_type}}，在此不能作为{{to_type}}使用。请连接能提供{{to_type}}的模块。",
-      "block_version_mismatch": "此模块由其他版本的 VibeChem 创建，无法运行。请将其删除后重新添加。",
-      "folds_source_mismatch": "分折与模型来自不同的数据。请将两者连接到同一个数据集模块。",
+      "required_input_missing": "此节点需要{{port}}，但尚未连接。请连接能提供该内容的节点。",
+      "block_unknown": "此版本的 VibeChem 没有该节点。请更新 VibeChem，或移除该节点。",
+      "conversion_unsupported": "此输出提供{{from_type}}，在此不能作为{{to_type}}使用。请连接能提供{{to_type}}的节点。",
+      "block_version_mismatch": "此节点由其他版本的 VibeChem 创建，无法运行。请将其删除后重新添加。",
+      "folds_source_mismatch": "分折与模型来自不同的数据。请将两者连接到同一个数据集节点。",
       "leakage": "此步骤会从测试样品中学习，结果会显得过好。请在此步骤之前划分数据。",
-      "test_branch_mismatch": "测试样品未经过与训练样品相同的起始步骤。请将测试集直接连接在划分模块之后，或为其添加相同的起始步骤。",
-      "group_member_invalid": "此模块不能放在“{{kind}}”组中。请将其移出该组。",
+      "test_branch_mismatch": "测试样品未经过与训练样品相同的起始步骤。请将测试集直接连接在划分节点之后，或为其添加相同的起始步骤。",
+      "group_member_invalid": "此节点不能放在“{{kind}}”组中。请将其移出该组。",
       "group_too_deep": "组最多可嵌套 {{limit}} 层。请解除其中一个嵌套的组。",
-      "group_too_small": "“{{kind}}”组至少需要 {{minimum}} 个模块。请添加模块，或解除该组。",
-      "group_ties_invalid": "此组中的两个模块无法保持您设定的顺序。请更改组内模块的顺序。",
+      "group_too_small": "“{{kind}}”组至少需要 {{minimum}} 个节点。请添加节点，或解除该组。",
+      "group_ties_invalid": "此组中的两个节点无法保持您设定的顺序。请更改组内节点的顺序。",
       "group_unresolved": "此图需要先确定前面的组使用哪一项。请将该组连接到“$t(blocks.validate.validation.title)”并运行，然后用“$t(canvas.exec_group.use_this)”选择结果。",
-      "validation_required": "此处有多种方案可尝试，但没有用于比较的模块。请在模型之后添加“$t(blocks.validate.validation.title)”模块。",
-      "too_many_combinations": "此流程将尝试 {{n_combinations, number}} 种组合，超过上限 {{limit, number}}。请减少组中的模块或待尝试的值。",
+      "validation_required": "此处有多种方案可尝试，但没有用于比较的节点。请在模型之后添加“$t(blocks.validate.validation.title)”节点。",
+      "too_many_combinations": "此流程将尝试 {{n_combinations, number}} 种组合，超过上限 {{limit, number}}。请减少组中的节点或待尝试的值。",
       "file_invalid": "无法读取此流程文件；它可能已损坏或来自更新的版本。请更新 VibeChem，或使用该文件的其他副本。",
       "not_found": "项目中已没有此流程。请重新打开项目。",
       "running": "运行期间无法更改。请停止运行或等待结束后重试。"
@@ -2537,10 +2537,10 @@
         "not_odd": "请输入奇数，例如 11。",
         "not_a_choice": "没有此选项。请从列表中选择。",
         "constraint": "该值与数据或其他设置不符。请更改。",
-        "unknown": "此版本的 VibeChem 没有该设置。请删除模块后重新添加。",
-        "unknown_block": "此版本的 VibeChem 没有该模块。请选择其他模块。",
-        "not_a_fold_block": "该模块不生成交叉验证折。请选择能生成折的模块。",
-        "not_a_spectra_step": "该模块不改变光谱。请选择预处理或变量选择模块。",
+        "unknown": "此版本的 VibeChem 没有该设置。请删除节点后重新添加。",
+        "unknown_block": "此版本的 VibeChem 没有该节点。请选择其他节点。",
+        "not_a_fold_block": "该节点不生成交叉验证折。请选择能生成折的节点。",
+        "not_a_spectra_step": "该节点不改变光谱。请选择预处理或变量选择节点。",
         "too_many_candidates": "待尝试的组合过多。请减少步骤或取值。",
         "too_many_lv": "待尝试的潜变量过多。请输入较小的最大值。",
         "search_too_large": "此搜索过大。请减少待尝试的值、折数或重复次数。"
@@ -2548,33 +2548,33 @@
       "constant_spectra": "部分光谱或参比光谱为平直线，因此无法计算此步骤。请移除这些样品，或检查导入设置。",
       "msc_slope_invalid": "部分光谱的变化方向与参比光谱相反，无法据此校正。请检查这些样品，或改用 $t(blocks.preprocess.snv.title)。",
       "values_not_positive": "部分光谱含有小于或等于 0 的值，无法转换。请检查这些样品，或先用“$t(blocks.preprocess.cut.title)”去掉该部分光谱。",
-      "missing_values": "部分光谱或 Y 值缺失，而此模块需要完整的数据。如缺少 Y，请在此模块之前添加“$t(blocks.data.select.title)”并开启“$t(blocks.data.select.params.drop_missing_y)”；如光谱有缺失，请添加“$t(blocks.data.impute.title)”。",
+      "missing_values": "部分光谱或 Y 值缺失，而此节点需要完整的数据。如缺少 Y，请在此节点之前添加“$t(blocks.data.select.title)”并开启“$t(blocks.data.select.params.drop_missing_y)”；如光谱有缺失，请添加“$t(blocks.data.impute.title)”。",
       "constant_response": "所有样品的参考值 (Y) 或类别都相同，没有可学习的内容。请检查该列，或连接其他数据。",
-      "input_requirement_missing": "所连接的数据缺少此模块所需的内容。请检查输入，或连接其他数据。",
+      "input_requirement_missing": "所连接的数据缺少此节点所需的内容。请检查输入，或连接其他数据。",
       "input_rows_mismatch": "各输入的样品或其参考值不一致。请连接来自同一数据集的输入，并检查样品 ID 是否重复。",
-      "input_axis_mismatch": "光谱的坐标轴与此模块所需的不一致：实际为 {{found}}，应为 {{expected}}。请在此模块之前添加“$t(blocks.data.interpolate.title)”，或连接坐标轴相同的光谱。",
+      "input_axis_mismatch": "光谱的坐标轴与此节点所需的不一致：实际为 {{found}}，应为 {{expected}}。请在此节点之前添加“$t(blocks.data.interpolate.title)”，或连接坐标轴相同的光谱。",
       "selection_empty": "没有变量通过筛选，因此不会剩下任何变量。请降低阈值。",
       "class_too_small": "类别过少，或某个类别的样品过少。请增加样品，或先减少变量。",
       "requirement": {
         "y_named": "这些数据的 Y 列与训练所用数据的 Y 列（{{expected}}）不一致。请连接包含这些列的数据。",
-        "y": "此模块需要参考值 (Y)，但数据中没有。请导入带 Y 列的数据，或连接其他数据。",
-        "classes": "此模块需要每个样品的类别，但数据中没有。请导入带类别列的数据，或连接其他数据。",
-        "groups": "此模块需要知道哪些光谱属于同一样品。请导入带重复测定列且该列没有空单元格的数据。",
-        "spatial": "此模块需要每个像素的位置。请连接高光谱图像，或选择两个位置列。",
-        "predictive_model": "此模块需要能预测 Y 或类别的模型。请连接此类模型，例如 $t(blocks.model.pls.title)。",
-        "data": "没有可显示的内容：尚未连接数据，或数据为空。请连接有数据的模块。",
+        "y": "此节点需要参考值 (Y)，但数据中没有。请导入带 Y 列的数据，或连接其他数据。",
+        "classes": "此节点需要每个样品的类别，但数据中没有。请导入带类别列的数据，或连接其他数据。",
+        "groups": "此节点需要知道哪些光谱属于同一样品。请导入带重复测定列且该列没有空单元格的数据。",
+        "spatial": "此节点需要每个像素的位置。请连接高光谱图像，或选择两个位置列。",
+        "predictive_model": "此节点需要能预测 Y 或类别的模型。请连接此类模型，例如 $t(blocks.model.pls.title)。",
+        "data": "没有可显示的内容：尚未连接数据，或数据为空。请连接有数据的节点。",
         "single_input": "此图每次只绘制一个输入。请只保留一个连接。",
         "spectral_model": "此图需要由光谱建立的模型。请连接此类模型，例如 $t(blocks.model.pls.title)。",
-        "predictions": "此模块需要预测值，但这些结果中没有。请连接验证的结果。",
-        "regression_predictions": "此模块需要预测的 Y 值。请连接回归模型的结果，例如 $t(blocks.model.pls.title)。",
+        "predictions": "此节点需要预测值，但这些结果中没有。请连接验证的结果。",
+        "regression_predictions": "此节点需要预测的 Y 值。请连接回归模型的结果，例如 $t(blocks.model.pls.title)。",
         "validated_n_components": "尚未选定该模型的大小（潜变量数或主成分数）。请添加交叉验证，或在模型中设定固定的数目。",
-        "y_column": "此模块只能使用一个 Y 列。请选择该列，或连接只有一个 Y 列的数据。",
-        "y_scaling_transform": "此输入只能连接对 Y 进行标度化的步骤。请连接作用于 Y 的标度化模块。",
-        "y_scaled_by_transform": "Y 值不是来自所连接的 Y 标度化步骤。请从同一个标度化模块连接光谱。"
+        "y_column": "此节点只能使用一个 Y 列。请选择该列，或连接只有一个 Y 列的数据。",
+        "y_scaling_transform": "此输入只能连接对 Y 进行标度化的步骤。请连接作用于 Y 的标度化节点。",
+        "y_scaled_by_transform": "Y 值不是来自所连接的 Y 标度化步骤。请从同一个标度化节点连接光谱。"
       },
       "divisor_invalid": "部分光谱会被零、负值或缺失值除。请移除这些样品，或选择其他归一化方法。",
       "mlr_underdetermined": "有 {{n_variables, number}} 个变量和 {{n_train, number}} 个训练样品时无法计算 MLR：变量过多，或部分变量信息重复。请先减少变量，或使用 $t(blocks.model.pls.title)。",
-      "not_found": "此版本的 VibeChem 没有该模块。请更新 VibeChem，或移除该模块。",
+      "not_found": "此版本的 VibeChem 没有该节点。请更新 VibeChem，或移除该节点。",
       "stats_insufficient_samples": "此检验的样品或组过少，或所有值都相同。请检查数据和所选分组。"
     },
     "run": {
@@ -2625,7 +2625,7 @@
       "not_found": "当前打开的项目中没有该数据集。请选择其他数据集，或重新导入数据。",
       "damaged": "数据集“{{name}}”的文件已损坏或缺失。请重新导入原始数据，或使用项目的其他副本。",
       "values_not_finite": "列“{{column}}”含有无穷大的值（共 {{count}} 个单元格）。请修正文件，或不使用该列。",
-      "in_use": "仍有流程在使用此数据集。请先从流程中移除相应的数据集模块，再删除数据集。"
+      "in_use": "仍有流程在使用此数据集。请先从流程中移除相应的数据集节点，再删除数据集。"
     },
     "model": {
       "axis_mismatch": "光谱的坐标轴与模型所需的不一致：实际为 {{found}}，应为 {{expected}}。请使用坐标轴相同的数据，或先添加“$t(blocks.data.interpolate.title)”。",
@@ -2657,12 +2657,12 @@
     }
   },
   "library": {
-    "title": "模块",
-    "search": "搜索模块",
-    "loading": "正在加载模块…",
+    "title": "节点",
+    "search": "搜索节点",
+    "loading": "正在加载节点…",
     "retry": "重试",
-    "empty": "无法列出模块。",
-    "no_match": "没有与“{{query}}”匹配的模块。",
+    "empty": "无法列出节点。",
+    "no_match": "没有与“{{query}}”匹配的节点。",
     "favorites": "收藏",
     "recent": "最近使用",
     "star_add": "收藏 {{name}}",
@@ -2685,9 +2685,9 @@
     "search_short": "搜索 (/)",
     "groups": "组",
     "group_tip": {
-      "best_of": "以各种顺序尝试其中的模块，也尝试省略部分模块，并保留最佳方案。",
-      "one_of": "逐个尝试其中的模块，并保留最佳的一个。",
-      "all_of": "使用其中的全部模块，并始终按此顺序。"
+      "best_of": "以各种顺序尝试其中的节点，也尝试省略部分节点，并保留最佳方案。",
+      "one_of": "逐个尝试其中的节点，并保留最佳的一个。",
+      "all_of": "使用其中的全部节点，并始终按此顺序。"
     },
     "test": {
       "kfold": "k折交叉验证",
@@ -2769,7 +2769,7 @@
       "memory_help": "一次运行可使用多少空闲内存。其他程序变慢时选少一些，VibeChem 提示内存不足时选多一些。",
       "auto_run_limit_help": "更长的计算会等到您点击“运行”。",
       "seed_help": "只要此数字不变，随机步骤（如打乱样品）就会得到相同结果。任何数字都可以。",
-      "cache_help": "VibeChem 将结果保存在磁盘上，未更改的模块无需重新运行。空间用满时先删除最旧的结果。",
+      "cache_help": "VibeChem 将结果保存在磁盘上，未更改的节点无需重新运行。空间用满时先删除最旧的结果。",
       "cache_used": "此项目已使用 {{size}}。",
       "cache_clear": "删除未使用的结果",
       "density_comfortable": "宽松",
@@ -2842,29 +2842,29 @@
     "action": "操作",
     "double_click": "双击画布",
     "space_drag": "空格 + 拖动",
-    "add_here": "在该处添加模块",
+    "add_here": "在该处添加节点",
     "ungroup": "取消编组",
     "escape": "取消、关闭或清除选择",
     "next_tab": "下一个流程"
   },
   "picker": {
-    "add_block": "添加模块",
-    "palette": "查找模块或操作",
-    "search": "搜索模块和操作",
+    "add_block": "添加节点",
+    "palette": "查找节点或操作",
+    "search": "搜索节点和操作",
     "empty": "无匹配项。",
     "commands": "操作"
   },
   "commands": {
     "run": "运行",
-    "fit": "在视图中显示全部模块",
-    "fit_selection": "在视图中显示所选模块",
+    "fit": "在视图中显示全部节点",
+    "fit_selection": "在视图中显示所选节点",
     "learn": "打开文档"
   },
   "menu": {
-    "block": "模块操作",
+    "block": "节点操作",
     "canvas": "画布操作",
-    "add_block": "添加模块…",
-    "fit": "在视图中显示全部模块",
+    "add_block": "添加节点…",
+    "fit": "在视图中显示全部节点",
     "duplicate": "创建副本",
     "delete": "删除",
     "auto_run_wait": "不自动运行",
@@ -2884,21 +2884,21 @@
     "disconnect": "断开连接"
   },
   "selection": {
-    "label": "排列所选模块",
+    "label": "排列所选节点",
     "align_left": "左对齐",
     "align_top": "顶端对齐",
     "distribute_h": "水平均匀分布",
     "distribute_v": "垂直均匀分布",
     "duplicate": "创建副本",
     "group": "普通编组 (Ctrl+G)",
-    "group_disabled": "普通编组：请选择两个未编组的模块",
-    "frame": "在模块周围画框",
+    "group_disabled": "普通编组：请选择两个未编组的节点",
+    "frame": "在节点周围画框",
     "delete": "删除"
   },
   "region": {
     "default_group": "组 {{n}}",
-    "blocks_one": "{{count}} 个模块",
-    "blocks_other": "{{count}} 个模块",
+    "blocks_one": "{{count}} 个节点",
+    "blocks_other": "{{count}} 个节点",
     "run_group": "运行组 {{name}}",
     "run_frame": "运行框 {{name}}",
     "collapse": "折叠组 {{name}}",
@@ -2958,7 +2958,6 @@
   },
   "inspector": {
     "note": "备注",
-    "note_placeholder": "为自己或团队添加备注",
     "region_label": "名称",
     "frame_color": "颜色",
     "frame_color_none": "无",
@@ -2966,12 +2965,12 @@
     "remove_frame": "移除框",
     "ungroup": "取消编组",
     "promoted_title": "组设置",
-    "promoted_empty": "这里还没有设置。打开组内的模块并固定某个设置，它就会显示在这里。",
+    "promoted_empty": "这里还没有设置。打开组内的节点并固定某个设置，它就会显示在这里。",
     "pin_param": "在组上显示“{{name}}”",
     "unpin_param": "从组上移除“{{name}}”",
-    "empty": "在画布上选择一个模块即可查看其设置。",
+    "empty": "在画布上选择一个节点即可查看其设置。",
     "loading": "正在加载设置…",
-    "no_params": "此模块无需设置。",
+    "no_params": "此节点无需设置。",
     "on": "开",
     "off": "关",
     "unit_points": "点",
@@ -3051,7 +3050,7 @@
     "gpu_indexed": "GPU {{index}}"
   },
   "run_error": {
-    "unknown": "此模块因意外错误而停止。请重新运行；如果再次停止，请使用“$t(app_menu.help) → $t(app_menu.copy_diagnostics)”进行报告。",
+    "unknown": "此节点因意外错误而停止。请重新运行；如果再次停止，请使用“$t(app_menu.help) → $t(app_menu.copy_diagnostics)”进行报告。",
     "run_failed": "运行因意外错误而停止。请重新运行；如果再次停止，请使用“$t(app_menu.help) → $t(app_menu.copy_diagnostics)”进行报告。"
   },
   "app_menu": {
@@ -3082,19 +3081,19 @@
     "help": "帮助",
     "copy_diagnostics": "复制诊断信息",
     "cite_vibechem": "引用 VibeChem",
-    "block": "模块",
+    "block": "节点",
     "run": "运行",
     "save": "保存",
     "save_copy": "保存项目副本 (.vcz)…",
     "switch_profile": "切换配置档案",
-    "toggle_library": "显示或隐藏模块库",
+    "toggle_library": "显示或隐藏节点库",
     "toggle_drawer": "显示或隐藏数据和结果",
     "toggle_minimap": "显示或隐藏缩略图",
     "toggle_theme": "切换日间与夜间主题",
-    "block_settings": "模块设置",
+    "block_settings": "节点设置",
     "change_source": "更换数据源…",
-    "rename_block": "重命名模块",
-    "block_docs": "模块文档",
+    "rename_block": "重命名节点",
+    "block_docs": "节点文档",
     "run_all": "全部运行",
     "auto_run": "自动运行",
     "docs": "文档",
@@ -3106,10 +3105,10 @@
     "step_add": "添加 {{name}}",
     "step_delete": "删除 {{name}}",
     "step_move": "移动 {{name}}",
-    "step_connect": "连接模块",
+    "step_connect": "连接节点",
     "export_model": "导出模型 (.vcm)…",
     "export_figure": "导出图片…",
-    "popout_panel": "模块面板",
+    "popout_panel": "节点面板",
     "bring_all_back": "将所有窗口移回",
     "example_datasets": "示例数据集",
     "open_recent": "打开最近项目"
@@ -3145,8 +3144,8 @@
     "no_spectra": "未找到光谱。光谱列的标题必须是按顺序排列的数字，例如 1100、1102、1104。如果每个样品占一列，请在下方选择“样品按列排列”。",
     "warnings": {
       "IMPORT_DUPLICATE_SAMPLE_IDS": "重复的样品 ID：{{count}} 个。如果它们是对同一样品的重复测定，请将此列用作重复测定。",
-      "IMPORT_NON_NUMERIC_VALUES": "有 {{count}} 个光谱单元格不是数值，首个位于列 {{column}}。请修正文件，或在导入后添加“缺失值处理”模块。",
-      "IMPORT_AXIS_MISMATCH": "这些光谱的测量波长 / 波数不同（{{axes}} 组），因此表中有空缺。导入后请添加“插值”模块。",
+      "IMPORT_NON_NUMERIC_VALUES": "有 {{count}} 个光谱单元格不是数值，首个位于列 {{column}}。请修正文件，或在导入后添加“缺失值处理”节点。",
+      "IMPORT_AXIS_MISMATCH": "这些光谱的测量波长 / 波数不同（{{axes}} 组），因此表中有空缺。导入后请添加“插值”节点。",
       "IMPORT_FILE_INVALID": "列标题中的数字在 {{column}} 处顺序错乱。如果该列不属于光谱，请不要导入它。"
     },
     "cancel": "取消",
@@ -3240,7 +3239,7 @@
     "empty_column": "列 {{column}} 为空。",
     "y_missing_one": "{{rows, number}} 行中有 {{count, number}} 行没有 {{column}} 的值。",
     "y_missing_other": "{{rows, number}} 行中有 {{count, number}} 行没有 {{column}} 的值。",
-    "y_missing_hint": "这些行仍会导入，但模型无法使用它们：请在模型之前放置“选择样品和区间”模块，并开启“去除缺少 Y 的样品”。",
+    "y_missing_hint": "这些行仍会导入，但模型无法使用它们：请在模型之前放置“选择样品和区间”节点，并开启“去除缺少 Y 的样品”。",
     "preset": {
       "found": "各列已按您上次导入此类文件时的方式设置。",
       "drop": "改用建议的设置"
@@ -3248,8 +3247,8 @@
     "ranges": {
       "title": "特征范围",
       "name": "区间名称",
-      "name_tip": "数据集模块会为每个区间提供一个以此命名的输出。",
-      "add_tip": "为数据集模块添加另一个特征范围输出。",
+      "name_tip": "数据集节点会为每个区间提供一个以此命名的输出。",
+      "add_tip": "为数据集节点添加另一个特征范围输出。",
       "first": "从",
       "last": "到",
       "variables_one": "{{count, number}} 个变量",
@@ -3276,7 +3275,7 @@
       "y": "要由光谱预测的数值，例如蛋白质含量。",
       "sample_id": "每个样品的名称。",
       "group_id": "多行内容相同，表示对同一样品的重复测定。验证时它们始终放在一起。",
-      "factor": "每个样品所属的组，例如品种、农场或年份。第一个这样的列也是分类模块要预测的类别。",
+      "factor": "每个样品所属的组，例如品种、农场或年份。第一个这样的列也是分类节点要预测的类别。",
       "info": "随样品保存，用于标签和着色。模型不使用它。",
       "skip": "此列不会导入。"
     },
@@ -3415,7 +3414,7 @@
     "saved_model": "已保存到 {{file}}",
     "model_label": "模型",
     "choose_model": "选择模型…",
-    "no_model": "请先选中一个模型模块",
+    "no_model": "请先选中一个模型节点",
     "pick_model_title": "选择模型文件",
     "pick_model_filter": "VibeChem 模型 (.vcm)",
     "dataset_label": "要预测的光谱",
@@ -3426,7 +3425,7 @@
     "import_csv": "导入…",
     "run": "预测",
     "running": "正在预测…",
-    "empty_hint": "还没有模型文件？请在已运行完成的流程中选中模型模块，然后点击“保存模型”。",
+    "empty_hint": "还没有模型文件？请在已运行完成的流程中选中模型节点，然后点击“保存模型”。",
     "all_alike_one": "全部 {{count}} 条光谱都在模型的适用域内。",
     "all_alike_other": "全部 {{count}} 条光谱都在模型的适用域内。",
     "unlike_one": "{{total}} 条光谱中有 {{count}} 条超出 T² 或 Q 限值，预测值为外推。",
@@ -3457,7 +3456,7 @@
     "block": {
       "values_not_drawn": "因缺少数值而未绘制的行：{{count}} 行。",
       "selection_insignificant_kept": "保留的变量中有 {{count}} 个单独来看并不显著。因为去掉它们并未降低交叉验证误差，所以予以保留。",
-      "axis_not_uniform": "这些光谱的点间距不均匀，因此该滤波按点计算。如需等间距，请在此模块之前添加“$t(blocks.data.interpolate.title)”。",
+      "axis_not_uniform": "这些光谱的点间距不均匀，因此该滤波按点计算。如需等间距，请在此节点之前添加“$t(blocks.data.interpolate.title)”。",
       "constant_columns": "部分变量在所有样品中的值都相同，不能反映样品的差异。如不需要，请将其移除。",
       "constant_spectra": "部分光谱为平直线，无法与其他光谱比较。请检查或移除这些样品。",
       "input_requirement_missing": "该模型的大小（潜变量数或主成分数）尚未选定，此测试可能无法反映其真实性能。请添加“$t(blocks.validate.validation.title)”，或在模型中设定固定的数目。",
@@ -3468,15 +3467,15 @@
       "pls_components_capped": "这些数据最多允许 {{to}} 个潜变量，因此使用了 {{to}} 个而不是 {{from}} 个。请输入较小的数目。",
       "pls_equivalent_mlr": "模型使用了全部 {{n_components}} 个可能的潜变量，因此与 MLR 一样会拟合噪声。请使用较少的潜变量。",
       "pls_precision_lost": "从第 {{n_components}} 个潜变量起，SIMPLS 的计算不再精确，因此已舍弃这些潜变量。请使用较少的潜变量，或选择 NIPALS。",
-      "selection_empty": "在 {{n_permutations}} 轮打乱 Y 的计算中，有 {{count}} 轮没有变量通过筛选。请检查变量选择模块的阈值。",
+      "selection_empty": "在 {{n_permutations}} 轮打乱 Y 的计算中，有 {{count}} 轮没有变量通过筛选。请检查变量选择节点的阈值。",
       "simca_components_capped": "类别“{{class_name}}”最多允许 {{to}} 个主成分，因此使用了 {{to}} 个而不是 {{from}} 个。请输入较小的数目，或增加该类别的样品。",
       "simca_rejects_own": "类别“{{class_name}}”只有 {{n}} 个样品，其界限并不可靠：该类别自己的新样品约有 {{percent}} % 会被拒绝，而不是 {{expected}} %。在相信拒绝结果之前，请增加该类别的样品。",
-      "solver_not_converged": "计算在 {{max_iter, number}} 轮后停止，尚未完成，因此系数可能不精确。如果模块有该设置，请增加轮数，或减少变量。",
+      "solver_not_converged": "计算在 {{max_iter, number}} 轮后停止，尚未完成，因此系数可能不精确。如果节点有该设置，请增加轮数，或减少变量。",
       "split_stratum_too_small": "部分类别或数值区间只有一个样品，这些样品全部归入训练集。请增加样品，或选择其他划分方式。",
       "pca_q_limit_approximated": "无法为这些数据计算常规的 Q 控制限，因此显示近似值。请自行检查接近该控制限的样品。"
     },
     "data": {
-      "missing_values_removed": "因缺失值而排除的光谱：{{count}} 条。如需保留，请在此模块之前添加“$t(blocks.data.impute.title)”。"
+      "missing_values_removed": "因缺失值而排除的光谱：{{count}} 条。如需保留，请在此节点之前添加“$t(blocks.data.impute.title)”。"
     },
     "metric": {
       "classes_severely_unbalanced": "某个类别的样品数是另一类别的 {{ratio}} 倍（{{set}}），总体准确率可能产生误导。请检查每个类别的结果。",
@@ -3487,11 +3486,11 @@
       "signal_unit_mismatch": "此转换以{{expected}}为起点，但数据标注为{{found}}。请检查所选的转换是否正确。"
     },
     "pipeline": {
-      "block_version_changed": "与保存此流程时的版本相比，VibeChem 现在对以下模块的计算有所不同：{{blocks}}。使用旧结果之前，请重新运行并比较。"
+      "block_version_changed": "与保存此流程时的版本相比，VibeChem 现在对以下节点的计算有所不同：{{blocks}}。使用旧结果之前，请重新运行并比较。"
     },
     "validation": {
       "class_missing_in_fold": "有一折的训练样品中没有类别“{{class}}”，因此该折无法预测它。请减少折数，或增加该类别的样品。",
-      "groups_ignored": "同一样品组的光谱同时出现在训练数据和测试数据中，结果可能显得比实际更好。如果模块有“$t(blocks.split.random.params.group_aware)”，请开启它，否则请使用“$t(blocks.validate.group_kfold.title)”。",
+      "groups_ignored": "同一样品组的光谱同时出现在训练数据和测试数据中，结果可能显得比实际更好。如果节点有“$t(blocks.split.random.params.group_aware)”，请开启它，否则请使用“$t(blocks.validate.group_kfold.title)”。",
       "replicates_mismatch": "各模型的重复测定信息不一致，因此 {{n_samples}} 个样品各自单独计数，p 值可能偏小。请在所有数据集中设置相同的重复测定列。",
       "search_parallel_only": "此搜索需要 {{n_iterations, number}} 次计算，可能耗时较长。如果太慢，请减少待尝试的值。",
       "y_scales_differ": "各 Y 列的取值范围差异很大，因此潜变量数由范围最大的列决定。请在模型中开启“$t(blocks.model.pls.params.scale)”，或为每个 Y 列使用一个模型。"
@@ -3554,7 +3553,7 @@
       },
       "descending": "降序",
       "datasets": "数据集",
-      "outputs": "模块结果",
+      "outputs": "节点结果",
       "type_spectra": "光谱",
       "type_table": "表格",
       "spectra_line": "{{n}} 条光谱，{{p}} 个变量",
@@ -3565,11 +3564,11 @@
       "damaged": "“{{name}}”的文件已损坏或缺失。请重新导入原始数据，然后删除此数据集。",
       "damaged_unnamed": "有一个数据集的文件已损坏或缺失。请重新导入原始数据，然后删除此数据集。",
       "delete_dataset": "删除数据集",
-      "delete_note": "此数据集将从项目中永久删除。使用它的模块需要改选其他数据集。"
+      "delete_note": "此数据集将从项目中永久删除。使用它的节点需要改选其他数据集。"
     },
     "results": {
-      "empty": "在画布上选择一个模块即可查看其结果。",
-      "this_block": "当前模块",
+      "empty": "在画布上选择一个节点即可查看其结果。",
+      "this_block": "当前节点",
       "compare": "模型比较",
       "view": "结果视图"
     },
@@ -3578,12 +3577,12 @@
       "label": "问题 {{n}}",
       "error": "错误",
       "warning": "警告",
-      "show": "显示模块",
+      "show": "显示节点",
       "settings": "打开设置"
     },
     "compare": {
       "verdict": {
-        "untested": "{{name}} 的误差最小。要确认它是否真的更好，请添加“模型比较”模块。",
+        "untested": "{{name}} 的误差最小。要确认它是否真的更好，请添加“模型比较”节点。",
         "none": "{{name}} 的误差最小，但其他模型可能同样好。",
         "best": "{{name}} 明显最好。",
         "some": "{{name}} 的误差最小，但 {{others}} 可能同样好。"
@@ -3615,10 +3614,10 @@
       "export_csv": "另存为 CSV",
       "more_columns": "更多列",
       "overlay_title": "预测值对实测值",
-      "empty": "将两个或更多模型连接到同一个验证模块即可比较。",
+      "empty": "将两个或更多模型连接到同一个验证节点即可比较。",
       "partial": "已保存的数值只属于一个模型。请重新运行流程以查看所有模型。",
       "different_folds": "这些模型在不同的折上检验，因此误差无法比较。",
-      "wire_one": "全部连接到同一个验证模块",
+      "wire_one": "全部连接到同一个验证节点",
       "group": "在相同折上检验的模型（{{n}}）",
       "not_run": "运行流程后即可比较这些模型。",
       "one_model": "只有一个模型。复制它并更改一项设置即可比较。",
@@ -3632,8 +3631,8 @@
       "fold_errors_hint": "每个点是一折的误差，竖线是全部折的误差。",
       "overlay_hint": "在预测值对实测值图中显示此模型",
       "repeat_hint": "使比较更可靠，但下次运行时间更长。",
-      "repeat_unavailable": "使用“重复 k 折”模块可重复这些折划分。",
-      "choose_group": "验证模块",
+      "repeat_unavailable": "使用“重复 k 折”节点可重复这些折划分。",
+      "choose_group": "验证节点",
       "repeat_manual_auto_off": "自动运行已关闭。请点击“运行”重复分折。",
       "repeat_manual_limit": "此比较超出自动运行上限。请点击“运行”重复分折。",
       "repeat_busy": "已有一次运行正在进行。请在完成后再次运行。"
@@ -3641,7 +3640,7 @@
   },
   "viewers": {
     "loading": "正在加载结果…",
-    "not_run": "运行此模块即可查看结果。",
+    "not_run": "运行此节点即可查看结果。",
     "outdated": "这些结果可能已过期。请运行流程以更新。",
     "numbers": {
       "label": "关键数值",
@@ -3655,8 +3654,8 @@
     "text": {
       "leakage": "部分测试样品可能参与了训练，因此这些数值可能好于实际。",
       "groups_kept": "同一样品组的样品始终位于同一折。",
-      "model_ready": "模型已训练好。连接到验证模块即可查看预测效果。",
-      "transform_ready": "此预处理已就绪，由其后连接的模块使用。"
+      "model_ready": "模型已训练好。连接到验证节点即可查看预测效果。",
+      "transform_ready": "此预处理已就绪，由其后连接的节点使用。"
     },
     "plot": {
       "histogram_summary": "{{x}} 的直方图：{{n}} 个数值，范围 {{from}} 至 {{to}}。",
@@ -3688,7 +3687,7 @@
     },
     "figure": {
       "selected_area": "所选区域",
-      "no_points": "无法绘制此图。请重新运行该模块。"
+      "no_points": "无法绘制此图。请重新运行该节点。"
     },
     "column": {
       "sample_id": "样品",
@@ -3793,7 +3792,7 @@
     "pick": {
       "run": "运行",
       "connect": "请先连接数据",
-      "not_run": "请先运行前面的模块，然后从其数据中选择。",
+      "not_run": "请先运行前面的节点，然后从其数据中选择。",
       "typed": "名称，用逗号分隔",
       "column_first": "请先选择一列",
       "no_groups": "数据中没有",
@@ -3828,7 +3827,7 @@
       "outside": "超出光谱范围（{{from}} 至 {{to}}）。",
       "typed_one": "列名"
     },
-    "docs": "此模块的帮助",
+    "docs": "此节点的帮助",
     "expand": "放大面板",
     "shrink": "缩小面板",
     "pop_out": "在独立窗口中打开",
@@ -3837,7 +3836,7 @@
     "more_settings": "更多设置",
     "group_title": "组设置",
     "frame_title": "框设置",
-    "window_title": "模块设置",
+    "window_title": "节点设置",
     "window_waiting": "正在等待主窗口…",
     "preview": {
       "columns": {
@@ -3995,7 +3994,7 @@
       "fold_count_one": "{{count, number}} 折",
       "fold_count_other": "{{count, number}} 折"
     },
-    "try_several": "尝试多个值",
+    "try_several": "调优",
     "previewing": "预览中",
     "try_no_validation": "尚未选定数值。请添加验证。",
     "add_validation": "添加验证",
@@ -4018,11 +4017,11 @@
     }
   },
   "hints": {
-    "double_click_block": "双击模块可更改其设置并查看结果。",
-    "drag_from_port": "从一个模块的圆点拖到另一个模块即可连接。",
+    "double_click_block": "双击节点可更改其设置并查看结果。",
+    "drag_from_port": "从一个节点的圆点拖到另一个节点即可连接。",
     "middle_button_pan": "按住鼠标中键或空格键并拖动，即可移动画布。",
     "stop_autorun_off": "停止时也关闭了自动运行。可在此重新开启。",
-    "block_waiting": "此模块计算量过大，不会自动运行。请点击模块上的播放标记。",
+    "block_waiting": "此节点计算量过大，不会自动运行。请点击节点上的播放标记。",
     "drag_plot_out": "点击此按钮可在独立窗口中打开该标签页。",
     "label": "提示",
     "dismiss": "关闭提示",
@@ -4089,7 +4088,7 @@
     "title": "导出报告",
     "scope": "范围",
     "project": "整个项目",
-    "selected": "所选模块",
+    "selected": "所选节点",
     "form": "报告格式",
     "summary": "摘要",
     "full": "完整报告",
@@ -4106,7 +4105,7 @@
     "preview": "报告预览",
     "loading": "正在准备预览…",
     "save": "将报告保存为 {{type}}",
-    "no_finished": "请先运行流水线。报告需要至少一个已完成的模块。",
+    "no_finished": "请先运行流水线。报告需要至少一个已完成的节点。",
     "saving": "正在保存…",
     "type_md": "Markdown",
     "type_pdf": "PDF",

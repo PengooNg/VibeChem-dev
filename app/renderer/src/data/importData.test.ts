@@ -11,7 +11,9 @@ import { type PipelineNode, usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 
 import {
+  addRange,
   autoDataType,
+  autoNameRange,
   classFactor,
   closeImport,
   commitImport,
@@ -23,6 +25,8 @@ import {
   type Preview,
   readAgain,
   removePath,
+  removeRange,
+  renameRange,
   type Settings,
   settingsOf,
   setDataType,
@@ -32,6 +36,7 @@ import {
   suggestDraft,
   useImport,
 } from "./importData";
+import { savePreset } from "./importPresets";
 
 interface Call {
   method: string;
@@ -291,6 +296,69 @@ describe("data types and the factor role", () => {
     expect(classFactor(["Farm", "Origin"], null)).toBe("Origin");
     expect(classFactor(["Farm", "Variety"], "Farm")).toBe("Farm");
     expect(classFactor(["Farm", "Crop"], null)).toBe("Farm");
+  });
+});
+
+describe("names of ranges", () => {
+  const table = {
+    import_id: "imp_ranges",
+    n_rows: 1,
+    n_columns: 4,
+    columns: ["900", "902", "904", "906"],
+    preview_rows: [["1", "2", "3", "4"]],
+    suggested_roles: {
+      sample_id: null,
+      group_id: null,
+      class_label: null,
+      y: [],
+      metadata: [],
+      spectral_columns: { from: "900", to: "906", count: 4, axis_unit: "nm" },
+    },
+    warnings: [],
+  } as unknown as Preview;
+  const one = () => suggestDraft(table);
+  const names = (d: Draft) => d.ranges.map((r) => r.name);
+  /** The ranges the engine is sent, or `undefined` for its default output. */
+  const sent = async (draft: Draft) => {
+    const pending = { ...PENDING, drafts: { "": draft } };
+    await commitImport(pending, settingsOf(pending));
+    const body = engine.calls.findLast((c) => c.route.endsWith("/commit"))?.body;
+    return (body?.roles as { ranges?: { name: string }[] }).ranges?.map((r) => r.name);
+  };
+
+  it("count from Feature 1 when there are several, and are sent like that", async () => {
+    const three = addRange(addRange(one()));
+    expect(names(three)).toEqual(["Feature 1", "Feature 2", "Feature 3"]);
+    expect(await sent(three)).toEqual(["Feature 1", "Feature 2", "Feature 3"]);
+  });
+
+  it("leave one unnamed range to the engine's default output", async () => {
+    expect(names(one())).toEqual(["900–906"]);
+    expect(await sent(one())).toBeUndefined();
+    const back = removeRange(addRange(one()), 2);
+    expect(names(back)).toEqual(["900–906"]);
+    expect(await sent(back)).toBeUndefined();
+    expect(await sent(renameRange(one(), 1, "NIR"))).toEqual(["NIR"]);
+  });
+
+  it("keep the user's own, step around them, and come back when they are cleared", () => {
+    const three = addRange(addRange(one()));
+    expect(names(renameRange(three, 1, "NIR"))).toEqual(["NIR", "Feature 2", "Feature 3"]);
+    const taken = renameRange(three, 3, "Feature 1");
+    expect(names(taken)).toEqual(["Feature 2", "Feature 3", "Feature 1"]);
+    expect(names(autoNameRange(renameRange(taken, 3, ""), 3))).toEqual(names(three));
+  });
+
+  it("are the same when the setup of an earlier import is used again", async () => {
+    localStorage.clear();
+    savePreset(addRange(one()));
+    engine.answer = (c) => (c.route.endsWith("/imports/jobs") ? table : {});
+    await openImportModal({ projectId: "prj_1", paths: ["a.csv"] });
+    const draft = useImport.getState().pending?.drafts[""];
+    closeImport();
+    localStorage.clear();
+    expect(draft?.remembered).toBe(true);
+    expect(draft && names(draft)).toEqual(["Feature 1", "Feature 2"]);
   });
 });
 

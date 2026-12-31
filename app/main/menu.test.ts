@@ -80,7 +80,7 @@ describe("menuTemplate", () => {
   });
 
   it("shows the seven menus on every platform, after the app menu on macOS", () => {
-    const seven = ["File", "Edit", "View", "Block", "Run", "Window", "Help"];
+    const seven = ["File", "Edit", "View", "Node", "Run", "Window", "Help"];
     const labels = (platform: NodeJS.Platform) =>
       menuTemplate("en", platform, false, actions()).map((item) => item.label);
     expect(labels("win32")).toEqual(seven);
@@ -337,7 +337,7 @@ describe("menuTemplate", () => {
       ["window.minimize", "Minimize"],
       ["window.focus_popout:data", "Data"],
       ["window.focus_popout:results", "Results"],
-      ["window.focus_popout:panel", "Block panel"],
+      ["window.focus_popout:panel", "Node panel"],
       ["window.bring_all_back", "Bring all windows back"],
       ["window.close", "Close window"],
     ]);

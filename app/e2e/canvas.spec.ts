@@ -23,7 +23,7 @@ test("a compatible connection is drawn; an incompatible one is refused with its 
   });
   try {
     const window = await roomy(app);
-    const library = window.getByRole("complementary", { name: "Blocks" });
+    const library = window.getByRole("complementary", { name: "Nodes" });
     await entry(library, "Preprocess", "Savitzky–Golay").press("Enter", { timeout: 90_000 });
     await entry(library, "Model", "PLS regression").press("Enter");
 
@@ -43,7 +43,7 @@ test("a compatible connection is drawn; an incompatible one is refused with its 
       port("Savitzky–Golay", "target", "spectra"),
     );
     await expect(window.getByRole("alert")).toHaveText(
-      "This output gives a model, but the input needs spectra. Connect a block that gives spectra.",
+      "This output gives a model, but the input needs spectra. Connect a node that gives spectra.",
     );
     await expect(edges).toHaveCount(0);
 
@@ -67,7 +67,7 @@ test("blocks are connected from beside a port, selected together, moved and dele
   });
   try {
     const window = await roomy(app);
-    const library = window.getByRole("complementary", { name: "Blocks" });
+    const library = window.getByRole("complementary", { name: "Nodes" });
     await entry(library, "Preprocess", "Savitzky–Golay").press("Enter", { timeout: 90_000 });
     await entry(library, "Model", "PLS regression").press("Enter");
 
@@ -165,16 +165,19 @@ test("move, undo, redo; F fits; / focuses search; shortcuts sleep in fields and 
   });
   try {
     const window = await roomy(app);
-    const library = window.getByRole("complementary", { name: "Blocks" });
+    const library = window.getByRole("complementary", { name: "Nodes" });
     await entry(library, "Preprocess", "Savitzky–Golay").press("Enter", { timeout: 90_000 });
     const canvas = window.locator(".react-flow");
     const block = canvas.getByRole("group", { name: "Savitzky–Golay", exact: true });
     const viewport = canvas.locator(".react-flow__viewport");
     const transform = () => viewport.evaluate((el) => (el as HTMLElement).style.transform);
     await expect(block).toBeVisible();
-    // Adding the first block creates the scratch project and mounts the tab bar; wait for it so
-    // the canvas height has settled before measuring F's fitted transform.
+    // Adding the first block creates the scratch project and mounts the tab bar; wait for it and
+    // for React Flow's ResizeObserver to flush the shorter canvas height before measuring F.
     await expect(window.getByRole("tab").first()).toBeVisible({ timeout: 30_000 });
+    await window.evaluate(
+      () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))),
+    );
     const pane = await box(canvas);
     await window.mouse.click(pane.x + 5, pane.y + 5); // focus leaves the library entry
 
@@ -252,7 +255,7 @@ test("quick insert from a dropped wire, align from the selection bar, Fit from t
   });
   try {
     const window = await roomy(app);
-    const library = window.getByRole("complementary", { name: "Blocks" });
+    const library = window.getByRole("complementary", { name: "Nodes" });
     await entry(library, "Preprocess", "Savitzky–Golay").press("Enter", { timeout: 90_000 });
     const canvas = window.locator(".react-flow");
     const edges = canvas.locator(".react-flow__edge");
@@ -269,7 +272,7 @@ test("quick insert from a dropped wire, align from the selection bar, Fit from t
     await window.mouse.up();
     const picker = window.getByRole("listbox");
     await expect(picker).toBeVisible();
-    await expect(window.getByRole("combobox", { name: "Add block" })).toBeFocused();
+    await expect(window.getByRole("combobox", { name: "Add node" })).toBeFocused();
     const offered = await picker.getByRole("option").allTextContents();
     expect(offered).toContain("PLS regression");
     for (const noSpectraInput of [
@@ -292,7 +295,7 @@ test("quick insert from a dropped wire, align from the selection bar, Fit from t
     const pane = await box(canvas);
     await window.mouse.click(pane.x + 5, pane.y + 5);
     await window.keyboard.press(`${modifier}+a`);
-    const bar = window.getByRole("toolbar", { name: "Arrange selected blocks" });
+    const bar = window.getByRole("toolbar", { name: "Arrange selected nodes" });
     await expect(bar).toBeVisible();
     expect((await box(pls)).y).not.toBeCloseTo((await box(savgol)).y, 0);
     await bar.getByRole("button", { name: "Align top edges" }).click();
@@ -318,10 +321,10 @@ test("quick insert from a dropped wire, align from the selection bar, Fit from t
     await window.mouse.wheel(0, -400);
     await expect.poll(transform).not.toBe(fitted);
     await window.keyboard.press(`${modifier}+k`);
-    await expect(window.getByRole("combobox", { name: "Find a block or action" })).toBeFocused();
+    await expect(window.getByRole("combobox", { name: "Find a node or action" })).toBeFocused();
     await window.keyboard.type("fit all");
     await expect(picker.getByRole("option", { selected: true })).toHaveText(
-      "Fit all blocks in view",
+      "Fit all nodes in view",
     );
     await window.keyboard.press("Enter");
     await expect.poll(transform).toBe(fitted);

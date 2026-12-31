@@ -74,7 +74,6 @@ export function NoteField({
   value: string;
   onChange: (text: string) => void;
 }) {
-  const { t } = useTranslation();
   const id = useId();
   return (
     <div className="flex flex-col gap-1">
@@ -86,7 +85,6 @@ export function NoteField({
         value={value}
         maxLength={NOTE_MAX}
         rows={3}
-        placeholder={t("inspector.note_placeholder")}
         onChange={(event) => {
           onChange(event.target.value);
         }}

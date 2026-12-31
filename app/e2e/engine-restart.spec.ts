@@ -35,7 +35,7 @@ test("killing the engine shows a notice, restarts it and reopens the project", a
         })) as typeof dialog.showOpenDialog;
     }, folder);
     const window = await roomy(app);
-    const library = window.getByRole("complementary", { name: "Blocks" });
+    const library = window.getByRole("complementary", { name: "Nodes" });
     await library
       .getByRole("button", { name: "Savitzky–Golay", exact: true })
       .first()

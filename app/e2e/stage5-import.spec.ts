@@ -159,7 +159,7 @@ test("the import window opens centred beside the block menu and gives the focus 
     const { app, window } = await launch();
     await resize(app, window, 1280, 800);
     await newProject(window);
-    const library = await box(window.getByRole("complementary", { name: "Blocks" }));
+    const library = await box(window.getByRole("complementary", { name: "Nodes" }));
 
     const panel = await openImport(app, window, GASOLINE_CSV);
     await expect(window.getByRole("complementary", { name: "Import data" })).toHaveCount(0);
@@ -350,7 +350,7 @@ test("two overlapping named ranges become two ports that feed a cross-validated 
     await ranges.getByRole("button", { name: "Add range" }).click();
     await expect(names).toHaveCount(2);
     await expect(names.first()).toHaveValue(""); // its automatic name is the two ends beside it
-    await expect(names.first()).toHaveAttribute("placeholder", "Range name");
+    await expect(names.first()).toHaveAttribute("placeholder", "Feature 1");
     await names.first().fill("NIR full");
 
     // Two ranges of one name cannot be told apart.

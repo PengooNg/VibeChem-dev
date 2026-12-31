@@ -309,7 +309,7 @@ function Choices({
     ...(nodeIds.length === 1
       ? {
           single_block: t("right_drawer.results.this_block", {
-            defaultValue: "This block",
+            defaultValue: "This node",
           }),
         }
       : {}),
@@ -507,7 +507,7 @@ function Choices({
               <p role="status" className="text-muted-foreground m-auto max-w-md p-4 text-sm">
                 {t("report_export.no_finished", {
                   defaultValue:
-                    "Run the pipeline first. A report needs at least one finished block.",
+                    "Run the pipeline first. A report needs at least one finished node.",
                 })}
               </p>
             )

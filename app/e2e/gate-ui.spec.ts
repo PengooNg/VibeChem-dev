@@ -183,7 +183,7 @@ test("failure reason, pill fits at 1280, Right drawer, html lang, Spectra text a
     // R107 (d): edges are announced by the names of their blocks and ports.
     await expect(
       canvas.getByRole("group", {
-        name: "Connection from Dataset to SNV: Spectra and Y → Spectra and Y",
+        name: "Connection from Dataset to SNV: Feature [900, 920] → Spectra and Y",
         exact: true,
       }),
     ).toHaveCount(1);

@@ -542,7 +542,7 @@ export function CompareModelsView({
       {groups.length === 0 && (
         <p className="text-muted-foreground text-xs">
           {t("right_drawer.compare.empty", {
-            defaultValue: "Wire models into a Validation block to compare them.",
+            defaultValue: "Wire models into a Validation node to compare them.",
           })}
         </p>
       )}
@@ -550,14 +550,14 @@ export function CompareModelsView({
         <p className={NOTE}>
           {t("right_drawer.compare.partial", {
             defaultValue:
-              "This version shows the numbers of only one model of a Validation block with several models.",
+              "This version shows the numbers of only one model of a Validation node with several models.",
           })}
         </p>
       )}
       {groups.length > 1 && (
         <div
           role="group"
-          aria-label={t("right_drawer.compare.choose_group", { defaultValue: "Validation block" })}
+          aria-label={t("right_drawer.compare.choose_group", { defaultValue: "Validation node" })}
           className="bg-surface-2 flex flex-wrap gap-0.5 self-start rounded-md p-0.5"
         >
           {groups.map((group, index) => {
@@ -662,7 +662,7 @@ export function CompareModelsView({
                   title={
                     repeat === null
                       ? t("right_drawer.compare.repeat_unavailable", {
-                          defaultValue: "Use a Repeated k-fold block to repeat these folds.",
+                          defaultValue: "Use a Repeated k-fold node to repeat these folds.",
                         })
                       : t("right_drawer.compare.repeat_hint")
                   }

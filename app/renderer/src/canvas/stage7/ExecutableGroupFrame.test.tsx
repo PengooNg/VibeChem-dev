@@ -244,7 +244,7 @@ describe("ExecutableGroupFrame", () => {
   it("refuses more than 1,000 combinations and says what to do, also what to tie", () => {
     const { container } = show({ group: group("best_of", plain(6)) });
     expect(screen.getByText("1,957 combinations")).toBeDefined();
-    const text = "1,957 combinations; the limit is 1,000. Remove a block or some values to try.";
+    const text = "1,957 combinations; the limit is 1,000. Remove a node or some values to try.";
     const badge = container.querySelector("[data-badge='locked']");
     expect(badge?.getAttribute("aria-label")).toBe(
       `${text} Tie related steps with a wire to reduce combinations.`,
@@ -261,14 +261,14 @@ describe("ExecutableGroupFrame", () => {
     ["all_of", false],
   ])("%s with one member asks for another: %s", (kind, locked) => {
     show({ group: group(kind, [SNV]) });
-    const badge = screen.queryByRole("button", { name: "Drag two or more blocks in here." });
+    const badge = screen.queryByRole("button", { name: "Drag two or more nodes in here." });
     expect(badge !== null).toBe(locked);
   });
 
   it("asks an empty frame for blocks inside it, and a One of with none as an option for one", () => {
     show({ group: group("all_of", []) });
-    expect(screen.getByRole("button", { name: "Drag blocks in here." })).toBeDefined();
-    expect(screen.getByText("Drag blocks in here.")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Drag nodes in here." })).toBeDefined();
+    expect(screen.getByText("Drag nodes in here.")).toBeDefined();
     cleanup();
     const { container } = show({ group: group("one_of", [SNV], { allow_none: true }) });
     expect(container.querySelector("[data-badge]")).toBeNull();

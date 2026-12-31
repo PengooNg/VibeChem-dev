@@ -43,7 +43,7 @@ test("the canvas is saved into a new project and reloads unchanged after a resta
   const first = await launch(folder);
   try {
     const window = await roomy(first);
-    const library = window.getByRole("complementary", { name: "Blocks" });
+    const library = window.getByRole("complementary", { name: "Nodes" });
     await library
       .getByRole("button", { name: "Savitzky–Golay", exact: true })
       .first()

@@ -68,8 +68,8 @@ export function ResourceMeter() {
             title={
               warn ? `${t("meter.group_label")}: ${t("meter.high_suffix")}` : t("meter.group_label")
             }
-            className={`brutal-quiet hover:bg-hover focus-visible:outline-focus h-8 cursor-pointer space-x-2 rounded-md px-2 text-xs whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 ${
-              warn ? "border-state-warning" : ""
+            className={`hover:bg-hover border focus-visible:outline-focus h-8 cursor-pointer space-x-2 rounded-md px-2 text-xs whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 ${
+              warn ? "border-state-warning" : "border-transparent"
             }`}
           >
             {parts.map(({ id, label, percent, high }, i) => (

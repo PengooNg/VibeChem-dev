@@ -30,7 +30,7 @@ export function TryKnob(props: {
     <AddKnob
       label={t("canvas.pill.add_try", {
         name: props.name,
-        defaultValue: "Try several values in {{name}}",
+        defaultValue: "Tune values in {{name}}",
       })}
       items={free.map((param) => ({ id: param.param_id, label: paramLabel(param, t) }))}
       onOpenChange={props.onOpenChange}

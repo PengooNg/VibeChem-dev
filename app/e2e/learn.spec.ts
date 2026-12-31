@@ -45,7 +45,7 @@ test("hover 450 ms opens Learn popover, fast sweep does not, Learn more keeps ca
   });
   try {
     const window = await roomy(app);
-    const library = window.getByRole("complementary", { name: "Blocks" });
+    const library = window.getByRole("complementary", { name: "Nodes" });
     const snvButton = library.getByRole("button", { name: "SNV", exact: true }).first();
     await expect(snvButton).toBeVisible({ timeout: 90_000 });
 

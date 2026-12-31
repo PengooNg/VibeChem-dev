@@ -5,7 +5,7 @@
   "toolbar": {
     "label": "Điều khiển chạy",
     "run": "Chạy",
-    "run_selected": "Chạy đến khối đã chọn",
+    "run_selected": "Chạy đến nút đã chọn",
     "export": "Xuất",
     "export_pipeline": "Xuất pipeline (.vcp.json)…",
     "export_project_title": "Lưu bản sao dự án",
@@ -17,9 +17,9 @@
     "focus_mode": "Chế độ tập trung",
     "focus_mode_exit": "Thoát chế độ tập trung",
     "tip": {
-      "auto_run": "Chạy các khối nhanh sau mỗi thay đổi. Khối chậm chờ bạn nhấn Chạy.",
-      "run": "Chạy tất cả các khối (Ctrl+Enter)",
-      "run_disabled": "Hãy mở một dự án và thêm khối trước.",
+      "auto_run": "Chạy các nút nhanh sau mỗi thay đổi. Nút chậm chờ bạn nhấn Chạy.",
+      "run": "Chạy tất cả các nút (Ctrl+Enter)",
+      "run_disabled": "Hãy mở một dự án và thêm nút trước.",
       "stop": "Dừng chạy và tắt Tự động chạy"
     },
     "auto_run": "Tự động chạy",
@@ -28,8 +28,8 @@
   "execution": {
     "refuse": {
       "no_project": "Hãy mở hoặc tạo dự án trước.",
-      "empty_pipeline": "Hãy thêm khối vào pipeline trước.",
-      "no_selection": "Hãy chọn một khối, nhóm hoặc khung trước."
+      "empty_pipeline": "Hãy thêm nút vào pipeline trước.",
+      "no_selection": "Hãy chọn một nút, nhóm hoặc khung trước."
     },
     "stopped_notice": "Đã dừng. Tự động chạy hiện đã tắt.",
     "turn_back_on": "Bật lại",
@@ -53,7 +53,7 @@
     "controls": "Điều khiển khung vẽ",
     "zoom_in": "Phóng to",
     "zoom_out": "Thu nhỏ",
-    "fit_view": "Hiện tất cả khối",
+    "fit_view": "Hiện tất cả nút",
     "run_block": "Chạy {{name}}",
     "run_block_est": "Chạy {{name}} (khoảng {{est}})",
     "stop_block": "Dừng {{name}}",
@@ -111,7 +111,7 @@
       "p_value": "giá trị p",
       "range": "{{from}}–{{to}} (bước {{step}})",
       "penalty": "Mức phạt",
-      "add_try": "Thử nhiều giá trị trong {{name}}",
+      "add_try": "Tinh chỉnh giá trị trong {{name}}",
       "remove": "Bỏ {{name}}",
       "short": {
         "window": "Cửa sổ",
@@ -127,23 +127,23 @@
       "combinations_other": "{{count, number}} tổ hợp",
       "options_one": "{{count, number}} lựa chọn",
       "options_other": "{{count, number}} lựa chọn",
-      "add_member": "Hãy kéo ít nhất hai khối vào đây.",
-      "too_many": "{{count, number}} tổ hợp; giới hạn là {{limit, number}}. Hãy bỏ bớt một khối hoặc một số giá trị cần thử.",
+      "add_member": "Hãy kéo ít nhất hai nút vào đây.",
+      "too_many": "{{count, number}} tổ hợp; giới hạn là {{limit, number}}. Hãy bỏ bớt một nút hoặc một số giá trị cần thử.",
       "winner": "Tốt nhất sau lần chạy trước: {{name}}",
       "use_winner": "Dùng mục này: {{name}}",
       "use_this": "Dùng mục này",
       "fold": "Thu gọn {{name}}",
-      "does_not_fit": "Nhóm “{{name}}” chỉ nhận khối tiền xử lý và khối chọn biến.",
-      "does_not_fit_one_of": "Nhóm “{{name}}” chỉ nhận toàn mô hình, hoặc toàn khối tiền xử lý và khối chọn biến.",
+      "does_not_fit": "Nhóm “{{name}}” chỉ nhận nút tiền xử lý và nút chọn biến.",
+      "does_not_fit_one_of": "Nhóm “{{name}}” chỉ nhận toàn mô hình, hoặc toàn nút tiền xử lý và nút chọn biến.",
       "allow_skip": "Được phép bỏ qua bước",
       "scaling_last": "Bước chuẩn hóa ở cuối cùng",
-      "allow_none": "Có thể không dùng khối nào",
+      "allow_none": "Có thể không dùng nút nào",
       "ungroup": "Tách nhóm {{name}}",
       "too_deep": "Nhóm có thể nằm trong một nhóm khác, nhưng không thể lồng ba lớp.",
-      "no_wires": "Nhóm “{{name}}” không cần đường nối giữa các khối bên trong.",
+      "no_wires": "Nhóm “{{name}}” không cần đường nối giữa các nút bên trong.",
       "settings": "Thiết lập của {{name}}",
       "unit": "1 đơn vị",
-      "add_first": "Hãy kéo các khối vào đây.",
+      "add_first": "Hãy kéo các nút vào đây.",
       "tie_hint": "Nối các bước liên quan bằng một đường dây để giảm số tổ hợp."
     },
     "click_to_run": "Nhấp để chạy.",
@@ -165,12 +165,12 @@
     },
     "drop_files": "Thả tệp vào đây để nhập",
     "test_set_twice": "Kiểm định chỉ nhận một tập kiểm tra.",
-    "test_refused": "Hãy thả một phép kiểm định lên khối Kiểm định hoặc lên mô hình.",
+    "test_refused": "Hãy thả một phép kiểm định lên nút Kiểm định hoặc lên mô hình.",
     "tag": {
       "target_y": "Y · {{name}}",
       "target_class": "Lớp · {{name}}",
       "test_part": "Phần kiểm tra",
-      "test_part_tip": "Khối này đọc phần kiểm tra của phép chia."
+      "test_part_tip": "Nút này đọc phần kiểm tra của phép chia."
     }
   },
   "state": {
@@ -186,7 +186,7 @@
     "data": {
       "dataset": {
         "title": "Bộ dữ liệu",
-        "tip": "Đưa phổ và giá trị tham chiếu vào pipeline. Mọi pipeline đều bắt đầu từ khối này.",
+        "tip": "Đưa phổ và giá trị tham chiếu vào pipeline. Mọi pipeline đều bắt đầu từ nút này.",
         "search": "dữ liệu, phổ, nhập, bảng, mẫu",
         "params": {
           "dataset_id": "Bộ dữ liệu",
@@ -515,7 +515,7 @@
       "emsc": {
         "title": "EMSC",
         "short_title": "EMSC",
-        "tip": "Hiệu chỉnh tín hiệu nhân mở rộng: loại tán xạ và đường nền cong trong một bước. Khối so mỗi phổ với một phổ tham chiếu, mặc định là trung bình của mẫu huấn luyện.",
+        "tip": "Hiệu chỉnh tín hiệu nhân mở rộng: loại tán xạ và đường nền cong trong một bước. Nút so mỗi phổ với một phổ tham chiếu, mặc định là trung bình của mẫu huấn luyện.",
         "search": "EMSC, hiệu chỉnh tín hiệu nhân mở rộng, tán xạ, đường nền, đường cơ sở, đa thức",
         "params": {
           "order": "Bậc đa thức",
@@ -711,7 +711,7 @@
           "n_components": "Số biến ẩn (LV)",
           "n_components.tip": "Quá ít sẽ bỏ sót thông tin hóa học; quá nhiều sẽ khớp cả nhiễu và dự đoán mẫu mới kém hơn. Hãy chọn điểm mà sai số kiểm định ngừng giảm.",
           "n_components_mode": "Cách chọn số LV",
-          "n_components_mode.tip": "“Chọn theo kiểm định” giao cho khối Kiểm định chọn số tốt nhất, không vượt giới hạn của bạn. “Dùng đúng số này” giữ nguyên số của bạn và dừng nếu dữ liệu có quá ít mẫu.",
+          "n_components_mode.tip": "“Chọn theo kiểm định” giao cho nút Kiểm định chọn số tốt nhất, không vượt giới hạn của bạn. “Dùng đúng số này” giữ nguyên số của bạn và dừng nếu dữ liệu có quá ít mẫu.",
           "n_components_mode.options.search_max": "Chọn theo kiểm định, tối đa số này",
           "n_components_mode.options.fixed": "Dùng đúng số này",
           "scale": "Đưa phổ và Y về phương sai bằng 1",
@@ -731,7 +731,7 @@
           "n_components": "Số biến ẩn (LV)",
           "n_components.tip": "Quá ít sẽ bỏ sót thông tin hóa học; quá nhiều sẽ khớp cả nhiễu và dự đoán mẫu mới kém hơn. Hãy chọn điểm mà sai số kiểm định ngừng giảm.",
           "n_components_mode": "Cách chọn số LV",
-          "n_components_mode.tip": "“Chọn theo kiểm định” giao cho khối Kiểm định chọn số tốt nhất, không vượt giới hạn của bạn. “Dùng đúng số này” giữ nguyên số của bạn và dừng nếu dữ liệu có quá ít mẫu.",
+          "n_components_mode.tip": "“Chọn theo kiểm định” giao cho nút Kiểm định chọn số tốt nhất, không vượt giới hạn của bạn. “Dùng đúng số này” giữ nguyên số của bạn và dừng nếu dữ liệu có quá ít mẫu.",
           "n_components_mode.options.search_max": "Chọn theo kiểm định, tối đa số này",
           "n_components_mode.options.fixed": "Dùng đúng số này"
         },
@@ -745,7 +745,7 @@
           "n_components": "Số thành phần chính (PC)",
           "n_components.tip": "Quá ít sẽ bỏ sót thông tin hóa học; quá nhiều sẽ khớp cả nhiễu và dự đoán mẫu mới kém hơn. Hãy chọn điểm mà sai số kiểm định ngừng giảm.",
           "n_components_mode": "Cách chọn số PC",
-          "n_components_mode.tip": "“Chọn theo kiểm định” giao cho khối Kiểm định chọn số tốt nhất, không vượt giới hạn của bạn. “Dùng đúng số này” giữ nguyên số của bạn và dừng nếu dữ liệu có quá ít mẫu.",
+          "n_components_mode.tip": "“Chọn theo kiểm định” giao cho nút Kiểm định chọn số tốt nhất, không vượt giới hạn của bạn. “Dùng đúng số này” giữ nguyên số của bạn và dừng nếu dữ liệu có quá ít mẫu.",
           "n_components_mode.options.search_max": "Chọn theo kiểm định, tối đa số này",
           "n_components_mode.options.fixed": "Dùng đúng số này"
         },
@@ -827,7 +827,7 @@
           "n_components": "Số thành phần chính (PC)",
           "n_components.tip": "Quá ít sẽ bỏ sót thông tin hóa học; quá nhiều sẽ khớp cả nhiễu và dự đoán mẫu mới kém hơn. Hãy chọn điểm mà sai số kiểm định ngừng giảm.",
           "n_components_mode": "Cách chọn số PC",
-          "n_components_mode.tip": "“Chọn theo kiểm định” giao cho khối Kiểm định chọn số tốt nhất, không vượt giới hạn của bạn. “Dùng đúng số này” giữ nguyên số của bạn và dừng nếu dữ liệu có quá ít mẫu.",
+          "n_components_mode.tip": "“Chọn theo kiểm định” giao cho nút Kiểm định chọn số tốt nhất, không vượt giới hạn của bạn. “Dùng đúng số này” giữ nguyên số của bạn và dừng nếu dữ liệu có quá ít mẫu.",
           "n_components_mode.options.search_max": "Chọn theo kiểm định, tối đa số này",
           "n_components_mode.options.fixed": "Dùng đúng số này",
           "solver": "Cách tính",
@@ -892,7 +892,7 @@
       },
       "cv": {
         "title": "Kiểm định chéo",
-        "tip": "Kiểm tra mô hình được kết nối trên từng fold, báo sai số và chọn số biến ẩn. Hãy kết nối với một mô hình và một khối chia fold.",
+        "tip": "Kiểm tra mô hình được kết nối trên từng fold, báo sai số và chọn số biến ẩn. Hãy kết nối với một mô hình và một nút chia fold.",
         "search": "CV, kiểm định chéo, thẩm định, RMSECV",
         "params": {
           "aggregation": "Sai số trên mọi fold",
@@ -1137,7 +1137,7 @@
           "alpha": "Mức ý nghĩa",
           "alpha.tip": "Với 0.05, khác biệt được coi là thật khi ngẫu nhiên chỉ tạo ra nó trong dưới 5 trên 100 trường hợp. Giá trị thấp hơn đòi hỏi bằng chứng mạnh hơn.",
           "n_perm": "Số lần ngẫu nhiên hóa",
-          "n_perm.tip": "Hoán đổi ngẫu nhiên nhiều lần hơn cho giá trị p chính xác hơn nhưng lâu hơn. Với 12 mẫu trở xuống, khối có thể đếm mọi trường hợp thay vào đó.",
+          "n_perm.tip": "Hoán đổi ngẫu nhiên nhiều lần hơn cho giá trị p chính xác hơn nhưng lâu hơn. Với 12 mẫu trở xuống, nút có thể đếm mọi trường hợp thay vào đó.",
           "seed": "Số khởi tạo",
           "seed.tip": "Cùng một số sẽ cho cùng các lần rút ngẫu nhiên, nên có thể lặp lại chính xác kết quả."
         }
@@ -1156,7 +1156,7 @@
       },
       "validation": {
         "title": "Kiểm định",
-        "tip": "Kiểm tra các mô hình được kết nối trên mẫu chưa dùng để huấn luyện, đồng thời chọn thiết lập. Mô hình nào cũng cần khối này trước khi tin vào con số của nó.",
+        "tip": "Kiểm tra các mô hình được kết nối trên mẫu chưa dùng để huấn luyện, đồng thời chọn thiết lập. Mô hình nào cũng cần nút này trước khi tin vào con số của nó.",
         "search": "kiểm định, CV, kiểm định chéo, tập kiểm tra, kiểm định hoán vị, fold, lồng nhau, RMSECV, RMSEP",
         "params": {
           "aggregation": "Sai số trên mọi fold",
@@ -1188,7 +1188,7 @@
           "y_variance_ratio": "Cảnh báo khi phương sai các cột Y chênh quá (×)",
           "y_variance_ratio.tip": "Liên quan đến PLS có nhiều cột Y: cột phân tán lớn hơn hẳn sẽ chi phối mô hình. Bạn nhận được cảnh báo khi mức chênh vượt quá số này.",
           "tests": "Phép kiểm định",
-          "tests.tip": "Phép kiểm định đầu tiên cho các con số hiện trên khối và thiết lập của mô hình cuối. Thêm phép thứ hai để kiểm chứng theo cách khác."
+          "tests.tip": "Phép kiểm định đầu tiên cho các con số hiện trên nút và thiết lập của mô hình cuối. Thêm phép thứ hai để kiểm chứng theo cách khác."
         }
       }
     },
@@ -1336,7 +1336,7 @@
           "test_value": "Nhãn kiểm tra",
           "test_value.tip": "Các mẫu có nhãn này dùng để kiểm tra. Nhãn phải khác nhãn huấn luyện.",
           "group_aware": "Giữ nguyên nhóm",
-          "group_aware.tip": "Bật: nếu cột của bạn tách các mẫu lặp của một nhóm mẫu, khối dừng và báo lỗi. Tắt: vẫn chia như vậy, và kết quả kiểm tra có thể đẹp hơn thực tế."
+          "group_aware.tip": "Bật: nếu cột của bạn tách các mẫu lặp của một nhóm mẫu, nút dừng và báo lỗi. Tắt: vẫn chia như vậy, và kết quả kiểm tra có thể đẹp hơn thực tế."
         }
       }
     },
@@ -2188,7 +2188,7 @@
     },
     "figure": {
       "modal_title": "Xem trước hình",
-      "empty": "Chưa có biểu đồ nào. Hãy chọn một khối có biểu đồ đường hoặc biểu đồ phân tán rồi bấm “{{button}}” trong thẻ {{tab}}.",
+      "empty": "Chưa có biểu đồ nào. Hãy chọn một nút có biểu đồ đường hoặc biểu đồ phân tán rồi bấm “{{button}}” trong thẻ {{tab}}.",
       "preview": "Xem trước hình",
       "size": {
         "label": "Kích thước",
@@ -2274,9 +2274,9 @@
       },
       "rows": "Số hàng",
       "add_from_pipeline": "Thêm bảng từ pipeline…",
-      "no_finished_blocks": "Hãy chạy một khối biểu đồ hoặc kết quả để thêm bảng.",
+      "no_finished_blocks": "Hãy chạy một nút biểu đồ hoặc kết quả để thêm bảng.",
       "add_failed": "Không thể thêm bảng: {{reason}}",
-      "nothing_to_add": "Khối này không có biểu đồ thêm trực tiếp được: tệp hình chỉ hỗ trợ đường và điểm. Bản đồ nhiệt có trục có thể thêm dưới dạng đường từ kết quả.",
+      "nothing_to_add": "Nút này không có biểu đồ thêm trực tiếp được: tệp hình chỉ hỗ trợ đường và điểm. Bản đồ nhiệt có trục có thể thêm dưới dạng đường từ kết quả.",
       "scores": "Điểm số",
       "add_rows": "Thêm vào hình dạng đường, mỗi hàng một đường",
       "add_all": "Thêm tất cả biểu đồ vào hình",
@@ -2428,7 +2428,7 @@
         "ward": "Ward chỉ dùng được với khoảng cách Euclid giữa các mẫu. Hãy chọn khoảng cách đó, hoặc chọn mục khác thay cho Ward.",
         "try_order": "Giá trị đầu phải là giá trị nhỏ hơn và bước phải lớn hơn 0.",
         "try_count": "Hãy nhập từ 2 đến {{max}} giá trị cần thử.",
-        "try_where": "Chỉ các bước xử lý và mô hình mới thử được nhiều giá trị. Hãy nhập một giá trị.",
+        "try_where": "Chỉ các bước xử lý và mô hình mới tinh chỉnh được. Hãy nhập một giá trị.",
         "train_value": "Hãy nhập giá trị đánh dấu các mẫu huấn luyện.",
         "same_value": "Hãy nhập giá trị đánh dấu các mẫu kiểm tra. Giá trị này phải khác giá trị của mẫu huấn luyện.",
         "two_values": "Một số mẫu có giá trị “{{value}}” ở cột này, không phải huấn luyện cũng không phải kiểm tra. Hãy chọn cột khác, hoặc loại các mẫu đó trước.",
@@ -2482,12 +2482,12 @@
       },
       "member": {
         "model": "Mô hình chỉ có thể nằm trong nhóm “$t(canvas.exec_group.one_of)”. Hãy đưa nó ra khỏi nhóm này.",
-        "not_a_step": "Nhóm chỉ chứa được mô hình và các bước làm thay đổi phổ. Hãy đưa khối này ra khỏi nhóm.",
-        "rows_change": "Khối này làm thay đổi số mẫu nên không thể nằm trong nhóm. Hãy nối nó trước nhóm.",
-        "mixed": "Một nhóm chỉ chứa mô hình hoặc chỉ chứa các bước xử lý. Hãy đưa khối này ra khỏi nhóm."
+        "not_a_step": "Nhóm chỉ chứa được mô hình và các bước làm thay đổi phổ. Hãy đưa nút này ra khỏi nhóm.",
+        "rows_change": "Nút này làm thay đổi số mẫu nên không thể nằm trong nhóm. Hãy nối nó trước nhóm.",
+        "mixed": "Một nhóm chỉ chứa mô hình hoặc chỉ chứa các bước xử lý. Hãy đưa nút này ra khỏi nhóm."
       },
       "needs_validation": {
-        "rows_change": "Có một khối làm thay đổi số mẫu nằm giữa lựa chọn này và “$t(blocks.validate.validation.title)”. Hãy nối khối đó trước khối này."
+        "rows_change": "Có một nút làm thay đổi số mẫu nằm giữa lựa chọn này và “$t(blocks.validate.validation.title)”. Hãy nối nút đó trước nút này."
       }
     },
     "engine": {
@@ -2496,25 +2496,25 @@
       "internal_error": "Đã xảy ra lỗi không mong muốn. Hãy dùng $t(app_menu.help) → $t(app_menu.copy_diagnostics) để báo lỗi."
     },
     "pipeline": {
-      "port_type_mismatch": "Đầu ra này cho {{from_type}}, nhưng đầu vào cần {{to_type}}. Hãy nối một khối cho ra {{to_type}}.",
+      "port_type_mismatch": "Đầu ra này cho {{from_type}}, nhưng đầu vào cần {{to_type}}. Hãy nối một nút cho ra {{to_type}}.",
       "input_multiple_edges": "Đầu vào cho {{to_port}} chỉ nhận một kết nối. Hãy gỡ kết nối hiện có trước.",
-      "cycle": "Kết nối này sẽ tạo thành vòng lặp. Hãy nối vào một khối phía sau trong pipeline.",
-      "port_unknown": "Kết nối này không còn khớp với khối. Hãy xóa kết nối rồi nối lại.",
+      "cycle": "Kết nối này sẽ tạo thành vòng lặp. Hãy nối vào một nút phía sau trong pipeline.",
+      "port_unknown": "Kết nối này không còn khớp với nút. Hãy xóa kết nối rồi nối lại.",
       "revision_conflict": "Pipeline đã được thay đổi ở nơi khác nên thay đổi cuối của bạn chưa được lưu. Hãy mở lại dự án.",
-      "required_input_missing": "Khối này cần {{port}} nhưng chưa có gì được nối vào. Hãy nối một khối cho ra nội dung đó.",
-      "block_unknown": "Phiên bản VibeChem này không có khối này. Hãy cập nhật VibeChem, hoặc xóa khối.",
-      "conversion_unsupported": "Đầu ra này cho {{from_type}}, không dùng làm {{to_type}} ở đây được. Hãy nối một khối cho ra {{to_type}}.",
-      "block_version_mismatch": "Khối này được tạo bằng một phiên bản VibeChem khác nên không chạy được. Hãy xóa khối rồi thêm lại.",
-      "folds_source_mismatch": "Các fold và mô hình lấy từ các dữ liệu khác nhau. Hãy nối cả hai vào cùng một khối “$t(blocks.data.dataset.title)”.",
+      "required_input_missing": "Nút này cần {{port}} nhưng chưa có gì được nối vào. Hãy nối một nút cho ra nội dung đó.",
+      "block_unknown": "Phiên bản VibeChem này không có nút này. Hãy cập nhật VibeChem, hoặc xóa nút.",
+      "conversion_unsupported": "Đầu ra này cho {{from_type}}, không dùng làm {{to_type}} ở đây được. Hãy nối một nút cho ra {{to_type}}.",
+      "block_version_mismatch": "Nút này được tạo bằng một phiên bản VibeChem khác nên không chạy được. Hãy xóa nút rồi thêm lại.",
+      "folds_source_mismatch": "Các fold và mô hình lấy từ các dữ liệu khác nhau. Hãy nối cả hai vào cùng một nút “$t(blocks.data.dataset.title)”.",
       "leakage": "Bước này sẽ học từ cả các mẫu kiểm tra nên kết quả sẽ đẹp hơn thực tế. Hãy chia dữ liệu trước bước này.",
-      "test_branch_mismatch": "Các mẫu kiểm tra không đi qua cùng các bước đầu như mẫu huấn luyện. Hãy nối tập kiểm tra ngay sau khối chia dữ liệu, hoặc thêm cùng các bước đầu cho nó.",
-      "group_member_invalid": "Khối này không thể nằm trong nhóm “{{kind}}”. Hãy đưa khối ra khỏi nhóm.",
+      "test_branch_mismatch": "Các mẫu kiểm tra không đi qua cùng các bước đầu như mẫu huấn luyện. Hãy nối tập kiểm tra ngay sau nút chia dữ liệu, hoặc thêm cùng các bước đầu cho nó.",
+      "group_member_invalid": "Nút này không thể nằm trong nhóm “{{kind}}”. Hãy đưa nút ra khỏi nhóm.",
       "group_too_deep": "Nhóm chỉ được lồng nhau tối đa {{limit}} cấp. Hãy bỏ một trong các nhóm lồng nhau.",
-      "group_too_small": "Nhóm “{{kind}}” cần ít nhất {{minimum}} khối. Hãy thêm khối, hoặc bỏ nhóm.",
-      "group_ties_invalid": "Hai khối trong nhóm này không thể giữ theo thứ tự đã đặt. Hãy đổi thứ tự các khối trong nhóm.",
-      "group_unresolved": "Biểu đồ này cần biết nhóm phía trước dùng khối nào. Hãy nối nhóm với “$t(blocks.validate.validation.title)”, chạy rồi chọn kết quả bằng “$t(canvas.exec_group.use_this)”.",
-      "validation_required": "Ở đây có nhiều cách để thử nhưng chưa có gì để so sánh. Hãy thêm khối “$t(blocks.validate.validation.title)” sau mô hình.",
-      "too_many_combinations": "Pipeline này sẽ thử {{n_combinations, number}} tổ hợp, vượt giới hạn {{limit, number}}. Hãy bớt khối trong các nhóm, hoặc giảm số giá trị cần thử.",
+      "group_too_small": "Nhóm “{{kind}}” cần ít nhất {{minimum}} nút. Hãy thêm nút, hoặc bỏ nhóm.",
+      "group_ties_invalid": "Hai nút trong nhóm này không thể giữ theo thứ tự đã đặt. Hãy đổi thứ tự các nút trong nhóm.",
+      "group_unresolved": "Biểu đồ này cần biết nhóm phía trước dùng nút nào. Hãy nối nhóm với “$t(blocks.validate.validation.title)”, chạy rồi chọn kết quả bằng “$t(canvas.exec_group.use_this)”.",
+      "validation_required": "Ở đây có nhiều cách để thử nhưng chưa có gì để so sánh. Hãy thêm nút “$t(blocks.validate.validation.title)” sau mô hình.",
+      "too_many_combinations": "Pipeline này sẽ thử {{n_combinations, number}} tổ hợp, vượt giới hạn {{limit, number}}. Hãy bớt nút trong các nhóm, hoặc giảm số giá trị cần thử.",
       "file_invalid": "Không đọc được tệp pipeline này; tệp có thể bị hỏng hoặc thuộc phiên bản mới hơn. Hãy cập nhật VibeChem, hoặc dùng một bản sao khác của tệp.",
       "not_found": "Pipeline này không còn trong dự án. Hãy mở lại dự án.",
       "running": "Không thể thay đổi khi pipeline đang chạy. Hãy dừng lại hoặc chờ chạy xong rồi thử lại."
@@ -2537,10 +2537,10 @@
         "not_odd": "Hãy nhập một số lẻ, ví dụ 11.",
         "not_a_choice": "Không có tùy chọn này. Hãy chọn trong danh sách.",
         "constraint": "Giá trị này không phù hợp với dữ liệu hoặc các thiết lập khác. Hãy đổi giá trị.",
-        "unknown": "Phiên bản VibeChem này không có thiết lập này. Hãy xóa khối rồi thêm lại.",
-        "unknown_block": "Phiên bản VibeChem này không có khối đó. Hãy chọn khối khác.",
-        "not_a_fold_block": "Khối này không tạo các fold kiểm định chéo. Hãy chọn một khối chia fold.",
-        "not_a_spectra_step": "Khối này không làm thay đổi phổ. Hãy chọn khối tiền xử lý hoặc chọn biến.",
+        "unknown": "Phiên bản VibeChem này không có thiết lập này. Hãy xóa nút rồi thêm lại.",
+        "unknown_block": "Phiên bản VibeChem này không có nút đó. Hãy chọn nút khác.",
+        "not_a_fold_block": "Nút này không tạo các fold kiểm định chéo. Hãy chọn một nút chia fold.",
+        "not_a_spectra_step": "Nút này không làm thay đổi phổ. Hãy chọn nút tiền xử lý hoặc chọn biến.",
         "too_many_candidates": "Có quá nhiều tổ hợp cần thử. Hãy bớt các bước hoặc giá trị.",
         "too_many_lv": "Có quá nhiều biến ẩn cần thử. Hãy nhập số tối đa nhỏ hơn.",
         "search_too_large": "Phép tìm kiếm này quá lớn. Hãy giảm số giá trị cần thử, số fold hoặc số lần lặp."
@@ -2548,33 +2548,33 @@
       "constant_spectra": "Có phổ, hoặc phổ tham chiếu, là đường phẳng nên không tính được bước này. Hãy loại các mẫu đó, hoặc kiểm tra lại dữ liệu nhập.",
       "msc_slope_invalid": "Có phổ biến đổi ngược với phổ tham chiếu nên không hiệu chỉnh được. Hãy kiểm tra các mẫu đó, hoặc dùng $t(blocks.preprocess.snv.title).",
       "values_not_positive": "Có phổ chứa giá trị bằng 0 hoặc âm nên không chuyển đổi được. Hãy kiểm tra các mẫu đó, hoặc dùng “$t(blocks.preprocess.cut.title)” để bỏ phần phổ đó trước.",
-      "missing_values": "Có phổ hoặc giá trị Y bị thiếu, trong khi khối này cần dữ liệu đầy đủ. Nếu thiếu Y, hãy thêm “$t(blocks.data.select.title)” trước khối này và bật “$t(blocks.data.select.params.drop_missing_y)”; nếu phổ có chỗ thiếu, hãy thêm “$t(blocks.data.impute.title)”.",
+      "missing_values": "Có phổ hoặc giá trị Y bị thiếu, trong khi nút này cần dữ liệu đầy đủ. Nếu thiếu Y, hãy thêm “$t(blocks.data.select.title)” trước nút này và bật “$t(blocks.data.select.params.drop_missing_y)”; nếu phổ có chỗ thiếu, hãy thêm “$t(blocks.data.impute.title)”.",
       "constant_response": "Mọi mẫu đều có cùng giá trị tham chiếu (Y) hoặc cùng một lớp nên không có gì để học. Hãy kiểm tra cột đó, hoặc nối dữ liệu khác.",
-      "input_requirement_missing": "Dữ liệu đang nối thiếu nội dung mà khối này cần. Hãy kiểm tra đầu vào, hoặc nối dữ liệu khác.",
+      "input_requirement_missing": "Dữ liệu đang nối thiếu nội dung mà nút này cần. Hãy kiểm tra đầu vào, hoặc nối dữ liệu khác.",
       "input_rows_mismatch": "Các đầu vào không có cùng mẫu với cùng giá trị tham chiếu. Hãy nối các đầu vào từ cùng một bộ dữ liệu, và kiểm tra mã mẫu bị trùng.",
-      "input_axis_mismatch": "Phổ được đo ở các bước sóng / số sóng khác với yêu cầu của khối này: {{found}} thay vì {{expected}}. Hãy thêm “$t(blocks.data.interpolate.title)” trước khối này, hoặc nối phổ có cùng trục.",
+      "input_axis_mismatch": "Phổ được đo ở các bước sóng / số sóng khác với yêu cầu của nút này: {{found}} thay vì {{expected}}. Hãy thêm “$t(blocks.data.interpolate.title)” trước nút này, hoặc nối phổ có cùng trục.",
       "selection_empty": "Không có biến nào đạt tiêu chí chọn nên sẽ không còn gì. Hãy hạ ngưỡng.",
       "class_too_small": "Có quá ít lớp, hoặc có lớp quá ít mẫu. Hãy thêm mẫu, hoặc giảm số biến trước.",
       "requirement": {
         "y_named": "Dữ liệu này không có cùng các cột Y với dữ liệu huấn luyện ({{expected}}). Hãy nối dữ liệu có các cột đó.",
-        "y": "Khối này cần giá trị tham chiếu (Y) nhưng dữ liệu không có. Hãy nhập dữ liệu có cột Y, hoặc nối dữ liệu khác.",
-        "classes": "Khối này cần lớp của từng mẫu nhưng dữ liệu không có. Hãy nhập dữ liệu có cột lớp, hoặc nối dữ liệu khác.",
-        "groups": "Khối này cần biết những phổ nào thuộc cùng một mẫu. Hãy nhập dữ liệu có cột mẫu lặp không có ô trống.",
-        "spatial": "Khối này cần vị trí của từng điểm ảnh. Hãy nối ảnh siêu phổ, hoặc chọn hai cột vị trí.",
-        "predictive_model": "Khối này cần một mô hình dự đoán Y hoặc lớp. Hãy nối một mô hình như vậy, ví dụ $t(blocks.model.pls.title).",
-        "data": "Chưa có gì để hiển thị: chưa nối dữ liệu, hoặc dữ liệu trống. Hãy nối một khối có dữ liệu.",
+        "y": "Nút này cần giá trị tham chiếu (Y) nhưng dữ liệu không có. Hãy nhập dữ liệu có cột Y, hoặc nối dữ liệu khác.",
+        "classes": "Nút này cần lớp của từng mẫu nhưng dữ liệu không có. Hãy nhập dữ liệu có cột lớp, hoặc nối dữ liệu khác.",
+        "groups": "Nút này cần biết những phổ nào thuộc cùng một mẫu. Hãy nhập dữ liệu có cột mẫu lặp không có ô trống.",
+        "spatial": "Nút này cần vị trí của từng điểm ảnh. Hãy nối ảnh siêu phổ, hoặc chọn hai cột vị trí.",
+        "predictive_model": "Nút này cần một mô hình dự đoán Y hoặc lớp. Hãy nối một mô hình như vậy, ví dụ $t(blocks.model.pls.title).",
+        "data": "Chưa có gì để hiển thị: chưa nối dữ liệu, hoặc dữ liệu trống. Hãy nối một nút có dữ liệu.",
         "single_input": "Biểu đồ này chỉ vẽ một đầu vào mỗi lần. Hãy chỉ giữ lại một kết nối.",
         "spectral_model": "Biểu đồ này cần một mô hình được lập từ phổ. Hãy nối một mô hình như vậy, ví dụ $t(blocks.model.pls.title).",
-        "predictions": "Khối này cần giá trị dự đoán nhưng kết quả này không có. Hãy nối kết quả của một khối kiểm định.",
-        "regression_predictions": "Khối này cần giá trị Y dự đoán, không phải lớp. Hãy nối kết quả của một mô hình hồi quy, ví dụ $t(blocks.model.pls.title).",
+        "predictions": "Nút này cần giá trị dự đoán nhưng kết quả này không có. Hãy nối kết quả của một nút kiểm định.",
+        "regression_predictions": "Nút này cần giá trị Y dự đoán, không phải lớp. Hãy nối kết quả của một mô hình hồi quy, ví dụ $t(blocks.model.pls.title).",
         "validated_n_components": "Chưa có gì chọn kích thước của mô hình này (số biến ẩn hoặc số thành phần). Hãy thêm kiểm định chéo, hoặc đặt một số cố định trong mô hình.",
-        "y_column": "Khối này cần đúng một cột Y. Hãy chọn cột, hoặc nối dữ liệu chỉ có một cột Y.",
-        "y_scaling_transform": "Đầu vào này chỉ nhận bước chuẩn hóa Y. Hãy nối một khối chuẩn hóa được đặt cho Y.",
-        "y_scaled_by_transform": "Các giá trị Y không đến từ bước chuẩn hóa Y đang nối. Hãy nối phổ từ chính khối chuẩn hóa đó."
+        "y_column": "Nút này cần đúng một cột Y. Hãy chọn cột, hoặc nối dữ liệu chỉ có một cột Y.",
+        "y_scaling_transform": "Đầu vào này chỉ nhận bước chuẩn hóa Y. Hãy nối một nút chuẩn hóa được đặt cho Y.",
+        "y_scaled_by_transform": "Các giá trị Y không đến từ bước chuẩn hóa Y đang nối. Hãy nối phổ từ chính nút chuẩn hóa đó."
       },
       "divisor_invalid": "Có phổ sẽ bị chia cho 0, giá trị âm hoặc giá trị thiếu. Hãy loại các mẫu đó, hoặc chọn cách chuẩn hóa khác.",
       "mlr_underdetermined": "MLR không tính được với {{n_variables, number}} biến và {{n_train, number}} mẫu huấn luyện: có quá nhiều biến, hoặc có biến lặp lại nhau. Hãy chọn bớt biến trước, hoặc dùng $t(blocks.model.pls.title).",
-      "not_found": "Phiên bản VibeChem này không có khối này. Hãy cập nhật VibeChem, hoặc xóa khối.",
+      "not_found": "Phiên bản VibeChem này không có nút này. Hãy cập nhật VibeChem, hoặc xóa nút.",
       "stats_insufficient_samples": "Có quá ít mẫu hoặc nhóm cho phép kiểm định này, hoặc mọi giá trị đều giống nhau. Hãy kiểm tra dữ liệu và các nhóm đã chọn."
     },
     "run": {
@@ -2625,7 +2625,7 @@
       "not_found": "Bộ dữ liệu này không có trong dự án đang mở. Hãy chọn bộ dữ liệu khác, hoặc nhập lại dữ liệu.",
       "damaged": "Tệp của bộ dữ liệu “{{name}}” bị hỏng hoặc bị thiếu. Hãy nhập lại dữ liệu gốc hoặc dùng một bản sao khác của dự án.",
       "values_not_finite": "Cột “{{column}}” có giá trị vô hạn (tổng cộng {{count}} ô). Hãy sửa tệp, hoặc bỏ cột đó.",
-      "in_use": "Một pipeline vẫn đang dùng bộ dữ liệu này. Hãy xóa khối dữ liệu ở đó trước, rồi xóa bộ dữ liệu."
+      "in_use": "Một pipeline vẫn đang dùng bộ dữ liệu này. Hãy xóa nút dữ liệu ở đó trước, rồi xóa bộ dữ liệu."
     },
     "model": {
       "axis_mismatch": "Phổ được đo ở các bước sóng / số sóng khác với mô hình: {{found}} thay vì {{expected}}. Hãy dùng dữ liệu có cùng trục, hoặc thêm “$t(blocks.data.interpolate.title)” trước.",
@@ -2657,12 +2657,12 @@
     }
   },
   "library": {
-    "title": "Khối",
-    "search": "Tìm khối",
-    "loading": "Đang tải danh sách khối…",
+    "title": "Nút",
+    "search": "Tìm nút",
+    "loading": "Đang tải danh sách nút…",
     "retry": "Thử lại",
-    "empty": "Không hiển thị được danh sách khối.",
-    "no_match": "Không có khối nào khớp với “{{query}}”.",
+    "empty": "Không hiển thị được danh sách nút.",
+    "no_match": "Không có nút nào khớp với “{{query}}”.",
     "favorites": "Yêu thích",
     "recent": "Dùng gần đây",
     "star_add": "Thêm {{name}} vào mục yêu thích",
@@ -2685,9 +2685,9 @@
     "search_short": "Tìm kiếm (/)",
     "groups": "Nhóm",
     "group_tip": {
-      "best_of": "Thử các khối bên trong theo mọi thứ tự, kể cả khi bỏ bớt, rồi giữ cách tốt nhất.",
-      "one_of": "Thử từng khối bên trong rồi giữ khối tốt nhất.",
-      "all_of": "Dùng tất cả các khối bên trong, luôn theo thứ tự này."
+      "best_of": "Thử các nút bên trong theo mọi thứ tự, kể cả khi bỏ bớt, rồi giữ cách tốt nhất.",
+      "one_of": "Thử từng nút bên trong rồi giữ nút tốt nhất.",
+      "all_of": "Dùng tất cả các nút bên trong, luôn theo thứ tự này."
     },
     "test": {
       "kfold": "Kiểm định chéo k-fold",
@@ -2769,7 +2769,7 @@
       "memory_help": "Phần bộ nhớ trống mà một lần chạy được dùng. Chọn ít hơn khi các chương trình khác bị chậm, nhiều hơn khi VibeChem báo thiếu bộ nhớ.",
       "auto_run_limit_help": "Các phép tính lâu hơn sẽ chờ đến khi bạn bấm Chạy.",
       "seed_help": "Các bước ngẫu nhiên, như xáo trộn mẫu, cho lại cùng kết quả khi số này không đổi. Số nào cũng được.",
-      "cache_help": "VibeChem giữ kết quả trên đĩa để các khối không đổi khỏi phải chạy lại. Khi đầy, kết quả cũ nhất bị xóa trước.",
+      "cache_help": "VibeChem giữ kết quả trên đĩa để các nút không đổi khỏi phải chạy lại. Khi đầy, kết quả cũ nhất bị xóa trước.",
       "cache_used": "Dự án này đang dùng {{size}}.",
       "cache_clear": "Xóa kết quả không dùng",
       "density_comfortable": "Thoải mái",
@@ -2842,29 +2842,29 @@
     "action": "Thao tác",
     "double_click": "Nhấp đúp vào khung vẽ",
     "space_drag": "Space + kéo",
-    "add_here": "Thêm khối tại đó",
+    "add_here": "Thêm nút tại đó",
     "ungroup": "Bỏ nhóm",
     "escape": "Hủy, đóng hoặc bỏ chọn",
     "next_tab": "Pipeline kế tiếp"
   },
   "picker": {
-    "add_block": "Thêm khối",
-    "palette": "Tìm khối hoặc thao tác",
-    "search": "Tìm khối và thao tác",
+    "add_block": "Thêm nút",
+    "palette": "Tìm nút hoặc thao tác",
+    "search": "Tìm nút và thao tác",
     "empty": "Không có kết quả phù hợp.",
     "commands": "Thao tác"
   },
   "commands": {
     "run": "Chạy",
-    "fit": "Hiển thị vừa tất cả các khối",
-    "fit_selection": "Hiển thị vừa các khối đã chọn",
+    "fit": "Hiển thị vừa tất cả các nút",
+    "fit_selection": "Hiển thị vừa các nút đã chọn",
     "learn": "Mở tài liệu"
   },
   "menu": {
-    "block": "Thao tác với khối",
+    "block": "Thao tác với nút",
     "canvas": "Thao tác trên khung vẽ",
-    "add_block": "Thêm khối…",
-    "fit": "Hiển thị vừa tất cả các khối",
+    "add_block": "Thêm nút…",
+    "fit": "Hiển thị vừa tất cả các nút",
     "duplicate": "Nhân bản",
     "delete": "Xóa",
     "auto_run_wait": "Không tự động chạy",
@@ -2884,21 +2884,21 @@
     "disconnect": "Ngắt kết nối"
   },
   "selection": {
-    "label": "Sắp xếp các khối đã chọn",
+    "label": "Sắp xếp các nút đã chọn",
     "align_left": "Căn theo cạnh trái",
     "align_top": "Căn theo cạnh trên",
     "distribute_h": "Giãn đều theo chiều ngang",
     "distribute_v": "Giãn đều theo chiều dọc",
     "duplicate": "Nhân bản",
     "group": "Nhóm thường (Ctrl+G)",
-    "group_disabled": "Nhóm thường: chọn hai khối chưa thuộc nhóm nào",
-    "frame": "Vẽ khung quanh các khối",
+    "group_disabled": "Nhóm thường: chọn hai nút chưa thuộc nhóm nào",
+    "frame": "Vẽ khung quanh các nút",
     "delete": "Xóa"
   },
   "region": {
     "default_group": "Nhóm {{n}}",
-    "blocks_one": "{{count}} khối",
-    "blocks_other": "{{count}} khối",
+    "blocks_one": "{{count}} nút",
+    "blocks_other": "{{count}} nút",
     "run_group": "Chạy nhóm {{name}}",
     "run_frame": "Chạy khung {{name}}",
     "collapse": "Thu gọn nhóm {{name}}",
@@ -2958,7 +2958,6 @@
   },
   "inspector": {
     "note": "Ghi chú",
-    "note_placeholder": "Thêm ghi chú cho bạn hoặc nhóm của bạn",
     "region_label": "Tên",
     "frame_color": "Màu",
     "frame_color_none": "Không",
@@ -2966,12 +2965,12 @@
     "remove_frame": "Xóa khung",
     "ungroup": "Bỏ nhóm",
     "promoted_title": "Thiết lập nhóm",
-    "promoted_empty": "Chưa có thiết lập nào. Mở một khối trong nhóm và ghim một thiết lập để hiện ở đây.",
+    "promoted_empty": "Chưa có thiết lập nào. Mở một nút trong nhóm và ghim một thiết lập để hiện ở đây.",
     "pin_param": "Hiện “{{name}}” trên nhóm",
     "unpin_param": "Bỏ “{{name}}” khỏi nhóm",
-    "empty": "Chọn một khối trên khung vẽ để xem các thiết lập.",
+    "empty": "Chọn một nút trên khung vẽ để xem các thiết lập.",
     "loading": "Đang tải thiết lập…",
-    "no_params": "Khối này không có gì cần thiết lập.",
+    "no_params": "Nút này không có gì cần thiết lập.",
     "on": "Bật",
     "off": "Tắt",
     "unit_points": "điểm",
@@ -3051,7 +3050,7 @@
     "gpu_indexed": "GPU {{index}}"
   },
   "run_error": {
-    "unknown": "Khối này dừng lại do một lỗi không mong muốn. Hãy chạy lại; nếu vẫn lỗi, hãy dùng $t(app_menu.help) → $t(app_menu.copy_diagnostics) để báo lỗi.",
+    "unknown": "Nút này dừng lại do một lỗi không mong muốn. Hãy chạy lại; nếu vẫn lỗi, hãy dùng $t(app_menu.help) → $t(app_menu.copy_diagnostics) để báo lỗi.",
     "run_failed": "Lần chạy dừng lại do một lỗi không mong muốn. Hãy chạy lại; nếu vẫn lỗi, hãy dùng $t(app_menu.help) → $t(app_menu.copy_diagnostics) để báo lỗi."
   },
   "app_menu": {
@@ -3082,19 +3081,19 @@
     "help": "Trợ giúp",
     "copy_diagnostics": "Sao chép thông tin chẩn đoán",
     "cite_vibechem": "Trích dẫn VibeChem",
-    "block": "Khối",
+    "block": "Nút",
     "run": "Chạy",
     "save": "Lưu",
     "save_copy": "Lưu bản sao dự án (.vcz)…",
     "switch_profile": "Đổi hồ sơ",
-    "toggle_library": "Hiện hoặc ẩn thư viện khối",
+    "toggle_library": "Hiện hoặc ẩn thư viện nút",
     "toggle_drawer": "Hiện hoặc ẩn dữ liệu và kết quả",
     "toggle_minimap": "Hiện hoặc ẩn bản đồ thu nhỏ",
     "toggle_theme": "Chuyển giữa ngày và đêm",
-    "block_settings": "Thiết lập khối",
+    "block_settings": "Thiết lập nút",
     "change_source": "Đổi nguồn dữ liệu…",
-    "rename_block": "Đổi tên khối",
-    "block_docs": "Tài liệu về khối",
+    "rename_block": "Đổi tên nút",
+    "block_docs": "Tài liệu về nút",
     "run_all": "Chạy tất cả",
     "auto_run": "Tự động chạy",
     "docs": "Tài liệu",
@@ -3106,10 +3105,10 @@
     "step_add": "thêm {{name}}",
     "step_delete": "xóa {{name}}",
     "step_move": "di chuyển {{name}}",
-    "step_connect": "nối các khối",
+    "step_connect": "nối các nút",
     "export_model": "Xuất mô hình (.vcm)…",
     "export_figure": "Xuất hình…",
-    "popout_panel": "Bảng khối",
+    "popout_panel": "Bảng nút",
     "bring_all_back": "Đưa tất cả cửa sổ trở lại",
     "example_datasets": "Bộ dữ liệu ví dụ",
     "open_recent": "Mở dự án gần đây"
@@ -3145,8 +3144,8 @@
     "no_spectra": "Không tìm thấy phổ. Tiêu đề các cột phổ phải là các số theo thứ tự, ví dụ 1100, 1102, 1104. Nếu mỗi mẫu là một cột, hãy chọn “Mẫu theo cột” bên dưới.",
     "warnings": {
       "IMPORT_DUPLICATE_SAMPLE_IDS": "Có {{count}} mã mẫu bị lặp. Nếu đó là các lần đo lặp của cùng một mẫu, hãy dùng cột này làm mẫu lặp.",
-      "IMPORT_NON_NUMERIC_VALUES": "Có {{count}} ô phổ không chứa số, ô đầu tiên ở cột {{column}}. Hãy sửa tệp, hoặc thêm khối “Giá trị thiếu” sau khi nhập.",
-      "IMPORT_AXIS_MISMATCH": "Các phổ được đo tại các bước sóng / số sóng khác nhau ({{axes}} bộ) nên bảng có chỗ trống. Sau khi nhập, hãy thêm khối “Nội suy”.",
+      "IMPORT_NON_NUMERIC_VALUES": "Có {{count}} ô phổ không chứa số, ô đầu tiên ở cột {{column}}. Hãy sửa tệp, hoặc thêm nút “Giá trị thiếu” sau khi nhập.",
+      "IMPORT_AXIS_MISMATCH": "Các phổ được đo tại các bước sóng / số sóng khác nhau ({{axes}} bộ) nên bảng có chỗ trống. Sau khi nhập, hãy thêm nút “Nội suy”.",
       "IMPORT_FILE_INVALID": "Các số ở tiêu đề cột bị sai thứ tự tại {{column}}. Nếu cột đó không thuộc phổ, hãy chọn không nhập."
     },
     "cancel": "Hủy",
@@ -3240,7 +3239,7 @@
     "empty_column": "Cột {{column}} trống.",
     "y_missing_one": "{{count, number}} trong {{rows, number}} hàng không có giá trị {{column}}.",
     "y_missing_other": "{{count, number}} trong {{rows, number}} hàng không có giá trị {{column}}.",
-    "y_missing_hint": "Các hàng này vẫn được nhập, nhưng mô hình không dùng được chúng: hãy đặt khối “Chọn mẫu và vùng phổ” trước mô hình và bật “Loại mẫu thiếu Y”.",
+    "y_missing_hint": "Các hàng này vẫn được nhập, nhưng mô hình không dùng được chúng: hãy đặt nút “Chọn mẫu và vùng phổ” trước mô hình và bật “Loại mẫu thiếu Y”.",
     "preset": {
       "found": "Các cột được đặt như lần trước bạn nhập một tệp như thế này.",
       "drop": "Dùng thiết lập gợi ý"
@@ -3248,8 +3247,8 @@
     "ranges": {
       "title": "Khoảng đặc trưng",
       "name": "Tên vùng",
-      "name_tip": "Khối Bộ dữ liệu có một đầu ra cho mỗi vùng, mang tên này.",
-      "add_tip": "Thêm một đầu ra khoảng đặc trưng khác cho khối Dữ liệu.",
+      "name_tip": "Nút Bộ dữ liệu có một đầu ra cho mỗi vùng, mang tên này.",
+      "add_tip": "Thêm một đầu ra khoảng đặc trưng khác cho nút Dữ liệu.",
       "first": "Từ",
       "last": "Đến",
       "variables_one": "{{count, number}} biến",
@@ -3276,7 +3275,7 @@
       "y": "Con số cần dự đoán từ phổ, ví dụ hàm lượng protein.",
       "sample_id": "Tên của từng mẫu.",
       "group_id": "Các hàng có cùng nội dung là các lần đo lặp của một mẫu. Chúng luôn đi cùng nhau khi kiểm định.",
-      "factor": "Nhóm của từng mẫu, ví dụ giống, trang trại hoặc năm. Cột đầu tiên thuộc loại này cũng là lớp mà các khối phân loại dự đoán.",
+      "factor": "Nhóm của từng mẫu, ví dụ giống, trang trại hoặc năm. Cột đầu tiên thuộc loại này cũng là lớp mà các nút phân loại dự đoán.",
       "info": "Được giữ cùng mẫu để ghi nhãn và tô màu. Mô hình không dùng cột này.",
       "skip": "Cột này không được nhập."
     },
@@ -3415,7 +3414,7 @@
     "saved_model": "Đã lưu vào {{file}}",
     "model_label": "Mô hình",
     "choose_model": "Chọn mô hình…",
-    "no_model": "Hãy chọn một khối mô hình trước",
+    "no_model": "Hãy chọn một nút mô hình trước",
     "pick_model_title": "Chọn tệp mô hình",
     "pick_model_filter": "Mô hình VibeChem (.vcm)",
     "dataset_label": "Phổ cần dự đoán",
@@ -3426,7 +3425,7 @@
     "import_csv": "Nhập…",
     "run": "Dự đoán",
     "running": "Đang dự đoán…",
-    "empty_hint": "Chưa có tệp mô hình? Hãy chọn khối mô hình trong một pipeline đã chạy xong rồi bấm “Lưu mô hình”.",
+    "empty_hint": "Chưa có tệp mô hình? Hãy chọn nút mô hình trong một pipeline đã chạy xong rồi bấm “Lưu mô hình”.",
     "all_alike_one": "Cả {{count}} phổ đều nằm trong miền áp dụng của mô hình.",
     "all_alike_other": "Cả {{count}} phổ đều nằm trong miền áp dụng của mô hình.",
     "unlike_one": "{{count}} trên {{total}} phổ vượt giới hạn T² hoặc Q; kết quả dự đoán là ngoại suy.",
@@ -3457,7 +3456,7 @@
     "block": {
       "values_not_drawn": "Số hàng không được vẽ vì thiếu giá trị: {{count}}.",
       "selection_insignificant_kept": "{{count}} biến được giữ lại không có ý nghĩa thống kê khi xét riêng. Chúng được giữ vì bỏ đi không làm giảm sai số kiểm định chéo.",
-      "axis_not_uniform": "Các điểm phổ cách nhau không đều nên bộ lọc này tính theo từng điểm. Để có khoảng cách đều, hãy thêm “$t(blocks.data.interpolate.title)” trước khối này.",
+      "axis_not_uniform": "Các điểm phổ cách nhau không đều nên bộ lọc này tính theo từng điểm. Để có khoảng cách đều, hãy thêm “$t(blocks.data.interpolate.title)” trước nút này.",
       "constant_columns": "Một số biến có cùng một giá trị ở mọi mẫu nên không cho biết gì về các mẫu. Hãy bỏ chúng nếu không cần.",
       "constant_spectra": "Có phổ là đường phẳng nên không so sánh được với các phổ khác. Hãy kiểm tra hoặc loại các mẫu đó.",
       "input_requirement_missing": "Chưa có gì chọn kích thước của mô hình này (số biến ẩn hoặc số thành phần) nên phép thử có thể không phản ánh đúng hiệu năng. Hãy thêm “$t(blocks.validate.validation.title)”, hoặc đặt một số cố định trong mô hình.",
@@ -3468,15 +3467,15 @@
       "pls_components_capped": "Dữ liệu này chỉ cho phép tối đa {{to}} biến ẩn nên đã dùng {{to}} thay vì {{from}}. Hãy nhập số nhỏ hơn.",
       "pls_equivalent_mlr": "Mô hình dùng hết {{n_components}} biến ẩn có thể có nên khớp cả nhiễu, giống như MLR. Hãy dùng ít biến ẩn hơn.",
       "pls_precision_lost": "Từ biến ẩn thứ {{n_components}}, SIMPLS không còn chính xác nên các biến ẩn đó đã bị bỏ. Hãy dùng ít biến ẩn hơn, hoặc chọn NIPALS.",
-      "selection_empty": "Trong {{count}} trên {{n_permutations}} vòng xáo trộn Y, không biến nào đạt tiêu chí chọn. Hãy kiểm tra ngưỡng của khối chọn biến.",
+      "selection_empty": "Trong {{count}} trên {{n_permutations}} vòng xáo trộn Y, không biến nào đạt tiêu chí chọn. Hãy kiểm tra ngưỡng của nút chọn biến.",
       "simca_components_capped": "Lớp “{{class_name}}” chỉ cho phép tối đa {{to}} thành phần nên đã dùng {{to}} thay vì {{from}}. Hãy nhập số nhỏ hơn, hoặc thêm mẫu của lớp này.",
       "simca_rejects_own": "Lớp “{{class_name}}” chỉ có {{n}} mẫu nên giới hạn của lớp chưa chắc chắn: khoảng {{percent}} % mẫu mới của chính lớp này sẽ bị loại thay vì {{expected}} %. Hãy thêm mẫu của lớp này trước khi tin vào kết quả loại.",
-      "solver_not_converged": "Phép tính dừng sau {{max_iter, number}} vòng khi chưa hoàn tất, nên các hệ số có thể chưa chính xác. Hãy tăng số vòng nếu khối có thiết lập này, hoặc dùng ít biến hơn.",
+      "solver_not_converged": "Phép tính dừng sau {{max_iter, number}} vòng khi chưa hoàn tất, nên các hệ số có thể chưa chính xác. Hãy tăng số vòng nếu nút có thiết lập này, hoặc dùng ít biến hơn.",
       "split_stratum_too_small": "Có lớp hoặc khoảng giá trị chỉ có một mẫu nên các mẫu đó đều nằm trong tập huấn luyện. Hãy thêm mẫu, hoặc chọn cách chia khác.",
       "pca_q_limit_approximated": "Không tính được giới hạn Q thông thường cho dữ liệu này nên hiển thị giới hạn gần đúng. Hãy tự kiểm tra các mẫu gần giới hạn."
     },
     "data": {
-      "missing_values_removed": "Số phổ bị loại ra vì có giá trị thiếu: {{count}}. Để giữ lại, hãy thêm “$t(blocks.data.impute.title)” trước khối này."
+      "missing_values_removed": "Số phổ bị loại ra vì có giá trị thiếu: {{count}}. Để giữ lại, hãy thêm “$t(blocks.data.impute.title)” trước nút này."
     },
     "metric": {
       "classes_severely_unbalanced": "Có lớp nhiều mẫu gấp {{ratio}} lần lớp khác ({{set}}) nên độ chính xác chung có thể gây hiểu nhầm. Hãy kiểm tra kết quả của từng lớp.",
@@ -3487,11 +3486,11 @@
       "signal_unit_mismatch": "Phép chuyển đổi này bắt đầu từ {{expected}}, nhưng dữ liệu được ghi là {{found}}. Hãy kiểm tra đã chọn đúng phép chuyển đổi chưa."
     },
     "pipeline": {
-      "block_version_changed": "VibeChem hiện tính các khối sau khác với phiên bản đã lưu pipeline này: {{blocks}}. Hãy chạy lại và so sánh trước khi dùng kết quả cũ."
+      "block_version_changed": "VibeChem hiện tính các nút sau khác với phiên bản đã lưu pipeline này: {{blocks}}. Hãy chạy lại và so sánh trước khi dùng kết quả cũ."
     },
     "validation": {
       "class_missing_in_fold": "Có một fold không có mẫu huấn luyện nào thuộc lớp “{{class}}” nên không dự đoán được lớp này. Hãy giảm số fold, hoặc thêm mẫu của lớp này.",
-      "groups_ignored": "Phổ của cùng một nhóm mẫu nằm ở cả dữ liệu huấn luyện lẫn dữ liệu kiểm tra, nên kết quả có thể trông tốt hơn thực tế. Hãy bật “$t(blocks.split.random.params.group_aware)” nếu khối có thiết lập này, hoặc dùng “$t(blocks.validate.group_kfold.title)”.",
+      "groups_ignored": "Phổ của cùng một nhóm mẫu nằm ở cả dữ liệu huấn luyện lẫn dữ liệu kiểm tra, nên kết quả có thể trông tốt hơn thực tế. Hãy bật “$t(blocks.split.random.params.group_aware)” nếu nút có thiết lập này, hoặc dùng “$t(blocks.validate.group_kfold.title)”.",
       "replicates_mismatch": "Các mô hình không ghi cùng mẫu lặp nên từng mẫu trong {{n_samples}} mẫu được tính riêng và giá trị p có thể quá nhỏ. Hãy chọn cùng một cột mẫu lặp trong mọi bộ dữ liệu.",
       "search_parallel_only": "Lần tìm kiếm này cần {{n_iterations, number}} phép tính và có thể mất nhiều thời gian. Nếu quá chậm, hãy giảm số giá trị cần thử.",
       "y_scales_differ": "Các cột Y có khoảng giá trị rất khác nhau nên cột rộng nhất quyết định số biến ẩn. Hãy bật “$t(blocks.model.pls.params.scale)” trong mô hình, hoặc dùng một mô hình cho mỗi cột Y."
@@ -3554,7 +3553,7 @@
       },
       "descending": "Thứ tự giảm dần",
       "datasets": "Bộ dữ liệu",
-      "outputs": "Kết quả của các khối",
+      "outputs": "Kết quả của các nút",
       "type_spectra": "Phổ",
       "type_table": "Bảng",
       "spectra_line": "{{n}} phổ với {{p}} biến",
@@ -3565,11 +3564,11 @@
       "damaged": "Tệp của “{{name}}” bị hỏng hoặc bị thiếu. Hãy nhập lại dữ liệu gốc, rồi xóa bộ dữ liệu này.",
       "damaged_unnamed": "Tệp của một bộ dữ liệu bị hỏng hoặc bị thiếu. Hãy nhập lại dữ liệu gốc, rồi xóa bộ dữ liệu này.",
       "delete_dataset": "Xóa bộ dữ liệu",
-      "delete_note": "Bộ dữ liệu sẽ bị xóa hẳn khỏi dự án. Ở các khối đang dùng nó, hãy chọn bộ dữ liệu khác."
+      "delete_note": "Bộ dữ liệu sẽ bị xóa hẳn khỏi dự án. Ở các nút đang dùng nó, hãy chọn bộ dữ liệu khác."
     },
     "results": {
-      "empty": "Chọn một khối trên khung vẽ để xem kết quả của khối đó.",
-      "this_block": "Khối này",
+      "empty": "Chọn một nút trên khung vẽ để xem kết quả của nút đó.",
+      "this_block": "Nút này",
       "compare": "So sánh mô hình",
       "view": "Chế độ xem kết quả"
     },
@@ -3578,12 +3577,12 @@
       "label": "Vấn đề {{n}}",
       "error": "Lỗi",
       "warning": "Cảnh báo",
-      "show": "Hiện khối",
+      "show": "Hiện nút",
       "settings": "Mở thiết lập"
     },
     "compare": {
       "verdict": {
-        "untested": "{{name}} có sai số thấp nhất. Để biết nó có thực sự tốt hơn không, hãy thêm khối So sánh mô hình.",
+        "untested": "{{name}} có sai số thấp nhất. Để biết nó có thực sự tốt hơn không, hãy thêm nút So sánh mô hình.",
         "none": "{{name}} có sai số thấp nhất, nhưng các mô hình khác có thể tốt ngang.",
         "best": "{{name}} rõ ràng là tốt nhất.",
         "some": "{{name}} có sai số thấp nhất, nhưng {{others}} có thể tốt ngang."
@@ -3615,10 +3614,10 @@
       "export_csv": "Lưu thành CSV",
       "more_columns": "Thêm cột",
       "overlay_title": "Dự đoán so với giá trị đo",
-      "empty": "Nối hai mô hình trở lên vào một khối Kiểm định để so sánh.",
+      "empty": "Nối hai mô hình trở lên vào một nút Kiểm định để so sánh.",
       "partial": "Các số liệu đã lưu chỉ thuộc về một mô hình. Hãy chạy lại pipeline để xem mọi mô hình.",
       "different_folds": "Các mô hình này được kiểm tra trên các fold khác nhau nên không so sánh được sai số.",
-      "wire_one": "Nối tất cả vào một khối Kiểm định",
+      "wire_one": "Nối tất cả vào một nút Kiểm định",
       "group": "Các mô hình kiểm tra trên cùng fold ({{n}})",
       "not_run": "Chạy pipeline để so sánh các mô hình này.",
       "one_model": "Chỉ có một mô hình. Hãy nhân bản và đổi một thiết lập để so sánh.",
@@ -3632,8 +3631,8 @@
       "fold_errors_hint": "Mỗi chấm là sai số của một fold; vạch là sai số trên tất cả các fold.",
       "overlay_hint": "Hiển thị mô hình này trên biểu đồ dự đoán so với giá trị đo",
       "repeat_hint": "Giúp so sánh chắc chắn hơn; lần chạy sau sẽ lâu hơn.",
-      "repeat_unavailable": "Dùng khối Repeated k-fold để lặp lại các fold này.",
-      "choose_group": "Khối Kiểm định",
+      "repeat_unavailable": "Dùng nút Repeated k-fold để lặp lại các fold này.",
+      "choose_group": "Nút Kiểm định",
       "repeat_manual_auto_off": "Tự động chạy đang tắt. Hãy bấm Chạy để lặp lại các fold.",
       "repeat_manual_limit": "So sánh này vượt quá giới hạn Tự động chạy. Hãy bấm Chạy để lặp lại các fold.",
       "repeat_busy": "Đang có một lần chạy khác. Hãy chạy lại khi lần đó kết thúc."
@@ -3641,7 +3640,7 @@
   },
   "viewers": {
     "loading": "Đang tải kết quả…",
-    "not_run": "Chạy khối này để xem kết quả.",
+    "not_run": "Chạy nút này để xem kết quả.",
     "outdated": "Các kết quả này có thể đã cũ. Hãy chạy pipeline để cập nhật.",
     "numbers": {
       "label": "Các số liệu chính",
@@ -3655,8 +3654,8 @@
     "text": {
       "leakage": "Một số mẫu kiểm tra có thể đã được dùng để huấn luyện, nên các con số này có thể đẹp hơn thực tế.",
       "groups_kept": "Các mẫu cùng nhóm mẫu luôn nằm trong cùng một fold.",
-      "model_ready": "Mô hình đã được huấn luyện. Hãy nối vào khối Kiểm định để xem mô hình dự đoán tốt đến đâu.",
-      "transform_ready": "Bước tiền xử lý này đã sẵn sàng. Các khối nối phía sau sẽ dùng nó."
+      "model_ready": "Mô hình đã được huấn luyện. Hãy nối vào nút Kiểm định để xem mô hình dự đoán tốt đến đâu.",
+      "transform_ready": "Bước tiền xử lý này đã sẵn sàng. Các nút nối phía sau sẽ dùng nó."
     },
     "plot": {
       "histogram_summary": "Biểu đồ tần số của {{x}}: {{n}} giá trị từ {{from}} đến {{to}}.",
@@ -3688,7 +3687,7 @@
     },
     "figure": {
       "selected_area": "Vùng đã chọn",
-      "no_points": "Không vẽ được biểu đồ này. Hãy chạy lại khối."
+      "no_points": "Không vẽ được biểu đồ này. Hãy chạy lại nút."
     },
     "column": {
       "sample_id": "Mẫu",
@@ -3793,7 +3792,7 @@
     "pick": {
       "run": "Chạy",
       "connect": "Hãy nối dữ liệu trước",
-      "not_run": "Hãy chạy các khối phía trước để chọn từ dữ liệu của chúng.",
+      "not_run": "Hãy chạy các nút phía trước để chọn từ dữ liệu của chúng.",
       "typed": "Các tên, cách nhau bằng dấu phẩy",
       "column_first": "Hãy chọn cột trước",
       "no_groups": "Dữ liệu không có",
@@ -3828,7 +3827,7 @@
       "outside": "Nằm ngoài phổ, vốn trải từ {{from}} đến {{to}}.",
       "typed_one": "Tên cột"
     },
-    "docs": "Trợ giúp về khối này",
+    "docs": "Trợ giúp về nút này",
     "expand": "Mở rộng bảng",
     "shrink": "Thu nhỏ bảng",
     "pop_out": "Mở trong cửa sổ riêng",
@@ -3837,7 +3836,7 @@
     "more_settings": "Thiết lập khác",
     "group_title": "Thiết lập nhóm",
     "frame_title": "Thiết lập khung",
-    "window_title": "Thiết lập khối",
+    "window_title": "Thiết lập nút",
     "window_waiting": "Đang chờ cửa sổ chính…",
     "preview": {
       "columns": {
@@ -3995,7 +3994,7 @@
       "fold_count_one": "{{count, number}} phần",
       "fold_count_other": "{{count, number}} phần"
     },
-    "try_several": "Thử nhiều giá trị",
+    "try_several": "Tinh chỉnh",
     "previewing": "Đang xem trước",
     "try_no_validation": "Các giá trị chưa được chọn. Hãy thêm Kiểm định.",
     "add_validation": "Thêm Kiểm định",
@@ -4018,11 +4017,11 @@
     }
   },
   "hints": {
-    "double_click_block": "Nhấp đúp vào khối để đổi thiết lập và xem kết quả.",
-    "drag_from_port": "Để nối hai khối, kéo từ chấm của khối này sang khối kia.",
+    "double_click_block": "Nhấp đúp vào nút để đổi thiết lập và xem kết quả.",
+    "drag_from_port": "Để nối hai nút, kéo từ chấm của nút này sang nút kia.",
     "middle_button_pan": "Để di chuyển khung vẽ, giữ nút giữa chuột hoặc phím Space rồi kéo.",
     "stop_autorun_off": "Nút Dừng cũng đã tắt Tự động chạy. Bật lại tại đây.",
-    "block_waiting": "Khối này quá lớn để tự động chạy. Hãy nhấp vào dấu chạy trên khối.",
+    "block_waiting": "Nút này quá lớn để tự động chạy. Hãy nhấp vào dấu chạy trên nút.",
     "drag_plot_out": "Nút này mở thẻ trong một cửa sổ riêng.",
     "label": "Gợi ý",
     "dismiss": "Đóng gợi ý",
@@ -4089,7 +4088,7 @@
     "title": "Xuất báo cáo",
     "scope": "Phạm vi",
     "project": "Toàn bộ dự án",
-    "selected": "Các khối đã chọn",
+    "selected": "Các nút đã chọn",
     "form": "Định dạng báo cáo",
     "summary": "Tóm tắt",
     "full": "Báo cáo đầy đủ",
@@ -4106,7 +4105,7 @@
     "preview": "Xem trước báo cáo",
     "loading": "Đang chuẩn bị bản xem trước…",
     "save": "Lưu báo cáo dạng {{type}}",
-    "no_finished": "Hãy chạy pipeline trước. Báo cáo cần ít nhất một khối đã hoàn tất.",
+    "no_finished": "Hãy chạy pipeline trước. Báo cáo cần ít nhất một nút đã hoàn tất.",
     "saving": "Đang lưu…",
     "type_md": "Markdown",
     "type_pdf": "PDF",

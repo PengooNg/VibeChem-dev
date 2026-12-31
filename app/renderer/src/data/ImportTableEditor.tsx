@@ -28,6 +28,7 @@ import {
   dataTypeOf,
   type Draft,
   effectiveRole,
+  featureRun,
   holdsNumbers,
   NUMERIC_ROLES,
   type Range,
@@ -168,34 +169,46 @@ const VIEW = { width: 120, height: 20, pad: 2 };
 /** Points drawn per line at most: more than the pixels of the cell would not show. */
 const MAX_POINTS = 240;
 
-/** One SVG path per row, all on the same scale; a missing value breaks the line. */
-function sparklines(rows: readonly (readonly string[])[], from: number, to: number) {
-  const step = Math.max(1, Math.ceil((to - from + 1) / MAX_POINTS));
-  const values = rows.map((row) => {
-    const line: number[] = [];
-    for (let i = from; i <= to; i += step) {
-      const cell = (row[i] ?? "").trim();
-      line.push(cell === "" ? Number.NaN : Number(cell.replace(",", ".")));
-    }
-    return line;
-  });
+type Span = Pick<Range, "from" | "to">;
+
+/**
+ * One SVG path per row: the columns of `crop`, on the scales of the whole `run` they are cut from. So
+ * the curve gets longer or shorter as an end of the range moves, and the rest of it stays in place.
+ * A missing value breaks the line.
+ */
+function sparklines(rows: readonly (readonly string[])[], run: Span, crop: Span) {
+  const step = Math.max(1, Math.ceil((run.to - run.from + 1) / MAX_POINTS));
+  const grid: number[] = [];
+  for (let i = run.from; i < run.to; i += step) grid.push(i);
+  grid.push(run.to);
+  const valueAt = (row: readonly string[], i: number) => {
+    const cell = (row[i] ?? "").trim();
+    return cell === "" ? Number.NaN : Number(cell.replace(",", "."));
+  };
   let [min, max] = [Infinity, -Infinity];
-  for (const value of values.flat()) {
-    if (!Number.isFinite(value)) continue;
-    min = Math.min(min, value);
-    max = Math.max(max, value);
+  for (const row of rows) {
+    for (const i of grid) {
+      const value = valueAt(row, i);
+      if (!Number.isFinite(value)) continue;
+      min = Math.min(min, value);
+      max = Math.max(max, value);
+    }
   }
+  // The ends of the crop are drawn where they are, also between two points of the grid.
+  const inside = grid.filter((i) => i > crop.from && i < crop.to);
+  const points = [...new Set([crop.from, ...inside, crop.to])];
   const { width, height, pad } = VIEW;
-  return values.map((line) => {
+  return rows.map((row) => {
     let pen = "M";
     let path = "";
-    line.forEach((value, i) => {
+    points.forEach((i) => {
+      const value = valueAt(row, i);
       if (!Number.isFinite(value)) {
         pen = "M";
         return;
       }
-      const x = line.length > 1 ? (i / (line.length - 1)) * width : width / 2;
-      const share = max > min ? (value - min) / (max - min) : 0.5;
+      const x = run.to > run.from ? ((i - run.from) / (run.to - run.from)) * width : width / 2;
+      const share = max > min ? Math.min(1, Math.max(0, (value - min) / (max - min))) : 0.5;
       path += `${pen}${x.toFixed(1)} ${(height - pad - share * (height - 2 * pad)).toFixed(1)}`;
       pen = "L";
     });
@@ -203,16 +216,13 @@ function sparklines(rows: readonly (readonly string[])[], from: number, to: numb
   });
 }
 
-/** One row's spectrum, with the imported ranges shaded behind it. */
+/** One row's spectrum. */
 const Sparkline = memo(function Sparkline({
   path,
-  bands,
   label,
   skipped = false,
 }: {
   path: string;
-  /** `start,width;…` in view units: text, so that an unchanged one does not draw again. */
-  bands: string;
   label: string;
   /** Its columns are left out: a grey line. */
   skipped?: boolean;
@@ -225,19 +235,6 @@ const Sparkline = memo(function Sparkline({
       preserveAspectRatio="none"
       className={cn("block h-5 w-full min-w-28", skipped && "opacity-40")}
     >
-      {bands.split(";").map((band, i) => {
-        const [x, width] = band.split(",");
-        return width === undefined ? null : (
-          <rect
-            key={i}
-            x={x}
-            width={width}
-            height={VIEW.height}
-            fill="var(--block-preprocess)"
-            opacity={0.12}
-          />
-        );
-      })}
       <path
         d={path}
         fill="none"
@@ -248,17 +245,6 @@ const Sparkline = memo(function Sparkline({
     </svg>
   );
 });
-
-const bandsOf = (ranges: readonly Range[], from: number, to: number): string => {
-  const unit = VIEW.width / Math.max(1, to - from);
-  return ranges
-    .filter((r) => r.from <= to && r.to >= from)
-    .map((r) => {
-      const [start, end] = [Math.max(r.from, from), Math.min(r.to, to)];
-      return `${((start - from) * unit).toFixed(1)},${((end - start) * unit).toFixed(1)}`;
-    })
-    .join(";");
-};
 
 /** A value as short as it is still useful: `2.61001` → `2.61`, `12345.6` → `12346`. */
 const short = (value: number) =>
@@ -280,27 +266,34 @@ export function ImportTableEditor({
   const all = useMemo(() => layoutCells({ columns }, open), [columns, open]);
   const cells = useMemo(() => all.slice(0, shown), [all, shown]);
   const rows = preview.preview_rows;
-  const paths = useMemo(
+  // The first range cuts the spectrum it lies in; every other range has a column of its own.
+  const { from: cropFrom, to: cropTo } = ranges[0] ?? { from: -1, to: -1 };
+  const folded = useMemo(
     () =>
       new Map(
-        cells.filter((c) => c.folded).map((c) => [c.from, sparklines(rows, c.from, c.to)] as const),
+        cells
+          .filter((c) => c.folded)
+          .map((c) => {
+            const cut = cropFrom >= c.from && cropFrom <= c.to;
+            const crop = cut ? { from: cropFrom, to: Math.min(cropTo, c.to) } : c;
+            return [c.from, { crop, paths: sparklines(rows, c, crop) }] as const;
+          }),
       ),
-    [cells, rows],
+    [cells, rows, cropFrom, cropTo],
   );
   const extra = useMemo(
     () =>
-      ranges.slice(1).map((range) => ({
-        range,
-        paths: sparklines(rows, range.from, range.to),
-        bands: bandsOf([range], range.from, range.to),
-      })),
-    [ranges, rows],
+      ranges.slice(1).map((range) => {
+        const [from, to] = featureRun({ columns }, range.from);
+        return { range, paths: sparklines(rows, { from, to }, range) };
+      }),
+    [columns, ranges, rows],
   );
 
   const span = (from: number, to: number) =>
     Array.from({ length: to - from + 1 }, (_, i) => from + i);
   const nameAt = (index: number) => axisLabel(columns[index]?.name ?? "");
-  const label = ({ from, to }: Cell) =>
+  const label = ({ from, to }: Span) =>
     from === to ? nameAt(from) : `${nameAt(from)} … ${nameAt(to)}`;
   const roleOf = (cell: Cell): ColumnRole => {
     if (!cell.folded) return effectiveRole(draft, cell.from);
@@ -574,7 +567,7 @@ export function ImportTableEditor({
                         </span>
                       )}
                     </label>
-                    {showsPrimary && primary?.named === true && (
+                    {showsPrimary && (
                       <span data-primary-range className="block pb-1 font-medium">
                         {primary.name}
                       </span>
@@ -668,12 +661,10 @@ export function ImportTableEditor({
                       </MarkRow>
                     ))}
                   </div>
-                  {/* An automatic name already says them; the count is beside the range's slider. */}
-                  {range.named && (
-                    <span className="text-muted-foreground font-normal tabular-nums">
-                      {nameAt(range.from)} … {nameAt(range.to)}
-                    </span>
-                  )}
+                  {/* The count is beside the range's slider. */}
+                  <span className="text-muted-foreground font-normal tabular-nums">
+                    {nameAt(range.from)} … {nameAt(range.to)}
+                  </span>
                 </th>
               ))}
             </tr>
@@ -700,11 +691,10 @@ export function ImportTableEditor({
                       >
                         <Sparkline
                           skipped={skipped}
-                          path={paths.get(cell.from)?.[r] ?? ""}
-                          bands={bandsOf(ranges, cell.from, cell.to)}
+                          path={folded.get(cell.from)?.paths[r] ?? ""}
                           label={t("import.table.spectrum", {
                             row: r + 1,
-                            range: label(cell),
+                            range: label(folded.get(cell.from)?.crop ?? cell),
                           })}
                         />
                       </td>
@@ -730,11 +720,10 @@ export function ImportTableEditor({
                     </td>
                   );
                 })}
-                {extra.map(({ range, paths: rangePaths, bands }) => (
+                {extra.map(({ range, paths }) => (
                   <td key={`range-${String(range.id)}`} className="border-b border-l px-2 py-1">
                     <Sparkline
-                      path={rangePaths[r] ?? ""}
-                      bands={bands}
+                      path={paths[r] ?? ""}
                       label={t("import.table.spectrum", {
                         row: r + 1,
                         range: range.name,

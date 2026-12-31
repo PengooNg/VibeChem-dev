@@ -59,7 +59,7 @@ export interface Column {
 export interface Range {
   id: number;
   name: string;
-  /** The user typed the name; else it follows the first and last column. */
+  /** The user typed the name; else it is automatic (`nameRanges`). */
   named: boolean;
   from: number;
   to: number;
@@ -336,14 +336,21 @@ export function snapRangeIndex(
   return null;
 }
 
-/** Names of ranges the user did not name: `900–1700`, with a number when two would be the same. */
+/**
+ * Names of ranges the user did not name. One alone is `900–1700`; several are `Feature 1`,
+ * `Feature 2` … by their place, or the next number the user did not take. The name is data: the
+ * engine stores it and makes the port id from it, so it is the same in every language.
+ */
 function nameRanges(columns: readonly Column[], ranges: readonly Range[]): Range[] {
   const taken = new Set(ranges.filter((r) => r.named).map((r) => r.name.trim()));
-  return ranges.map((range) => {
+  return ranges.map((range, i) => {
     if (range.named) return range;
-    const base = rangeName(columns[range.from]?.name ?? "", columns[range.to]?.name ?? "");
-    let name = base;
-    for (let n = 2; taken.has(name); n += 1) name = `${base} (${String(n)})`;
+    let name = rangeName(columns[range.from]?.name ?? "", columns[range.to]?.name ?? "");
+    if (ranges.length > 1) {
+      let n = i + 1;
+      while (taken.has(`Feature ${String(n)}`)) n += 1;
+      name = `Feature ${String(n)}`;
+    }
     taken.add(name);
     return { ...range, name };
   });
@@ -406,7 +413,7 @@ export const effectiveRole = ({ columns, ranges }: Draft, index: number): Column
 };
 
 /** The unbroken run of feature columns around `index`: how far a range there can reach. */
-export function featureRun({ columns }: Draft, index: number): [number, number] {
+export function featureRun({ columns }: Pick<Draft, "columns">, index: number): [number, number] {
   let [from, to] = [index, index];
   while (columns[from - 1]?.role === "features") from -= 1;
   while (columns[to + 1]?.role === "features") to += 1;
@@ -721,7 +728,9 @@ function accept(p: Pending, asked: string | null, preview: Preview): Partial<Pen
   const key = sheets.length > 0 ? (preview.sheet ?? asked ?? sheets[0] ?? "") : "";
   const old = p.drafts[key];
   const suggested = suggestDraft(preview);
-  const next = withPreset(suggested) ?? suggested;
+  const setup = withPreset(suggested);
+  const next =
+    setup === null ? suggested : { ...setup, ranges: nameRanges(setup.columns, setup.ranges) };
   const draft =
     old?.touched === true && sameColumns(old.preview, preview)
       ? {

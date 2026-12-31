@@ -518,7 +518,7 @@ function EmptyFigure() {
       {available.length === 0 ? (
         <p className="text-xs">
           {t("plots.figure.no_finished_blocks", {
-            defaultValue: "Run a plot or result block to add a panel.",
+            defaultValue: "Run a plot or result node to add a panel.",
           })}
         </p>
       ) : (
@@ -561,7 +561,7 @@ function EmptyFigure() {
         <p role="status" className="text-xs">
           {t("plots.figure.nothing_to_add", {
             defaultValue:
-              "This block has no chart that can be added directly: a figure file holds only lines and points. A heat map over an axis can be added as lines from its result.",
+              "This node has no chart that can be added directly: a figure file holds only lines and points. A heat map over an axis can be added as lines from its result.",
           })}
         </p>
       )}

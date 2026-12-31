@@ -54,7 +54,7 @@ export function PopoutShell({ target }: { target: PopoutTarget }) {
       ? t("right_drawer.tab.data", { defaultValue: "Data" })
       : kind === "results"
         ? t("right_drawer.tab.results", { defaultValue: "Results" })
-        : t("panel.window_title", { defaultValue: "Block settings" });
+        : t("panel.window_title", { defaultValue: "Node settings" });
   useEffect(() => {
     document.title = `${title} – VibeChem`;
   }, [title]);

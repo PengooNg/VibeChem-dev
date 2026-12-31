@@ -66,7 +66,7 @@ test("auto-run, ring run-from-block, auto-run off, Run to selected, and toolbar 
     await expect(runBtn).toBeDisabled();
     // No project yet: Run is disabled and its tooltip says why.
     await runBtn.hover();
-    await expect(window.getByRole("tooltip")).toContainText("Open a project and add blocks first", {
+    await expect(window.getByRole("tooltip")).toContainText("Open a project and add nodes first", {
       timeout: 5000,
     });
 

@@ -266,7 +266,7 @@ describe("Compare models, live", () => {
       expect(first.getAttribute("aria-pressed")).toBe("false");
       expect(screen.getByRole("button", { name: "Principal component regression" })).toBeTruthy();
     });
-    fireEvent.click(screen.getByRole("button", { name: "Connect all to one Validation block" }));
+    fireEvent.click(screen.getByRole("button", { name: "Connect all to one Validation node" }));
     const into = usePipeline.getState().edges.filter((e) => e.target === "val1");
     expect(into.map((e) => e.source)).toEqual(["pls", "pcr"]);
   });
@@ -352,7 +352,7 @@ describe("Compare models, live", () => {
   it("says what to do on a canvas with nothing to compare", () => {
     show();
     expect(
-      screen.getByText("Connect two or more models to one Validation block to compare them."),
+      screen.getByText("Connect two or more models to one Validation node to compare them."),
     ).toBeTruthy();
   });
 });

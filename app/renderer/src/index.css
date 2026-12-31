@@ -369,66 +369,6 @@
   }
 }
 
-/* The block menu (library/BlockLibrary.tsx, UI_GUIDE.md §1.3): ink lines, hard shadows, no blur.
-   `.brutal-box` and `.brutal-bar` also frame the Block panel and the Right drawer. */
-.brutal-tray {
-  background: var(--brutal-tray);
-  border-right: var(--brutal-line) solid var(--brutal-ink);
-}
-.brutal-box,
-.brutal-control {
-  background: var(--brutal-surface);
-  border: var(--brutal-line) solid var(--brutal-ink);
-  border-radius: 4px;
-  box-shadow: var(--brutal-offset) var(--brutal-offset) 0 var(--brutal-ink);
-}
-.brutal-control {
-  border-radius: 3px;
-}
-.brutal-header {
-  background: var(--section);
-  color: #ffffff;
-}
-.brutal-header:not([aria-disabled="true"]):hover {
-  background: color-mix(in oklab, var(--section) 86%, #000000);
-}
-/* The line under an open header belongs to the rows, so a closed section ends with its header. */
-.brutal-rows {
-  border-top: var(--brutal-line) solid var(--brutal-ink);
-  padding: 4px;
-}
-.brutal-row {
-  border: 1.5px solid transparent;
-  border-radius: 3px;
-}
-.brutal-row:is(:hover, :has(:focus-visible)) {
-  background: var(--hover);
-  border-color: var(--brutal-ink);
-  box-shadow: 2px 2px 0 var(--brutal-ink);
-}
-@media (prefers-reduced-motion: no-preference) {
-  :root:not([data-motion="reduced"]) :is(.brutal-row, button.brutal-control) {
-    transition:
-      translate 90ms var(--ease-out),
-      box-shadow 90ms var(--ease-out),
-      background-color 90ms var(--ease-out);
-  }
-  :root:not([data-motion="reduced"]) .brutal-row:is(:hover, :has(:focus-visible)) {
-    translate: -1px -1px;
-  }
-  :root:not([data-motion="reduced"]) .brutal-row:active {
-    translate: 1px 1px;
-  }
-  :root:not([data-motion="reduced"]) button.brutal-control:enabled:active {
-    translate: 2px 2px;
-  }
-}
-/* Pressed down onto its shadow. */
-.brutal-row:active,
-button.brutal-control:enabled:active {
-  box-shadow: 0 0 0 var(--brutal-ink);
-}
-
 /* "Try several" in the row of a setting (panel/FieldRow.tsx): a chip beside the name, 24 px drawn and
    32 px to hit; once it is on, its editor has a line of its own below the control. */
 .try-slot:has(> [data-try-editor]:not([role])) {
@@ -465,59 +405,6 @@ button.brutal-control:enabled:active {
 }
 .try-slot > [role="group"] > :first-child > [aria-hidden] {
   color: var(--primary);
-}
-
-/* The bars above it (ui/shell/TopBar.tsx) are the other arm of the same frame: one tray for the menu
-   names and the ribbon, one ink line under both. Only the buttons stand up from it. */
-.brutal-bar {
-  background: var(--brutal-tray);
-  border-bottom: var(--brutal-line) solid var(--brutal-ink);
-}
-.brutal-btn {
-  border: var(--brutal-line) solid var(--brutal-ink);
-}
-.brutal-btn,
-.brutal-split {
-  box-shadow: 2px 2px 0 var(--brutal-ink);
-}
-/* The two halves of a split button share one shadow, and the line between them. */
-.brutal-split > .brutal-btn {
-  box-shadow: none;
-}
-.brutal-split > .brutal-btn + .brutal-btn {
-  border-left: 0;
-}
-/* Pressed down onto its shadow; a button that is off lies flat. */
-.brutal-btn:is(:active, :disabled),
-.brutal-split:has(> button:enabled:active),
-.brutal-split:has(> button:first-child:disabled) {
-  box-shadow: 0 0 0 var(--brutal-ink);
-}
-@media (prefers-reduced-motion: no-preference) {
-  :root:not([data-motion="reduced"]) :is(.brutal-btn, .brutal-split) {
-    transition:
-      translate 90ms var(--ease-out),
-      box-shadow 90ms var(--ease-out),
-      background-color 90ms var(--ease-out);
-  }
-  :root:not([data-motion="reduced"]) .brutal-btn:enabled:active,
-  :root:not([data-motion="reduced"]) .brutal-split:has(> button:enabled:active) {
-    translate: 2px 2px;
-  }
-  /* The halves move with the whole. */
-  :root:not([data-motion="reduced"]) .brutal-split > .brutal-btn:enabled:active {
-    translate: none;
-  }
-}
-/* Menu names, CPU and RAM: flat on the tray until the pointer or their menu picks them out. In a
-   layer, so that a warning can colour the line. */
-@layer components {
-  .brutal-quiet {
-    border: var(--brutal-line) solid transparent;
-  }
-  .brutal-quiet:is(:hover, [data-state="open"]) {
-    border-color: var(--brutal-ink);
-  }
 }
 
 /* The entry under the pointer is marked by its tint alone; the ring is for the keyboard (C13). */

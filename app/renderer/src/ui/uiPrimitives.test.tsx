@@ -223,6 +223,24 @@ describe("Button", () => {
     expect(classes).toContain("hover:bg-hover");
     expect(classes).not.toContain("hover:bg-surface-2");
   });
+
+  it("is a flat control: a hairline, a small lift, and a press that reduced motion turns off", () => {
+    render(<Button>Open</Button>);
+    const { classList } = screen.getByRole("button");
+    for (const name of [
+      "bg-surface",
+      "border",
+      "border-border",
+      "shadow-(--shadow-control)",
+      "active:scale-[0.98]",
+      "motion-reduce:active:scale-100",
+      "in-data-[motion=reduced]:active:scale-100",
+    ])
+      expect(classList).toContain(name);
+    cleanup();
+    render(<Button variant="primary">Run</Button>);
+    expect(screen.getByRole("button").classList).toContain("shadow-(--shadow-solid)");
+  });
 });
 
 describe("plots on a theme change", () => {

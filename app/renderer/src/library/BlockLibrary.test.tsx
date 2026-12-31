@@ -94,13 +94,13 @@ describe("BlockLibrary", () => {
       "Groups3",
     ]);
 
-    const search = screen.getByRole("searchbox", { name: "Search blocks" });
+    const search = screen.getByRole("searchbox", { name: "Search nodes" });
     fireEvent.change(search, { target: { value: "scatter" } }); // only in the SNV tooltip
     expect(screen.queryByRole("button", { name: "PLS regression" })).toBeNull();
     expect(screen.getByRole("button", { name: "SNV" })).toBeDefined();
 
     fireEvent.change(search, { target: { value: "zzz" } });
-    expect(screen.getByRole("status").textContent).toBe("No block matches “zzz”.");
+    expect(screen.getByRole("status").textContent).toBe("No node matches “zzz”.");
   });
 
   it("shows Learn popover for blocks with Learn content, plain tooltip for others, and supports drag/click", async () => {
@@ -175,7 +175,7 @@ describe("BlockLibrary", () => {
     expect(screen.getByRole("region", { name: "Favourites" })).toBeDefined();
     expect(screen.queryByRole("region", { name: "Recent" })).toBeNull();
 
-    const search = screen.getByRole("searchbox", { name: "Search blocks" });
+    const search = screen.getByRole("searchbox", { name: "Search nodes" });
     act(() => {
       search.focus();
     });
@@ -207,6 +207,31 @@ describe("BlockLibrary", () => {
     ]);
     fireEvent.change(search, { target: { value: "" } });
     expect(screen.getByRole("region", { name: "Recent" })).toBeDefined();
+  });
+
+  it("does not open Recent from Collapse all, and closes it there", async () => {
+    request.mockResolvedValue({ blocks: BLOCKS });
+    useLibraryPrefs.setState({ recent: ["preprocess.snv"] });
+    renderLibrary();
+    await screen.findByRole("button", { name: "SNV" });
+    const recent = () => screen.queryByRole("region", { name: "Recent" });
+    const toggle = () => screen.getByRole("button", { name: /^(Collapse|Expand) all$/ });
+    act(() => {
+      toggle().focus(); // as a press does
+    });
+    expect(recent()).toBeNull();
+    fireEvent.click(toggle());
+    expect(recent()).toBeNull();
+
+    act(() => {
+      screen.getByRole("searchbox").focus();
+    });
+    expect(recent()).not.toBeNull();
+    act(() => {
+      toggle().focus(); // still inside the search box, so the blur keeps the list
+    });
+    fireEvent.click(toggle());
+    expect(recent()).toBeNull();
   });
 
   it("keeps Recent open while the focus is in the Learn card of a recent block", async () => {
@@ -260,7 +285,7 @@ describe("BlockLibrary", () => {
     request.mockResolvedValue({ blocks: BLOCKS });
     renderLibrary();
     await screen.findByRole("button", { name: "SNV" });
-    const search = screen.getByRole("searchbox", { name: "Search blocks" });
+    const search = screen.getByRole("searchbox", { name: "Search nodes" });
     expect(search.getAttribute("placeholder")).toBe("Search (/)");
     expect(search.id).toBe("library-search");
     // The class banners are the only headings: the panel has no title of its own.
@@ -269,8 +294,8 @@ describe("BlockLibrary", () => {
       "Model2",
       "Groups3",
     ]);
-    expect(screen.queryByText("Drag a block onto the canvas, or click it.")).toBeNull();
-    expect(screen.getByRole("complementary", { name: "Blocks" }).classList).toContain("w-60");
+    expect(screen.queryByText("Drag a node onto the canvas, or click it.")).toBeNull();
+    expect(screen.getByRole("complementary", { name: "Nodes" }).classList).toContain("w-60");
   });
 
   it("heads each section in the colour of its class, with an icon and an item count", async () => {
@@ -286,15 +311,21 @@ describe("BlockLibrary", () => {
     expect(color("Validate")).toBe("var(--banner-validation, var(--banner-data))");
     expect(color("Plot")).toBe("var(--banner-plot, var(--banner-data))");
     expect(color("Groups")).toBe("var(--banner-groups, var(--banner-data))");
-    for (const name of ["brutal-header", "min-h-8", "w-full"])
+    for (const name of ["bg-(--section)", "text-white", "min-h-8", "w-full"])
       expect(banner.classList).toContain(name);
-    // A box of its own per section. The line under the header goes with the rows it parts from it.
+    // A flat card of its own per section, on the recessed frame that ends in the chrome divider.
     const section = screen.getByRole("region", { name: "Model" });
-    expect(section.classList).toContain("brutal-box");
-    expect(section.querySelectorAll(".brutal-rows .brutal-row")).toHaveLength(2);
+    for (const name of ["rounded-lg", "border", "bg-surface", "shadow-(--shadow-card)"])
+      expect(section.classList).toContain(name);
+    const frame = screen.getByRole("complementary", { name: "Nodes" });
+    for (const name of ["bg-surface-2", "border-r", "border-(--chrome-divider)"])
+      expect(frame.classList).toContain(name);
+    const rows = [...section.querySelectorAll("li > div")];
+    expect(rows).toHaveLength(2);
+    for (const row of rows) expect(row.classList).toContain("hover:bg-hover");
     fireEvent.click(banner);
     await waitFor(() => {
-      expect(section.querySelector(".brutal-rows")).toBeNull();
+      expect(section.querySelector("li")).toBeNull();
     });
     fireEvent.click(banner);
     expect(banner.querySelector("svg")?.getAttribute("width")).toBe("16");

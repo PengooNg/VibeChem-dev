@@ -251,7 +251,7 @@ describe("TopBar actions", () => {
     expect(screen.getByRole("button", { name: "Open project" }).textContent).toBe("Open");
     expect(screen.getByRole("button", { name: "Save & Export" }).textContent).toBe("Save & Export");
     expect(screen.getByRole("button", { name: "Run" }).textContent).toBe("Run");
-    for (const name of ["Predict", "Guided", "Export", "Run next block", "Group selected blocks"]) {
+    for (const name of ["Predict", "Guided", "Export", "Run next node", "Group selected nodes"]) {
       expect(screen.queryByRole("button", { name })).toBeNull();
     }
   });
@@ -428,7 +428,7 @@ describe("Save & Export", () => {
       usePipeline.setState({ nodes: [] });
     });
     for (const name of [/Export Python script/, /Export report/]) {
-      expect(item(name).textContent).toContain("Add blocks to the pipeline first.");
+      expect(item(name).textContent).toContain("Add nodes to the pipeline first.");
     }
   });
 
@@ -495,7 +495,7 @@ describe("Stop and the Auto-run notice in the pill", () => {
     expect(notice.textContent).toContain("Stopped. Auto-run is now off.");
     expect(within(notice).getByText("Stopped · Auto-run off")).toBeDefined();
     // In the ribbon, not over the canvas.
-    expect(notice.closest(".brutal-bar")).not.toBeNull();
+    expect(notice.closest(".bg-surface-2")).not.toBeNull();
     const auto = screen.getByRole("switch", { name: "Auto-run" });
     expect(auto.getAttribute("aria-checked")).toBe("false");
     fireEvent.click(screen.getByRole("button", { name: "Turn back on" }));
@@ -513,14 +513,16 @@ describe("Stop and the Auto-run notice in the pill", () => {
 });
 
 describe("the rest of the bar", () => {
-  it("draws its buttons, and only those, with the ink line and hard shadow of the block menu", () => {
+  it("is one recessed frame with a line towards the canvas, and its buttons stand up from it", () => {
     openPipeline();
     renderBar();
     for (const name of ["Import data", "Open project", "Save & Export", "Run", "Settings"])
-      expect(screen.getByRole("button", { name }).classList, name).toContain("brutal-btn");
-    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
-    const all = screen.getByRole("button", { name: "All settings…" });
-    expect(all.classList).not.toContain("brutal-btn");
+      expect(screen.getByRole("button", { name }).className, name).toMatch(
+        /shadow-\(--shadow-(control|solid)\)/,
+      );
+    const frame = screen.getByRole("button", { name: "Run" }).closest(".bg-surface-2");
+    for (const name of ["border-b", "border-(--chrome-divider)"])
+      expect(frame?.classList).toContain(name);
   });
 
   it("shows why a run failed when no block did, and opens the runs (R124)", () => {

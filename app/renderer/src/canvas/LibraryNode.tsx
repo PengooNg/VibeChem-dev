@@ -260,7 +260,7 @@ function CardTags(props: {
         <span
           data-testid="test-part-tag"
           title={t("canvas.tag.test_part_tip", {
-            defaultValue: "This block reads the test part of a split.",
+            defaultValue: "This node reads the test part of a split.",
           })}
           className={TAG}
         >
@@ -633,7 +633,7 @@ const BlockCardView = memo(function BlockCardView({
   // A manual run is told apart only where it shows.
   const manual = useExecution((s) => (busy || asksForRun) && s.manualRunId !== null);
 
-  const outputs = block === undefined ? [] : outputPorts(block, data.params);
+  const outputs = block === undefined ? [] : outputPorts(block, data.params, dataset && [dataset]);
 
   const ports = outputs.map((p) => p.port_id).join();
   useMeasuredHandles(
@@ -777,13 +777,14 @@ const BlockCardView = memo(function BlockCardView({
 
   const handle = (port: WidgetPort, side: PortSide, place: PortPlace) => {
     const siblings = side === "in" ? block.inputs : outputs;
+    const known = siblings.find((p) => p.port_id === port.name);
     return (
       <Handle
         key={port.name}
         id={port.name}
         type={side === "in" ? "target" : "source"}
         position={side === "in" ? Position.Left : Position.Right}
-        title={portLabel({ port_id: port.name, port_type: port.type }, siblings, t)}
+        title={portLabel(known ?? { port_id: port.name, port_type: port.type }, siblings, t)}
         style={handleStyle(place)}
         className={HANDLE}
       />

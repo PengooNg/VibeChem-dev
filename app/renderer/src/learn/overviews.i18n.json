@@ -9,7 +9,7 @@
           "import": "Pick your spectra file and check the role suggested for each column.",
           "template": "On an empty canvas, build a ready pipeline around your data."
         },
-        "rule": "Use “Learn more” on any block, or search here, to read how a method works."
+        "rule": "Use “Learn more” on any node, or search here, to read how a method works."
       },
       "preprocessing": {
         "title": "Which preprocessing?",
@@ -24,11 +24,11 @@
           "mean_centre": "PCA and PLS centre the spectra by themselves. Add this step only when you want to see the centred data or centre them for another method.",
           "autoscale": "Variables with different units, or weak bands that must count as much as strong ones. It also scales up noise."
         },
-        "rule": "To compare several options, put them in a “Best of” or “One of” group and connect a Validation block. Report the final error from nested cross-validation or an external test set."
+        "rule": "To compare several options, put them in a “Best of” or “One of” group and connect a Validation node. Report the final error from nested cross-validation or an external test set."
       },
       "baseline": {
         "title": "Which baseline method?",
-        "intro": "All but the last two are methods of the Baseline correction block.",
+        "intro": "All but the last two are methods of the Baseline correction node.",
         "text": {
           "polynomial": "Simple, gentle curvature. High orders oscillate near the ends of the spectrum.",
           "als": "Flexible curved backgrounds. Tune λ (stiffness) and p (asymmetry).",
@@ -81,7 +81,7 @@
           "spa": "A few wavelengths / wavenumbers that differ as much as possible, for multiple linear regression.",
           "cars": "A small selection found by a random search. Report the random seed with it."
         },
-        "rule": "Put the selection before the model and connect a Validation block, so that it is repeated in every fold. Compare the result with the model on the whole spectrum. Selectivity ratio, Jackknife, SPA and CARS need exactly one Y column."
+        "rule": "Put the selection before the model and connect a Validation node, so that it is repeated in every fold. Compare the result with the model on the whole spectrum. Selectivity ratio, Jackknife, SPA and CARS need exactly one Y column."
       },
       "regression": {
         "title": "Which regression model?",
@@ -121,7 +121,7 @@
           "import": "スペクトルのファイルを選び、各列に提案された役割を確認します。",
           "template": "空のキャンバスで、データに合わせたパイプラインをすぐに作れます。"
         },
-        "rule": "手法の仕組みは、ブロックの「詳しく見る」か、この検索で読めます。"
+        "rule": "手法の仕組みは、ノードの「詳しく見る」か、この検索で読めます。"
       },
       "preprocessing": {
         "title": "どの前処理を使う？",
@@ -136,11 +136,11 @@
           "mean_centre": "PCA と PLS は内部で自動的に平均中心化します。中心化したデータを見たいときや、ほかの手法のために中心化するときだけ追加します。",
           "autoscale": "単位の違う変数や、弱いバンドも強いバンドと同じ重みにしたい場合。ノイズも拡大されます。"
         },
-        "rule": "複数の候補を比較するには、「ベスト・オブ」または「いずれか」のグループにまとめ、「検証」ブロックを接続します。最終的な誤差はネスト交差検証か外部テストセットで報告します。"
+        "rule": "複数の候補を比較するには、「ベスト・オブ」または「いずれか」のグループにまとめ、「検証」ノードを接続します。最終的な誤差はネスト交差検証か外部テストセットで報告します。"
       },
       "baseline": {
         "title": "どのベースライン法を使う？",
-        "intro": "最後の 2 つ以外は、ベースライン補正ブロックの方法です。",
+        "intro": "最後の 2 つ以外は、ベースライン補正ノードの方法です。",
         "text": {
           "polynomial": "単純でゆるやかな曲がり。次数が高いとスペクトルの端で振動します。",
           "als": "自由に曲がるバックグラウンド。λ（硬さ）と p（非対称性）を調整します。",
@@ -193,7 +193,7 @@
           "spa": "重回帰に使う、互いにできるだけ違う少数の波長 / 波数を選びます。",
           "cars": "ランダムな探索で見つける少数の選択。乱数シードも一緒に報告してください。"
         },
-        "rule": "変数選択はモデルの前に置き、検証ブロックを接続します。そうすると、フォールドごとに選択がやり直されます。スペクトル全体のモデルとも比べてください。選択比、ジャックナイフ、SPA、CARS には Y 列がちょうど 1 つ必要です。"
+        "rule": "変数選択はモデルの前に置き、検証ノードを接続します。そうすると、フォールドごとに選択がやり直されます。スペクトル全体のモデルとも比べてください。選択比、ジャックナイフ、SPA、CARS には Y 列がちょうど 1 つ必要です。"
       },
       "regression": {
         "title": "どの回帰モデルを使う？",
@@ -233,7 +233,7 @@
           "import": "Chọn tệp phổ và kiểm tra vai trò được gợi ý cho từng cột.",
           "template": "Trên khung vẽ trống, dựng sẵn một pipeline quanh dữ liệu của bạn."
         },
-        "rule": "Bấm “Tìm hiểu thêm” ở một khối, hoặc tìm tại đây, để đọc cách phương pháp hoạt động."
+        "rule": "Bấm “Tìm hiểu thêm” ở một nút, hoặc tìm tại đây, để đọc cách phương pháp hoạt động."
       },
       "preprocessing": {
         "title": "Chọn tiền xử lý nào?",
@@ -248,11 +248,11 @@
           "mean_centre": "PCA và PLS tự trừ trung bình của phổ. Chỉ thêm bước này khi bạn muốn xem dữ liệu đã trừ trung bình hoặc phương pháp khác cần đến nó.",
           "autoscale": "Các biến khác đơn vị, hoặc dải yếu cần được tính ngang dải mạnh. Nhiễu cũng bị phóng đại."
         },
-        "rule": "Để so sánh nhiều lựa chọn, hãy đặt chúng vào nhóm “Tốt nhất trong” hoặc “Một trong” rồi nối với khối Kiểm định. Báo cáo sai số cuối từ kiểm định chéo lồng nhau hoặc tập kiểm tra ngoài."
+        "rule": "Để so sánh nhiều lựa chọn, hãy đặt chúng vào nhóm “Tốt nhất trong” hoặc “Một trong” rồi nối với nút Kiểm định. Báo cáo sai số cuối từ kiểm định chéo lồng nhau hoặc tập kiểm tra ngoài."
       },
       "baseline": {
         "title": "Chọn cách hiệu chỉnh nền nào?",
-        "intro": "Trừ hai mục cuối, đây là các phương pháp của khối Hiệu chỉnh đường nền.",
+        "intro": "Trừ hai mục cuối, đây là các phương pháp của nút Hiệu chỉnh đường nền.",
         "text": {
           "polynomial": "Độ cong đơn giản, thoải. Bậc cao bị dao động ở hai đầu phổ.",
           "als": "Nền cong linh hoạt. Chỉnh λ (độ cứng) và p (độ bất đối xứng).",
@@ -305,7 +305,7 @@
           "spa": "Vài bước sóng / số sóng khác nhau nhiều nhất có thể, dùng cho hồi quy tuyến tính bội.",
           "cars": "Một lựa chọn nhỏ tìm được bằng tìm kiếm ngẫu nhiên. Hãy báo cáo kèm số khởi tạo."
         },
-        "rule": "Hãy đặt khối chọn biến trước mô hình và kết nối khối Kiểm định để việc chọn được lặp lại trong từng fold. So kết quả với mô hình trên toàn phổ. Tỷ số chọn lọc, Jackknife, SPA và CARS cần đúng một cột Y."
+        "rule": "Hãy đặt nút chọn biến trước mô hình và kết nối nút Kiểm định để việc chọn được lặp lại trong từng fold. So kết quả với mô hình trên toàn phổ. Tỷ số chọn lọc, Jackknife, SPA và CARS cần đúng một cột Y."
       },
       "regression": {
         "title": "Chọn mô hình hồi quy nào?",

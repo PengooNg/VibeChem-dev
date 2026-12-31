@@ -51,7 +51,6 @@ export function SettingsMenu() {
         <Popover.Trigger asChild>
           <Button
             ref={button}
-            brutal
             aria-label={t("settings.title")}
             title={t("settings.title")}
             aria-expanded={open}

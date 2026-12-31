@@ -12,6 +12,17 @@ import { type PipelineNode, usePipeline } from "@/state/pipeline";
 
 import { EditLinksDialog } from "./EditLinksDialog";
 
+const DATASETS = vi.hoisted(() => [
+  {
+    dataset_id: "ds_ranges",
+    outputs: [
+      { port_id: "nir", name: "NIR", n_variables: 5, axis: { min: 900, max: 1700 } },
+      { port_id: "ch", name: "C–H", n_variables: 5, axis: { min: 1300, max: 1700 } },
+    ],
+  },
+]);
+vi.mock("@/drawer/useDatasets", () => ({ useDatasets: () => ({ data: DATASETS }) }));
+
 type Input = [id: string, type: string, multiple?: boolean];
 const block = (block_id: string, inputs: Input[], outputs: [string, string][]) =>
   ({
@@ -306,14 +317,15 @@ describe("EditLinksDialog", () => {
   });
 
   it("names the ranges of a dataset, which are its outputs", () => {
-    const params = { output_ports: "nir,ch" };
+    const params = { dataset_id: "ds_ranges", output_ports: "nir,ch" };
     show(
       "data",
       "snv",
       [wire("e1", "data", "nir", "snv", "spectra")],
       [node("data", "data.dataset", { params }), node("snv", "preprocess.snv")],
     );
-    press("Dataset", "Spectra and Y (ch)Spectra and Y");
+    expect(lines()).toEqual(["Disconnect NIR [900, 1700] → Spectra and Y"]);
+    press("Dataset", "C–H [1300, 1700]Spectra and Y");
     press("SNV", "Spectra and Y");
     done();
     expect(edges()).toEqual(["e1 data.ch>spectra"]);

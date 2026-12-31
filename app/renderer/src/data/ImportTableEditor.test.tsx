@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/data/ImportTableEditor.test.tsx — roles set in the table itself, column facts and
 // the folded spectral columns.
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { create } from "zustand";
 
@@ -9,6 +9,7 @@ import i18n from "@/i18n";
 
 import {
   addRange,
+  moveRange,
   renameRange,
   type ColumnStat,
   type Draft,
@@ -90,6 +91,17 @@ const tick = (name: string, shiftKey = false) => {
   fireEvent.click(screen.getByRole("checkbox", { name: `Select ${name}` }), { shiftKey });
 };
 const ranges = () => store.getState().draft.ranges.map((r) => r.name);
+/** The line of a range in the first row, by the ends of the range or the name of its column. */
+const curve = (range: string) =>
+  screen
+    .getByRole("img", { name: new RegExp(`${range}$`) })
+    .querySelector("path")
+    ?.getAttribute("d") ?? "";
+/** Where a line starts and ends, in units of a cell that is 120 wide. */
+const reach = (d: string) => {
+  const x = [...d.matchAll(/[ML]([\d.]+) /g)].map((m) => Number(m[1]));
+  return [x[0], x.at(-1)];
+};
 
 beforeEach(() => {
   store.setState({ draft: suggestDraft(PREVIEW) });
@@ -227,32 +239,68 @@ describe("import table", () => {
   it("shows added ranges as folded preview columns on the right, and says nothing twice", () => {
     store.setState({ draft: addRange(suggestDraft(PREVIEW)) });
     render(<Host />);
-    expect(store.getState().draft.ranges.map((r) => r.name)).toEqual(["900–1700", "1300–1700"]);
-    // An automatic name repeats the heading, so only a name of the user's own is added to it.
-    expect(document.querySelector("[data-primary-range]")).toBeNull();
+    expect(ranges()).toEqual(["Feature 1", "Feature 2"]);
+    expect(document.querySelector("[data-primary-range]")?.textContent).toBe("Feature 1");
     const extraHeader = document.querySelector<HTMLElement>("[data-range-preview]");
     if (extraHeader === null) throw new Error("no extra range column");
     expect(extraHeader.style.borderTopColor).toBe("var(--block-preprocess)");
     expect(extraHeader.className).toContain("border-t-2");
-    expect(within(extraHeader).getByText("1300–1700")).toBeTruthy();
+    expect(within(extraHeader).getByText("Feature 2")).toBeTruthy();
     expect(within(extraHeader).getByText("Feature")).toBeTruthy();
     expect(within(extraHeader).getByText("Numerical")).toBeTruthy();
     expect(extraHeader.querySelector('[data-role-chip="features"]')?.textContent).toBe("X");
     expect(extraHeader.querySelector('[data-type-glyph="numerical"]')).toBeTruthy();
-    expect(within(extraHeader).queryByText("1300 … 1700")).toBeNull();
+    expect(within(extraHeader).getByText("1300 … 1700")).toBeTruthy();
     expect(within(extraHeader).queryByText("201 variables")).toBeNull();
     const images = screen.getAllByRole("img");
     expect(images).toHaveLength(4);
     const extraLines = images.filter((img) =>
-      img.getAttribute("aria-label")?.includes("1300–1700"),
+      img.getAttribute("aria-label")?.includes("Feature 2"),
     );
     expect(extraLines).toHaveLength(2);
-    expect(extraLines[0]?.querySelector("rect")?.getAttribute("width")).toBe("120.0");
-    fireEvent.click(within(extraHeader).getByRole("button", { name: "Remove range 1300–1700" }));
-    expect(store.getState().draft.ranges.map((r) => r.name)).toEqual(["900–1700"]);
+    for (const image of images) expect(image.querySelector("rect")).toBeNull();
+    fireEvent.click(within(extraHeader).getByRole("button", { name: "Remove range Feature 2" }));
+    expect(ranges()).toEqual(["900–1700"]);
     expect(document.querySelector("[data-range-preview]")).toBeNull();
     expect(document.querySelector("[data-primary-range]")).toBeNull();
     expect(screen.getAllByRole("img")).toHaveLength(2);
+  });
+
+  it("cuts each curve to its own range, on the scales of the whole spectrum", () => {
+    // One row, so that a curve is found by its range alone.
+    const one = { ...PREVIEW, preview_rows: PREVIEW.preview_rows.slice(0, 1) };
+    let draft = suggestDraft(one);
+    const show = (change: (d: Draft) => Draft) => {
+      act(() => {
+        draft = change(draft);
+        store.setState({ draft });
+      });
+    };
+    show((d) => d);
+    render(<Host />);
+    const whole = curve("900 … 1700");
+    expect(reach(whole)).toEqual([0, 120]);
+
+    // A second range has its own column, and leaves the first as it was.
+    show(addRange);
+    expect(curve("900 … 1700")).toBe(whole);
+    expect(reach(curve("Feature 2"))).toEqual([60, 120]);
+
+    // The first range gets shorter from its right end; what is left of the curve does not move.
+    const [first, second] = draft.ranges.map((r) => r.id) as [number, number];
+    show((d) => moveRange(d, first, "to", 4 + 100));
+    const cut = curve("900 … 1100");
+    expect(reach(cut)).toEqual([0, 30]);
+    expect(whole.startsWith(cut)).toBe(true);
+    expect(reach(curve("Feature 2"))).toEqual([60, 120]);
+    // An end between two drawn points is drawn where it is.
+    show((d) => moveRange(d, first, "to", 4 + 101));
+    expect(reach(curve("900 … 1102"))).toEqual([0, 30.3]);
+
+    // The second one gets longer again, and the first does not follow.
+    show((d) => moveRange(d, second, "from", 4 + 40));
+    expect(reach(curve("Feature 2"))).toEqual([12, 120]);
+    expect(reach(curve("900 … 1102"))).toEqual([0, 30.3]);
   });
 
   it("adds the names the user gives to ranges, with the ends of an added one", () => {
@@ -377,7 +425,11 @@ describe("import table", () => {
     render(<Host />);
     fireEvent.click(screen.getByRole("button", { name: "Show columns" }));
     choose("902", "skip");
-    expect(ranges()).toEqual(["900–900", "904–1700"]);
+    expect(ranges()).toEqual(["Feature 1", "Feature 2"]);
+    expect(store.getState().draft.ranges.map((r) => [r.from, r.to])).toEqual([
+      [4, 4],
+      [6, 404],
+    ]);
     choose("902", "features");
     expect(ranges()).toEqual(["900–1700"]);
   });

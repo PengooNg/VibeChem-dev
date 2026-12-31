@@ -194,7 +194,7 @@ function ResizeHandle({ card }: { card: RefObject<HTMLElement | null> }) {
         setHeightPct(measure().pct + step);
       }}
       // 12 px drawn, 32 px to hit: the zone reaches into the panel's padding and below the card.
-      className="group focus-visible:outline-focus relative flex h-3 shrink-0 cursor-ns-resize touch-none items-center justify-center rounded-b-[2.5px] after:absolute after:inset-x-0 after:-inset-y-2.5 after:content-[''] focus-visible:outline-2 focus-visible:-outline-offset-2"
+      className="group focus-visible:outline-focus relative flex h-3 shrink-0 cursor-ns-resize touch-none items-center justify-center rounded-b-[5px] after:absolute after:inset-x-0 after:-inset-y-2.5 after:content-[''] focus-visible:outline-2 focus-visible:-outline-offset-2"
     >
       <span
         aria-hidden
@@ -283,7 +283,7 @@ export function RightDrawer({ onPopOut, onBringBack, hidden = false }: RightDraw
         <aside
           aria-label={title}
           // `nokey`: React Flow must not delete the selected block on Backspace pressed in here.
-          className="nokey brutal-box absolute top-3 right-3 z-(--z-panel) flex flex-col gap-1 p-1"
+          className="nokey border-border bg-surface shadow-float absolute top-3 right-3 z-(--z-panel) flex flex-col gap-1 rounded-lg border p-1"
         >
           {DRAWER_TABS.map((id) => {
             const Icon = TAB[id].icon;
@@ -394,9 +394,9 @@ export function RightDrawer({ onPopOut, onBringBack, hidden = false }: RightDraw
           : { maxHeight: `${String(AUTO_MAX_HEIGHT_PCT)}%` }
       }
       // rem, not px, so the card grows with the root font (UI_GUIDE.md §0.1): 340 / 380 / 464 px at 100 %.
-      className="nokey brutal-box absolute top-3 right-3 z-(--z-panel) flex min-h-40 w-[21.25rem] max-w-[calc(100%-1.5rem)] flex-col sm:w-[23.75rem] lg:w-[29rem]"
+      className="nokey border-border bg-surface shadow-float absolute top-3 right-3 z-(--z-panel) flex min-h-40 rounded-lg border w-[21.25rem] max-w-[calc(100%-1.5rem)] flex-col sm:w-[23.75rem] lg:w-[29rem]"
     >
-      <div className="brutal-bar flex h-10 shrink-0 items-center gap-1 rounded-t-[2.5px] px-1.5">
+      <div className="border-border bg-surface-2/75 flex h-10 shrink-0 items-center gap-1 rounded-t-[5px] border-b px-1.5">
         <div
           role="tablist"
           aria-label={title}

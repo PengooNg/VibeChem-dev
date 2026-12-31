@@ -220,7 +220,7 @@ test("Block panel: docs, a larger size, following the clicked block, Enter and E
     const panel = await openSavgol(window);
 
     // "?" shows the docs of this block in the Right drawer; the panel stays beside it.
-    await panel.getByRole("button", { name: "Help for this block" }).click();
+    await panel.getByRole("button", { name: "Help for this node" }).click();
     const drawer = rightDrawer(window);
     await expect(drawer.getByRole("tab", { name: "Docs" })).toHaveAttribute(
       "aria-selected",
@@ -283,7 +283,7 @@ test("Right drawer: four tabs over a graph that never moves, and a problem leads
     });
 
     await test.step("opening, changing tab, resizing and closing leave the graph where it is", async () => {
-      await window.getByRole("button", { name: "Fit all blocks" }).click();
+      await window.getByRole("button", { name: "Fit all nodes" }).click();
       await window.waitForTimeout(500); // the fit is animated
       const place = async () => ({
         viewport: await viewport.getAttribute("style"),
@@ -311,7 +311,7 @@ test("Right drawer: four tabs over a graph that never moves, and a problem leads
         .getByRole("button", { name: /^Gasoline NIR/ });
       await expect(dataset).toContainText("60 spectra with 401 variables");
       await expect(dataset).toContainText(/900 to 1,700\s?nm/);
-      const outputs = data.getByRole("region", { name: "Results of blocks" });
+      const outputs = data.getByRole("region", { name: "Results of nodes" });
       const output = outputs.getByRole("button", { name: /^SNV/ });
       await expect(output).toContainText("60 spectra with 401 variables");
 
@@ -469,9 +469,9 @@ test("the Block panel pops out, edits the same pipeline, and comes back when its
       app,
       panel.getByRole("button", { name: "Open in a separate window" }),
     );
-    await expect(page).toHaveTitle("Block settings – VibeChem");
+    await expect(page).toHaveTitle("Node settings – VibeChem");
     await expect(panel).toHaveCount(0);
-    const main = page.getByRole("main", { name: "Block settings" });
+    const main = page.getByRole("main", { name: "Node settings" });
     await expect(main.getByRole("heading", { name: "Savitzky–Golay" })).toBeVisible();
 
     // An edit there refreshes its preview and is saved by the main window.
@@ -497,7 +497,7 @@ test("the Block Menu finds Scale by its methods, and Transform columns runs in a
       ["nd_scale", "preprocess.scale", { method: "pareto" }],
     ]);
 
-    const library = window.getByRole("complementary", { name: "Blocks" });
+    const library = window.getByRole("complementary", { name: "Nodes" });
     const search = library.getByRole("searchbox");
     const scale = library.getByRole("button", { name: "Scale", exact: true });
     for (const word of ["autoscale", "pareto"]) {
