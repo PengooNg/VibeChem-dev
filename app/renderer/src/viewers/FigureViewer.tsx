@@ -216,14 +216,26 @@ function AddToFigure({ panels, label }: { panels: readonly FigurePanel[]; label?
   );
 }
 
-export function FigureViewer({ figure, limits }: { figure: FigureData; limits?: Limits }) {
+export function FigureViewer({
+  figure,
+  limits,
+  viewKey,
+}: {
+  figure: FigureData;
+  limits?: Limits;
+  viewKey?: string | undefined;
+}) {
   const { t } = useTranslation();
   const charts = useMemo(
     () => withFigureDetails(figureCharts(figure, t, limits), figure, limits),
     [figure, limits, t],
   );
   return (
-    <div className="flex min-w-0 flex-col gap-2" data-figure-kind={figure.kind}>
+    <div
+      data-element-key={viewKey}
+      className="flex min-w-0 flex-col gap-2"
+      data-figure-kind={figure.kind}
+    >
       {figure.warnings?.map(({ code, params }) => {
         const [area = "", ...name] = code.toLowerCase().split("_");
         return (
@@ -244,31 +256,34 @@ export function FigureViewer({ figure, limits }: { figure: FigureData; limits?: 
         <p className="text-muted-foreground text-xs">{t("plots.exploration.empty")}</p>
       )}
       <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,20rem),1fr))] gap-3">
-        {charts.map((chart, index) => (
-          <figure key={index} className="flex min-w-0 flex-col gap-1">
-            <figcaption className="text-foreground text-xs font-semibold break-words">
-              {chart.title}
-            </figcaption>
-            {chart.type === "chart" ? (
-              <>
-                <ExplorationChart spec={chart.spec} />
-                <AddChart spec={chart.spec} />
-              </>
-            ) : chart.type === "heatmap" ? (
-              <>
-                <HeatmapCanvas model={chart.model} />
-                <AddRows figure={figure} title={chart.title} />
-              </>
-            ) : chart.type === "biplot" ? (
-              <>
-                <Stage8PlotRenderer plot="biplot" data={chart.data} />
-                <AddBiplot data={chart.data} />
-              </>
-            ) : (
-              <FigureViewer figure={chart.figure} limits={chart.limits} />
-            )}
-          </figure>
-        ))}
+        {charts.map((chart, index) => {
+          const itemKey = viewKey === undefined ? undefined : `${viewKey}:panel:${String(index)}`;
+          return (
+            <figure key={index} className="flex min-w-0 flex-col gap-1">
+              <figcaption className="text-foreground text-xs font-semibold break-words">
+                {chart.title}
+              </figcaption>
+              {chart.type === "chart" ? (
+                <>
+                  <ExplorationChart spec={chart.spec} viewKey={itemKey} />
+                  <AddChart spec={chart.spec} />
+                </>
+              ) : chart.type === "heatmap" ? (
+                <>
+                  <HeatmapCanvas model={chart.model} viewKey={itemKey} />
+                  <AddRows figure={figure} title={chart.title} />
+                </>
+              ) : chart.type === "biplot" ? (
+                <>
+                  <Stage8PlotRenderer plot="biplot" data={chart.data} viewKey={itemKey} />
+                  <AddBiplot data={chart.data} />
+                </>
+              ) : (
+                <FigureViewer figure={chart.figure} limits={chart.limits} viewKey={itemKey} />
+              )}
+            </figure>
+          );
+        })}
       </div>
     </div>
   );

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/viewers/PlotViewer.tsx — box plot, histogram, bars or scatter as inline SVG
 // (UI_GUIDE.md §0 C15). The statistics are those of the exploration plots (plots/explorationData.ts).
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { type BoxGroup, boxViolin, histogramKde, paddedRange } from "@/plots/explorationData";
@@ -9,6 +9,7 @@ import { categoricalColour } from "@/plots/palette";
 import { boxReadout, reading, readoutText } from "@/plots/readout";
 import { nearestPointIndex } from "@/plots/scatterData";
 
+import { ElementActions } from "./ElementActions";
 import { formatNumber } from "./format";
 import { HEIGHT, type Range, toX, toY, WIDTH } from "./geometry";
 import { PlotFrame, RangeAxis } from "./PlotFrame";
@@ -356,17 +357,38 @@ function draw(data: PlotSeriesData): ReactNode {
   }
 }
 
-export function PlotViewer({ data }: { data: PlotSeriesData }) {
+export function PlotViewer({
+  data,
+  viewKey,
+}: {
+  data: PlotSeriesData;
+  viewKey?: string | undefined;
+}) {
   const { t } = useTranslation();
+  const plotRef = useRef<HTMLDivElement>(null);
+  const empty = isEmpty(data);
   return (
-    <figure data-plot={data.plot} className="min-w-0">
-      {data.title !== undefined && (
-        <figcaption className="text-foreground mb-1 text-xs font-semibold">{data.title}</figcaption>
-      )}
-      {isEmpty(data) ? (
+    <figure data-plot={data.plot} data-element-key={viewKey} className="min-w-0">
+      <div className="mb-1 flex items-center justify-between gap-2">
+        {data.title !== undefined ? (
+          <figcaption className="text-foreground min-w-0 truncate text-xs font-semibold">
+            {data.title}
+          </figcaption>
+        ) : (
+          <span />
+        )}
+        {!empty && (
+          <ElementActions
+            targetRef={plotRef}
+            elementKey={viewKey}
+            title={data.title ?? data.yLabel}
+          />
+        )}
+      </div>
+      {empty ? (
         <p className="text-muted-foreground text-xs">{t("plots.exploration.empty")}</p>
       ) : (
-        draw(data)
+        <div ref={plotRef}>{draw(data)}</div>
       )}
     </figure>
   );

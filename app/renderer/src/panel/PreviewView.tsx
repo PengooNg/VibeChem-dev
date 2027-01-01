@@ -5,6 +5,8 @@ import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Schemas } from "@/api/client";
+import { ElementActions } from "@/viewers/ElementActions";
+import { toTsv } from "@/viewers/format";
 import { ResultViewer } from "@/viewers/ResultViewer";
 
 import { previewPayloads } from "./previewPayloads";
@@ -27,8 +29,24 @@ function SplitBar({ counts }: { counts: Schemas["SplitPreview"] }) {
     },
   ];
   const total = Math.max(1, counts.n_train + counts.n_test);
+  const getTsv = () =>
+    toTsv(
+      [
+        { id: "split", label: t("panel.preview.split", { defaultValue: "Split" }) },
+        { id: "samples", label: t("panel.preview.samples_col", { defaultValue: "Samples" }) },
+        { id: "percent", label: "%" },
+      ],
+      parts.map((p) => [p.name, p.n, Math.round((p.n / total) * 100)]),
+    );
   return (
     <div className="flex flex-col gap-3">
+      <div className="flex items-center justify-end">
+        <ElementActions
+          getTsv={getTsv}
+          copyLabel={t("viewers.numbers.copy", { defaultValue: "Copy numbers" })}
+          title={t("panel.preview.title", { defaultValue: "Preview" })}
+        />
+      </div>
       <div aria-hidden className="flex h-8 gap-px overflow-hidden rounded-md">
         {parts.map((p) => (
           <div key={p.id} data-part={p.id} style={{ flexGrow: p.n, background: p.colour }} />

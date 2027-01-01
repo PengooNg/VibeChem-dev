@@ -580,6 +580,14 @@ export const removeRange = (draft: Draft, id: number): Draft =>
     draft.ranges.filter((r) => r.id !== id),
   );
 
+/** Change the role of a feature range's columns; leaving `features` removes that range cleanly. */
+export function setRangeRole(draft: Draft, rangeId: number, role: ColumnRole): Draft {
+  const range = draft.ranges.find((r) => r.id === rangeId);
+  if (range === undefined || role === "features") return draft;
+  const indices = Array.from({ length: range.to - range.from + 1 }, (_, i) => range.from + i);
+  return setRoles(removeRange(draft, rangeId), indices, role);
+}
+
 /** Columns from `from` to `to`; the reader's own count for the run it found. */
 export function countColumns(preview: Preview, from: number, to: number): number {
   const run = suggestedRun(preview);

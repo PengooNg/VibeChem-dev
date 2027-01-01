@@ -12,9 +12,9 @@ import { figurePanelSpec, type FigureView } from "./stage8Specs";
 export type Stage8Plot =
   | ({ plot: "distribution" } & DistributionPlotProps)
   | ({ plot: "biplot" } & BiplotProps)
-  | { plot: "figure"; figure: FigureView };
+  | { plot: "figure"; figure: FigureView; viewKey?: string | undefined };
 
-function FigurePanels({ figure }: { figure: FigureView }) {
+function FigurePanels({ figure, viewKey }: { figure: FigureView; viewKey?: string | undefined }) {
   const { t } = useTranslation();
   const specs = useMemo(() => figure.panels.map((panel) => figurePanelSpec(panel, t)), [figure, t]);
   return (
@@ -24,7 +24,10 @@ function FigurePanels({ figure }: { figure: FigureView }) {
           <figcaption className="text-foreground mb-1 text-xs font-semibold">
             {spec.title}
           </figcaption>
-          <ExplorationChart spec={spec} />
+          <ExplorationChart
+            spec={spec}
+            viewKey={viewKey === undefined ? undefined : `${viewKey}:${String(index)}`}
+          />
         </figure>
       ))}
     </div>
@@ -38,6 +41,6 @@ export function Stage8PlotRenderer(props: Stage8Plot) {
     case "biplot":
       return <Biplot {...props} />;
     case "figure":
-      return <FigurePanels figure={props.figure} />;
+      return <FigurePanels figure={props.figure} viewKey={props.viewKey} />;
   }
 }

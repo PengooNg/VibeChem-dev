@@ -4,6 +4,8 @@
 import { type ReactNode, useId } from "react";
 import { useTranslation } from "react-i18next";
 
+import { Select } from "@/ui/Select";
+
 export function PlotOptions({ data, style }: { data: ReactNode; style?: ReactNode }) {
   const { t } = useTranslation();
   return (
@@ -44,20 +46,20 @@ export function OptionSelect({
       <label htmlFor={id} className="text-muted-foreground whitespace-nowrap">
         {label}
       </label>
-      <select
+      <Select
         id={id}
         value={value}
+        wrapperClassName="min-w-0"
         onChange={(event) => {
           onChange(event.target.value);
         }}
-        className="bg-surface-2 text-foreground focus-visible:outline-focus h-8 min-w-0 rounded-md border px-2 focus-visible:outline-2 focus-visible:outline-offset-2"
       >
         {options.map((option) => (
           <option key={option.value} value={option.value}>
             {option.label}
           </option>
         ))}
-      </select>
+      </Select>
     </div>
   );
 }

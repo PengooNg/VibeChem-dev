@@ -2,6 +2,8 @@
 // Canvas 2D heat map with viridis colourbar, scientific axes and cell hover readout.
 import { useEffect, useId, useRef, useState } from "react";
 
+import { ElementActions } from "@/viewers/ElementActions";
+
 import { ChartReadout } from "./ChartReadout";
 import type { ChartStyle } from "./explorationCharts";
 import type { TableMatrix } from "./explorationData";
@@ -31,7 +33,13 @@ function token(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
 
-export function HeatmapCanvas({ model }: { model: HeatmapModel }) {
+export function HeatmapCanvas({
+  model,
+  viewKey,
+}: {
+  model: HeatmapModel;
+  viewKey?: string | undefined;
+}) {
   const container = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const layout = useRef<Layout>({ left: 0, top: 0, width: 0, height: 0 });
@@ -166,8 +174,13 @@ export function HeatmapCanvas({ model }: { model: HeatmapModel }) {
   }, [model]);
 
   return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <ChartReadout readout={readout} />
+    <div data-element-key={viewKey} className="flex min-w-0 flex-col gap-1">
+      <div className="flex min-w-0 items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <ChartReadout readout={readout} />
+        </div>
+        <ElementActions targetRef={container} elementKey={viewKey} title={model.title} />
+      </div>
       <div
         ref={container}
         role="img"

@@ -6,6 +6,9 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useAppPrefs } from "@/settings/appSettings";
+import { usePipeline } from "@/state/pipeline";
+import { useProject } from "@/state/project";
+import { usePersistentViewState } from "@/state/viewState";
 import { Button } from "@/ui/Button";
 import { copyText, formatNumber, toTsv, withComma } from "@/viewers/format";
 import { PlotViewer } from "@/viewers/PlotViewer";
@@ -512,7 +515,12 @@ export function CompareModelsView({
   repeatFor,
 }: CompareModelsViewProps) {
   const { t } = useTranslation();
-  const [activeGroup, setActiveGroup] = useState<string | null>(null);
+  const projectId = useProject((s) => s.project?.project_id);
+  const pipelineId = usePipeline((s) => s.meta?.pipeline_id);
+  const [{ activeGroup }, setViewState] = usePersistentViewState(
+    projectId === undefined ? undefined : `compare:${pipelineId ?? "default"}`,
+    { activeGroup: null as string | null },
+  );
   const shown = groups.find((group) => group.id === activeGroup) ?? groups[0];
   const groupTitle = (group: ValidationGroup, index: number) =>
     group.name ??
@@ -570,7 +578,7 @@ export function CompareModelsView({
                 type="button"
                 aria-pressed={active}
                 onClick={() => {
-                  setActiveGroup(group.id);
+                  setViewState({ activeGroup: group.id });
                 }}
                 className={`focus-visible:outline-focus min-h-8 cursor-pointer rounded-sm px-2.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 ${
                   active

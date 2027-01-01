@@ -303,6 +303,30 @@ describe("reading rules", () => {
     });
   });
 
+  it("keeps intermediate header-row typing without snapping back, and reverts cleanly on Escape or invalid blur", async () => {
+    await open();
+    fireEvent.click(button("Reading options"));
+    fireEvent.change(box("Header row"), { target: { value: "custom" } });
+    const num = screen.getByRole<HTMLInputElement>("spinbutton", { name: "Header row number" });
+    expect(num.value).toBe("2");
+    // Clearing or typing "1" mid-way to "15" must NOT snap back immediately.
+    fireEvent.change(num, { target: { value: "1" } });
+    expect(num.value).toBe("1");
+    // Escape reverts to 2 without closing the modal.
+    fireEvent.keyDown(num, { key: "Escape" });
+    expect(num.value).toBe("2");
+    expect(screen.getByRole("dialog", { name: "Import data" })).toBeTruthy();
+    // Invalid blur reverts cleanly to last valid value.
+    fireEvent.change(num, { target: { value: "15" } });
+    await waitFor(() => {
+      expect(lastRead()).toMatchObject({ header_row: 15 });
+    });
+    fireEvent.change(num, { target: { value: "" } });
+    expect(num.value).toBe("");
+    fireEvent.blur(num);
+    expect(num.value).toBe("15");
+  });
+
   it("shows what was detected, and keeps the user's roles when the columns are the same", async () => {
     await open();
     fireEvent.click(button("Reading options"));
@@ -547,6 +571,25 @@ describe("ranges", () => {
     fireEvent.click(more);
     expect(screen.getByRole<HTMLInputElement>("textbox", { name: "From" }).value).toBe("904");
     expect(document.activeElement).toBe(more);
+  });
+
+  it("repeats range steps continuously while holding the +/- stepper button", async () => {
+    await open();
+    vi.useFakeTimers();
+    try {
+      const more = screen.getByRole("button", { name: "Increase From" });
+      fireEvent.pointerDown(more, { button: 0 });
+      expect(screen.getByRole<HTMLInputElement>("textbox", { name: "From" }).value).toBe("902");
+      act(() => {
+        vi.advanceTimersByTime(600);
+      });
+      fireEvent.pointerUp(more);
+      expect(
+        Number(screen.getByRole<HTMLInputElement>("textbox", { name: "From" }).value),
+      ).toBeGreaterThan(904);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("drops a typed value on Esc and leaves the window open", async () => {

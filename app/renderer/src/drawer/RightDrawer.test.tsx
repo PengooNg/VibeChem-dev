@@ -163,8 +163,11 @@ describe("floating card", () => {
     show();
     openTab("data");
     for (const name of CARD) expect(drawer().classList).toContain(name);
-    for (const name of ["bg-surface-2/75", "border-b"])
+    for (const name of ["bg-surface-2", "border-b"])
       expect(screen.getByRole("tablist").parentElement?.classList).toContain(name);
+    const closeBtn = button("Close the panel");
+    expect(closeBtn.querySelector('[data-icon="rest"]')).toBeTruthy();
+    expect(closeBtn.querySelector('[data-icon="hover"]')).toBeTruthy();
   });
 });
 

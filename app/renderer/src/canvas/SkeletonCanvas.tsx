@@ -128,6 +128,7 @@ import { ensureProject, useProject } from "@/state/project";
 import { markStale, useRun } from "@/state/run";
 import { keepView, newTab, step, useTabs } from "@/state/tabs";
 import { Button } from "@/ui/Button";
+import { useHoldRepeat } from "@/ui/useHoldRepeat";
 import { useOutsidePointerDown } from "@/ui/useOutsidePointerDown";
 import { GroupSettingsEditor } from "@/validation/GroupSettingsEditor";
 
@@ -965,6 +966,18 @@ const CanvasControls = memo(function CanvasControls({
 }) {
   const { t } = useTranslation();
   const { zoomIn, zoomOut } = useReactFlow();
+  const zoomInHold = useHoldRepeat({
+    onStep: () => {
+      onZoom();
+      void zoomIn();
+    },
+  });
+  const zoomOutHold = useHoldRepeat({
+    onStep: () => {
+      onZoom();
+      void zoomOut();
+    },
+  });
   const { tool, handMode, focusMode, minimapVisible } = useCanvasView(
     useShallow(({ tool, handMode, focusMode, minimapVisible }) => ({
       tool,
@@ -1003,22 +1016,8 @@ const CanvasControls = memo(function CanvasControls({
         aria-label={t("canvas.controls")}
         className="bg-surface absolute bottom-3 left-3 z-(--z-overlay) flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-1 rounded-lg border p-1"
       >
-        <Action
-          label={t("canvas.zoom_in")}
-          icon={ZoomIn}
-          onClick={() => {
-            onZoom();
-            void zoomIn();
-          }}
-        />
-        <Action
-          label={t("canvas.zoom_out")}
-          icon={ZoomOut}
-          onClick={() => {
-            onZoom();
-            void zoomOut();
-          }}
-        />
+        <Action label={t("canvas.zoom_in")} icon={ZoomIn} {...zoomInHold} />
+        <Action label={t("canvas.zoom_out")} icon={ZoomOut} {...zoomOutHold} />
         <Action label={t("canvas.fit_view")} icon={Maximize} disabled={isEmpty} onClick={onFit} />
         <Action
           label={t("canvas.tidy", { defaultValue: "Tidy up" })}
