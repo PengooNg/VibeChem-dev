@@ -163,7 +163,7 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
         {/* One ground with the buttons below it: no line between the two rows. */}
         {hasMenuBar() && <MenuBar />}
         {/* The bar wraps to a second row rather than clip a button (R101 (i), R127 (c)). */}
-        <div className="flex flex-wrap items-center gap-1.5 px-2 pt-0.5 pb-1.5">
+        <div className="flex flex-wrap items-center gap-1.5 px-2 pt-0.5 pb-1.5 text-xs">
           <div className="flex flex-wrap items-center gap-2">
             <SplitButton
               ref={importButton}

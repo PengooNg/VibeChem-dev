@@ -183,7 +183,7 @@ const Entry = memo(function Entry({
         useLibraryPrefs.getState().recordRecent(item.blockId);
         onAdd(item.blockId);
       }}
-      className="focus-visible:ring-ring flex min-h-8 min-w-0 flex-1 cursor-grab items-center gap-2 rounded-md py-1.5 pl-2 text-left text-sm focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+      className="focus-visible:ring-ring flex min-h-8 min-w-0 flex-1 cursor-grab items-center gap-2 rounded-md py-1.5 pl-2 text-left text-xs focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
     >
       {GroupIcon === null ? (
         <BlockGlyph blockId={shownBlock} size={20} />
