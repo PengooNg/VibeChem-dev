@@ -53,6 +53,7 @@ from vibechem_engine.report_text import TEMPLATE, TEXT
 __all__ = [
     "ReportDataset",
     "ReportFormat",
+    "ReportNodeSummary",
     "ReportOptions",
     "ReportRun",
     "ReportSource",
@@ -174,6 +175,36 @@ class ReportRun:
 
 
 @dataclass(frozen=True)
+class ReportNodeSummary:
+    """Output summary of a finished non-``Results`` node (preprocess, explore, select, model,
+    split, data, plot)."""
+
+    block_id: str
+    ports: tuple[tuple[str, str], ...] = ()
+    n_samples: int | None = None
+    n_variables: int | None = None
+    axis_unit: str | None = None
+    axis_min: float | None = None
+    axis_max: float | None = None
+    signal_unit: str | None = None
+    split_counts: tuple[tuple[str, int], ...] = ()
+    fold_scheme: str | None = None
+    n_folds: int | None = None
+    n_repeats: int | None = None
+    groups_respected: bool | None = None
+    n_components: int | None = None
+    explained_variance_ratio: tuple[float, ...] = ()
+    y_columns: tuple[str, ...] = ()
+    classes: tuple[str, ...] = ()
+    figure_kind: str | None = None
+    figure_title: str | None = None
+    figure_n_series: int | None = None
+    table_columns: Mapping[str, Any] | None = None
+    plot_panels: tuple[Mapping[str, Any], ...] = ()
+    plot_kind: Literal["spectra", "scores", "coefficients", "figure", ""] = ""
+
+
+@dataclass(frozen=True)
 class ReportSource:
     """Everything :func:`render_report` needs to describe one node's results."""
 
@@ -183,7 +214,7 @@ class ReportSource:
     revision: int
     node_id: str
     node_label: str
-    results: Results
+    results: Results | None
     steps: Sequence[ReportStep]
     datasets: Sequence[ReportDataset]
     run: ReportRun
@@ -191,13 +222,39 @@ class ReportSource:
     generated_at: str
     warnings: Sequence[str | Warning] = ()  # of the run, about these results
     canvas_png: bytes | None = None  # picture of this pipeline's canvas
+    node_summary: ReportNodeSummary | None = None
 
 
-def _implied_blocks(block_id: str, parsed: Any, registry: Registry) -> list[str]:
-    """Block ids implied by a node's parameters (SearchSpace/SearchOption values)."""
+def _test_blocks(test: ValidationTest) -> list[str]:
+    """Block ids referenced by a ``validate.validation`` test entry."""
+    found: list[str] = []
+    if test.type in FOLD_BLOCKS:
+        found.append(FOLD_BLOCKS[test.type].block_id)
+    elif test.type == "test_set":
+        found.append(test.split.block_id)
+    elif test.type == "permutation":
+        found.append("validate.permutation")
+        found += _test_blocks(test.folds)
+    if test.inner is not None:
+        found += _test_blocks(test.inner)
+    return found
+
+
+def _implied_blocks(
+    block_id: str, parsed: Any, registry: Registry, extra_tests: Any = None
+) -> list[str]:
+    """Block ids implied by a node's parameters (SearchSpace/SearchOption values, validation tests)."""
     found: list[str] = []
     if block_id == "validate.nested_cv":
         found.append("validate.grid_search")
+    if block_id == "validate.validation":
+        raw_tests = extra_tests if extra_tests is not None else getattr(parsed, "tests", None)
+        if raw_tests:
+            try:
+                for test in parse_tests(raw_tests):
+                    found += _test_blocks(test)
+            except (ParamError, ValueError, TypeError):
+                pass
     for field in dataclasses.fields(parsed):
         value = getattr(parsed, field.name)
         if isinstance(value, SearchSpace):
@@ -210,12 +267,19 @@ def _implied_blocks(block_id: str, parsed: Any, registry: Registry) -> list[str]
     return [item for item in found if item in registry]
 
 
-def _step_references(block_id: str, params: Mapping[str, Any], registry: Registry) -> list[str]:
+def _step_references(
+    block_id: str, params: Mapping[str, Any], registry: Registry, extra_tests: Any = None
+) -> list[str]:
     """Reference keys of one block and the blocks its parameters imply (may repeat)."""
     if block_id == DATASET_BLOCK or block_id not in registry:
         return []
-    parsed = cast("Any", parse_params(registry.get(block_id).params_type, dict(params)))
-    blocks = [block_id, *_implied_blocks(block_id, parsed, registry)]
+    blocks = [block_id]
+    try:
+        parsed = cast("Any", parse_params(registry.get(block_id).params_type, dict(params)))
+    except ParamError:
+        pass
+    else:
+        blocks += _implied_blocks(block_id, parsed, registry, extra_tests=extra_tests)
     return [key for item in blocks for key in registry.meta(item).references]
 
 
@@ -239,7 +303,12 @@ def reference_keys(doc: dict[str, Any], node_id: str, registry: Registry) -> lis
     keys: list[str] = []
     for nid in graphlib.TopologicalSorter(graph).static_order():
         node = by_id[nid]
-        keys += _step_references(str(node.get("block_id", "")), node.get("params", {}), registry)
+        keys += _step_references(
+            str(node.get("block_id", "")),
+            node.get("params", {}),
+            registry,
+            extra_tests=node.get("tests"),
+        )
     return list(dict.fromkeys(keys))
 
 
@@ -632,7 +701,7 @@ def _methods_paragraph(source: ReportSource, options: ReportOptions, *, with_res
         key = "methods_selected_steps" if options.selects_blocks else "methods_steps"
         sentences.append(t[key].format(steps="; ".join(steps_parts)))
 
-    if with_results:
+    if with_results and source.results is not None:
         text = t[f"methods_validation_{source.results.kind}"]
         sentences.append(text.format(n_folds=_n_folds(source.results)))
 
@@ -719,6 +788,7 @@ class _Tested:
 def _tested(part: _Part, names: _Names) -> list[list[_Tested]]:
     """The tested models, per test. Only a Validation block has several tests or models."""
     results = part.source.results
+    assert results is not None
     entries = cast("list[dict[str, Any]]", results.details.get("models") or [])
     if not entries or "tests" not in results.details:  # one test of one model
         step = list(part.models.values())[-1] if part.models else None
@@ -784,6 +854,7 @@ def _summary(part: _Part, options: ReportOptions) -> list[_Block]:
     t = TEXT[options.language]
     names = _Names(options)
     source, results = part.source, part.source.results
+    assert results is not None
     tested = _tested(part, names)[0]
     first = tested[0]
     alone = len(tested) == 1
@@ -856,7 +927,7 @@ def _summary(part: _Part, options: ReportOptions) -> list[_Block]:
 
 def _leak(source: ReportSource, options: ReportOptions) -> list[_Block]:
     """A data leak is always told (Quan): it makes the numbers wrong."""
-    if source.results.leakage_safe:
+    if source.results is None or source.results.leakage_safe:
         return []
     return [_Block("warning", TEXT[options.language]["leakage_warning"])]
 
@@ -870,8 +941,175 @@ def _warnings(source: ReportSource, options: ReportOptions) -> list[_Block]:
     return [_Block("heading", title), *(_Block("text", text) for text in texts)]
 
 
+def _node_summary_blocks(part: _Part, options: ReportOptions) -> list[_Block]:
+    """Key-value summary table for a finished non-``Results`` node."""
+    t = TEXT[options.language]
+    names = _Names(options)
+    source = part.source
+    summary = source.node_summary
+    if summary is None:
+        return []
+    rows: list[tuple[str, str]] = [(t["header_step"], names.block(summary.block_id))]
+    if summary.ports:
+        rows.append(
+            (t["label_output"], ", ".join(f"{pid} ({ptype})" for pid, ptype in summary.ports))
+        )
+    datasets = ", ".join(dataset.name for dataset in source.datasets)
+    total = sum(dataset.n_samples for dataset in source.datasets)
+    if summary.n_samples is not None:
+        if datasets:
+            key = "samples_all" if summary.n_samples == total else "samples_part"
+            rows.append(
+                (
+                    t["label_samples"],
+                    t[key].format(n=summary.n_samples, total=total, datasets=datasets),
+                )
+            )
+        else:
+            rows.append((t["label_samples"], str(summary.n_samples)))
+    if summary.split_counts:
+        rows.append(
+            (
+                t["header_samples"],
+                ", ".join(f"{label}: {count}" for label, count in summary.split_counts),
+            )
+        )
+    if summary.n_variables is not None:
+        rows.append((t["label_variables"], str(summary.n_variables)))
+    if summary.axis_min is not None and summary.axis_max is not None:
+        unit = f" {summary.axis_unit}" if summary.axis_unit else ""
+        rows.append(
+            (
+                t["label_axis"],
+                f"{_number(summary.axis_min, options)} – {_number(summary.axis_max, options)}{unit}",
+            )
+        )
+    if summary.signal_unit:
+        rows.append((t["label_signal"], summary.signal_unit))
+    if summary.n_components is not None:
+        rows.append((t["label_components"], str(summary.n_components)))
+    if summary.explained_variance_ratio:
+        cumulative = sum(summary.explained_variance_ratio) * 100.0
+        rows.append((t["label_cumulative_variance"], f"{_brief(cumulative, options)} %"))
+    if summary.y_columns:
+        rows.append((t["label_predicted"], ", ".join(summary.y_columns)))
+    elif summary.classes:
+        shown = ", ".join(summary.classes[:8]) + (" …" if len(summary.classes) > 8 else "")
+        rows.append((t["label_predicted"], t["classes"].format(names=shown)))
+    if summary.fold_scheme is not None and summary.n_folds is not None:
+        detail = f"{summary.fold_scheme}, {summary.n_folds}"
+        if summary.n_repeats and summary.n_repeats > 1:
+            detail += f" \u00d7 {summary.n_repeats}"
+        rows.append((t["label_checked"], detail))
+    if summary.figure_kind is not None:
+        info = summary.figure_kind
+        if summary.figure_n_series is not None:
+            info = f"{info} ({summary.figure_n_series})"
+        rows.append((t["label_output"], info))
+    return [_Block("table", rows=rows)]
+
+
+def _node_plot(part: _Part, options: ReportOptions) -> list[_Block]:
+    """Optional preview plot for a non-``Results`` node (spectra, PC scores, coefficients)."""
+    summary = part.source.node_summary
+    if summary is None or not summary.plot_panels:
+        return []
+    t = TEXT[options.language]
+    panels = list(summary.plot_panels[:MAX_PLOTS])
+    n_points = sum(
+        len(series.get("x", ()))
+        for panel in panels
+        for series in cast("Sequence[Mapping[str, Any]]", panel.get("series", ()))
+    )
+    if n_points == 0:
+        return []
+    several = len(panels) > 1
+    spec = FigureSpec.model_validate(
+        {
+            "template": "double" if several else "single",
+            "panel_labels": several,
+            "font_pt": 8.0,
+            "panels": panels,
+        }
+    )
+    fmt: Literal["svg", "png"] = "svg" if n_points <= SVG_MAX_POINTS else "png"
+    data, _ = render_figure(spec, fmt)
+    caption_key = f"plot_caption_{summary.plot_kind or 'spectra'}"
+    caption = t.get(caption_key, t["plot_caption_spectra"]).format(step=part.name)
+    return [_Block("picture", caption, data=data, extension=fmt)]
+
+
+def _node_metrics(part: _Part, options: ReportOptions) -> _Section | None:
+    """Component variance table for projection nodes such as ``explore.pca``."""
+    summary = part.source.node_summary
+    if summary is None or not summary.explained_variance_ratio:
+        return None
+    t = TEXT[options.language]
+    running = 0.0
+    rows: list[list[str]] = []
+    for index, ratio in enumerate(summary.explained_variance_ratio, start=1):
+        pct = ratio * 100.0
+        running += pct
+        rows.append(
+            [
+                f"PC {index}",
+                f"{_number(pct, options)} %",
+                f"{_number(running, options)} %",
+            ]
+        )
+    table = _Block(
+        "table",
+        headers=(
+            t["header_component"],
+            t["label_variance_explained"],
+            t["label_cumulative_variance"],
+        ),
+        rows=rows,
+        numeric=frozenset({1, 2}),
+    )
+    return _Section("metrics", t["section_metrics"], [table])
+
+
+def _node_table(columns: Mapping[str, Any], options: ReportOptions) -> list[_Block]:
+    """Table preview for a finished non-``Results`` node (scores, predictions, etc.)."""
+    if not columns:
+        return []
+    names = _Names(options)
+    t = names.t
+    first = [name for name in ("sample_id", "row_index") if name in columns][:1]
+    skipped = {*first, "row_index", "sample_id"}
+    others = [name for name in columns if name not in skipped]
+    total = min(len(col) for col in columns.values())
+    if total == 0:
+        return []
+    shown = min(MAX_PREDICTION_ROWS, total)
+    blocks: list[_Block] = [_Block("heading", t["section_output_table"])]
+    if shown < total:
+        blocks.append(_Block("text", t["showing_rows"].format(shown=shown, total=total)))
+    if len(others) > MAX_PREDICTION_COLUMNS:
+        text = t["showing_columns"]
+        blocks.append(_Block("text", text.format(shown=MAX_PREDICTION_COLUMNS, total=len(others))))
+    for group in _chunks(others[:MAX_PREDICTION_COLUMNS], TABLE_COLUMNS) or [[]]:
+        cols = [*first, *group]
+        numeric = frozenset(
+            index
+            for index, col in enumerate(cols)
+            if np.issubdtype(np.asarray(columns[col]).dtype, np.number)
+        )
+        rows = [[_cell(columns[col][row_idx], options) for col in cols] for row_idx in range(shown)]
+        headers = [t["col_sample"] if c == "sample_id" else names.column(c) for c in cols]
+        blocks.append(_Block("table", headers=headers, rows=rows, numeric=numeric))
+    return blocks
+
+
 def _results(part: _Part, options: ReportOptions) -> _Section:
     source = part.source
+    if source.results is None:
+        blocks = _node_summary_blocks(part, options)
+        if options.include_plots:
+            blocks += _node_plot(part, options)
+        blocks += _warnings(source, options)
+        return _Section("results", TEXT[options.language]["section_results"], blocks)
     blocks = [*_leak(source, options), *_summary(part, options)]
     if options.include_plots:
         tested = _tested(part, _Names(options))[0]
@@ -957,6 +1195,8 @@ def _metric(name: str, values: Mapping[str, float], options: ReportOptions) -> s
 
 
 def _metrics(part: _Part, options: ReportOptions) -> _Section | None:
+    if part.source.results is None:
+        return _node_metrics(part, options)
     names = _Names(options)
     results = part.source.results
     tests = _tested(part, names)
@@ -980,6 +1220,8 @@ def _metrics(part: _Part, options: ReportOptions) -> _Section | None:
 
 def _outer_folds(source: ReportSource, options: ReportOptions) -> list[_Block]:
     """What the inner search of a nested cross-validation chose in each outer fold."""
+    if source.results is None:
+        return []
     outer = source.results.details.get("outer")
     if not outer or not isinstance(outer, list):
         return []
@@ -1013,6 +1255,8 @@ def _outer_folds(source: ReportSource, options: ReportOptions) -> list[_Block]:
 
 
 def _predictions(part: _Part, options: ReportOptions) -> list[_Block]:
+    if part.source.results is None:
+        return []
     predictions = part.source.results.predictions
     if not predictions:
         return []
@@ -1180,7 +1424,15 @@ def _sections(
         sections.extend(_titled([s for s, _ in found], [name for _, name in found]))
 
     def diagnostics(part: _Part) -> _Section | None:
-        blocks = [*_outer_folds(part.source, options), *_predictions(part, options)]
+        if part.source.results is None:
+            summary = part.source.node_summary
+            blocks = (
+                _node_table(summary.table_columns, options)
+                if summary is not None and summary.table_columns
+                else []
+            )
+        else:
+            blocks = [*_outer_folds(part.source, options), *_predictions(part, options)]
         return _Section("diagnostics", t["section_diagnostics"], blocks) if blocks else None
 
     def methods(part: _Part) -> _Section:
@@ -1213,7 +1465,8 @@ def _sections(
                 for key in _step_references(step.block_id, step.params, registry)
             }
             keys = [key for key in keys if key in cited]
-        sections.append(_bibliography(keys, options))
+        if keys:
+            sections.append(_bibliography(keys, options))
     if options.form != "methods_text":
         groups = _by(parts, lambda item: (item.pipeline_id, item.run.run_id))
         titles = [group[0].source.pipeline_name for group in groups]
