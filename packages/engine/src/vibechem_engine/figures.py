@@ -104,12 +104,13 @@ _CATEGORICAL_PALETTES: dict[str, tuple[str, ...]] = {
         "#BAB0AC",
     ),
 }
+# Colour map, first and last place in it: the palest ends are left out, lines must be seen
 _CMAP_PALETTES: dict[str, tuple[str, float, float]] = {
     "viridis": ("viridis", 0.15, 0.85),
     "plasma": ("plasma", 0.12, 0.88),
     "cividis": ("cividis", 0.12, 0.88),
-    "rdbu": ("RdBu", 0.10, 0.90),
-    "greys": ("Greys", 0.35, 0.85),
+    "rdbu": ("RdBu_r", 0.05, 0.95),
+    "greys": ("Greys", 0.90, 0.45),
 }
 _PANEL_SPACING: dict[str, tuple[float, float, float, float]] = {
     "tight": (0.02, 0.02, 0.02, 0.02),
@@ -389,6 +390,7 @@ def _rc_params(spec: FigureSpec) -> dict[RcKeyType, Any]:
         "figure.titlesize": spec.font_pt,
         "lines.linewidth": spec.line_pt,
         "axes.linewidth": spec.line_pt * 0.8,
+        "text.parse_math": False,  # a "$" in a sample name is a "$"
         "xtick.direction": spec.tick_direction,
         "ytick.direction": spec.tick_direction,
     }
@@ -407,8 +409,16 @@ def _palette_colours(spec: FigureSpec) -> list[str]:
 
     cmap_name, lo, hi = _CMAP_PALETTES[spec.palette]
     cmap = mpl.colormaps[cmap_name]
-    count = min(max(8, *(len(panel.series) for panel in spec.panels)), MAX_LEGEND_ENTRIES)
-    stops = [lo + (hi - lo) * i / max(count - 1, 1) for i in range(count)]
+    names = [{s.label for s in panel.series if s.label} for panel in spec.panels]
+    needed = [len(found) or len(p.series) for found, p in zip(names, spec.panels, strict=True)]
+    if spec.shared_legend:
+        needed.append(len(set[str]().union(*names)))
+    # as far apart as the number of names allows: two neighbours of eight look the same
+    count = min(max(needed), MAX_LEGEND_ENTRIES)
+    steps = [i / max(count - 1, 1) for i in range(count)]
+    if spec.palette == "rdbu":  # its middle is white
+        steps = [0.56 * step if step < 0.5 else 0.44 + 0.56 * step for step in steps]
+    stops = [lo + (hi - lo) * step for step in steps]
     return [mpl_colors.to_hex(cmap(stop)) for stop in stops]
 
 

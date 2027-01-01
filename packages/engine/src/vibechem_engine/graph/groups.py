@@ -73,6 +73,7 @@ PIPELINE_TOO_MANY_COMBINATIONS = "PIPELINE_TOO_MANY_COMBINATIONS"
 MAX_COMBINATIONS = 1000
 MAX_GROUP_DEPTH = 2
 MAX_TRY_VALUES = 1000  # of one parameter; more could never pass MAX_COMBINATIONS
+MAX_BRANCHES = 10 * MAX_COMBINATIONS  # of one node; they are listed to be counted
 WHEN_KEY = "when"  # reserved key inside node.try for per-method/per-parent scoped sweeps
 
 VALIDATION_BLOCK = "validate.validation"
@@ -405,6 +406,13 @@ class SearchGraph:
             ctrl_overrides: dict[str, Any],
             current: dict[str, Any],
         ) -> None:
+            if len(branches) > MAX_BRANCHES:
+                first = ordered_controllers[0]
+                limit = f"at most {MAX_BRANCHES} combinations of methods"
+                raise ParamError(
+                    BLOCK_PARAM_INVALID,
+                    {"param_id": first, "reason": "constraint", "constraint": limit},
+                )
             if index == len(ordered_controllers):
                 leaf_sweeps: dict[str, list[Any]] = {
                     k: v
@@ -414,7 +422,7 @@ class SearchGraph:
                 for ctrl_name, ctrl_branches in when.items():
                     if not _is_visible(ctrl_name, current, spec_by_name):
                         continue
-                    branch_map = ctrl_branches.get(_when_key(current.get(ctrl_name)))
+                    branch_map = ctrl_branches.get(when_key(current.get(ctrl_name)))
                     if not branch_map:
                         continue
                     for sub_name, sub_vals in branch_map.items():
@@ -433,7 +441,7 @@ class SearchGraph:
             # Check if an ancestor controller's ``when`` branch sweeps this controller.
             swept_vals: list[Any] | None = None
             for prev_ctrl in ordered_controllers[:index]:
-                branch_map = when.get(prev_ctrl, {}).get(_when_key(current.get(prev_ctrl)))
+                branch_map = when.get(prev_ctrl, {}).get(when_key(current.get(prev_ctrl)))
                 if branch_map and ctrl in branch_map:
                     swept_vals = branch_map[ctrl]
             if swept_vals is None and ctrl in flat:
@@ -611,8 +619,8 @@ def _values(name: str, raw: object) -> list[Any]:
         return ParamError(BLOCK_PARAM_INVALID, {"param_id": name, "reason": reason, **params})
 
     if isinstance(raw, list) and raw:
-        # by JSON text: ``True`` and ``1`` are not the same value
-        unique = list({json.dumps(v, sort_keys=True): v for v in cast(list[Any], raw)}.values())
+        # by JSON text: ``True`` and ``1`` are not the same value; ``1`` and ``1.0`` are
+        unique = list({_value_key(v): v for v in cast(list[Any], raw)}.values())
     elif isinstance(raw, Mapping):
         spec = {"step": 1, **cast(Mapping[str, Any], raw)}
         if set(spec) != {"from", "to", "step"}:
@@ -632,7 +640,14 @@ def _values(name: str, raw: object) -> list[Any]:
     return unique
 
 
-def _when_key(value: Any) -> str:
+def _value_key(value: Any) -> str:
+    """Equal for values that a parameter reads as the same one."""
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    return json.dumps(value, sort_keys=True)
+
+
+def when_key(value: Any) -> str:
     """Canonical JSON object key for a controlling parameter value inside ``try['when']``."""
     if isinstance(value, bool):
         return "true" if value else "false"
@@ -704,8 +719,11 @@ def _parse_when(
                     raise ParamError(
                         BLOCK_PARAM_INVALID, {"param_id": sub_name, "reason": "unknown"}
                     )
-                if sub_name == swept:
-                    continue
+                if sub_name == swept:  # one fit gives all of them, whatever the parent
+                    raise ParamError(
+                        BLOCK_PARAM_INVALID,
+                        {"param_id": sub_name, "reason": "constraint", "constraint": "not in when"},
+                    )
                 sub_parsed[sub_name] = _values(sub_name, sub_raw)
             branches[branch_key] = sub_parsed
         parsed[ctrl] = branches

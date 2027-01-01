@@ -558,7 +558,7 @@ def test_report_export_and_preview_for_preprocess_only_pipeline(
     )
     _ran(proj, doc)
 
-    expected_keys = set(default_registry().meta("preprocess.baseline").references)
+    expected_keys = {"eilers2005asls"}  # the paper of the method that ran
     html = _assert_preview_and_exports_succeed(
         proj,
         doc,
@@ -615,6 +615,8 @@ def test_report_export_and_preview_for_pca_explore_pipeline(
     _assert_self_contained(html)
     assert '<section id="metrics">' in html
     assert '<section id="diagnostics">' in html
+    assert "<td>PC 3</td>" in html
+    assert "<td>PC 4</td>" not in html  # three were kept, and their variance is the total
 
 
 def test_report_export_and_preview_for_model_without_validation(

@@ -459,7 +459,6 @@ def test_empty_bibliography_does_not_crash_in_any_format_or_language() -> None:
         generated_at="2026-01-01T00:02:00Z",
         node_summary=ReportNodeSummary(
             block_id="preprocess.cut",
-            ports=(("spectra", "Spectra"),),
             n_samples=60,
             n_variables=200,
             axis_unit="nm",
@@ -500,5 +499,32 @@ def test_reference_keys_collect_across_all_block_classes() -> None:
     keys = reference_keys(doc, "nd_pca", registry)
     for block_id in ("preprocess.baseline", "split.kennard_stone", "select.vip", "explore.pca"):
         for ref in registry.meta(block_id).references:
-            assert ref in keys
+            # of the methods of a block, the one that ran
+            other = ref in ("zhang2010airpls", "ryan1988snip", "morhac2008snip")
+            assert (ref in keys) is not other
     assert len(keys) == len(set(keys))
+
+
+def test_names_in_the_report_of_a_node_are_text_in_every_format() -> None:
+    attack = "<img src=x onerror=alert(1)>"
+    source = replace(
+        _source(),
+        results=None,
+        node_label=attack,
+        node_summary=ReportNodeSummary(
+            block_id="model.pls",
+            y_columns=(attack,),
+            split_counts=((attack, 3),),
+            signal_unit=attack,
+            table_columns={"sample_id": np.array([attack]), attack: np.array([1.0])},
+            plot_kind="coefficients",
+            plot_panels=(
+                {"kind": "line", "series": [{"x": [0.0, 1.0], "y": [0.0, 1.0], "label": attack}]},
+            ),
+        ),
+    )
+    html = render_report(source, [], _options())
+    markdown, _ = render_markdown(source, [], _options(), "r_assets")
+    assert "<img src=x" not in html
+    assert "<img" not in markdown
+    assert "&lt;img src=x" in html

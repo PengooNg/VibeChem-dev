@@ -58,7 +58,13 @@ from vibechem_engine.api.records import Port, Producer, cut
 from vibechem_engine.api.results import RESULT_NOT_FOUND, data_columns
 from vibechem_engine.api.runs import Runs
 from vibechem_engine.errors import ApiError
-from vibechem_engine.figures import FIGURE_FORMATS, FigureSpec, write_atomic, write_figure
+from vibechem_engine.figures import (
+    FIGURE_FORMATS,
+    MAX_PANEL_SERIES,
+    FigureSpec,
+    write_atomic,
+    write_figure,
+)
 from vibechem_engine.formats import ProjectFile, archive, load_pipeline, write_model
 from vibechem_engine.formats.package import PackageError, build_package, check_exportable
 from vibechem_engine.ids import new_id
@@ -82,6 +88,7 @@ from vibechem_engine.report import (
     reference_keys,
     render_empty_preview,
     render_preview,
+    report_step,
     write_report,
 )
 from vibechem_engine.runners.cached import decode
@@ -478,6 +485,7 @@ def _dataset_columns(path: Path, dataset_id: str) -> list[tuple[str, NDArray[Any
 
 _MAX_REPORT_SPECTRA = 12
 _MAX_REPORT_AXIS_POINTS = 400
+_MAX_REPORT_MARKERS = 20_000  # a figure refuses more than a million
 
 
 def _decimate_indices(length: int, limit: int) -> NDArray[np.intp]:
@@ -529,6 +537,8 @@ def _scores_panel(table: Mapping[str, NDArray[Any]], evr: Sequence[float]) -> di
         return None
     if x.ndim != 1 or y.ndim != 1 or x.shape != y.shape:
         return None
+    shown = _decimate_indices(x.size, _MAX_REPORT_MARKERS)
+    x, y = x[shown], y[shown]
     finite = np.isfinite(x) & np.isfinite(y)
     if not bool(finite.any()):
         return None
@@ -578,60 +588,57 @@ def _coefficients_panel(state: State) -> dict[str, Any] | None:
         "kind": "line",
         "series": series,
         "x_label": str(state.values.get("axis_unit", "")) or None,
-        "y_label": "Coefficient",
         "invert_x": invert_x,
     }
 
 
 def _figure_panels(fig: CoreFigureSpec) -> tuple[dict[str, Any], ...]:
-    """Extract simple numeric line/scatter preview panels from a ``plot.*`` FigureSpec."""
-    if fig.kind not in ("spectra", "line", "scatter"):
-        return ()
-    plot_kind: Literal["line", "scatter"] = "scatter" if fig.kind == "scatter" else "line"
-    series: list[dict[str, Any]] = []
-    for item in list(fig.series)[:_MAX_REPORT_SPECTRA]:
-        if "x" not in item or "y" not in item:
-            continue
-        try:
-            x = np.asarray(item["x"], dtype=np.float64)
-            y = np.asarray(item["y"], dtype=np.float64)
-        except (TypeError, ValueError):
-            continue
-        if x.ndim != 1 or y.ndim != 1 or x.shape != y.shape or x.size == 0:
-            continue
-        idx = _decimate_indices(x.size, _MAX_REPORT_AXIS_POINTS)
-        x_sub, y_sub = x[idx], y[idx]
-        finite = np.isfinite(x_sub) & np.isfinite(y_sub)
-        if not bool(finite.any()):
-            continue
-        label = item.get("label") or item.get("name")
-        series.append(
-            {
-                "x": x_sub[finite].tolist(),
-                "y": y_sub[finite].tolist(),
-                "label": str(label) if label else None,
-            }
+    """The panels of a plot made of lines or points, up to ``MAX_PANEL_SERIES`` series each; none
+    when a part of it is of another type (bars, boxes, images), so no half picture is shown."""
+    if fig.kind == "combined":
+        each = [_figure_panels(cast(CoreFigureSpec, item["figure"])) for item in fig.series]
+        return tuple(panel for panels in each for panel in panels) if all(each) else ()
+    panels: dict[int, dict[str, Any]] = {}
+    for item in fig.series:
+        if item["type"] not in ("lines", "line", "mean", "points"):
+            return ()
+        kind = "scatter" if item["type"] == "points" else "line"
+        number = int(cast(int, item["panel"]))
+        titles = cast("Sequence[str]", fig.subplots.get("titles") or [])
+        title = titles[number] if number < len(titles) else fig.title
+        panel = panels.setdefault(
+            number,
+            {"kind": kind, "series": [], "title": title or None, **_axis_texts(fig)},
         )
-    if not series:
-        return ()
-    x_meta = cast("Mapping[str, Any]", fig.axis_labels.get("x") or {})
-    y_meta = cast("Mapping[str, Any]", fig.axis_labels.get("y") or {})
-    return (
-        {
-            "kind": plot_kind,
-            "series": series,
-            "x_label": str(x_meta["text"]) if x_meta.get("text") else None,
-            "y_label": str(y_meta["text"]) if y_meta.get("text") else None,
-            "title": fig.title or None,
-        },
-    )
+        if panel["kind"] != kind:
+            return ()
+        x = np.asarray(item["x"], dtype=np.float64)
+        rows = np.atleast_2d(np.asarray(item["y"], dtype=np.float64))
+        limit = _MAX_REPORT_AXIS_POINTS if kind == "line" else _MAX_REPORT_MARKERS
+        columns = _decimate_indices(x.size, limit)
+        for y in rows:
+            finite = np.isfinite(x[columns]) & np.isfinite(y[columns])
+            if finite.any() and len(panel["series"]) < MAX_PANEL_SERIES:
+                shown = {"x": x[columns][finite].tolist(), "y": y[columns][finite].tolist()}
+                panel["series"].append({**shown, "label": str(item.get("name") or "") or None})
+    return tuple(panel for _, panel in sorted(panels.items()) if panel["series"])
+
+
+def _axis_texts(fig: CoreFigureSpec) -> dict[str, str | None]:
+    """The axis labels: the name of a column, or the unit where the app has a text of its own."""
+    found: dict[str, str | None] = {}
+    for axis in ("x", "y"):
+        label = cast("Mapping[str, Any]", fig.axis_labels.get(axis) or {})
+        name, unit = label.get("text"), label.get("unit")
+        unit = None if unit == "index" else unit
+        found[f"{axis}_label"] = f"{name} ({unit})" if name and unit else name or unit
+    return found
 
 
 def _build_node_summary(
     block_id: str, port_values: Sequence[tuple[Port, object]]
 ) -> ReportNodeSummary:
     """Build a language-neutral :class:`ReportNodeSummary` from decoded outputs of one node."""
-    ports = tuple((port.port_id, port.port_type) for port, _ in port_values)
     spectra_ports: list[tuple[Port, SpectralDataset]] = []
     states: list[State] = []
     fold_set: FoldSet | None = None
@@ -662,7 +669,7 @@ def _build_node_summary(
     y_columns: tuple[str, ...] = ()
     classes: tuple[str, ...] = ()
 
-    if spectra_ports:
+    if spectra_ports and core_fig is None:  # the rows picked in a plot are not its result
         first = spectra_ports[0][1]
         if len(spectra_ports) > 1:
             split_counts = tuple((p.port_id, d.n_samples) for p, d in spectra_ports)
@@ -675,10 +682,6 @@ def _build_node_summary(
             axis_min = float(first.axis.values.min())
             axis_max = float(first.axis.values.max())
         signal_unit = first.signal_unit or None
-        if first.y_columns:
-            y_columns = tuple(str(c) for c in first.y_columns)
-        if first.classes is not None:
-            classes = tuple(str(c) for c in np.unique(np.asarray(first.classes)))
 
     n_components: int | None = None
     evr: tuple[float, ...] = ()
@@ -692,41 +695,38 @@ def _build_node_summary(
             loadings = np.asarray(st.arrays["loadings"])
             if loadings.ndim == 2:
                 n_components = int(loadings.shape[1])
+        if not block_id.startswith("model."):
+            continue
         if not y_columns and st.values.get("y_columns"):
             y_columns = tuple(str(c) for c in cast("Sequence[Any]", st.values["y_columns"]))
         if not classes and st.values.get("classes"):
             classes = tuple(str(c) for c in cast("Sequence[Any]", st.values["classes"]))
-        if axis_unit is None and st.values.get("axis_unit"):
-            axis_unit = str(st.values["axis_unit"])
 
-    fold_scheme: str | None = None
+    evr = evr[:n_components]  # a PCA also stores the variance of components it does not keep
+
     n_folds: int | None = None
     n_repeats: int | None = None
-    groups_respected: bool | None = None
     if fold_set is not None:
-        fold_scheme = fold_set.scheme
-        n_folds = len({f.fold for f in fold_set.folds})
+        n_folds = None if split_counts else len({f.fold for f in fold_set.folds})
         n_repeats = len({f.repeat for f in fold_set.folds})
         n_samples = fold_set.n_samples
-        groups_respected = fold_set.groups_respected
 
-    if n_samples is None and table_columns:
-        n_samples = len(next(iter(table_columns.values())))
+    if n_samples is None and table_columns and "sample_id" in table_columns:
+        n_samples = len(np.unique(table_columns["sample_id"]))
 
     plot_panels: tuple[Mapping[str, Any], ...] = ()
     plot_kind: Literal["spectra", "scores", "coefficients", "figure", ""] = ""
-    if table_columns and (panel := _scores_panel(table_columns, evr)) is not None:
+    if core_fig is not None:
+        plot_panels, plot_kind = _figure_panels(core_fig), "figure"
+    elif table_columns and (panel := _scores_panel(table_columns, evr)) is not None:
         plot_panels, plot_kind = (panel,), "scores"
     elif states and (panel := next((p for st in states if (p := _coefficients_panel(st))), None)):
         plot_panels, plot_kind = (panel,), "coefficients"
     elif spectra_ports and (panel := _spectra_panel(spectra_ports[0][1])) is not None:
         plot_panels, plot_kind = (panel,), "spectra"
-    elif core_fig is not None and (panels := _figure_panels(core_fig)):
-        plot_panels, plot_kind = panels, "figure"
 
     return ReportNodeSummary(
         block_id=block_id,
-        ports=ports,
         n_samples=n_samples,
         n_variables=n_variables,
         axis_unit=axis_unit,
@@ -734,20 +734,16 @@ def _build_node_summary(
         axis_max=axis_max,
         signal_unit=signal_unit,
         split_counts=split_counts,
-        fold_scheme=fold_scheme,
         n_folds=n_folds,
         n_repeats=n_repeats,
-        groups_respected=groups_respected,
         n_components=n_components,
         explained_variance_ratio=evr,
         y_columns=y_columns,
         classes=classes,
-        figure_kind=core_fig.kind if core_fig is not None else None,
-        figure_title=core_fig.title if core_fig is not None else None,
-        figure_n_series=len(core_fig.series) if core_fig is not None else None,
         table_columns=table_columns,
         plot_panels=plot_panels,
         plot_kind=plot_kind,
+        figure_missing=core_fig is not None and not plot_panels,
     )
 
 
@@ -772,15 +768,7 @@ def _steps_of(part: dict[str, Any], registry: Registry) -> list[ReportStep]:
             if block_id in registry
             else str(item.get("block_version", ""))
         )
-        steps.append(
-            ReportStep(
-                node_id=node_id,
-                label=str(item.get("label") or ""),
-                block_id=block_id,
-                version=version,
-                params=cast("Mapping[str, Any]", item.get("params", {})),
-            )
-        )
+        steps.append(report_step(item, version))
     return steps
 
 
@@ -1104,6 +1092,10 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
             if body.pipeline_id is not None and body.pipeline_id not in project.pipelines:
                 raise invalid(("body", "pipeline_id"), "Not a pipeline of this project")
 
+            single = options.scope == "single_block"
+            wanted = set(options.node_ids) if options.scope == "selected_blocks" else set[str]()
+            if single:
+                wanted = {options.node_id or ""}
             parts: list[_ReportPart] = []
             known: set[str] = set()
             named = False
@@ -1128,6 +1120,7 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
                         and node.get("block_id") == DATASET_BLOCK
                         and nid in has_outgoing
                         and not is_named
+                        and nid not in wanted
                     ):
                         continue
                     part = _report_part(path, project, doc, node)
@@ -1143,29 +1136,21 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
                     results_covered: set[str] = {nid for p in results_parts for nid in p.node_ids}
                     kept = list(results_parts)
                     for candidate in other_parts:
-                        if candidate.node_id in results_covered:
-                            continue
-                        subsumed = any(
-                            other.node_id != candidate.node_id
-                            and candidate.node_id in other.node_ids
-                            for other in other_parts
-                        )
-                        if not subsumed:
+                        nid = candidate.node_id
+                        before = any(p.node_id != nid and nid in p.node_ids for p in other_parts)
+                        if nid in wanted or not (before or nid in results_covered):
                             kept.append(candidate)
                     kept.sort(key=lambda p: p.node_id != body.node_id)
                     parts.extend(kept)
             if not named and (one_result or body.node_id is not None):
                 raise invalid(("body", "node_id"), "Unknown node of this pipeline")
-            if options.selects_blocks:
-                single = options.scope == "single_block"
-                wanted = {options.node_id or ""} if single else set(options.node_ids)
-                if missing := sorted(wanted.difference(*(part.node_ids for part in parts))):
-                    refusal = invalid(
-                        ("body", "options", "node_id" if single else "node_ids"),
-                        f"Run the pipeline first: no up-to-date results with {', '.join(missing)}",
-                    )
-                    if not wanted <= known:
-                        raise refusal
+            if missing := sorted(wanted.difference(*(part.node_ids for part in parts))):
+                refusal = invalid(
+                    ("body", "options", "node_id" if single else "node_ids"),
+                    f"Run the pipeline first: no up-to-date results with {', '.join(missing)}",
+                )
+                if not wanted <= known:
+                    raise refusal
             if refusal is None and not parts:
                 refusal = invalid(
                     ("body", "options", "scope"), "Run a pipeline first: no up-to-date results"

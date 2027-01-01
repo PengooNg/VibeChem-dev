@@ -209,7 +209,7 @@ def test_markdown_refuses_a_linked_picture_folder(tmp_path: Path) -> None:
     assert not (tmp_path / "r.md").exists()
 
 
-def test_text_holds_tables_and_numbers_only(tmp_path: Path) -> None:
+def test_text_holds_tables_numbers_and_references_only(tmp_path: Path) -> None:
     out = tmp_path / "r.txt"
     source = _source(canvas_png=_png())
     write_report(source, KEYS, _opts(include_canvas_image=True), "txt", out)
@@ -220,8 +220,9 @@ def test_text_holds_tables_and_numbers_only(tmp_path: Path) -> None:
     assert re.search(r"^s4 +3 +4 +4\.125$", text, re.MULTILINE)
     assert not re.search(r"<[a-zA-Z/!]", text)
     assert "![" not in text
-    for absent in ("plot_caption", "canvas_alt", "section_methods", "section_bibliography"):
+    for absent in ("plot_caption", "canvas_alt", "section_methods"):
         assert EN[absent] not in text
+    assert EN["section_bibliography"] in text  # every file type cites its methods (T7.12)
 
 
 def test_text_columns_line_up_with_wide_japanese_characters() -> None:

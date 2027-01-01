@@ -21,7 +21,7 @@ import math
 import re
 import unicodedata
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path, PurePath
 from typing import Annotated, Any, Literal, cast
@@ -41,12 +41,18 @@ from pydantic import (
 
 from vibechem_core.block import SearchOption, SearchSpace, parse_params
 from vibechem_core.blocks import default_registry
-from vibechem_core.blocks.validate.validation import FOLD_BLOCKS, ValidationTest, parse_tests
+from vibechem_core.blocks.validate.validation import (
+    FOLD_BLOCKS,
+    ValidationTest,
+    dump_tests,
+    parse_tests,
+)
 from vibechem_core.data import Results
 from vibechem_core.errors import ParamError, VibeChemWarning
 from vibechem_core.registry import Registry
 from vibechem_engine import references
 from vibechem_engine.figures import FigureSpec, can_draw, render_figure, write_atomic
+from vibechem_engine.graph.groups import WHEN_KEY, when_key
 from vibechem_engine.pipeline import DATASET_BLOCK
 from vibechem_engine.report_text import TEMPLATE, TEXT
 
@@ -66,6 +72,7 @@ __all__ = [
     "render_preview",
     "render_report",
     "render_text",
+    "report_step",
     "write_report",
 ]
 
@@ -150,6 +157,7 @@ class ReportStep:
     block_id: str
     version: str
     params: Mapping[str, Any]
+    tried: Mapping[str, Any] = field(default_factory=dict[str, Any])  # ``try`` of the node
 
 
 @dataclass(frozen=True)
@@ -176,11 +184,9 @@ class ReportRun:
 
 @dataclass(frozen=True)
 class ReportNodeSummary:
-    """Output summary of a finished non-``Results`` node (preprocess, explore, select, model,
-    split, data, plot)."""
+    """What a finished node without ``Results`` gave, for its report."""
 
     block_id: str
-    ports: tuple[tuple[str, str], ...] = ()
     n_samples: int | None = None
     n_variables: int | None = None
     axis_unit: str | None = None
@@ -188,20 +194,16 @@ class ReportNodeSummary:
     axis_max: float | None = None
     signal_unit: str | None = None
     split_counts: tuple[tuple[str, int], ...] = ()
-    fold_scheme: str | None = None
     n_folds: int | None = None
     n_repeats: int | None = None
-    groups_respected: bool | None = None
     n_components: int | None = None
     explained_variance_ratio: tuple[float, ...] = ()
-    y_columns: tuple[str, ...] = ()
+    y_columns: tuple[str, ...] = ()  # that a model predicts
     classes: tuple[str, ...] = ()
-    figure_kind: str | None = None
-    figure_title: str | None = None
-    figure_n_series: int | None = None
     table_columns: Mapping[str, Any] | None = None
     plot_panels: tuple[Mapping[str, Any], ...] = ()
     plot_kind: Literal["spectra", "scores", "coefficients", "figure", ""] = ""
+    figure_missing: bool = False  # a plot of a kind that reports do not draw
 
 
 @dataclass(frozen=True)
@@ -225,62 +227,129 @@ class ReportSource:
     node_summary: ReportNodeSummary | None = None
 
 
-def _test_blocks(test: ValidationTest) -> list[str]:
-    """Block ids referenced by a ``validate.validation`` test entry."""
-    found: list[str] = []
+# Papers about one method of a block: cited only when that method ran or was tried.
+_PAPERS_OF: dict[str, tuple[str, dict[str, tuple[str, ...]]]] = {
+    "explore.hierarchical": ("linkage", {"ward1963hierarchical": ("ward",)}),
+    "explore.kmeans": ("init", {"arthur2007kmeanspp": ("k-means++",)}),
+    "model.pls": ("algorithm", {"dejong1993simpls": ("simpls",)}),
+    "model.simca": (
+        "acceptance",
+        {
+            "pomerantsev2008ddsimca": ("dd_simca",),
+            "kucheryavskiy2024ddsimca": ("dd_simca",),
+            "jackson1979q": ("classic",),
+            "tracy1992t2": ("classic",),
+        },
+    ),
+    "preprocess.baseline": (
+        "method",
+        {
+            "eilers2005asls": ("als",),
+            "zhang2010airpls": ("airpls",),
+            "ryan1988snip": ("snip",),
+            "morhac2008snip": ("snip",),
+        },
+    ),
+    "preprocess.convert": ("conversion", {"kubelka1931": ("reflectance_to_kubelka_munk",)}),
+    "preprocess.despike": (
+        "method",
+        {"whitaker2018despike": ("whitaker_hayes",), "cocalopez2024spike": ("coca_lopez",)},
+    ),
+}
+
+
+def _in_use(tried: Mapping[str, Any], name: str, value: Any) -> list[Any]:
+    """The values that setting ``name`` had: those tried, or else ``value``."""
+    listed = tried.get(name)
+    return cast("list[Any]", listed) if isinstance(listed, list) else [value]
+
+
+def _papers(block_id: str, used: Mapping[str, Sequence[Any]], registry: Registry) -> list[str]:
+    """The references of a block, without those of methods that are not in ``used`` (every
+    value of each setting that ran)."""
+    param, only_for = _PAPERS_OF.get(block_id, ("", {}))
+    values = used.get(param, ())
+    return [
+        key
+        for key in registry.meta(block_id).references
+        if key not in only_for or any(value in only_for[key] for value in values)
+    ]
+
+
+def _test_blocks(test: ValidationTest) -> list[tuple[str, Mapping[str, Any]]]:
+    """The blocks, with their settings, that a test of a Validation block runs."""
+    found: list[tuple[str, Mapping[str, Any]]] = []
     if test.type in FOLD_BLOCKS:
-        found.append(FOLD_BLOCKS[test.type].block_id)
+        found.append((FOLD_BLOCKS[test.type].block_id, test.params))
     elif test.type == "test_set":
-        found.append(test.split.block_id)
+        found.append((test.split.block_id, test.split.params))
     elif test.type == "permutation":
-        found.append("validate.permutation")
+        found.append(("validate.permutation", {}))
         found += _test_blocks(test.folds)
     if test.inner is not None:
         found += _test_blocks(test.inner)
     return found
 
 
-def _implied_blocks(
-    block_id: str, parsed: Any, registry: Registry, extra_tests: Any = None
-) -> list[str]:
-    """Block ids implied by a node's parameters (SearchSpace/SearchOption values, validation tests)."""
-    found: list[str] = []
+def _implied_blocks(block_id: str, parsed: Any) -> list[tuple[str, Mapping[str, Any]]]:
+    """The blocks, with their settings, that the parameters of a block name."""
+    found: list[tuple[str, Mapping[str, Any]]] = []
     if block_id == "validate.nested_cv":
-        found.append("validate.grid_search")
+        found.append(("validate.grid_search", {}))
     if block_id == "validate.validation":
-        raw_tests = extra_tests if extra_tests is not None else getattr(parsed, "tests", None)
-        if raw_tests:
-            try:
-                for test in parse_tests(raw_tests):
-                    found += _test_blocks(test)
-            except (ParamError, ValueError, TypeError):
-                pass
-    for field in dataclasses.fields(parsed):
-        value = getattr(parsed, field.name)
+        for test in parse_tests(parsed.tests):
+            found += _test_blocks(test)
+    for item in dataclasses.fields(parsed):
+        value = getattr(parsed, item.name)
+        options = [value]
         if isinstance(value, SearchSpace):
-            for slot in value.slots:
-                for option in slot:
-                    if isinstance(option, SearchOption):
-                        found.append(option.block_id)
-        elif isinstance(value, SearchOption):
-            found.append(value.block_id)
-    return [item for item in found if item in registry]
+            options = [option for slot in value.slots for option in slot]
+        found += [(o.block_id, o.params) for o in options if isinstance(o, SearchOption)]
+    return found
 
 
-def _step_references(
-    block_id: str, params: Mapping[str, Any], registry: Registry, extra_tests: Any = None
-) -> list[str]:
-    """Reference keys of one block and the blocks its parameters imply (may repeat)."""
-    if block_id == DATASET_BLOCK or block_id not in registry:
+def _step_references(step: ReportStep, registry: Registry) -> list[str]:
+    """Reference keys of a step and of the blocks its parameters imply (may repeat)."""
+    if step.block_id == DATASET_BLOCK or step.block_id not in registry:
         return []
-    blocks = [block_id]
+    meta = registry.meta(step.block_id)
+    used: dict[str, Sequence[Any]] = {
+        name: _in_use(step.tried, name, step.params.get(name, spec.default))
+        for name, spec in meta.params
+    }
+    keys = _papers(step.block_id, used, registry)
     try:
-        parsed = cast("Any", parse_params(registry.get(block_id).params_type, dict(params)))
-    except ParamError:
-        pass
-    else:
-        blocks += _implied_blocks(block_id, parsed, registry, extra_tests=extra_tests)
-    return [key for item in blocks for key in registry.meta(item).references]
+        params_type = registry.get(step.block_id).params_type
+        implied = _implied_blocks(step.block_id, parse_params(params_type, dict(step.params)))
+    except ParamError:  # settings of another version of the block
+        return keys
+    for block_id, params in implied:
+        if block_id in registry:
+            defaults = {name: spec.default for name, spec in registry.meta(block_id).params}
+            values = {name: [value] for name, value in {**defaults, **params}.items()}
+            keys += _papers(block_id, values, registry)
+    if step.block_id == "validate.validation":
+        permuted = "validate.permutation" in dict(implied)
+        nested = '"inner"' in str(step.params.get("tests", ""))
+        unused = {"phipson2010permutation": permuted, "varma2006bias": nested}
+        keys = [key for key in keys if unused.get(key, True)]
+    return keys
+
+
+def report_step(node: Mapping[str, Any], version: str = "") -> ReportStep:
+    """A node of a pipeline document as a step of a report; the tests of a Validation node
+    are one of its settings."""
+    params = dict(cast("Mapping[str, Any]", node.get("params") or {}))
+    if node.get("tests") is not None:
+        params["tests"] = dump_tests(node["tests"])
+    return ReportStep(
+        node_id=str(node["node_id"]),
+        label=str(node.get("label") or ""),
+        block_id=str(node.get("block_id", "")),
+        version=version,
+        params=params,
+        tried=cast("Mapping[str, Any]", node.get("try") or {}),
+    )
 
 
 def reference_keys(doc: dict[str, Any], node_id: str, registry: Registry) -> list[str]:
@@ -302,13 +371,7 @@ def reference_keys(doc: dict[str, Any], node_id: str, registry: Registry) -> lis
 
     keys: list[str] = []
     for nid in graphlib.TopologicalSorter(graph).static_order():
-        node = by_id[nid]
-        keys += _step_references(
-            str(node.get("block_id", "")),
-            node.get("params", {}),
-            registry,
-            extra_tests=node.get("tests"),
-        )
+        keys += _step_references(report_step(by_id[nid]), registry)
     return list(dict.fromkeys(keys))
 
 
@@ -438,9 +501,15 @@ class _Names:
         return _plain(name)
 
     def settings(
-        self, block_id: str, params: Mapping[str, Any], *, changed: bool
+        self,
+        block_id: str,
+        params: Mapping[str, Any],
+        *,
+        changed: bool,
+        tried: Mapping[str, Any] | None = None,
     ) -> list[tuple[str, str]]:
-        """Settings and values of a block: all, or only those that are changed and in use."""
+        """Settings and values of a block: all, or only those that are changed and in use. A
+        setting in ``tried`` has all the values that were compared, in place of its own."""
         key = f"blocks.{block_id}.params."
         as_stored = [
             (self.label(key + k, _plain(k)), self._value("", v)) for k, v in params.items()
@@ -452,20 +521,50 @@ class _Names:
             parsed = cast("Any", parse_params(block.params_type, dict(params)))
         except ParamError:  # settings of another version of the block: a report still names them
             return as_stored
+        tried = tried or {}
+        scoped = cast("Mapping[str, Mapping[str, Mapping[str, Any]]]", tried.get(WHEN_KEY, {}))
         found: list[tuple[str, str]] = []
         for name, spec in self.registry.meta(block_id).params:
-            value = getattr(parsed, name)
-            if changed:
-                rule = spec.visible_if
-                unused = rule is not None and getattr(parsed, rule[0]) not in rule[1]
-                if unused or value == spec.default:
-                    continue
+            value, title = getattr(parsed, name), self.label(key + name, _plain(name))
+            options = f"{key}{name}.options."
+            rule = spec.visible_if
+            # the values of the setting above this one that make it count
+            above = [] if rule is None else _in_use(tried, rule[0], getattr(parsed, rule[0]))
+            above = [v for v in above if rule is not None and v in rule[1]]
+            own = [
+                (v, values[name])
+                for v in above
+                if rule is not None
+                and name in (values := scoped.get(rule[0], {}).get(when_key(v), {}))
+            ]
+            for v, values in own:
+                method = self._value(f"{key}{cast('Any', rule)[0]}.options.", v)
+                found.append((f"{title} ({method})", self._tried(options, values)))
+            if own and len(own) == len(above):
+                continue
+            if name in tried:
+                if above or rule is None:
+                    found.append((title, self._tried(options, tried[name])))
+                continue
+            if changed and ((rule is not None and not above) or value == spec.default):
+                continue
             if block_id == "validate.validation" and name == "tests":
                 text = "; ".join(self.test(test) for test in parse_tests(value))
             else:
-                text = self._value(f"{key}{name}.options.", value)
-            found.append((self.label(key + name, _plain(name)), text))
+                text = self._value(options, value)
+            found.append((title, text))
         return found
+
+    def _tried(self, options: str, values: object) -> str:
+        """The values of a ``try`` entry, a list or a range."""
+        if isinstance(values, Mapping):
+            ends = {"step": 1, **cast("Mapping[str, Any]", values)}
+            text = self.t["tried_range"].format(
+                start=ends.get("from"), stop=ends.get("to"), step=ends["step"]
+            )
+        else:
+            text = ", ".join(self._value(options, v) for v in cast("Sequence[Any]", values))
+        return self.t["tried"].format(values=text)
 
     def used(self, block_id: str, params: Mapping[str, Any]) -> str:
         """A block with its changed settings, in one line."""
@@ -692,8 +791,8 @@ def _methods_paragraph(source: ReportSource, options: ReportOptions, *, with_res
     for step in source.steps:
         cite_text = ""
         if step.block_id in names.registry:
-            cited = names.registry.meta(step.block_id).references
-            cites = [references.cite(ref) for ref in references.get(cited)]
+            cited = dict.fromkeys(_step_references(step, names.registry))
+            cites = [references.cite(ref) for ref in references.get(list(cited))]
             cite_text = "; ".join(cites)
         label = names.step(step)
         steps_parts.append(f"{label} ({cite_text})" if cite_text else label)
@@ -732,8 +831,8 @@ def _part(source: ReportSource, *, with_results: bool, options: ReportOptions) -
     own = next((step for step in source.steps if step.node_id == source.node_id), None)
     name = source.node_label or (source.node_id if own is None else names.step(own))
     models = {step.node_id: step for step in source.steps if step.block_id.startswith("model.")}
-    if models:
-        name = f"{name} ({', '.join(names.step(step) for step in models.values())})"
+    if others := [names.step(step) for key, step in models.items() if key != source.node_id]:
+        name = f"{name} ({', '.join(others)})"
     return _Part(source, with_results, name, models)
 
 
@@ -849,6 +948,21 @@ def _predicted(results: Results, options: ReportOptions) -> str:
     return f"{text} ({results.y_unit})" if text and results.y_unit else text
 
 
+def _chosen(results: Results, models: Sequence[str], names: _Names) -> list[tuple[str, str]]:
+    """The steps that a Validation block chose for each model, when it had to choose."""
+    entries = cast("list[dict[str, Any]]", results.details.get("models") or [])
+    compared = cast("list[dict[str, Any]]", results.details.get("comparison") or [])
+    title = names.t["label_chosen"]
+    return [
+        (
+            title if len(entries) == 1 else f"{title}, {model}",
+            " → ".join(names.used(s["block_id"], s["params"]) for s in entry["steps"]),
+        )
+        for entry, row, model in zip(entries, compared, models, strict=False)
+        if entry.get("steps") and row.get("n_combinations", 1) > 1
+    ]
+
+
 def _summary(part: _Part, options: ReportOptions) -> list[_Block]:
     """What was predicted, on which samples, how it was checked and how well it went."""
     t = TEXT[options.language]
@@ -867,6 +981,7 @@ def _summary(part: _Part, options: ReportOptions) -> list[_Block]:
             rows.append((names.metric("n_lv"), str(int(first.n_lv))))
     if "best_chain" in results.details:
         rows.append((t["header_chain"], names.chain(str(results.details["best_chain"]))))
+    rows += _chosen(results, [item.model for item in tested], names)
     datasets = ", ".join(dataset.name for dataset in source.datasets)
     total = sum(dataset.n_samples for dataset in source.datasets)
     rows_seen = (results.predictions or {}).get("row_index")
@@ -950,10 +1065,6 @@ def _node_summary_blocks(part: _Part, options: ReportOptions) -> list[_Block]:
     if summary is None:
         return []
     rows: list[tuple[str, str]] = [(t["header_step"], names.block(summary.block_id))]
-    if summary.ports:
-        rows.append(
-            (t["label_output"], ", ".join(f"{pid} ({ptype})" for pid, ptype in summary.ports))
-        )
     datasets = ", ".join(dataset.name for dataset in source.datasets)
     total = sum(dataset.n_samples for dataset in source.datasets)
     if summary.n_samples is not None:
@@ -968,16 +1079,16 @@ def _node_summary_blocks(part: _Part, options: ReportOptions) -> list[_Block]:
         else:
             rows.append((t["label_samples"], str(summary.n_samples)))
     if summary.split_counts:
-        rows.append(
-            (
-                t["header_samples"],
-                ", ".join(f"{label}: {count}" for label, count in summary.split_counts),
-            )
-        )
+        counts = dict(summary.split_counts)
+        if set(counts) == {"train", "test"}:
+            text = t["split_counts"].format(**counts)
+        else:  # the named outputs of a dataset
+            text = ", ".join(f"{name}: {count}" for name, count in counts.items())
+        rows.append((t["label_parts"], text))
     if summary.n_variables is not None:
         rows.append((t["label_variables"], str(summary.n_variables)))
     if summary.axis_min is not None and summary.axis_max is not None:
-        unit = f" {summary.axis_unit}" if summary.axis_unit else ""
+        unit = f" {summary.axis_unit}" if summary.axis_unit not in (None, "index") else ""
         rows.append(
             (
                 t["label_axis"],
@@ -986,7 +1097,7 @@ def _node_summary_blocks(part: _Part, options: ReportOptions) -> list[_Block]:
         )
     if summary.signal_unit:
         rows.append((t["label_signal"], summary.signal_unit))
-    if summary.n_components is not None:
+    if summary.n_components is not None and _has_lv(summary.block_id, names):
         rows.append((t["label_components"], str(summary.n_components)))
     if summary.explained_variance_ratio:
         cumulative = sum(summary.explained_variance_ratio) * 100.0
@@ -996,17 +1107,14 @@ def _node_summary_blocks(part: _Part, options: ReportOptions) -> list[_Block]:
     elif summary.classes:
         shown = ", ".join(summary.classes[:8]) + (" …" if len(summary.classes) > 8 else "")
         rows.append((t["label_predicted"], t["classes"].format(names=shown)))
-    if summary.fold_scheme is not None and summary.n_folds is not None:
-        detail = f"{summary.fold_scheme}, {summary.n_folds}"
-        if summary.n_repeats and summary.n_repeats > 1:
-            detail += f" \u00d7 {summary.n_repeats}"
-        rows.append((t["label_checked"], detail))
-    if summary.figure_kind is not None:
-        info = summary.figure_kind
-        if summary.figure_n_series is not None:
-            info = f"{info} ({summary.figure_n_series})"
-        rows.append((t["label_output"], info))
-    return [_Block("table", rows=rows)]
+    if summary.n_folds is not None:
+        rows.append((t["label_folds"], str(summary.n_folds)))
+        if summary.n_repeats is not None and summary.n_repeats > 1:
+            rows.append((t["col_repeat"], str(summary.n_repeats)))
+    blocks = [_Block("table", rows=rows)]
+    if summary.figure_missing:
+        blocks.append(_Block("text", t["figure_missing"]))
+    return blocks
 
 
 def _node_plot(part: _Part, options: ReportOptions) -> list[_Block]:
@@ -1015,7 +1123,10 @@ def _node_plot(part: _Part, options: ReportOptions) -> list[_Block]:
     if summary is None or not summary.plot_panels:
         return []
     t = TEXT[options.language]
-    panels = list(summary.plot_panels[:MAX_PLOTS])
+    panels = [dict(panel) for panel in summary.plot_panels[:MAX_PLOTS]]
+    if summary.plot_kind == "coefficients":
+        label = t["axis_coefficient"]
+        panels[0]["y_label"] = label if can_draw(label) else TEXT["en"]["axis_coefficient"]
     n_points = sum(
         len(series.get("x", ()))
         for panel in panels
@@ -1154,7 +1265,7 @@ def _steps(parts: Sequence[_Part], options: ReportOptions) -> _Section:
             if not options.include_settings:
                 rows.append((name,))
                 continue
-            settings = names.settings(step.block_id, step.params, changed=True)
+            settings = names.settings(step.block_id, step.params, changed=True, tried=step.tried)
             for index, pair in enumerate(settings or [(t["default_settings"], "")]):
                 rows.append((name if index == 0 else "", *pair))
         headers = [t["header_step"], t["header_setting"], t["header_value"]]
@@ -1356,7 +1467,9 @@ def _repeat(parts: Sequence[_Part], options: ReportOptions) -> _Section:
                 f"{step.block_id} {step.version}",
                 "; ".join(
                     f"{name}: {value}"
-                    for name, value in names.settings(step.block_id, step.params, changed=False)
+                    for name, value in names.settings(
+                        step.block_id, step.params, changed=False, tried=step.tried
+                    )
                 ),
             ]
             for step in steps
@@ -1462,7 +1575,7 @@ def _sections(
                 key
                 for part in parts
                 for step in part.source.steps
-                for key in _step_references(step.block_id, step.params, registry)
+                for key in _step_references(step, registry)
             }
             keys = [key for key in keys if key in cited]
         if keys:
@@ -1483,7 +1596,6 @@ def _text_options(options: ReportOptions) -> ReportOptions:
             "include_canvas_image": False,
             "include_plots": False,
             "include_methods_paragraph": False,
-            "include_bibliography": options.include_bibliography and options.form == "methods_text",
         }
     )
 

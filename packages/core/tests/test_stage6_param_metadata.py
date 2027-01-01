@@ -19,6 +19,7 @@ from vibechem_core.blocks.model.plsda import PLSDA
 from vibechem_core.blocks.model.simca import SIMCA
 from vibechem_core.blocks.preprocess.baseline import BaselineCorrection
 from vibechem_core.blocks.preprocess.cut import Cut
+from vibechem_core.blocks.preprocess.despike import Despike
 from vibechem_core.blocks.preprocess.msc import MSC
 from vibechem_core.blocks.preprocess.savgol import SavitzkyGolay
 from vibechem_core.blocks.preprocess.snv import SNV
@@ -126,3 +127,8 @@ def test_selectivity_ratio_and_simca_promote_tunable_alpha_and_threshold() -> No
     assert sr["threshold"].get("essential") is True
     simca = entries(SIMCA)
     assert simca["alpha"].get("essential") is True
+
+
+def test_both_settings_of_each_despike_method_are_main_settings() -> None:
+    despike = entries(Despike)
+    assert all(despike[p].get("essential") for p in ("threshold", "window", "width", "prominence"))

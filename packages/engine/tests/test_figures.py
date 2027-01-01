@@ -27,6 +27,7 @@ from vibechem_engine.figures import (
     Panel,
     Preflight,
     Series,
+    _palette_colours,  # pyright: ignore[reportPrivateUsage]
     render_figure,
     write_figure,
 )
@@ -506,7 +507,7 @@ def test_frame_style_tick_direction_grid_and_panel_spacing(
 
 
 @pytest.mark.parametrize("palette", PALETTE_NAMES)
-def test_every_journal_palette_renders_distinct_series_colours(palette: str) -> None:
+def test_every_journal_palette_renders_and_explicit_colours_win(palette: str) -> None:
     series = [{"x": [0.0, 1.0], "y": [float(i), float(i + 1)], "label": f"s{i}"} for i in range(4)]
     spec = _spec(panels=[_panel(series=series)], palette=palette, dpi=72)
     svg = render_figure(spec, "svg")[0].decode("utf-8")
@@ -515,6 +516,18 @@ def test_every_journal_palette_renders_distinct_series_colours(palette: str) -> 
     explicit = _spec(panels=[_panel(series=series)], palette=palette, colours=["#112233"], dpi=72)
     explicit_svg = render_figure(explicit, "svg")[0].decode("utf-8")
     assert "stroke: #112233" in explicit_svg
+
+
+@pytest.mark.parametrize("palette", ["viridis", "plasma", "cividis", "rdbu", "greys"])
+@pytest.mark.parametrize("n", [1, 2, 3, 8, 12])
+def test_lines_in_a_colour_ramp_can_be_seen_and_told_apart(palette: str, n: int) -> None:
+    series = [{"x": [0.0, 1.0], "y": [0.0, 1.0], "label": f"s{i}"} for i in range(n)]
+    colours = _palette_colours(_spec(panels=[_panel(series=series)], palette=palette))
+    assert len(set(colours)) == n
+    rgb = [tuple(int(c[i : i + 2], 16) for i in (1, 3, 5)) for c in colours]
+    assert all(min(colour) < 190 for colour in rgb)  # none is nearly white
+    if n == 2:  # the two ends, not two neighbours of a longer list
+        assert math.dist(*rgb) > 100
 
 
 @pytest.mark.parametrize(
@@ -530,3 +543,20 @@ def test_every_journal_palette_renders_distinct_series_colours(palette: str) -> 
 def test_invalid_journal_figure_options_are_rejected(bad: dict[str, Any]) -> None:
     with pytest.raises(ValidationError):
         _spec(**bad)
+
+
+def test_a_dollar_sign_is_text_not_a_formula() -> None:
+    label = "$\\bad{$"  # matplotlib refuses it as a formula
+    spec = FigureSpec.model_validate(
+        {
+            "panels": [
+                {
+                    "kind": "line",
+                    "title": label,
+                    "series": [{"x": [0.0, 1.0], "y": [0.0, 1.0], "label": label}],
+                }
+            ]
+        }
+    )
+    data, _ = render_figure(spec, "png")
+    assert data.startswith(b"\x89PNG")

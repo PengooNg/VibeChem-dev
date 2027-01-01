@@ -5,11 +5,12 @@
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import Any, cast
 
+import numpy as np
 import pytest
 
-from vibechem_core.block import BLOCK_PARAM_INVALID
+from vibechem_core.block import BLOCK_PARAM_INVALID, ParamSpec
 from vibechem_core.blocks import default_registry
 from vibechem_core.blocks.validate import ValidationBlock
 from vibechem_core.errors import ParamError
@@ -280,3 +281,112 @@ def test_malformed_when_reports_param_error(
     assert (issues[0].params["param_id"], issues[0].params["reason"]) == (param_id, reason)
     with pytest.raises(ParamError):
         expand_combinations(doc, REGISTRY, "pls")
+
+
+# ---- Counts are what runs -----------------------------------------------------------------
+
+
+def _conditional_blocks() -> list[str]:
+    return [
+        m.block_id
+        for m in REGISTRY.metadata()
+        if m.block_class in ("preprocess", "data", "select", "model")
+        and any(spec.visible_if for _, spec in m.params)
+    ]
+
+
+def _some_values(spec: ParamSpec, rng: np.random.Generator) -> list[Any]:
+    """One to three values that the parameter accepts."""
+    if spec.choices is not None:
+        pool = list(spec.choices)
+    elif spec.type == "bool":
+        pool = [False, True]
+    elif spec.type == "int":
+        low = int(spec.min or 1)
+        pool = [low, low + 2, low + 4]  # odd when the lowest is
+    elif spec.type == "float":
+        low = cast(float, spec.default) if spec.min is None else spec.min
+        # 1 and 1.0 are one value of this parameter
+        pool = [v for v in (low, low * 2 + 0.01, 1, 1.0) if spec.max is None or v <= spec.max]
+    else:
+        return [spec.default if isinstance(spec.default, str) else [[1.0, 2.0]]]
+    picked = rng.permutation(len(pool))[: rng.integers(1, 4)]
+    return [pool[i] for i in picked]
+
+
+@pytest.mark.parametrize("block_id", _conditional_blocks())
+def test_the_count_is_the_number_of_settings_that_run(block_id: str) -> None:
+    """For random values to try, with and without ``when``, and random stored settings."""
+    params = dict(REGISTRY.meta(block_id).params)
+    tuning = getattr(REGISTRY.get(block_id), "tuning_param", None)
+    children: dict[str, list[str]] = {}
+    for name, spec in params.items():
+        if spec.visible_if is not None:
+            children.setdefault(spec.visible_if[0], []).append(name)
+    rng = np.random.default_rng(12)
+    for case in range(120):
+        stored = {n: _some_values(s, rng)[0] for n, s in params.items() if rng.random() < 0.4}
+        tried: dict[str, Any] = {
+            n: _some_values(s, rng) for n, s in params.items() if rng.random() < 0.4
+        }
+        if case % 2:
+            tried["when"] = {
+                parent: {
+                    str(value): {
+                        n: _some_values(params[n], rng)
+                        for n in names
+                        if n != tuning and rng.random() < 0.7
+                    }
+                    for value in params[parent].choices or ()
+                }
+                for parent, names in children.items()
+            }
+        doc = json.loads(json.dumps(_pipeline(block_id, stored, tried)))
+        search = _search(doc)
+        settings = list(search.settings("step"))
+        assert search.size("step").total == len(settings) >= 1, (stored, tried)
+
+
+def test_one_method_with_its_own_values_runs_these_values() -> None:
+    doc = _pipeline(
+        "preprocess.baseline",
+        step_try={"method": ["als"], "when": {"method": {"als": {"lam": [1e4, 1e5]}}}},
+    )
+    assert validate_graph(doc, REGISTRY) == []
+    chains = expand_combinations(doc, REGISTRY, "pls")
+    assert [c.steps[0].params for c in chains] == [
+        {"method": "als", "lam": 1e4},
+        {"method": "als", "lam": 1e5},
+    ]
+
+
+def test_component_counts_cannot_be_different_per_method() -> None:
+    """One fit gives every count, so they stay on the model; dropping them would be silent."""
+    doc = _pipeline("preprocess.snv")
+    doc["nodes"][2] = {
+        "node_id": "pls",
+        "block_id": "model.pca_lda",
+        "params": {},
+        "try": {"when": {"solver": {"svd": {"n_components": [1, 2]}}}},
+    }
+    issues = validate_graph(doc, REGISTRY)
+    assert [(i.code, i.node_id) for i in issues] == [(BLOCK_PARAM_INVALID, "pls")]
+    assert (issues[0].params["param_id"], issues[0].params["reason"]) == (
+        "n_components",
+        "constraint",
+    )
+
+
+def test_a_huge_list_of_methods_is_refused_at_once() -> None:
+    many = list(range(1, 1001))
+    doc = _pipeline(
+        "preprocess.savgol",
+        step_try={
+            "window": many,
+            "polyorder": many,
+            "deriv": many,
+            "when": {"window": {}, "polyorder": {}, "deriv": {}},
+        },
+    )
+    issues = validate_graph(doc, REGISTRY)
+    assert [(i.code, i.node_id) for i in issues] == [(BLOCK_PARAM_INVALID, "step")]
