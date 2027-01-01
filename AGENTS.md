@@ -1,6 +1,6 @@
 # AGENTS.md — rules for Antigravity & OpenCode on VibeChem
 
-> v1.4 · 2026-12-20 · Mirror of `CLAUDE.md` (≤ 100 lines, checked by `scripts/check_doc_refs.py`). Phase 0–6 details live in `docs/archive/`. Keep `AGENTS.md` and `.agents/` out of `PengooNg/VibeChem` public release exports.
+> v1.5 · 2027-01-02 · Mirror of `CLAUDE.md` (≤ 100 lines, checked by `scripts/check_doc_refs.py`). Phase 0–6 details live in `docs/archive/`. Keep `AGENTS.md` and `.agents/` out of `PengooNg/VibeChem` public release exports.
 
 > **OpenCode Execution Worker Override:** If you are an OpenCode Go subagent (`deepseek-*`, `mimo-*`, `minimax-*`, `kimi-*`, `qwen*`, `glm-*`) dispatched by a Master, follow `docs/rules/WORKER.md` and your Execution Packet ONLY. Ignore Antigravity Master workflow rules below.
 
@@ -45,6 +45,7 @@ Owner and only human reviewer: **Quan**.
 | need fields, codes, formats | `docs/DATA_MODEL.md` |
 | need algorithm definitions | `docs/METHODS.md` |
 | need versions, layout, commands, CI | `docs/TECH_STACK.md` |
+| do any UI or node work; Quan reports something again | docs/rules/RECURRING_MISTAKES.md |
 | need UI rules & CSS scale discipline | `docs/UI_GUIDE.md`, `.claude/skills/audit-ui/SKILL.md` |
 | phase gate | docs/rules/WORKFLOW.md#phase-end, docs/QA.md#91-phase-gate |
 Before editing a package, also read that package's `README.md`. Read only what the step tells you.
@@ -61,6 +62,7 @@ Before editing a package, also read that package's `README.md`. Read only what t
 - Never fit anything on validation/test data; fitted steps `fit` on training rows only.
 - Never use global random state; accept a `numpy.random.Generator`.
 - Never hard-code user-visible text; use i18n keys (EN/JA/VI).
+- Never start UI or node work without docs/rules/RECURRING_MISTAKES.md, and add to it, in the same commit as the fix, whatever Quan reports twice. One wrong click must never lose the user's work.
 - Never make network calls from the app or engine (except the update check in the Electron main process).
 - Never introduce a new architectural pattern without an ADR in `docs/ARCHITECTURE.md` §7.
 - Never stop mid-edit: no half-written file, no uncommitted branch.

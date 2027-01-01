@@ -1232,14 +1232,14 @@ const scenes: Record<ModelMethod, AnimationScene> = {
         {step >= 4 && (
           <g opacity={boundT}>
             <line
-              x1={cx - dy * 82}
-              y1={cy + dx * 130}
-              x2={cx + dy * 82}
-              y2={cy - dx * 130}
+              x1={cx - dy * 56}
+              y1={cy + dx * 88}
+              x2={cx + dy * 56}
+              y2={cy - dx * 88}
               stroke="var(--primary)"
               strokeWidth={2.25}
             />
-            <text x={cx + 24} y={cy - 106} fontSize="12" fontWeight={600} fill="var(--primary)">
+            <text x={cx + 24} y={cy - 82} fontSize="12" fontWeight={600} fill="var(--primary)">
               {label("linear", "Linear boundary")}
             </text>
           </g>

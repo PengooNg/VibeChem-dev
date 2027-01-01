@@ -196,13 +196,7 @@ const scenes: Record<SelectionMode, AnimationScene> = {
           y2={PLOT_BOTTOM}
           stroke="var(--border)"
         />
-        <text
-          x={PLOT_LEFT - 8}
-          y={barTop + barH / 2 + 3}
-          textAnchor="end"
-          fontSize="12"
-          fill="var(--text-muted)"
-        >
+        <text x={1} y={barTop + barH / 2 + 3} fontSize="12" fill="var(--text-muted)">
           RMSECV
         </text>
         <line x1={PLOT_LEFT} y1={barBottom} x2={PLOT_RIGHT} y2={barBottom} stroke="var(--border)" />

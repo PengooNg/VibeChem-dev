@@ -120,9 +120,7 @@ export function DocsIndex({ onOpen }: { onOpen: (page: string) => void }) {
                     >
                       <Glyph name={blockId} size={16} />
                     </span>
-                    <span title={title} className="min-w-0 truncate">
-                      {title}
-                    </span>
+                    <span className="min-w-0 break-words">{title}</span>
                   </button>
                 </li>
               ))}

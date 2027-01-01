@@ -36,12 +36,25 @@ it("takes every dropdown from ui/Select", () => {
   expect(find(/<select\b/, /\/Select\.tsx$/)).toEqual([]);
 });
 
-it("takes every colour of a class from the tokens", () => {
+it("takes every colour from the tokens; only figures, which are also printed, have their own", () => {
+  const figures = /\/plots\/|\/viewers\/(ElementActions|capture)\.tsx?$/;
+  const named = /-(gray|slate|zinc|neutral|stone|red|amber|green|teal|sky|blue)-\d{2,3}\b/;
   expect(find(/-\[#[0-9a-fA-F]{3,8}\]/)).toEqual([]);
+  expect(find(named, figures)).toEqual([]);
+  expect(find(/["'`]#[0-9a-fA-F]{6}["'`]/, figures)).toEqual([]);
 });
 
 it("cuts no ring of the surface colour round a control", () => {
-  expect(find(/shadow-\[0_0_0_\d+px_var\(--surface\)\]/)).toEqual([]);
+  expect(
+    find(/shadow-\[0_0_0_\d+px_var\(--(surface|bg)\)|\bring-(surface|background|white)\b/),
+  ).toEqual([]);
+});
+
+it("repeats − and + while they are held down", () => {
+  const once = Object.entries(SOURCES)
+    .filter(([, source]) => source.includes("<Minus") && !source.includes("useHoldRepeat("))
+    .map(([file]) => file);
+  expect(once).toEqual([]);
 });
 
 it("names an export button by what it does, not by the format chosen above it", () => {
@@ -50,7 +63,7 @@ it("names an export button by what it does, not by the format chosen above it", 
       ? [[path, node]]
       : Object.entries(node as object).flatMap(([key, value]) => texts(value, `${path}.${key}`));
   const named = texts(en, "")
-    .filter(([, text]) => /^(Save|Export|Download)\b.*\bas \{\{/.test(text))
+    .filter(([, text]) => /^(Save|Export|Download)\b.*\b(as|to) \{\{/.test(text))
     .map(([path, text]) => `${path}: ${text}`);
   expect(named).toEqual([]);
 });
