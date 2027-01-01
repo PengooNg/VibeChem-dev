@@ -23,6 +23,7 @@ import {
   type KnownDataset,
   type OutputPort as Port,
   outputPorts,
+  portHoverDetail,
   portLabel,
   refusalText,
   typeLabel,
@@ -59,6 +60,7 @@ function PortButton(props: {
   side: Side;
   label: string;
   type: string;
+  detail?: string;
   linked: boolean;
   armed: boolean;
   /** Why it cannot be chosen now. */
@@ -68,7 +70,11 @@ function PortButton(props: {
   onPointerDown: (event: ReactPointerEvent<HTMLElement>) => void;
   onPointerUp: () => void;
 }) {
-  const { side, label, type } = props;
+  const { side, label, type, detail } = props;
+  const subtitle = type !== label ? type : detail;
+  const hoverTitle =
+    props.refused ??
+    (detail !== undefined ? (type !== label ? `${type} — ${detail}` : detail) : undefined);
   return (
     <button
       type="button"
@@ -76,7 +82,7 @@ function PortButton(props: {
       data-linked={props.linked}
       aria-pressed={props.armed}
       disabled={props.refused !== undefined}
-      title={props.refused}
+      title={hoverTitle}
       onClick={props.onPress}
       onPointerDown={props.onPointerDown}
       onPointerUp={props.onPointerUp}
@@ -88,8 +94,8 @@ function PortButton(props: {
     >
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[13px]">{label}</span>
-        {type !== label && (
-          <span className="text-muted-foreground block truncate text-xs">{type}</span>
+        {subtitle !== undefined && (
+          <span className="text-muted-foreground block truncate text-xs">{subtitle}</span>
         )}
       </span>
       <span
@@ -247,33 +253,38 @@ function LinksDialog(
   };
 
   const rows = Math.max(outputs.length, inputs.length);
-  const column = (side: Side, ports: readonly Port[]) => (
-    <ul aria-label={names[side]} className="min-w-0">
-      {ports.map((port) => (
-        <li key={port.port_id} style={{ height: `${String(ROW_REM)}rem` }} className="py-0.5">
-          <PortButton
-            side={side}
-            label={portLabel(port, ports, t)}
-            type={typeLabel(port, t)}
-            linked={links.some(
-              (l) => (side === "source" ? l.sourceHandle : l.targetHandle) === port.port_id,
-            )}
-            armed={armed?.side === side && armed.id === port.port_id}
-            refused={refusedText(side, port.port_id)}
-            onPress={() => {
-              press(side, port.port_id);
-            }}
-            onPointerDown={(event) => {
-              lift(side, port.port_id, event);
-            }}
-            onPointerUp={() => {
-              drop(side, port.port_id);
-            }}
-          />
-        </li>
-      ))}
-    </ul>
-  );
+  const blockIdOf = (side: Side) => (side === "source" ? from.block.block_id : to.block.block_id);
+  const column = (side: Side, ports: readonly Port[]) => {
+    const blockId = blockIdOf(side);
+    return (
+      <ul aria-label={names[side]} className="min-w-0">
+        {ports.map((port) => (
+          <li key={port.port_id} style={{ height: `${String(ROW_REM)}rem` }} className="py-0.5">
+            <PortButton
+              side={side}
+              label={portLabel(port, ports, t, blockId)}
+              type={typeLabel(port, t, blockId)}
+              detail={portHoverDetail(port, blockId, t)}
+              linked={links.some(
+                (l) => (side === "source" ? l.sourceHandle : l.targetHandle) === port.port_id,
+              )}
+              armed={armed?.side === side && armed.id === port.port_id}
+              refused={refusedText(side, port.port_id)}
+              onPress={() => {
+                press(side, port.port_id);
+              }}
+              onPointerDown={(event) => {
+                lift(side, port.port_id, event);
+              }}
+              onPointerUp={() => {
+                drop(side, port.port_id);
+              }}
+            />
+          </li>
+        ))}
+      </ul>
+    );
+  };
   const lines = links.flatMap((l) => {
     const [i, j] = [
       outputs.findIndex((p) => p.port_id === l.sourceHandle),
@@ -282,7 +293,7 @@ function LinksDialog(
     const [output, input] = [outputs[i], inputs[j]];
     // A wire on a port that is gone (another range of a dataset) has no line; the buttons end it.
     if (output === undefined || input === undefined) return [];
-    const channel = `${portLabel(output, outputs, t)} → ${portLabel(input, inputs, t)}`;
+    const channel = `${portLabel(output, outputs, t, from.block.block_id)} → ${portLabel(input, inputs, t, to.block.block_id)}`;
     return [{ l, d: linePath(i, j), channel }];
   });
 

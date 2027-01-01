@@ -24,9 +24,9 @@ const numbers = (d: string) => (d.match(/-?\d+(\.\d+)?/g) ?? []).map(Number);
 
 describe("card outline", () => {
   it("starts at 12 o'clock and runs clockwise, closed", () => {
-    const d = outlinePath(112, 58, 15);
+    const d = outlinePath(136, 68, 15);
     expect(d).toBe(
-      "M 56 0 H 97 A 15 15 0 0 1 112 15 V 43 A 15 15 0 0 1 97 58 H 15 A 15 15 0 0 1 0 43 V 15 A 15 15 0 0 1 15 0 Z",
+      "M 68 0 H 121 A 15 15 0 0 1 136 15 V 53 A 15 15 0 0 1 121 68 H 15 A 15 15 0 0 1 0 53 V 15 A 15 15 0 0 1 15 0 Z",
     );
     expect(outlinePath()).toBe(d);
   });
@@ -37,7 +37,9 @@ describe("arc", () => {
     for (const side of ["left", "right"] as const) {
       const d = arcPath(side);
       expect(d.match(/M/g)).toHaveLength(1);
-      expect(d).toContain(side === "left" ? `${String(-ARC_GAP)} 15` : "118 15");
+      expect(d).toContain(
+        side === "left" ? `${String(-ARC_GAP)} 15` : `${String(CARD_WIDTH + ARC_GAP)} 15`,
+      );
     }
   });
 
@@ -58,7 +60,7 @@ describe("arc", () => {
       expect(l.x + r.x).toBeCloseTo(CARD_WIDTH);
       expect(l.y + below.y).toBeCloseTo(CARD_HEIGHT);
       // Every point keeps the gap to the card's outline (corner centres at 15 px).
-      const corner = Math.min(Math.max(l.y, 15), 43);
+      const corner = Math.min(Math.max(l.y, 15), CARD_HEIGHT - 15);
       expect(Math.hypot(15 - l.x, corner - l.y)).toBeCloseTo(15 + ARC_GAP);
     }
   });
@@ -119,11 +121,13 @@ describe("hit zones", () => {
   });
 
   it("cover the whole arc without gaps or overlaps, and little of the card", () => {
-    expect(hitZones("left", [36, 22], 1)).toEqual([
-      { left: -18, top: 29, width: 24, height: 29 },
-      { left: -18, top: 0, width: 24, height: 29 },
+    expect(hitZones("left", [41, 27], 1)).toEqual([
+      { left: -18, top: 34, width: 24, height: 34 },
+      { left: -18, top: 0, width: 24, height: 34 },
     ]);
-    expect(hitZones("right", [29], 0.5)).toEqual([{ left: 106, top: 0, width: 38, height: 58 }]);
+    expect(hitZones("right", [34], 0.5)).toEqual([
+      { left: CARD_WIDTH - 6, top: 0, width: 38, height: CARD_HEIGHT },
+    ]);
   });
 
   it("are 16 px high on screen for the outer of several ports in a small window (R149 (e))", () => {

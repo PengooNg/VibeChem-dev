@@ -125,12 +125,12 @@ describe("EditLinksDialog", () => {
       side(block)
         .getAllByRole("button")
         .map((b) => b.textContent);
-    // The name of the port, and its type where the name does not say it.
+    // The name of the port, and its semantic type where the name does not say it.
     expect(names("Protein")).toEqual(["PredictionsTable", "Model", "ScoresTable"]);
     expect(names("Chart")).toEqual([
       "Training samplesTable",
       "Test samplesTable",
-      "ReferenceFeatures and target",
+      "ReferenceNumeric features",
     ]);
     expect(lines()).toEqual(["Disconnect Predictions → Training samples"]);
   });
@@ -201,7 +201,11 @@ describe("EditLinksDialog", () => {
 
   it("works for two blocks with one pair of ports", () => {
     show("data", "snv", [wire("e1", "data", "spectra", "snv", "spectra")]);
-    expect(lines()).toEqual(["Disconnect Features and target → Features and target"]);
+    expect(lines()).toEqual(["Disconnect Features and target → Spectra"]);
+    // Ordered-axis detail is shown as subtitle on the SNV Spectra port.
+    expect(
+      side("SNV").getByRole("button", { name: /^SpectraOrdered numeric variables/ }),
+    ).toBeDefined();
     fireEvent.click(button("Disconnect all"));
     expect(button("Disconnect all").hasAttribute("disabled")).toBe(true);
     done();
@@ -217,7 +221,7 @@ describe("EditLinksDialog", () => {
     // Nothing in the chart takes a model, and nothing here gives it spectra.
     expect(can("Protein", "Model")).toBe(false);
     expect(port("Protein", "Model").title).toBe("Nothing in Chart fits this.");
-    expect(can("Chart", "ReferenceFeatures and target")).toBe(false);
+    expect(can("Chart", "ReferenceNumeric features")).toBe(false);
     press("Protein", "ScoresTable");
     expect(can("Chart", "Training samplesTable")).toBe(true); // its own wire gives way
     expect(can("Chart", "Test samplesTable")).toBe(false);
@@ -255,7 +259,7 @@ describe("EditLinksDialog", () => {
     show("pls", "plot", []);
     drag(port("Protein", "ScoresTable"), screen.getByRole("dialog"));
     drag(port("Protein", "ScoresTable"), port("Protein", "PredictionsTable"));
-    drag(port("Protein", "ScoresTable"), port("Chart", "ReferenceFeatures and target"));
+    drag(port("Protein", "ScoresTable"), port("Chart", "ReferenceNumeric features"));
     expect(lines()).toEqual([]);
     // A press that hardly moves is a click.
     const scores = port("Protein", "ScoresTable");
@@ -324,9 +328,9 @@ describe("EditLinksDialog", () => {
       [wire("e1", "data", "nir", "snv", "spectra")],
       [node("data", "data.dataset", { params }), node("snv", "preprocess.snv")],
     );
-    expect(lines()).toEqual(["Disconnect NIR [900, 1700] → Features and target"]);
+    expect(lines()).toEqual(["Disconnect NIR [900, 1700] → Spectra"]);
     press("Dataset", "C–H [1300, 1700]Features and target");
-    press("SNV", "Features and target");
+    fireEvent.click(side("SNV").getByRole("button", { name: /^SpectraOrdered numeric variables/ }));
     done();
     expect(edges()).toEqual(["e1 data.ch>spectra"]);
   });

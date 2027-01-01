@@ -71,9 +71,9 @@ import {
   type RingRunControl,
   type WidgetPort,
 } from "./BlockWidget";
-import { DIM, glyphSize, PALE, type Zoom, zoomTier } from "./cardLook";
+import { DIM, glyphSize, PALE, STANDARD_ACRONYM_BLOCKS, type Zoom, zoomTier } from "./cardLook";
 import { settingsText } from "./cardSummary";
-import { outputPorts, portLabel, refusal, toConnection } from "./connection";
+import { outputPorts, portHoverDetail, portLabel, refusal, toConnection } from "./connection";
 import { Glyph } from "./glyphs/Glyph";
 import {
   arcPath,
@@ -169,7 +169,7 @@ function connectText(port: BlockSummary["inputs"][number], block: BlockSummary, 
   return port.port_type === "Spectra"
     ? t("canvas.lock.connect_data", { defaultValue: "Connect data" })
     : t("canvas.lock.connect_port", {
-        what: portLabel(port, block.inputs, t),
+        what: portLabel(port, block.inputs, t, block.block_id),
         defaultValue: "Connect: {{what}}",
       });
 }
@@ -237,6 +237,8 @@ function CardTags(props: {
   block: BlockSummary;
   /** The "Leakage-safe" badge holds the first line under the card. */
   lower: boolean;
+  /** A compact parameter summary sits directly under a plain card. */
+  belowSummary?: boolean;
 }) {
   const { t } = useTranslation();
   const { id } = props;
@@ -246,11 +248,18 @@ function CardTags(props: {
   );
   const testPart = usePipeline((s) => readsTestPart(id, s.nodes, s.edges));
   if (feeding === "[]" && !testPart) return null;
+  const topSpace = props.lower
+    ? props.belowSummary === true
+      ? "mt-13"
+      : "mt-9"
+    : props.belowSummary === true
+      ? "mt-6"
+      : "mt-2";
   return (
     <div
       className={cn(
         "absolute top-full left-1/2 flex w-max -translate-x-1/2 flex-col items-center gap-1",
-        props.lower ? "mt-9" : "mt-2",
+        topSpace,
       )}
     >
       {task !== null && feeding !== "[]" && (
@@ -598,7 +607,7 @@ const BlockCardView = memo(function BlockCardView({
   zoom,
   dataset,
 }: BlockCardProps & { dataset?: Dataset }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const blocks = useBlocks().data;
   const compatibility = usePortTypes().data?.compatibility;
   const block = blocks?.find((b) => b.block_id === data.blockId);
@@ -741,7 +750,13 @@ const BlockCardView = memo(function BlockCardView({
   const runnable = hasProject && !isData && lacks.length === 0 && waitingFor === undefined;
 
   const name = nameOf(data);
-  const shortTitleKey = `${block.title_key.replace(/\.title$/, "")}.short_title`;
+  const shortTitleKey = STANDARD_ACRONYM_BLOCKS.has(block.block_id)
+    ? `${block.title_key.replace(/\.title$/, "")}.short_title`
+    : undefined;
+  const pillDisplayTitle =
+    data.label ??
+    datasetName ??
+    (shortTitleKey !== undefined && i18n.exists(shortTitleKey) ? t(shortTitleKey) : name);
   const runHere = () => {
     void startRun({ targets: [id], lane: "manual" });
   };
@@ -778,13 +793,16 @@ const BlockCardView = memo(function BlockCardView({
   const handle = (port: WidgetPort, side: PortSide, place: PortPlace) => {
     const siblings = side === "in" ? block.inputs : outputs;
     const known = siblings.find((p) => p.port_id === port.name);
+    const named = known ?? { port_id: port.name, port_type: port.type };
+    const label = portLabel(named, siblings, t, block.block_id);
+    const detail = portHoverDetail(named, block.block_id, t);
     return (
       <Handle
         key={port.name}
         id={port.name}
         type={side === "in" ? "target" : "source"}
         position={side === "in" ? Position.Left : Position.Right}
-        title={portLabel(known ?? { port_id: port.name, port_type: port.type }, siblings, t)}
+        title={detail !== undefined ? `${label}\n${detail}` : label}
         style={handleStyle(place)}
         className={HANDLE}
       />
@@ -794,14 +812,15 @@ const BlockCardView = memo(function BlockCardView({
   const outs = widgetPorts(outputs, "source", wiredOut);
   const hasResults =
     run?.stored === true && state === "done" && outputs.some((p) => p.port_type === "Results");
-  const settings = zoom === "near" ? settingsText(data, t) : "";
+  const showSummary = zoom !== "far";
+  const settings = showSummary ? settingsText(data) : "";
   const dimensions =
-    zoom === "near" && data.blockId === "data.dataset" && dataset !== undefined
+    showSummary && data.blockId === "data.dataset" && dataset !== undefined
       ? `${String(dataset.n_samples)} × ${String(dataset.n_variables)}`
       : "";
   const detail = dimensions !== "" ? dimensions : settings;
-  const summary =
-    zoom === "near" && hasResults ? <NodeSummary id={id} fallback={detail} /> : detail;
+  const summary = showSummary && hasResults ? <NodeSummary id={id} fallback={detail} /> : detail;
+  const hasSummaryBelow = !hasPills && showSummary && (detail !== "" || hasResults);
   const validates =
     block.block_class === "validate" && block.outputs.some((p) => p.port_type === "Results");
   // Drawn before the "+", so that its hit area stays on top of a tag.
@@ -811,11 +830,12 @@ const BlockCardView = memo(function BlockCardView({
       data={data}
       block={block}
       lower={validates && leakageSafe && locked.length === 0}
+      belowSummary={hasSummaryBelow}
     />
   );
   const markers = (
     <>
-      <NodeMarkers validates={validates} locked={locked.length > 0} />
+      <NodeMarkers validates={validates} locked={locked.length > 0} lower={hasSummaryBelow} />
       {waits && limit !== null && <WaitingBlockHint nodeId={id} />}
     </>
   );
@@ -858,7 +878,7 @@ const BlockCardView = memo(function BlockCardView({
       >
         {tags}
         <PillNodeShell
-          title={name}
+          title={pillDisplayTitle}
           glyph={block.block_id}
           icon={
             <span
@@ -938,6 +958,7 @@ const BlockCardView = memo(function BlockCardView({
   return (
     <div className="group/node relative" onPointerEnter={comeNear} onFocus={comeNear}>
       <BlockWidget
+        blockId={block.block_id}
         glyph={block.block_id}
         titleKey={block.title_key}
         label={data.label ?? datasetName}

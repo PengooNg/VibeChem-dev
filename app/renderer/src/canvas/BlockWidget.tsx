@@ -17,6 +17,7 @@ import { cn } from "@/ui/utils";
 
 import { DIM, glyphSize, PALE, type Zoom } from "./cardLook";
 import { CardText } from "./CardText";
+import { portHoverDetail, portLabel } from "./connection";
 import { Glyph } from "./glyphs/Glyph";
 import { GLYPHS } from "./glyphs/glyphs";
 import {
@@ -34,8 +35,8 @@ import { PortDots } from "./PortDots";
 import type { PortType } from "./PortShape";
 import { truncateMiddle } from "./truncateMiddle";
 
-/** About what two lines of the card hold; a longer own name is shortened in the middle. */
-const CARD_NAME_MAX = 32;
+/** Long dataset filenames with extensions are shortened in the middle; plain block titles stay whole. */
+const CARD_NAME_MAX = 38;
 
 /** Node states of DATA_MODEL.md §3. */
 export type RunState = "idle" | "queued" | "running" | "done" | "stale" | "error";
@@ -65,6 +66,8 @@ export interface RingRunControl {
 }
 
 export interface BlockWidgetProps {
+  /** Block id for semantic port labels and hover details (defaults to `glyph`). */
+  blockId?: string;
   glyph: string;
   titleKey: string;
   /** Custom name from Block → Rename block, shown on the card instead of the block's name. */
@@ -344,9 +347,20 @@ function placePorts(
 }
 
 /** The arc of a side and its dots; the dots of free ports show on hover (`index.css`). */
-function Arc({ side, placed }: { side: ArcSide; placed: readonly PlacedPort[] }) {
+function Arc({
+  side,
+  placed,
+  blockId,
+  t,
+}: {
+  side: ArcSide;
+  placed: readonly PlacedPort[];
+  blockId: string;
+  t: TFunction;
+}) {
   if (placed.length === 0) return null;
   const state = arcState(placed.map((p) => p.port));
+  const siblings = placed.map(({ port }) => ({ port_id: port.name, port_type: port.type }));
   return (
     <>
       <path
@@ -359,7 +373,15 @@ function Arc({ side, placed }: { side: ArcSide; placed: readonly PlacedPort[] })
       />
       <PortDots
         side={side === "left" ? "in" : "out"}
-        dots={placed.map(({ port, place }) => ({ port, at: place }))}
+        dots={placed.map(({ port, place }, i) => {
+          const named = siblings[i] ?? { port_id: port.name, port_type: port.type };
+          return {
+            port,
+            at: place,
+            label: portLabel(named, siblings, t, blockId),
+            detail: portHoverDetail(named, blockId, t),
+          };
+        })}
       />
     </>
   );
@@ -406,6 +428,9 @@ export function BlockWidget(props: BlockWidgetProps) {
           ? { kind: "warning" as const, lines: [t("canvas.check_result"), ...warnings] }
           : null;
 
+  const blockId = props.blockId ?? props.glyph;
+  const hasSummary = zoom !== "far" && props.summary !== undefined && props.summary !== "";
+
   const slot = (side: PortSide) =>
     (side === "in" ? left : right).map(({ port, place }) => (
       <Fragment key={port.name}>{props.portSlot?.(port, side, place)}</Fragment>
@@ -417,7 +442,7 @@ export function BlockWidget(props: BlockWidgetProps) {
       className="block-card group/card relative"
       style={{ width: CARD_WIDTH, height: CARD_HEIGHT }}
     >
-      <div className="bg-surface absolute inset-0 flex flex-col items-center justify-center gap-0.5 rounded-[15px] px-2">
+      <div className="bg-surface absolute inset-0 flex flex-col items-center justify-center gap-0.5 rounded-[15px] px-2 py-1">
         <GlyphMark
           name={props.glyph}
           state={state}
@@ -427,7 +452,7 @@ export function BlockWidget(props: BlockWidgetProps) {
           runControl={props.runControl}
           t={t}
         />
-        <CardText name={shown} zoom={zoom} summary={props.summary} />
+        <CardText name={shown} zoom={zoom} />
       </div>
       <svg
         aria-hidden
@@ -450,8 +475,8 @@ export function BlockWidget(props: BlockWidgetProps) {
         {busy && lane === "manual" && (
           <RunOutline running={state === "running"} progress={props.progress} />
         )}
-        <Arc side="left" placed={left} />
-        <Arc side="right" placed={right} />
+        <Arc side="left" placed={left} blockId={blockId} t={t} />
+        <Arc side="right" placed={right} blockId={blockId} t={t} />
       </svg>
       {slot("in")}
       {slot("out")}
@@ -462,6 +487,15 @@ export function BlockWidget(props: BlockWidgetProps) {
           bold={zoom === "far"}
           passive={ports.some((p) => p.accepts !== undefined)}
         />
+      )}
+      {hasSummary && (
+        <span
+          data-testid="node-summary"
+          data-summary-position="below"
+          className="text-muted-foreground pointer-events-none absolute top-full left-1/2 mt-1.5 -translate-x-1/2 text-[10.5px] leading-tight whitespace-nowrap tabular-nums empty:hidden"
+        >
+          {props.summary}
+        </span>
       )}
     </div>
   );

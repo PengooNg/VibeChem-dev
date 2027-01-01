@@ -143,6 +143,7 @@ import {
   compatiblePorts,
   matchingPort,
   outputPorts,
+  portHoverDetail,
   portLabel,
   type PortPair,
   refusal,
@@ -817,17 +818,27 @@ function drawnWire(
   e: Edge,
   ariaLabel: string,
   channels: readonly string[],
+  channelDetails: readonly string[],
   onEdit: (edgeId: string) => void,
 ): Edge {
   const last = drawnWires.get(e);
   if (
     last?.ariaLabel === ariaLabel &&
     last.data?.channels?.join("\n") === channels.join("\n") &&
+    (last.data?.channelDetails?.join("\n") ?? "") === channelDetails.join("\n") &&
     last.data.onEdit === onEdit
   ) {
     return last;
   }
-  const drawn = { ...e, ariaLabel, data: { channels, onEdit } };
+  const drawn = {
+    ...e,
+    ariaLabel,
+    data: {
+      channels,
+      ...(channelDetails.length > 0 ? { channelDetails } : {}),
+      onEdit,
+    },
+  };
   drawnWires.set(e, drawn);
   return drawn;
 }
@@ -1777,8 +1788,8 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
       const kind = drawnGroups.find((g) => g.group_id === id)?.kind;
       return kind === undefined ? id : t(`canvas.exec_group.${kind}`);
     };
-    /** What a wire carries: "Spectra and Y → Training samples". */
-    const channelOf = (e: Edge) => {
+    /** What a wire carries: "Spectra → Features & target", plus hover requirement details. */
+    const channelInfoOf = (e: Edge): { channel: string; details: string[] } => {
       const [from, to] = [blockOf(e.source), blockOf(e.target)];
       const outputs =
         from === undefined
@@ -1791,25 +1802,44 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
       const inputs = to?.inputs ?? [];
       const output = outputs.find((p) => p.port_id === e.sourceHandle);
       const input = inputs.find((p) => p.port_id === e.targetHandle);
+      const details = [
+        ...(input === undefined ? [] : [portHoverDetail(input, to?.block_id, t)]),
+        ...(output === undefined ? [] : [portHoverDetail(output, from?.block_id, t)]),
+      ].filter((d): d is string => d !== undefined);
+      const uniqueDetails = [...new Set(details)];
       const isFrame = (id: string) => drawnGroups.some((g) => g.group_id === id);
       if (isFrame(e.source) || isFrame(e.target)) {
         // The frame of an empty group has no port with a name: the other end says it.
-        if (input !== undefined) return portLabel(input, inputs, t);
-        return output === undefined ? t("canvas.carries.spectra") : portLabel(output, outputs, t);
+        const channel =
+          input !== undefined
+            ? portLabel(input, inputs, t, to?.block_id)
+            : output === undefined
+              ? t("canvas.carries.spectra")
+              : portLabel(output, outputs, t, from?.block_id);
+        return { channel, details: uniqueDetails };
       }
-      return [
-        output === undefined ? (e.sourceHandle ?? "") : portLabel(output, outputs, t),
-        input === undefined ? (e.targetHandle ?? "") : portLabel(input, inputs, t),
+      const channel = [
+        output === undefined
+          ? (e.sourceHandle ?? "")
+          : portLabel(output, outputs, t, from?.block_id),
+        input === undefined ? (e.targetHandle ?? "") : portLabel(input, inputs, t, to?.block_id),
       ].join(" → ");
+      return { channel, details: uniqueDetails };
     };
     const pairOf = (e: Edge) => `${e.source}>${e.target}`;
-    const channels = new Map(edges.map((e) => [e.id, channelOf(e)]));
+    const infoById = new Map(edges.map((e) => [e.id, channelInfoOf(e)]));
     const between = new Map<string, string[]>();
+    const detailsBetween = new Map<string, string[]>();
     for (const e of edges) {
-      const all = between.get(pairOf(e)) ?? [];
-      between.set(pairOf(e), [...new Set([...all, channels.get(e.id) ?? ""])]);
+      const pair = pairOf(e);
+      const info = infoById.get(e.id);
+      const all = between.get(pair) ?? [];
+      between.set(pair, [...new Set([...all, info?.channel ?? ""])]);
+      const allDetails = detailsBetween.get(pair) ?? [];
+      detailsBetween.set(pair, [...new Set([...allDetails, ...(info?.details ?? [])])]);
     }
     const sharedBy = new Map(edges.map((e) => [e.id, between.get(pairOf(e)) ?? []]));
+    const sharedDetailsBy = new Map(edges.map((e) => [e.id, detailsBetween.get(pairOf(e)) ?? []]));
 
     const shown = groups.length === 0 ? edges : groupView([], edges, groups, [], inGroup).edges;
     const named = shown.map((e) =>
@@ -1818,10 +1848,11 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
         t("canvas.edge_label_ports", {
           from: name(e.source),
           to: name(e.target),
-          ports: channels.get(e.id),
+          ports: infoById.get(e.id)?.channel,
           defaultValue: "Connection from {{from}} to {{to}}: {{ports}}",
         }),
         sharedBy.get(e.id) ?? [],
+        sharedDetailsBy.get(e.id) ?? [],
         openLinks,
       ),
     );
@@ -2875,6 +2906,8 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
           <PortPickerPopover
             at={portPick.at}
             pairs={portPick.pairs}
+            sourceBlockId={blockIds[portPick.source]}
+            targetBlockId={blockIds[portPick.target]}
             onPick={(pair) => {
               const now = usePipeline.getState();
               const candidate = {
