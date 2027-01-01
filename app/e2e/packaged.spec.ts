@@ -63,12 +63,7 @@ ${stderr}`,
           { cause: error },
         );
       });
-    await expectOutputShape(
-      window,
-      last.getByText("Baseline", { exact: true }),
-      "60 × 401",
-      "Baseline correction",
-    );
+    await expectOutputShape(window, last.getByText("Baseline correction"), "60 × 401");
   } finally {
     await app.close();
   }

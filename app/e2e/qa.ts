@@ -198,17 +198,11 @@ export async function closeDrawer(window: Page): Promise<void> {
 
 /**
  * Select a finished block by its title (its glyph is the Run button) and check the size of its
- * output, "samples × variables", in the Data tab of the Right drawer. `fullName` is the name there of
- * a block whose card shows a short one.
+ * output, "samples × variables", in the Data tab of the Right drawer.
  */
-export async function expectOutputShape(
-  window: Page,
-  title: Locator,
-  shape: string,
-  fullName?: string,
-) {
+export async function expectOutputShape(window: Page, title: Locator, shape: string) {
   await title.click();
-  const name = fullName ?? (await title.innerText());
+  const name = await title.innerText();
   const [rows = "", variables = ""] = shape.split(" × ");
   const data = await openDrawerTab(window, "Data");
   await expect(
