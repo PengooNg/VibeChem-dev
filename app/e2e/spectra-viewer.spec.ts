@@ -528,7 +528,7 @@ test("plot.spectra and the Results tab: spectra functions on real engine output"
     // Colour by variable: the two classes of `group_id` get a legend of labels.
     const results = await showResults(window, "nd_plot");
     const figure = results.locator('[data-figure-kind="spectra"]');
-    const plot = figure.getByRole("img", { name: /Line plot/ });
+    const plot = figure.getByRole("img", { name: /Spectra plot/ });
     await expect(plot).toHaveAttribute("data-point-count", String(40 * AXIS.length), {
       timeout: 30_000,
     });
