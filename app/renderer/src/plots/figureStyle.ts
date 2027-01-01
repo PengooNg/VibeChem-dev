@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/plots/figureStyle.ts — the parts of a plot block's `FigureSpec` (`plot/_common.py`)
-// that lie over its charts: the Style section, point sizes, notches and row numbers. Pure.
+// that lie over its charts: the Style section, point sizes, notches and row numbers. Pure, but for the
+// serif face, which loads when the first figure asks for it.
 import type { FigureChart, FigureData, FigureSeriesData, Limits } from "@/viewers/figure";
 
 import type { ChartStyle, ExplorationChartSpec } from "./explorationCharts";
@@ -18,8 +19,18 @@ const FONTS = ["sans-serif", "serif", "monospace"] as const;
 const FONT_TOKENS = {
   "sans-serif": "--font-ui",
   serif: "--font-read",
-  monospace: "--font-numbers",
+  monospace: "--font-mono",
 } as const;
+let serif: Promise<unknown> | undefined;
+/** The face of `--font-read`. Its file is fetched too: a canvas draws only with a face it has. */
+function loadSerif(): void {
+  serif ??= import("@fontsource-variable/source-serif-4")
+    .then(() => document.fonts.load('12px "Source Serif 4 Variable"'))
+    .catch((error: unknown) => {
+      serif = undefined; // the next figure tries again
+      console.error("[figure] serif font not loaded", error);
+    });
+}
 const LEGEND_POSITIONS = ["right", "bottom", "top", "inside", "none"] as const;
 
 const oneOf = <T extends string>(choices: readonly T[], value: unknown): T | undefined =>
@@ -46,6 +57,7 @@ export function chartStyleOf(style: unknown): ChartStyle {
     legendSize: between(given["legend_size"], 4, 24),
     titleDistance: between(given["title_distance"], 0, 50),
   };
+  if (known.font === "serif") loadSerif();
   return Object.fromEntries(Object.entries(known).filter(([, value]) => value !== undefined));
 }
 

@@ -126,6 +126,14 @@ describe("glyph set", () => {
     }
   });
 
+  it("gives validation and plots a hue of their own, as their sections of the block menu have", () => {
+    const own: Record<string, string> = { validate: "validation", plot: "plot" };
+    for (const id of REGISTERED) {
+      const family = id.split(".")[0] ?? "";
+      expect(GLYPHS[id]?.cls, id).toBe(own[family] ?? family);
+    }
+  });
+
   it("has 20 distinct S3 glyphs that all exist", () => {
     expect(new Set(S3_GLYPHS).size).toBe(20);
     for (const id of S3_GLYPHS) expect(GLYPHS[id], id).toBeDefined();

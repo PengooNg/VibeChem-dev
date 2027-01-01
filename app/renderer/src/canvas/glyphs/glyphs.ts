@@ -7,16 +7,19 @@
 // registered blocks; keys marked `provisional` name blocks that do not exist yet and are not
 // block ids: rename them when the block lands.
 
-/** Block classes of UI_GUIDE.md §2.2 (CSS token `--block-<class>`). */
+/** Colour classes of UI_GUIDE.md §2.2 (CSS token `--block-<class>`): the block classes and groups. */
 export const BLOCK_CLASSES = [
   "data",
   "explore",
   "preprocess",
   "split",
+  "validation",
   "select",
   "model",
+  "groups",
   "transfer",
   "stats",
+  "plot",
   "imaging",
   "deploy",
 ] as const;
@@ -109,11 +112,11 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
   // §3, §14 Exploration, plotting, diagnostics — violet
   // Plot blocks: plotting is violet too (UI_GUIDE.md §2.2 has no class of its own for it).
   "plot.spectra": {
-    cls: "explore",
+    cls: "plot",
     d: [AXES, "M6 16c2 0 2.5-9 4.5-9s2.5 9 4.5 9 2-4 5-4", "M6 18c2 0 2.5-5 4.5-5s2.5 5 4.5 5h5"],
   },
   "plot.scatter": {
-    cls: "explore",
+    cls: "plot",
     d: [AXES],
     dots: [
       [8, 16],
@@ -125,18 +128,18 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
     ],
   },
   "plot.box": {
-    cls: "explore",
+    cls: "plot",
     d: ["M5 9h5v7H5zM5 12h5M7.5 9V4M7.5 16v4", "M14 7h5v6h-5zM14 11h5M16.5 7V3M16.5 13v6"],
   },
   "plot.violin": {
-    cls: "explore",
+    cls: "plot",
     d: [
       "M7.5 3c0 5 3.5 6 3.5 9.5S8 16 7.5 21C7 16 4 16 4 12.5S7.5 8 7.5 3z",
       "M16.5 3c0 3 4 3.500 4 7S17 15 16.5 21c-.5-6-4-7.500-4-11s4-4 4-7z",
     ],
   },
   "plot.distribution": {
-    cls: "explore",
+    cls: "plot",
     d: [
       "M3 20h18",
       "M5 20v-4h3.500v4M8.500 20V9H12v11M12 20v-8h3.500v8M15.500 20v-3H19v3",
@@ -144,11 +147,11 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
     ],
   },
   "plot.bar": {
-    cls: "explore",
+    cls: "plot",
     d: [AXES, "M7 20v-7h3v7M12 20V7h3v13M17 20v-10h3v10"],
   },
   "plot.line": {
-    cls: "explore",
+    cls: "plot",
     d: [AXES, "m7 16 4-6 4 3 5-8"],
     dots: [
       [7, 16],
@@ -158,7 +161,7 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
     ],
   },
   "plot.heatmap": {
-    cls: "explore",
+    cls: "plot",
     d: ["M3 4h15v16H3zM8 4v16M13 4v16M3 9.300h15M3 14.700h15", "M21 4v16"],
     dots: [
       [5.5, 6.7, 1.8],
@@ -168,11 +171,11 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
     ],
   },
   "plot.spectral_map": {
-    cls: "explore",
+    cls: "plot",
     d: ["M3 3h18v18H3z", oval(10, 11, 4.5, 3.5), oval(10, 11, 2, 1.5), ring(16, 16, 2.5)],
   },
   "plot.linear_projection": {
-    cls: "explore",
+    cls: "plot",
     d: [CROSS, "m12 12 6-5m-3 .2 3-.2-.4 3", "m12 12-5 5m.4-3-.4 3 3-.4"],
     dots: [
       [6, 7],
@@ -182,7 +185,7 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
     ],
   },
   "plot.combine": {
-    cls: "explore",
+    cls: "plot",
     d: [
       "M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z",
       "m5 9 2-3 2 2",
@@ -462,7 +465,7 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
 
   // §6–7 Validation and search — amber (Split & Validate)
   "validate.kfold": {
-    cls: "split",
+    cls: "validation",
     d: [CV_ROWS],
     dots: [
       [7, 6, 1.6],
@@ -474,7 +477,7 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
     ],
   },
   "validate.venetian_blinds": {
-    cls: "split",
+    cls: "validation",
     d: [CV_ROWS],
     dots: [
       [4.5, 6, 1.6],
@@ -489,11 +492,11 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
     ],
   },
   "validate.contiguous_blocks": {
-    cls: "split",
+    cls: "validation",
     d: [CV_ROWS, "M3 4h6v4H3z", "M9 10h6v4H9z", "M15 16h6v4h-6z"],
   },
   "validate.loo": {
-    cls: "split",
+    cls: "validation",
     d: ["M3 16h18", "M12 13.5V9.5", "m10.5 11 1.5-1.5 1.5 1.5"],
     dots: [
       [4, 16],
@@ -504,7 +507,7 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
     ],
   },
   "validate.repeated_kfold": {
-    cls: "split",
+    cls: "validation",
     d: ["M3 13h18M3 19h18", "M13 7a3.5 3.5 0 1 0 3.5-3.5H18", "m17 2 1.5 1.5L17 5"],
     dots: [
       [6, 13, 1.6],
@@ -514,7 +517,7 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
     ],
   },
   "validate.group_kfold": {
-    cls: "split",
+    cls: "validation",
     d: ["M3 14v1.5h5V14", "M16 14v1.5h5V14", oval(12, 11, 4, 3)],
     dots: [
       [4.25, 11],
@@ -526,7 +529,7 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
     ],
   },
   "validate.monte_carlo": {
-    cls: "split",
+    cls: "validation",
     d: [CV_ROWS, "M16.5 3.5a2.5 2.5 0 1 1-1.8 4.2"],
     dots: [
       [5.5, 6, 1.6],
@@ -538,7 +541,7 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
     ],
   },
   "validate.cv": {
-    cls: "split",
+    cls: "validation",
     d: [
       "M20 12a8 8 0 0 1-14.3 4.9",
       "M4 12a8 8 0 0 1 14.3-4.9",
@@ -548,7 +551,7 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
     dots: [[12, 12, 1.6]],
   },
   "validate.validation": {
-    cls: "split",
+    cls: "validation",
     // Two rows of folds and a tick: what every test of the block comes to.
     d: ["M3 6h18M3 12h8", "m13.5 16 2.5 2.5 5-5.5"],
     dots: [
@@ -558,7 +561,7 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
     ],
   },
   "validate.nested_cv": {
-    cls: "split",
+    cls: "validation",
     d: [
       "M21 12a9 9 0 0 1-16.1 5.5",
       "M3 12a9 9 0 0 1 16.1-5.5",
@@ -569,7 +572,7 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
     ],
   },
   "validate.test_set": {
-    cls: "split",
+    cls: "validation",
     d: ["M3 8h8v8H3z", "M12.5 12h3.5m-1.3-1.5 1.5 1.5-1.5 1.5"],
     dots: [
       [19, 8.5],
@@ -580,7 +583,7 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
     ],
   },
   "validate.permutation": {
-    cls: "split",
+    cls: "validation",
     d: [
       "M3 7h4c4 0 6 10 10 10h3",
       "M3 17h4c4 0 6-10 10-10h3",
@@ -589,7 +592,7 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
     ],
   },
   "validate.compare": {
-    cls: "split",
+    cls: "validation",
     d: [
       "M3 6h7v5H3z",
       "M3 14h7v5H3z",
@@ -598,11 +601,11 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
     ],
   },
   "validate.iso12099": {
-    cls: "split",
+    cls: "validation",
     d: ["M4 3v17h17", "M6 18L20 4", "M8 16.5L19 5.5", "M6 6h4M16 18h3"],
   },
   "validate.grid_search": {
-    cls: "split",
+    cls: "validation",
     d: [
       "M3 5h4v4H3zM10 5h4v4h-4zM17 5h4v4h-4zM7 7h3M14 7h3",
       "M3 13h4v4H3zM10 13h4v4h-4zM17 13h4v4h-4zM7 15h3M14 15h3",
@@ -610,7 +613,7 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
     ],
   },
   "validate.hyper_search": {
-    cls: "split",
+    cls: "validation",
     provisional: true,
     d: [ring(18, 6, 3)],
     dots: [
@@ -626,7 +629,7 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
     ],
   },
   "validate.lv_rules": {
-    cls: "split",
+    cls: "validation",
     provisional: true,
     d: [AXES, "M7 5c1.5 8 3.5 11 6 11s4-1.5 6-3.5", "M13 16v4"],
     dots: [[13, 16, 1.6]],

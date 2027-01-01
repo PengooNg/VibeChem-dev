@@ -192,7 +192,7 @@ const Entry = memo(function Entry({
           aria-hidden
           size={20}
           strokeWidth={1.5}
-          className="shrink-0 text-(--block-split)"
+          className="shrink-0 text-(--block-groups)"
         />
       )}
       <span className="min-w-0 break-words">
@@ -390,7 +390,12 @@ const ClassSection = memo(function ClassSection({
   );
 });
 
-export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
+/** `memo`: dragging on the canvas redraws its parent, not this list; `onAdd` must be stable. */
+export const BlockLibrary = memo(function BlockLibrary({
+  onAdd,
+}: {
+  onAdd: (blockId: string) => void;
+}) {
   const { t, i18n } = useTranslation();
   const blocks = useBlocks();
   const openLearn = useLearn((s) => s.openLearn);
@@ -700,4 +705,4 @@ export function BlockLibrary({ onAdd }: { onAdd: (blockId: string) => void }) {
       </Tooltip.Provider>
     </aside>
   );
-}
+});

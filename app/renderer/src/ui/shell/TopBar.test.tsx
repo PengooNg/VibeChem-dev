@@ -496,10 +496,10 @@ describe("Stop and the Auto-run notice in the pill", () => {
     expect(within(notice).getByText("Stopped · Auto-run off")).toBeDefined();
     // In the ribbon, not over the canvas.
     expect(notice.closest(".bg-surface-2")).not.toBeNull();
-    const auto = screen.getByRole("switch", { name: "Auto-run" });
-    expect(auto.getAttribute("aria-checked")).toBe("false");
+    const auto = screen.getByRole("button", { name: /^Auto-run is/ });
+    expect(auto.getAttribute("aria-pressed")).toBe("false");
     fireEvent.click(screen.getByRole("button", { name: "Turn back on" }));
-    expect(auto.getAttribute("aria-checked")).toBe("true");
+    expect(auto.getAttribute("aria-pressed")).toBe("true");
     expect(screen.queryByRole("status")).toBeNull();
   });
 
@@ -516,10 +516,10 @@ describe("the rest of the bar", () => {
   it("is one recessed frame with a line towards the canvas, and its buttons stand up from it", () => {
     openPipeline();
     renderBar();
-    for (const name of ["Import data", "Open project", "Save & Export", "Run", "Settings"])
-      expect(screen.getByRole("button", { name }).className, name).toMatch(
-        /shadow-\(--shadow-(control|solid)\)/,
-      );
+    const raised = /shadow-\(--shadow-(control|solid)\)/;
+    for (const name of ["Import data", "Open project", "Save & Export", "Settings"])
+      expect(screen.getByRole("button", { name }).className, name).toMatch(raised);
+    expect(screen.getByRole("group", { name: "Run" }).className).toMatch(raised);
     const frame = screen.getByRole("button", { name: "Run" }).closest(".bg-surface-2");
     for (const name of ["border-b", "border-(--chrome-divider)"])
       expect(frame?.classList).toContain(name);
@@ -544,23 +544,17 @@ describe("the rest of the bar", () => {
     expect(onOpenJobs).toHaveBeenCalledTimes(1);
   });
 
-  it("always fills Import data in the data colour, and Run once the blocks have data", () => {
+  it("always fills Import data in the data colour, and Run while Auto-run is off", () => {
     const has = (name: string, color: string) =>
       screen.getByRole("button", { name }).className.split(" ").includes(color);
     const filled = () => [has("Import data", "bg-(--block-data)"), has("Run", "bg-primary")];
-    const dataset = (params: object) =>
-      act(() => {
-        usePipeline.getState().load({
-          ...DOC,
-          nodes: [...DOC.nodes, { ...block("nd_3", "data.dataset"), params }] as never,
-        });
-      });
     useProject.setState({ project: PROJECT });
+    useExecution.setState({ autoRun: true });
     renderBar();
     expect(filled()).toEqual([true, false]);
-    dataset({ dataset_id: "" });
-    expect(filled()).toEqual([true, false]);
-    dataset({ dataset_id: "ds_1" });
+    act(() => {
+      useExecution.setState({ autoRun: false });
+    });
     expect(filled()).toEqual([true, true]);
   });
 

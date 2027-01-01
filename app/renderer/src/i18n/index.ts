@@ -47,8 +47,23 @@ export function setLanguage(lng: Language): void {
   }
 }
 
+/** The Japanese face is hundreds of files, so its CSS loads only for Japanese. */
+async function loadJapaneseFont(): Promise<void> {
+  try {
+    await Promise.all([
+      import("@fontsource/ibm-plex-sans-jp/400.css"),
+      import("@fontsource/ibm-plex-sans-jp/500.css"),
+      import("@fontsource/ibm-plex-sans-jp/600.css"),
+    ]);
+  } catch (error) {
+    console.error("[i18n] Japanese font not loaded", error); // the system's own face stands in
+  }
+}
+
 i18next.on("languageChanged", (lng) => {
-  if (typeof document !== "undefined") document.documentElement.lang = lng;
+  if (typeof document === "undefined") return;
+  document.documentElement.lang = lng;
+  if (lng === "ja") void loadJapaneseFont();
 });
 
 void i18next.use(initReactI18next).init({

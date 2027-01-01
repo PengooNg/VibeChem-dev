@@ -194,7 +194,7 @@ function Notch({ width }: { width: number }) {
     >
       {/* The fill also covers the bar's bottom hairline, so tab and canvas are one surface. */}
       <path d={`${outline}v0.5H0.5z`} className="fill-background" />
-      <path d={outline} className="stroke-border fill-none" />
+      <path d={outline} className="fill-none stroke-(--chrome-divider)" />
     </svg>
   );
 }
@@ -518,7 +518,7 @@ export function CanvasTabs() {
 
   return (
     <div ref={bar} className="bg-surface relative flex h-10 min-w-0 shrink-0 items-center pl-2">
-      <div aria-hidden className="bg-border absolute inset-x-0 bottom-0 h-px" />
+      <div aria-hidden className="absolute inset-x-0 bottom-0 h-px bg-(--chrome-divider)" />
       <div className="relative h-10 shrink-0" style={{ width: visible.length * tabWidth }}>
         {active !== null && visible.includes(active) && (
           <motion.div
