@@ -25,7 +25,6 @@ from typing import Any, cast
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy import stats as sp_stats  # pyright: ignore[reportMissingTypeStubs]
 
 from vibechem_core.block import Block, Param, port
 from vibechem_core.blocks.stats._common import (
@@ -79,6 +78,8 @@ class Describe(Block):
 
     def apply(self, spectra: SpectralDataset, params: DescribeParams) -> dict[str, NDArray[Any]]:
         # Step 1: Resolve the numeric series and the group labels
+        from scipy import stats as sp_stats  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs]
+
         values, _, _ = extract_numeric_series(
             spectra, params.target, params.column, params.wavelength
         )

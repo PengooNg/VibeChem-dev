@@ -40,7 +40,6 @@ from dataclasses import dataclass
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.signal import find_peaks, peak_widths  # type: ignore[attr-defined]
 
 from vibechem_core.block import Block, Param, port
 from vibechem_core.data import SpectralDataset
@@ -209,6 +208,8 @@ def _auto_prominence(row: NDArray[np.float64]) -> float:
 def _coca_lopez_flags(
     row: NDArray[np.float64], axis: NDArray[np.float64], params: DespikeParams
 ) -> NDArray[np.bool_]:
+    from scipy.signal import find_peaks, peak_widths  # noqa: PLC0415  # type: ignore[attr-defined]
+
     flagged = np.zeros(row.size, dtype=bool)
     # Step 1: Peaks (local maxima) with a minimum prominence: the typed one, or at 0 automatically
     # from the noise of this spectrum

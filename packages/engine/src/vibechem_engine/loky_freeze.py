@@ -1,9 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# packages/engine/src/vibechem_engine/executor/freeze.py
+# packages/engine/src/vibechem_engine/loky_freeze.py
 """Let loky start its helper processes inside a frozen (PyInstaller) app.
 
 Moved from the T0.13 spike (``scripts/bench_parallel.py``, ``docs/spikes/parallel.md``
 finding 1). It depends on loky 3.7 command lines, so loky is pinned to ``>=3.7,<3.8``.
+
+Only the standard library is imported at the top, and the module sits outside
+``vibechem_engine.executor``: a helper process imports it first, and would otherwise load
+NumPy and the whole executor only to run loky's resource tracker. PyInstaller finds loky's
+helper modules through the executor's ``import loky``, which names all of them.
 """
 # loky ships no type information.
 # pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false
@@ -15,14 +20,6 @@ import os
 import re
 import runpy
 import sys
-
-import loky.backend.resource_tracker  # pyright: ignore[reportUnusedImport]  # for PyInstaller
-
-if sys.platform == "win32":
-    import loky.backend.popen_loky_win32
-else:
-    # Imported here so PyInstaller collects it.
-    import loky.backend.popen_loky_posix  # pyright: ignore[reportUnusedImport]
 
 __all__ = ["loky_freeze_support"]
 
@@ -66,6 +63,8 @@ def loky_freeze_support() -> None:
     # Step 2: worker process.
     if sys.platform == "win32":
         if len(argv) == 3 and argv[1] == "--multiprocessing-fork" and "=" not in argv[2]:
+            import loky.backend.popen_loky_win32  # noqa: PLC0415
+
             # The frozen command line has no parent pid; the pipe handle lives in the parent.
             loky.backend.popen_loky_win32.main(int(argv[2]), parent_pid=os.getppid())
     elif len(argv) >= 3 and argv[1] == "-m" and argv[2] in _POSIX_WORKERS:

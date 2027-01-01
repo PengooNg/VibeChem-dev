@@ -41,8 +41,6 @@ from loky.process_executor import TerminatedWorkerError
 from numpy.typing import NDArray
 from threadpoolctl import threadpool_limits
 
-from vibechem_engine.executor.freeze import loky_freeze_support
-
 __all__ = [
     "SHARE_THRESHOLD_BYTES",
     "Executor",
@@ -51,7 +49,6 @@ __all__ = [
     "TerminatedWorkerError",
     "WarmPools",
     "default_workers",
-    "loky_freeze_support",
     "sweep_spill_folders",
     "task_seeds",
 ]

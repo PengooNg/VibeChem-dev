@@ -24,8 +24,6 @@ from typing import Any, cast
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.cluster import hierarchy  # pyright: ignore[reportMissingTypeStubs]
-from scipy.spatial.distance import squareform  # pyright: ignore[reportMissingTypeStubs]
 
 from vibechem_core.block import Block, Param
 from vibechem_core.blocks.plot._common import (
@@ -79,6 +77,8 @@ def _correlation(M: Floats) -> Floats:
 
 def _cluster(observations: Floats, method: str) -> tuple[NDArray[np.intp], Floats | None]:
     """Leaf order and linkage matrix of the rows (or of a condensed distance vector)."""
+    from scipy.cluster import hierarchy  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs]
+
     if observations.shape[0] < 2 and observations.ndim == 2:
         return np.arange(observations.shape[0], dtype=np.intp), None
     Z: Any = cast(Any, hierarchy).linkage(observations, method=method)
@@ -106,6 +106,8 @@ class HeatmapPlot(Block):
         results: Results | None = None,
     ) -> dict[str, Any]:
         # Step 1: Samples x variables
+        from scipy.spatial.distance import squareform  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs]
+
         data = load(spectra, table, results)
         selection, selected = data.select(params)
         names, M = matrix(data, params.columns)

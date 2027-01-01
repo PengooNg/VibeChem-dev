@@ -9,8 +9,12 @@ a matter of timing.
 
 from __future__ import annotations
 
+import gc
+import os
+import shutil
 import threading
 import time
+import weakref
 from collections.abc import Callable, Iterator
 from concurrent.futures import CancelledError, Future, ThreadPoolExecutor
 from dataclasses import fields
@@ -25,11 +29,13 @@ from fastapi.testclient import TestClient
 import vibechem_engine.api.datasets as datasets_module
 import vibechem_engine.api.pipelines as pipelines_module
 import vibechem_engine.api.projects as projects_module
+import vibechem_engine.api.results as results_module
 from vibechem_core.blocks import default_registry
 from vibechem_core.errors import VibeChemError
 from vibechem_core.io import read_files
 from vibechem_engine.api import create_app
 from vibechem_engine.api.datasets import ImportJob
+from vibechem_engine.project.datasets import load_dataset_ports
 
 LIMIT_S = 0.2
 CSV = "sample,origin,octane,900,902,904\na,FR,1.5,0.1,0.2,0.3\nb,DE,2.5,0.2,0.3,0.5\nc,FR,3.5,0.3,0.1,0.2\n"
@@ -248,6 +254,167 @@ def test_concurrent_commits_and_pipelines_all_stay_listed(
     assert set(manifest["pipelines"]) == pipeline_ids
 
 
+def _snv(engine: Engine, dataset_id: str) -> str:
+    """A pipeline dataset -> SNV; the URL of its SNV node."""
+    registry = default_registry()
+
+    def node(node_id: str, block_id: str, **params: Any) -> dict[str, Any]:
+        return {"node_id": node_id, "block_id": block_id, "params": params, "label": None,
+                "block_version": registry.meta(block_id).version, "position": {"x": 0, "y": 0}}  # fmt: skip
+
+    doc = engine.pipeline()
+    doc["nodes"] = [node("nd_a", "data.dataset", dataset_id=dataset_id),
+                    node("nd_b", "preprocess.snv")]  # fmt: skip
+    doc["edges"] = [{"edge_id": "eg_1", "from_node": "nd_a", "from_port": "spectra",
+                     "to_node": "nd_b", "to_port": "spectra"}]  # fmt: skip
+    url = f"{engine.url}/pipelines/{doc['pipeline_id']}"
+    saved = engine.client.put(f"/api/v1{url}", json=doc, headers={"If-Match": "0"})
+    assert saved.status_code == 200, saved.text
+    return f"{url}/nodes/nd_b"
+
+
+def _key(engine: Engine, dataset_id: str) -> str:
+    return str(engine.call("GET", f"{engine.url}/datasets/{dataset_id}").json()["result_key"])
+
+
+@pytest.mark.parametrize("route", ["", "/data", "/preview"])
+def test_writes_answer_while_a_result_is_read(
+    engine: Engine, pool: ThreadPoolExecutor, gate: InstallGate, route: str
+) -> None:
+    dataset_id = engine.dataset()
+    url = f"{engine.url}/results/{_key(engine, dataset_id)}{route}"
+    doc = engine.pipeline()
+    slow = gate(results_module, "load_dataset")
+    reading = pool.submit(engine.call, "GET", url)
+    assert slow.entered.wait(5)
+    engine.assert_responsive(f"{engine.url}/datasets", f"{engine.url}/runs")
+    started = time.perf_counter()
+    saved = engine.client.put(
+        f"/api/v1{engine.url}/pipelines/{doc['pipeline_id']}", json=doc, headers={"If-Match": "0"}
+    )
+    run = engine.call("POST", f"{engine.url}/runs", pipeline_id=doc["pipeline_id"], revision=1)
+    assert time.perf_counter() - started < 2 * LIMIT_S
+    assert (saved.status_code, run.status_code) == (200, 202)
+    slow.release.set()
+    assert reading.result(10).status_code == 200
+
+
+def test_a_result_is_encoded_without_the_lock(
+    engine: Engine, pool: ThreadPoolExecutor, gate: InstallGate
+) -> None:
+    key = _key(engine, engine.dataset())
+    slow = gate(results_module, "columns_to_arrow")
+    reading = pool.submit(engine.call, "GET", f"{engine.url}/results/{key}/data")
+    assert slow.entered.wait(5)
+    engine.assert_responsive()
+    slow.release.set()
+    assert reading.result(10).status_code == 200
+
+
+def test_a_dataset_deleted_or_closed_while_it_is_read(
+    engine: Engine, pool: ThreadPoolExecutor, gate: InstallGate
+) -> None:
+    """The reader answers what a later request would, not that the files are damaged."""
+    dataset_id, copy = engine.dataset(), engine.dataset()
+    key = _key(engine, dataset_id)
+    assert key == _key(engine, copy)  # the same data twice
+    url = f"{engine.url}/results/{key}"
+    for gone, status, code in ((dataset_id, 200, None), (copy, 404, "RESULT_NOT_FOUND")):
+        slow = gate(results_module, "load_dataset")
+        reading = pool.submit(engine.call, "GET", url)
+        assert slow.entered.wait(5)
+        assert engine.call("DELETE", f"{engine.url}/datasets/{gone}").status_code == 204
+        slow.release.set()
+        answer = reading.result(10)
+        assert (answer.status_code, answer.json().get("code")) == (status, code)
+
+    key = _key(engine, engine.dataset())
+    slow = gate(results_module, "checked_info")
+    reading = pool.submit(engine.call, "GET", f"{engine.url}/results/{key}")
+    assert slow.entered.wait(5)
+    assert engine.call("POST", f"{engine.url}/close").status_code == 204
+    for folder in (engine.folder / "data").iterdir():
+        shutil.rmtree(folder)
+    slow.release.set()
+    assert reading.result(10).json()["code"] == "PROJECT_NOT_FOUND"
+
+
+# (a2) live previews read a dataset once
+
+
+def _reads(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """The datasets read from disk by live previews from now on."""
+    real, seen = load_dataset_ports, list[str]()
+
+    def spy(path: Path, dataset_id: str, ports: Any) -> Any:
+        seen.append(dataset_id)
+        return real(path, dataset_id, ports)
+
+    monkeypatch.setattr(results_module, "load_dataset_ports", spy)
+    return seen
+
+
+def test_a_slider_drag_reads_the_dataset_once(
+    engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dataset_id = engine.dataset()
+    url = f"{_snv(engine, dataset_id)}/preview"
+    reads = _reads(monkeypatch)
+    answers = [engine.call("POST", url, width=400).json() for _ in range(3)]
+    assert reads == [dataset_id]
+    assert answers[0]["kind"] == "spectra_before_after"
+    assert all(a["before"] == answers[0]["before"] for a in answers)
+    assert all(a["after"] == answers[0]["after"] for a in answers)
+
+    # changed files are read again, a closed project and a deleted dataset are forgotten
+    state = engine.folder / "data" / dataset_id / "state.json"
+    os.utime(state, ns=(1, 1))
+    assert engine.call("POST", url, width=400).status_code == 200
+    assert reads == [dataset_id] * 2
+    engine.call("POST", f"{engine.url}/close")
+    engine.reopen()
+    assert engine.call("POST", url, width=400).status_code == 200
+    assert reads == [dataset_id] * 3
+    engine.call("DELETE", f"{engine.url}/datasets/{dataset_id}?force=true")
+    assert engine.call("POST", url, width=400).json()["code"] == "DATASET_NOT_FOUND"
+
+
+def test_recent_datasets_are_capped_and_expire(
+    engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ids = [engine.dataset() for _ in range(3)]
+    size = 3 * 3 * 8  # X of ROLES: 3 samples, 3 wavelengths, float64
+    reads = _reads(monkeypatch)
+    recent = results_module.RecentDatasets()
+
+    def load(*names: str) -> list[str]:
+        """What was read from disk for ``names``."""
+        reads.clear()
+        for name in names:
+            assert recent.load(engine.folder, name, ["spectra"])["spectra"].source_id == name
+        return list(reads)
+
+    a, b, c = ids
+    monkeypatch.setattr(results_module, "_RECENT_BYTES", 2 * size)
+    assert load(a, b, a) == [a, b]
+    assert load(c) == [c]  # b, the least recently used, makes room
+    assert load(a, c) == []
+    assert load(b) == [b]
+    monkeypatch.setattr(results_module, "_RECENT_BYTES", size - 1)
+    recent.clear()
+    assert load(a, a) == [a, a]  # too large to keep
+
+    monkeypatch.setattr(results_module, "_RECENT_BYTES", 2 * size)
+    monkeypatch.setattr(results_module, "_RECENT_IDLE_S", 0.05)
+    expiring = results_module.RecentDatasets()
+    held = weakref.ref(expiring.load(engine.folder, a, ["spectra"])["spectra"])
+    deadline = time.monotonic() + 10
+    while held() is not None:
+        assert time.monotonic() < deadline, "an unused dataset stays in memory"
+        time.sleep(0.02)
+        gc.collect()
+
+
 # (b) the import job
 
 
@@ -395,6 +562,65 @@ def test_a_refused_commit_can_be_sent_again(engine: Engine) -> None:
     import_id = engine.inspect().json()["import_id"]
     assert engine.commit(import_id, y=["nope"]).json()["code"] == "REQUEST_INVALID"
     assert engine.commit(import_id).status_code == 201
+
+
+# (b2) tables nobody commits do not stay in memory
+
+
+def _source(engine: Engine, name: str) -> Path:
+    path = engine.folder.parent / f"{name}.csv"
+    path.write_text(CSV, encoding="utf-8")
+    return path
+
+
+def _inspect(engine: Engine, path: Path) -> str:
+    response = engine.call("POST", f"{engine.url}/imports", paths=[str(path)])
+    assert response.status_code == 200, response.text
+    return str(response.json()["import_id"])
+
+
+def test_the_tables_of_the_four_latest_sources_wait_for_their_commit(engine: Engine) -> None:
+    ids = [_inspect(engine, _source(engine, f"f{i}")) for i in range(5)]
+    assert engine.commit(ids[0]).json()["code"] == "IMPORT_NOT_FOUND"
+    # a refused commit makes the table the latest again
+    assert engine.commit(ids[1], y=["nope"]).json()["code"] == "REQUEST_INVALID"
+    _inspect(engine, _source(engine, "f5"))
+    assert engine.commit(ids[2]).json()["code"] == "IMPORT_NOT_FOUND"
+    for kept in (ids[1], ids[3], ids[4]):
+        assert engine.commit(kept).status_code == 201
+
+
+def test_every_table_of_one_source_waits(engine: Engine) -> None:
+    """The import window reads each chosen sheet of a workbook before it commits the first."""
+    ids = [_inspect(engine, engine.csv) for _ in range(7)]
+    assert [engine.commit(i).status_code for i in ids] == [201] * 7
+
+
+def test_a_table_being_committed_is_never_dropped(
+    engine: Engine, pool: ThreadPoolExecutor, gate: InstallGate
+) -> None:
+    first = _inspect(engine, _source(engine, "first"))
+    writer = gate(datasets_module, "save_dataset")
+    committing = pool.submit(engine.commit, first)
+    assert writer.entered.wait(5)
+    for i in range(6):
+        _inspect(engine, _source(engine, f"later{i}"))
+    writer.release.set()
+    assert committing.result(10).status_code == 201
+
+
+def test_an_abandoned_table_is_dropped_after_a_while(
+    engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(datasets_module, "_PENDING_TTL_S", 0.3)
+    job = engine.call("POST", f"{engine.url}/imports/jobs", paths=[str(engine.csv)]).json()
+    url = f"{engine.url}/imports/jobs/{job['import_id']}"
+    deadline = time.monotonic() + 10
+    while (answer := engine.call("GET", url)).status_code == 200:  # without another import
+        assert time.monotonic() < deadline, "the table stays in memory"
+        time.sleep(0.02)
+    assert answer.json()["code"] == "IMPORT_NOT_FOUND"
+    assert engine.commit(job["import_id"]).json()["code"] == "IMPORT_NOT_FOUND"
 
 
 # (c) F-06: validate knows what the dataset has

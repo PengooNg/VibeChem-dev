@@ -31,7 +31,6 @@ from typing import Any, cast
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy import stats as sp_stats  # pyright: ignore[reportMissingTypeStubs]
 
 from vibechem_core.block import (
     BLOCK_INPUT_REQUIREMENT_MISSING,
@@ -120,6 +119,8 @@ class ISO12099Test(Block):
         each sample ID. The tests then use one mean reference and prediction per replicate; a
         sample without a name counts for itself. ``rmsep`` and ``sep`` stay those of all
         samples."""
+        from scipy import stats as sp_stats  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs]
+
         # Step 1: Extract paired (y_true, y_pred) per unique sample_id
         col, y_true_rows, y_pred_rows = _extract_pairs(results, params.y_column)
         preds = cast(dict[str, Any], results.predictions)

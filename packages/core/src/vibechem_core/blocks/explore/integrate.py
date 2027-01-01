@@ -41,7 +41,6 @@ from typing import Any, cast
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy import integrate as sp_integrate  # pyright: ignore[reportMissingTypeStubs]
 
 from vibechem_core.block import BLOCK_PARAM_INVALID, Block, Param, WavelengthRanges, port
 from vibechem_core.blocks.split import BLOCK_MISSING_VALUES
@@ -123,6 +122,8 @@ def _area(
     y: NDArray[np.float64], x: NDArray[np.float64], gaps: NDArray[np.bool_]
 ) -> NDArray[np.float64]:
     """Trapezoid rule over every row of ``y``; a step across a gap has no signal under it."""
+    from scipy import integrate as sp_integrate  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs]
+
     if not gaps.any():
         return np.asarray(cast(Any, sp_integrate).trapezoid(y, x, axis=1), dtype=np.float64)
     steps = np.where(gaps, 0.0, np.diff(x))

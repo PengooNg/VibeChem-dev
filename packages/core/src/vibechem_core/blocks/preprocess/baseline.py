@@ -38,8 +38,6 @@ from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
-from pybaselines import Baseline as PyBaseline  # pyright: ignore[reportMissingTypeStubs]
-from scipy.spatial import ConvexHull, QhullError  # pyright: ignore[reportMissingTypeStubs]
 
 from vibechem_core.block import BLOCK_PARAM_INVALID, Block, Param, port
 from vibechem_core.data import SpectralDataset
@@ -134,6 +132,8 @@ def _lower_hull_baseline(y: NDArray[np.float64], x: NDArray[np.float64]) -> NDAr
     Qhull lists a 2-D hull counter-clockwise: rolled to start at the leftmost vertex and cut
     at the rightmost, the vertices are the lower chain, ascending in x.
     """
+    from scipy.spatial import ConvexHull, QhullError  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs]
+
     try:
         vertices = ConvexHull(np.column_stack((x, y))).vertices
     except (QhullError, ValueError):
@@ -155,6 +155,8 @@ class BaselineCorrection(Block):
     params_type = BaselineParams
 
     def apply(self, spectra: SpectralDataset, params: BaselineParams) -> SpectralDataset:
+        from pybaselines import Baseline as PyBaseline  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs]
+
         X = spectra.X
         n = spectra.n_variables
         method = params.method

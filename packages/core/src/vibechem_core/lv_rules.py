@@ -18,8 +18,6 @@ from typing import Literal
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
-from scipy.stats import f as f_dist  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
-from scipy.stats import ttest_rel  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 
 type LVRule = Literal["global_min", "one_se", "ttest", "wold", "haaland_thomas", "van_der_voet"]
 LV_RULES: tuple[LVRule, ...] = (
@@ -92,6 +90,8 @@ def select_lv(
         if rule == "haaland_thomas":
             if sums[a_min] == 0.0:
                 return a_min
+            from scipy.stats import f as f_dist  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+
             n = rows.shape[1]
             for a in range(1, a_min + 1):
                 if float(f_dist.sf(sums[a] / sums[a_min], n, n)) > f_alpha:  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
@@ -107,6 +107,8 @@ def select_lv(
         threshold = curve[best] + fold_sd_se(folds)[1][best]
         return 1 + int(np.flatnonzero(curve[1:] <= threshold)[0])
     if rule == "ttest":
+        from scipy.stats import ttest_rel  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+
         a = 1
         while a < n_lv:
             d = folds[a] - folds[a + 1]

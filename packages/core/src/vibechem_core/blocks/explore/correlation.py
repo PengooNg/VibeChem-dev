@@ -39,7 +39,6 @@ from typing import Any, cast
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy import stats  # pyright: ignore[reportMissingTypeStubs]
 
 from vibechem_core.block import (
     BLOCK_INPUT_REQUIREMENT_MISSING,
@@ -67,6 +66,8 @@ class CorrelationParams:
 
 def _rank(arr: NDArray[np.float64], *, axis: int) -> NDArray[np.float64]:
     """Average-tie ranks along ``axis`` via ``scipy.stats.rankdata``."""
+    from scipy import stats  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs]
+
     return np.asarray(cast(Any, stats).rankdata(arr, axis=axis), dtype=np.float64)
 
 

@@ -27,11 +27,6 @@ from dataclasses import dataclass
 from typing import cast
 
 import numpy as np
-from scipy.ndimage import (  # pyright: ignore[reportMissingTypeStubs]
-    gaussian_filter1d,  # pyright: ignore[reportUnknownVariableType]
-    median_filter,  # pyright: ignore[reportUnknownVariableType]
-    uniform_filter1d,  # pyright: ignore[reportUnknownVariableType]
-)
 
 from vibechem_core.block import BLOCK_PARAM_INVALID, Block, Param, port
 from vibechem_core.blocks.preprocess import (
@@ -82,6 +77,12 @@ class Smooth(Block):
     params_type = SmoothParams
 
     def apply(self, spectra: SpectralDataset, params: SmoothParams) -> SpectralDataset:
+        from scipy.ndimage import (  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs]
+            gaussian_filter1d,  # pyright: ignore[reportUnknownVariableType]
+            median_filter,  # pyright: ignore[reportUnknownVariableType]
+            uniform_filter1d,  # pyright: ignore[reportUnknownVariableType]
+        )
+
         X = spectra.X
         if params.method != "gaussian" and params.window > spectra.n_variables:
             raise ParamError(

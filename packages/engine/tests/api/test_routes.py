@@ -5,6 +5,8 @@ DATA_MODEL.md §2.2–§2.3 examples."""
 
 from __future__ import annotations
 
+import sys
+from types import SimpleNamespace
 from typing import Any
 
 import psutil
@@ -48,8 +50,16 @@ def test_system_has_the_example_fields(client: TestClient, auth: dict[str, str])
 def test_system_reports_a_python_backend(
     client: TestClient, auth: dict[str, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(routes, "vibechem_native", None)
-    assert client.get(f"{V1}/system", headers=auth).json()["native_kernels"]["available"] is False
+    def available() -> bool:
+        found = client.get(f"{V1}/system", headers=auth).json()["native_kernels"]["available"]
+        assert isinstance(found, bool)
+        return found
+
+    monkeypatch.setitem(sys.modules, "vibechem_native", None)  # import fails: not installed
+    assert available() is False
+    for backend in ("python", "native"):
+        monkeypatch.setitem(sys.modules, "vibechem_native", SimpleNamespace(BACKEND=backend))
+        assert available() is (backend == "native")
 
 
 def test_settings_defaults(client: TestClient, auth: dict[str, str]) -> None:

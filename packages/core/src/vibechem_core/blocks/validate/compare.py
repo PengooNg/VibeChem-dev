@@ -32,7 +32,6 @@ from typing import Any, cast
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy import stats as sp_stats  # pyright: ignore[reportMissingTypeStubs]
 
 from vibechem_core.block import (
     BLOCK_INPUT_REQUIREMENT_MISSING,
@@ -184,6 +183,8 @@ class ModelComparison(Block):
         all entries agree, the tests compare one mean squared error per replicate, because the
         spectra of one replicate are not independent. The RMSEs come from the same numbers, so
         ``delta_rmse`` and the tests never point different ways."""
+        from scipy import stats as sp_stats  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs]
+
         # Step 1: Validate inputs and resolve the regression y column
         n_models = len(results)
         if n_models < 2:

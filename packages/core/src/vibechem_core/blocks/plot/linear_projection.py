@@ -23,7 +23,6 @@ from dataclasses import dataclass
 from typing import Any, cast
 
 import numpy as np
-from scipy import linalg  # pyright: ignore[reportMissingTypeStubs]
 
 from vibechem_core.block import Block, Param
 from vibechem_core.blocks.plot._common import (
@@ -79,6 +78,8 @@ class LinearProjectionPlot(Block):
         table: Table | None = None,
         results: Results | None = None,
     ) -> dict[str, Any]:
+        from scipy import linalg  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs]
+
         data = load(spectra, table, results)
         selection, selected = data.select(params)
         names, M = matrix(data, params.columns)

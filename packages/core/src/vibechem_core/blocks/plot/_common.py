@@ -17,7 +17,6 @@ from typing import Any, cast
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy import stats as sp_stats  # pyright: ignore[reportMissingTypeStubs]
 
 from vibechem_core.block import (
     BLOCK_INPUT_REQUIREMENT_MISSING,
@@ -460,6 +459,8 @@ def mean_sd(Y: Floats) -> tuple[Floats, Floats, NDArray[np.int64]]:
 
 def half_width(kind: str, sd: Floats, n: NDArray[np.int64], confidence: float = 0.95) -> Floats:
     """Half length of an error bar: SD, SE = SD / √n, or the t interval of the mean."""
+    from scipy import stats as sp_stats  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs]
+
     if kind == "sd":
         return sd
     se = sd / np.sqrt(np.maximum(n, 1))
@@ -471,6 +472,8 @@ def half_width(kind: str, sd: Floats, n: NDArray[np.int64], confidence: float = 
 
 def density(values: Floats, bandwidth: str | float, points: Floats) -> Floats | None:
     """Gaussian kernel density at ``points``; ``None`` without spread (fewer than 2 values)."""
+    from scipy import stats as sp_stats  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs]
+
     if values.size < 2 or float(np.ptp(values)) == 0.0:
         return None
     kernel: Any = cast(Any, sp_stats).gaussian_kde(values, bw_method=bandwidth)

@@ -34,7 +34,6 @@ from typing import Any, cast
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy import stats  # pyright: ignore[reportMissingTypeStubs]
 
 from vibechem_core.block import BLOCK_PARAM_INVALID, Block, Param, State, port
 from vibechem_core.blocks.preprocess import check_axis
@@ -74,6 +73,8 @@ class PCA(Block):
     implementation = ("scikit-learn", "sklearn.decomposition.PCA")
 
     def fit(self, spectra: SpectralDataset, params: PCAParams) -> State:
+        from scipy import stats  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs]
+
         X = _no_nan(spectra.X)
         n, p = X.shape
         n_max = min(n - 2, p - 1)
@@ -163,6 +164,8 @@ class PCA(Block):
 
 def _q_limit(residual: NDArray[np.float64], confidence: float) -> float:
     """Jackson & Mudholkar (1979); Box's g chi-square with a warning when h0 <= 0 (N34)."""
+    from scipy import stats  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs]
+
     unit = float(residual.max())  # the limit scales with the eigenvalues: no under/overflow
     theta1, theta2, theta3 = (float(((residual / unit) ** i).sum()) for i in (1, 2, 3))
     h0 = 1 - 2 * theta1 * theta3 / (3 * theta2**2)

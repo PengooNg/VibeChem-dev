@@ -38,8 +38,6 @@ from typing import Any, NoReturn, cast
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.sparse import coo_array  # pyright: ignore[reportMissingTypeStubs]
-from scipy.sparse.csgraph import connected_components  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 
 from vibechem_core.block import (
     BLOCK_INPUT_REQUIREMENT_MISSING,
@@ -316,6 +314,9 @@ class _Generator:
 def _joined(a: NDArray[np.intp], b: NDArray[np.intp]) -> NDArray[np.intp]:
     """Unit number of each row: rows that share a group of ``a`` or of ``b``, directly or
     through other rows, are one unit (connected components of the group graph)."""
+    from scipy.sparse import coo_array  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs]
+    from scipy.sparse.csgraph import connected_components  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+
     n_a, n = int(a.max()) + 1, int(a.max()) + int(b.max()) + 2
     graph = coo_array((np.ones(a.size), (a, n_a + b)), shape=(n, n))
     labels = cast(NDArray[np.int32], connected_components(graph, directed=False)[1])
