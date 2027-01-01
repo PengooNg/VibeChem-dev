@@ -17,6 +17,26 @@ export type FigureFormat = "tiff" | "pdf" | "eps" | "svg" | "png";
 export type PanelLetterStyle = "a" | "A" | "(a)";
 export type JournalColumn = "one" | "middle" | "two";
 
+export const ASPECT_RATIOS = ["auto", "4:3", "16:9", "3:2", "1:1", "golden"] as const;
+export type FigureAspectRatio = (typeof ASPECT_RATIOS)[number];
+export const ASPECT_RATIO_VALUES: Record<FigureAspectRatio, number> = {
+  auto: 0.75,
+  "4:3": 3 / 4,
+  "16:9": 9 / 16,
+  "3:2": 2 / 3,
+  "1:1": 1,
+  golden: 2 / (1 + Math.sqrt(5)),
+};
+
+export const FRAME_STYLES = ["open", "box"] as const;
+export type FigureFrameStyle = (typeof FRAME_STYLES)[number];
+
+export const TICK_DIRECTIONS = ["out", "in"] as const;
+export type FigureTickDirection = (typeof TICK_DIRECTIONS)[number];
+
+export const PANEL_SPACINGS = ["tight", "normal", "wide"] as const;
+export type FigurePanelSpacing = (typeof PANEL_SPACINGS)[number];
+
 /** One publisher of `journal_presets.json`; null = the publisher states no value. */
 export interface JournalPreset {
   label: string;
@@ -144,6 +164,11 @@ export interface FigureComposerInput {
   shareY: boolean;
   sharedLegend: boolean;
   palette: PaletteName;
+  aspectRatio: FigureAspectRatio;
+  frameStyle: FigureFrameStyle;
+  tickDirection: FigureTickDirection;
+  showGrid: boolean;
+  panelSpacing: FigurePanelSpacing;
   journal: string;
   provenance: boolean;
   maxFileMb: number | null;
@@ -164,6 +189,11 @@ export interface FigureComposerSettings {
   shareY: boolean;
   sharedLegend: boolean;
   palette: PaletteName;
+  aspectRatio: FigureAspectRatio;
+  frameStyle: FigureFrameStyle;
+  tickDirection: FigureTickDirection;
+  showGrid: boolean;
+  panelSpacing: FigurePanelSpacing;
   journal: string;
   provenance: boolean;
   maxFileMb: number | null;
@@ -206,6 +236,11 @@ export function initialFigureComposerState(): FigureComposerData {
     shareY: false,
     sharedLegend: false,
     palette: "okabe_ito",
+    aspectRatio: "auto",
+    frameStyle: "open",
+    tickDirection: "out",
+    showGrid: false,
+    panelSpacing: "normal",
     journal: GENERIC_JOURNAL,
     provenance: false,
     maxFileMb: null,
@@ -311,12 +346,14 @@ export function computeLivePreflight(
     | "columnsOverride"
     | "rowsOverride"
     | "journal"
-  >,
+  > &
+    Partial<Pick<FigureComposerInput, "aspectRatio">>,
 ): LivePreflight {
   const widthMm =
     state.template === "custom" ? state.customWidthMm : TEMPLATE_WIDTHS_MM[state.template];
   const { columns, rows } = resolveGrid(state);
-  const heightMm = state.customHeightMm ?? rows * (widthMm / columns) * 0.75;
+  const ratio = ASPECT_RATIO_VALUES[state.aspectRatio ?? "auto"];
+  const heightMm = state.customHeightMm ?? rows * (widthMm / columns) * ratio;
   const widthPx = Math.round((widthMm / 25.4) * state.dpi);
   const heightPx = Math.round((heightMm / 25.4) * state.dpi);
   const warnings: FigureWarning[] = [];
@@ -445,6 +482,12 @@ export function buildFigureOptions(state: FigureComposerInput): Record<string, u
     ...(state.rowsOverride === null ? {} : { rows: grid.rows }),
     panel_labels: state.panelLabels && several, // one panel needs no letter
     colours: figureColours(state),
+    palette: state.palette,
+    ...(state.aspectRatio === "auto" ? {} : { aspect_ratio: state.aspectRatio }),
+    ...(state.frameStyle === "open" ? {} : { frame_style: state.frameStyle }),
+    ...(state.tickDirection === "out" ? {} : { tick_direction: state.tickDirection }),
+    ...(state.showGrid ? { show_grid: true } : {}),
+    ...(state.panelSpacing === "normal" ? {} : { panel_spacing: state.panelSpacing }),
     ...(state.panelLetterStyle === "a" ? {} : { panel_label_style: state.panelLetterStyle }),
     ...(state.shareX && several ? { share_x: true } : {}),
     ...(state.shareY && several ? { share_y: true } : {}),

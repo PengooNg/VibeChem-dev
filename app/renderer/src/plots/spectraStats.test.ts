@@ -231,6 +231,26 @@ describe("colourMap", () => {
     expect(map.colours[0]).toBe("rgba(68, 1, 84, 1)");
     expect(map.colours[8]).toBe("rgba(253, 231, 37, 1)");
   });
+
+  it("respects a custom palette for both categorical and continuous columns", () => {
+    const columns = variableColumns(table);
+    const group = columns[0];
+    const temp = columns[2];
+    if (group === undefined || temp === undefined) throw new Error("missing columns");
+
+    const catMap = colourMap(group, "tableau10");
+    expect(catMap.legend).toEqual([
+      { label: "A", colour: categoricalColour(0, "tableau10", 2) },
+      { label: "B", colour: categoricalColour(1, "tableau10", 2) },
+    ]);
+
+    const contMap = colourMap(temp, "plasma");
+    expect(contMap.colours[0]).toBe("rgba(13, 8, 135, 1)");
+    expect(contMap.colours[8]).toBe("rgba(240, 249, 33, 1)");
+
+    const rdbuMap = colourMap(temp, "rdbu");
+    expect(rdbuMap.colours[4]).toBe("rgba(247, 247, 247, 1)");
+  });
 });
 
 describe("compactRows", () => {

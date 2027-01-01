@@ -161,26 +161,7 @@ export function SpectraViewer({
   );
   const colours = useMemo(() => {
     if (column === undefined) return undefined;
-    const base = colourMap(column);
-    if (activePalette === "okabe_ito") return base;
-    if (base.kind === "categorical") {
-      const legend = base.legend.map((entry, index) => ({
-        ...entry,
-        colour: paletteColour(activePalette, index, base.legend.length),
-      }));
-      const byLabel = new Map(legend.map((entry) => [entry.label, entry.colour]));
-      return {
-        ...base,
-        legend,
-        colours: column.values.map((v) => (v === undefined ? undefined : byLabel.get(String(v)))),
-      };
-    }
-    return {
-      ...base,
-      colours: column.values.map((v) =>
-        typeof v === "number" ? scaleColour(activePalette, v, column.min, column.max) : undefined,
-      ),
-    };
+    return colourMap(column, activePalette);
   }, [column, activePalette]);
   const lineColours = useMemo(() => {
     if (colours === undefined || lookup === undefined || preview.mode !== "lines") return undefined;

@@ -136,17 +136,20 @@ export function FigurePreview({
     return { entries, sample, width: longest + sample + 1.6 };
   });
   /** The frame of a panel, inside room for its numbers, titles and legend. */
+  const spacingScale =
+    state.panelSpacing === "tight" ? 0.85 : state.panelSpacing === "wide" ? 1.25 : 1;
+  const cellPad = state.panelSpacing === "tight" ? 0 : state.panelSpacing === "wide" ? em * 0.5 : 0;
   const boxOf = (index: number) => {
-    const left = em * 5.2;
-    const top = em * 1.8;
+    const left = em * 5.2 * spacingScale + cellPad;
+    const top = em * 1.8 * spacingScale + cellPad;
     // The plots of one column are equally wide.
     const column = legends.filter((_, i) => i % size.columns === index % size.columns);
     const legend = Math.max(0, ...column.map((item) => item?.width ?? 0));
     return {
       x: (index % size.columns) * cellW + left,
       y: Math.floor(index / size.columns) * cellH + top,
-      w: Math.max(em, cellW - left - em * (0.8 + legend)),
-      h: Math.max(em, cellH - top - em * 3.1),
+      w: Math.max(em, cellW - left - em * (0.8 * spacingScale + legend) - cellPad),
+      h: Math.max(em, cellH - top - em * 3.1 * spacingScale - cellPad),
     };
   };
   /** A length in points as a CSS length: the page is as wide as its container. */
@@ -164,6 +167,9 @@ export function FigurePreview({
       <svg
         role="img"
         aria-label={t("plots.figure.preview")}
+        data-frame-style={state.frameStyle}
+        data-tick-direction={state.tickDirection}
+        data-panel-spacing={state.panelSpacing}
         viewBox={`0 0 ${at(width)} ${at(height)}`}
         className="absolute inset-0 h-full w-full"
         style={{ fontFamily: FONT, fontSize: em, fill: INK }}
@@ -180,6 +186,10 @@ export function FigurePreview({
           };
           const py = (value: number) =>
             box.y + (1 - (value - yRange[0]) / (yRange[1] - yRange[0])) * box.h;
+          const xTicks = ticksOf(xRange, box.w / (em * 6));
+          const yTicks = ticksOf(yRange, box.h / (em * 3));
+          const tickLen = em * 0.35;
+          const tickDir = state.tickDirection === "in" ? -1 : 1;
           const maxPoints = Math.max(
             40,
             Math.min(MAX_POINTS, Math.floor(4000 / Math.max(1, panel.series.length))),
@@ -203,16 +213,74 @@ export function FigurePreview({
                   {panelLetter(index, state.panelLetterStyle)}
                 </text>
               )}
+              {state.showGrid && (
+                <g
+                  data-grid
+                  stroke="#cccccc"
+                  strokeWidth={Math.max(0.4, linePt * 0.5)}
+                  strokeDasharray="1.5 1.5"
+                  opacity={0.8}
+                >
+                  {xTicks.map((tick) => (
+                    <line
+                      key={`gx${String(tick)}`}
+                      x1={at(px(tick))}
+                      x2={at(px(tick))}
+                      y1={at(box.y)}
+                      y2={at(box.y + box.h)}
+                    />
+                  ))}
+                  {yTicks.map((tick) => (
+                    <line
+                      key={`gy${String(tick)}`}
+                      x1={at(box.x)}
+                      x2={at(box.x + box.w)}
+                      y1={at(py(tick))}
+                      y2={at(py(tick))}
+                    />
+                  ))}
+                </g>
+              )}
               <rect
+                data-frame={state.frameStyle}
                 x={at(box.x)}
                 y={at(box.y)}
                 width={at(box.w)}
                 height={at(box.h)}
                 fill="none"
-                stroke={INK}
+                stroke={state.frameStyle === "box" ? INK : "none"}
                 strokeWidth={linePt * 0.8}
               />
-              {ticksOf(xRange, box.w / (em * 6)).map((tick) => (
+              {state.frameStyle === "open" && (
+                <path
+                  data-frame-axes="open"
+                  d={`M${at(box.x)},${at(box.y)} V${at(box.y + box.h)} H${at(box.x + box.w)}`}
+                  fill="none"
+                  stroke={INK}
+                  strokeWidth={linePt * 0.8}
+                />
+              )}
+              <g data-ticks={state.tickDirection} stroke={INK} strokeWidth={linePt * 0.7}>
+                {xTicks.map((tick) => (
+                  <line
+                    key={`tx${String(tick)}`}
+                    x1={at(px(tick))}
+                    x2={at(px(tick))}
+                    y1={at(box.y + box.h)}
+                    y2={at(box.y + box.h + tickDir * tickLen)}
+                  />
+                ))}
+                {yTicks.map((tick) => (
+                  <line
+                    key={`ty${String(tick)}`}
+                    x1={at(box.x)}
+                    x2={at(box.x - tickDir * tickLen)}
+                    y1={at(py(tick))}
+                    y2={at(py(tick))}
+                  />
+                ))}
+              </g>
+              {xTicks.map((tick) => (
                 <text
                   key={`x${String(tick)}`}
                   x={at(px(tick))}
@@ -222,7 +290,7 @@ export function FigurePreview({
                   {minus(tick)}
                 </text>
               ))}
-              {ticksOf(yRange, box.h / (em * 3)).map((tick) => (
+              {yTicks.map((tick) => (
                 <text
                   key={`y${String(tick)}`}
                   x={at(box.x - em * 0.4)}

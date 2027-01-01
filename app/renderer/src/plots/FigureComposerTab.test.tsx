@@ -51,7 +51,12 @@ const size = () => screen.getByLabelText<HTMLSelectElement>("Size");
 const chooseSize = (value: string) => fireEvent.change(size(), { target: { value } });
 const slide = (name: string, value: string) =>
   fireEvent.change(screen.getByRole("slider", { name }), { target: { value } });
-const saveButton = () => screen.getByRole("button", { name: /^Save figure as/ });
+const setNumber = (label: string, value: string) => {
+  const input = screen.getByLabelText<HTMLInputElement>(label);
+  fireEvent.change(input, { target: { value } });
+  fireEvent.blur(input);
+};
+const saveButton = () => screen.getByRole("button", { name: "Export" });
 const warning = (code: string) =>
   document.querySelector(`[data-preflight-warning="${code}"]`)?.textContent;
 
@@ -133,7 +138,7 @@ describe("adding a block of the pipeline", () => {
 
   it("takes a biplot", async () => {
     await add(biplot);
-    await screen.findByRole("button", { name: /^Save figure as/ });
+    await screen.findByRole("button", { name: "Export" });
     expect(store().panels).toMatchObject([
       { kind: "scatter", title: "Biplot", series: [{ x: [1, 2], y: [3, 4] }, { label: "oil" }] },
     ]);
@@ -142,7 +147,7 @@ describe("adding a block of the pipeline", () => {
   it("takes every chart of a combined figure once, in its order", async () => {
     const series = [biplot, line].map((figure, panel) => ({ type: "figure", panel, figure }));
     await add({ kind: "combined", series });
-    await screen.findByRole("button", { name: /^Save figure as/ });
+    await screen.findByRole("button", { name: "Export" });
     expect(store().panels.map((item) => item.title)).toEqual(["Biplot", "Line"]);
   });
 
@@ -154,10 +159,10 @@ describe("adding a block of the pipeline", () => {
 });
 
 describe("size", () => {
-  it("starts as one journal column and names the size on the button", () => {
+  it("starts as one journal column with a clean Export button", () => {
     open(panel("p0", "Alpha"));
     expect(size().selectedOptions[0]?.textContent).toBe("Journal, one column, 85 mm");
-    expect(saveButton().textContent).toBe("Save figure as PDF, 85 × 64 mm");
+    expect(saveButton().textContent).toBe("Export");
   });
 
   it("offers every publisher, even one without published widths, with its metadata", () => {
@@ -201,9 +206,10 @@ describe("size", () => {
     open(panel("p0", "Alpha"));
     expect(screen.queryByLabelText("Width (mm)")).toBeNull();
     chooseSize("custom");
-    fireEvent.change(screen.getByLabelText("Width (mm)"), { target: { value: "140" } });
-    fireEvent.change(screen.getByLabelText("Height (mm)"), { target: { value: "90" } });
-    expect(saveButton().textContent).toContain("140 × 90 mm");
+    setNumber("Width (mm)", "140");
+    setNumber("Height (mm)", "90");
+    const preflight = within(screen.getByRole("region", { name: "Preflight" }));
+    expect(preflight.getByText("140.0 × 90.0 mm")).toBeDefined();
     expect(screen.getByLabelText("Width (mm)").getAttribute("min")).toBe("20");
     expect(screen.getByLabelText("Width (mm)").getAttribute("max")).toBe("500");
     expect(screen.getByLabelText("Height (mm)").getAttribute("min")).toBe("20");
@@ -219,21 +225,82 @@ describe("size", () => {
     expect(store().customHeightMm).toBeNull();
   });
 
+  it("commits NumberField on Enter/blur and reverts on Escape or invalid input", () => {
+    open(panel("p0", "Alpha"));
+    const dpi = screen.getByLabelText<HTMLInputElement>("DPI");
+    expect(dpi.value).toBe("300");
+    // Mid-keystroke typing does not commit yet.
+    fireEvent.change(dpi, { target: { value: "600" } });
+    expect(store().dpi).toBe(300);
+    // Escape reverts cleanly to the committed value.
+    fireEvent.keyDown(dpi, { key: "Escape" });
+    expect(dpi.value).toBe("300");
+    expect(store().dpi).toBe(300);
+    // Clearing a required numeric field reverts on blur instead of clearing state.
+    fireEvent.change(dpi, { target: { value: "" } });
+    fireEvent.blur(dpi);
+    expect(dpi.value).toBe("300");
+    expect(store().dpi).toBe(300);
+    // Enter commits and clamps to bounds.
+    fireEvent.change(dpi, { target: { value: "600" } });
+    fireEvent.keyDown(dpi, { key: "Enter" });
+    expect(store().dpi).toBe(600);
+  });
+
+  it("updates preview height live for aspect ratios and wires framing controls", () => {
+    open(panel("p0", "Alpha"));
+    const page = () => screen.getByRole("img", { name: "Preview of the figure" });
+    // Default open axes, outside ticks, no grid, normal spacing.
+    expect(page().getAttribute("data-frame-style")).toBe("open");
+    expect(page().getAttribute("data-tick-direction")).toBe("out");
+    expect(page().getAttribute("data-panel-spacing")).toBe("normal");
+    expect(page().querySelector("[data-frame-axes='open']")).not.toBeNull();
+    expect(page().querySelector("[data-grid]")).toBeNull();
+
+    // Aspect ratio 1:1 makes an 85 mm single-column figure 85.0 × 85.0 mm immediately.
+    fireEvent.change(screen.getByLabelText("Aspect ratio"), { target: { value: "1:1" } });
+    expect(store().aspectRatio).toBe("1:1");
+    expect(
+      within(screen.getByRole("region", { name: "Preflight" })).getByText("85.0 × 85.0 mm"),
+    ).toBeDefined();
+
+    // Boxed frame removes the open-axes path and sets data-frame-style="box".
+    fireEvent.click(screen.getByRole("button", { name: "Boxed frame" }));
+    expect(store().frameStyle).toBe("box");
+    expect(page().getAttribute("data-frame-style")).toBe("box");
+    expect(page().querySelector("[data-frame-axes='open']")).toBeNull();
+
+    // Tick direction Inside updates preview ticks.
+    fireEvent.click(screen.getByRole("button", { name: "Inside" }));
+    expect(store().tickDirection).toBe("in");
+    expect(page().getAttribute("data-tick-direction")).toBe("in");
+
+    // Gridlines toggle draws gridlines in the preview.
+    fireEvent.click(screen.getByRole("checkbox", { name: "Gridlines" }));
+    expect(store().showGrid).toBe(true);
+    expect(page().querySelector("[data-grid]")).not.toBeNull();
+
+    // Panel spacing Tight / Wide updates state and preview attribute.
+    fireEvent.click(screen.getByRole("button", { name: "Wide" }));
+    expect(store().panelSpacing).toBe("wide");
+    expect(page().getAttribute("data-panel-spacing")).toBe("wide");
+  });
+
   it("warns when the text or the height breaks a limit", () => {
     open(panel("p0", "Alpha"));
     slide("Text size", "5");
     expect(warning("FONT_BELOW_6PT")).toContain("below 6 pt");
-    fireEvent.change(screen.getByLabelText("DPI"), { target: { value: "150" } });
+    setNumber("DPI", "150");
     expect(warning("DPI_BELOW_300")).toContain("below 300");
     expect(screen.getByText("150 DPI")).toBeDefined();
-    fireEvent.change(screen.getByLabelText("DPI"), { target: { value: "300" } });
+    setNumber("DPI", "300");
     chooseSize("nature one");
     expect(warning("FONT_BELOW_6PT")).toBeUndefined();
     slide("Text size", "4.5");
     expect(warning("TEXT_BELOW_MIN")).toContain("4.5 pt");
     expect(warning("TEXT_BELOW_MIN")).toContain("at least 5 pt");
     slide("Text size", "8");
-    fireEvent.change(screen.getByLabelText("Height (mm)"), { target: { value: "200" } });
+    setNumber("Height (mm)", "200");
     expect(warning("HEIGHT_ABOVE_MAX")).toContain("170 mm");
   });
 
@@ -369,12 +436,17 @@ describe("the preview", () => {
     expect(within(page()).getByText("s13")).toBeDefined();
   });
 
-  it("draws in the chosen colours", () => {
+  it("draws in all 7 scientific palettes", () => {
     open(panel("p0", "Alpha"));
     const colour = () => page().querySelector("polyline")?.getAttribute("stroke");
     expect(colour()).toBe("#0072B2");
+    const group = screen.getByRole("group", { name: "Colours" });
+    expect(within(group).getAllByRole("button")).toHaveLength(7);
     fireEvent.click(screen.getByRole("button", { name: "Bright colours" }));
     expect(colour()).toBe("#4E79A7");
+    fireEvent.click(screen.getByRole("button", { name: "Plasma" }));
+    expect(store().palette).toBe("plasma");
+    expect(colour()).toMatch(/^#[0-9a-f]{6}$/i);
   });
 });
 
@@ -438,7 +510,7 @@ describe("saving", () => {
     expect(screen.queryByLabelText(/^Resolution \(DPI\)/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "TIFF" }));
     fireEvent.change(screen.getByLabelText(/^Resolution \(DPI\)/), { target: { value: "600" } });
-    expect(saveButton().textContent).toContain("PDF, TIFF");
+    expect(store().formats).toEqual(["pdf", "tiff"]);
     fireEvent.click(saveButton());
     expect(await screen.findByText(/C:\\out/)).toBeDefined();
     expect(mockExportBatch).toHaveBeenCalledWith(
@@ -465,7 +537,7 @@ describe("saving", () => {
       preflight: { file_size_bytes: 2_500_000, warnings: ["FILE_SIZE_ABOVE_LIMIT"] },
     });
     open(panel("p0", "Alpha"));
-    fireEvent.change(screen.getByLabelText("Max file size (MB)"), { target: { value: "1" } });
+    setNumber("Max file size (MB)", "1");
     expect(store().maxFileMb).toBe(1);
     fireEvent.click(saveButton());
     expect(await screen.findByText(/out\\figure\.pdf/)).toBeDefined();

@@ -20,6 +20,7 @@ import { usePersistentViewState } from "@/state/viewState";
 import { Select } from "@/ui/Select";
 import { columnLabel } from "@/viewers/columns";
 
+import { type PaletteName, palettesForKind, resolveSpectraPalette } from "./palette";
 import { compactRows, rowMeta } from "./spectraStats";
 import { usePlotSelection } from "./selectedRows";
 import { MAX_LINES, SpectraViewer, type ViewerMode } from "./SpectraViewer";
@@ -33,6 +34,16 @@ const MIN_WIDTH = 64;
 const MAX_WIDTH = 4096;
 /** Display resolutions offered besides "auto" (DATA_MODEL.md §2.8 `width` 64–4096). */
 const RESOLUTIONS = [512, 1024, 2048] as const;
+
+const PALETTE_LABELS: Record<PaletteName, string> = {
+  viridis: "Viridis",
+  plasma: "Plasma",
+  cividis: "Cividis",
+  rdbu: "RdBu",
+  okabe_ito: "Okabe–Ito",
+  tableau10: "Tableau 10",
+  greys: "Greys",
+};
 
 /** A multiple of 64 px inside the engine's range, so a resize asks for a new preview only now and then. */
 function quantize(width: number): number {
@@ -49,6 +60,8 @@ interface SpectraOutputProps {
   yUnit?: string;
   /** Rows drawn as lines over a density preview, e.g. `"0,3,10-19"`; without it the selection is used. */
   rows?: string;
+  /** Optional listener notified when the colour-by palette changes. */
+  onPaletteChange?: (palette: PaletteName) => void;
 }
 
 export function SpectraOutput({
@@ -58,6 +71,7 @@ export function SpectraOutput({
   yLabel,
   yUnit,
   rows,
+  onPaletteChange,
 }: SpectraOutputProps) {
   const { t } = useTranslation();
   const projectId = useProject((s) => s.project?.project_id);
@@ -70,9 +84,10 @@ export function SpectraOutput({
       mode: undefined as ViewerMode | undefined,
       resolution: "auto" as number | "auto",
       colourBy: undefined as string | undefined,
+      paletteChoice: null as { variable: string; palette: PaletteName } | null,
     },
   );
-  const { mode, resolution, colourBy } = view;
+  const { mode, resolution, colourBy, paletteChoice } = view;
   const [ownRows, setOwnRows] = useState<number[]>([]);
   const shared = usePlotSelection();
   const selectedRows = shared?.rows ?? ownRows;
@@ -151,11 +166,25 @@ export function SpectraOutput({
     () => (table.data === undefined ? undefined : rowMeta(table.data)),
     [table.data],
   );
+  const selectedVariable = useMemo(
+    () => meta?.variables.find((variable) => variable.name === colourBy),
+    [meta, colourBy],
+  );
+  const palette = resolveSpectraPalette(
+    selectedVariable?.kind,
+    colourBy !== undefined && paletteChoice?.variable === colourBy
+      ? paletteChoice.palette
+      : undefined,
+  );
 
   // A failed mode switch, rows or metadata request keeps the chart on screen and says so.
   const failed = preview.isError || overlay.isError || table.isError;
   return (
-    <div ref={container} className="flex min-w-0 flex-col gap-1.5">
+    <div
+      ref={container}
+      data-palette={colourBy === undefined ? undefined : palette}
+      className="flex min-w-0 flex-col gap-1.5"
+    >
       {preview.data === undefined ? (
         <p role={preview.isError ? "alert" : undefined} className="text-muted-foreground text-xs">
           {preview.isError ? t("plots.viewer.failed") : t("plots.viewer.loading")}
@@ -174,15 +203,41 @@ export function SpectraOutput({
                 <Select
                   value={colourBy ?? ""}
                   onChange={(event) => {
-                    setView({
-                      colourBy: event.target.value === "" ? undefined : event.target.value,
-                    });
+                    const next = event.target.value === "" ? undefined : event.target.value;
+                    setView({ colourBy: next });
+                    if (next !== undefined) {
+                      const nextVar = meta?.variables.find((variable) => variable.name === next);
+                      onPaletteChange?.(resolveSpectraPalette(nextVar?.kind));
+                    }
                   }}
                 >
                   <option value="">{t("plots.viewer.colour_none")}</option>
                   {(meta?.variables ?? []).map((variable) => (
                     <option key={variable.name} value={variable.name}>
                       {columnLabel(variable.name, false, t)}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+            )}
+            {colourBy !== undefined && (
+              <label className="flex items-center gap-1 text-xs">
+                <span className="text-muted-foreground">
+                  {t("plots.viewer.palette", { defaultValue: "Palette" })}
+                </span>
+                <Select
+                  value={palette}
+                  onChange={(event) => {
+                    const next = event.target.value as PaletteName;
+                    setView({ paletteChoice: { variable: colourBy, palette: next } });
+                    onPaletteChange?.(next);
+                  }}
+                >
+                  {palettesForKind(selectedVariable?.kind).map((name) => (
+                    <option key={name} value={name}>
+                      {t(`plots.viewer.palettes.${name}`, {
+                        defaultValue: PALETTE_LABELS[name],
+                      })}
                     </option>
                   ))}
                 </Select>
@@ -219,7 +274,7 @@ export function SpectraOutput({
             viewKey={projectId === undefined ? undefined : `viewer:${resultKey}`}
             {...(yUnit === undefined ? {} : { yUnit })}
             {...(meta === undefined ? {} : { meta })}
-            {...(colourBy === undefined ? {} : { colourBy })}
+            {...(colourBy === undefined ? {} : { colourBy, palette })}
             selectedRows={selectedRows}
             onSelectedRowsChange={setSelectedRows}
             onModeChange={(nextMode) => {
