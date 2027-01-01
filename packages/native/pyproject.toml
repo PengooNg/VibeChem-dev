@@ -7,7 +7,7 @@ description = "VibeChem optional C++20 kernels with automatic NumPy fallback"
 readme = "README.md"
 license = "GPL-3.0-or-later"
 requires-python = ">=3.12"
-dependencies = ["numpy>=2.5"]
+dependencies = ["numpy>=2.6.0"]
 
 [build-system]
 requires = ["scikit-build-core==1.1.2", "nanobind==3.1.0"]
