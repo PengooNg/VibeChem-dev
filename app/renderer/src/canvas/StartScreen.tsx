@@ -137,7 +137,7 @@ const EXAMPLES: readonly {
   {
     id: "general_table",
     title: "General table",
-    hint: "Synthetic samples with numeric features, a group factor, and a target. Try regression or classification without spectra.",
+    hint: "Synthetic samples with numeric features, a group factor, and a target. Try regression or classification on general numeric features.",
     samples: 80,
     variables: 24,
     synthetic: true,

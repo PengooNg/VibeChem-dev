@@ -57,8 +57,8 @@
   --surface: #ffffff;
   /* The bars, the block menu and the tab strip (the L-frame), headers of cards, resting fills. */
   --surface-2: #eaf0f3;
-  /* Under the pointer, and chosen: a breath of the accent, never grey on white. */
-  --hover: #e4f0f2;
+  /* Under the pointer, and chosen: a breath of the accent, crisp on both white and `--surface-2`. */
+  --hover: #dcecef;
   --selected: #cde5e8;
   --slider-track: #d5dcde;
   --border: #c3ced5;
