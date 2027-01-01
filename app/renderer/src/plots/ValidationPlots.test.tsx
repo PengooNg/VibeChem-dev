@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Predictions } from "@/api/client";
 import { useProject } from "@/state/project";
+import { useViewState } from "@/state/viewState";
 
 import { ValidationPlots } from "./ValidationPlots";
 
@@ -78,6 +79,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  useViewState.getState().reset();
   vi.unstubAllGlobals();
 });
 

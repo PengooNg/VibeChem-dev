@@ -4,7 +4,9 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { useViewState } from "@/state/viewState";
 import { cn } from "@/ui/utils";
+import { ElementActions } from "@/viewers/ElementActions";
 
 import { ChartReadout } from "./ChartReadout";
 import { applyView, type ChartView, type PlotArea, readView } from "./chartView";
@@ -70,11 +72,22 @@ function Legend({ spec }: { spec: ExplorationChartSpec }) {
   );
 }
 
-export function ExplorationChart({ spec }: { spec: ExplorationChartSpec }) {
+export function ExplorationChart({
+  spec,
+  viewKey,
+}: {
+  spec: ExplorationChartSpec;
+  viewKey?: string | undefined;
+}) {
   const { t } = useTranslation();
   const container = useRef<HTMLDivElement>(null);
   const chart = useRef<ChartHandle | null>(null);
-  const before = useRef<{ axes: string; view: ChartView } | null>(null);
+  const persisted =
+    viewKey === undefined
+      ? null
+      : ((useViewState.getState().views[viewKey]?.["chartView"] as
+          { axes: string; view: ChartView } | undefined) ?? null);
+  const before = useRef<{ axes: string; view: ChartView } | null>(persisted);
   const [readout, setReadout] = useState<ReadoutData | null>(null);
   const [area, setArea] = useState<PlotArea | null>(null);
   const [failed, setFailed] = useState(false);
@@ -163,10 +176,16 @@ export function ExplorationChart({ spec }: { spec: ExplorationChartSpec }) {
       observer?.disconnect();
       chart.current = null;
       const view = built === null ? null : readView(built.plot);
-      if (view !== null) before.current = { axes: axesOf(spec), view };
+      if (view !== null) {
+        const snapshot = { axes: axesOf(spec), view };
+        before.current = snapshot;
+        if (viewKey !== undefined) {
+          useViewState.getState().setView(viewKey, { chartView: snapshot });
+        }
+      }
       built?.destroy();
     };
-  }, [spec, selectable, isLocked]);
+  }, [spec, selectable, isLocked, viewKey]);
 
   const overview = sliderOverview(spec);
   const legendPosition = spec.style?.legendPosition ?? "top";
@@ -176,7 +195,7 @@ export function ExplorationChart({ spec }: { spec: ExplorationChartSpec }) {
     spec.x.length;
 
   return (
-    <div className="flex min-w-0 flex-col gap-1">
+    <div data-element-key={viewKey} className="flex min-w-0 flex-col gap-1">
       <div className="flex min-w-0 items-start gap-2">
         <div className="min-w-0 flex-1">
           <ChartReadout
@@ -185,12 +204,18 @@ export function ExplorationChart({ spec }: { spec: ExplorationChartSpec }) {
             hint={t("plots.viewer.hover_hint")}
           />
         </div>
-        <ViewButtons
-          locked={locked}
-          onLock={toggle}
-          onFitHeight={() => chart.current?.fitHeight()}
-          onReset={() => chart.current?.reset()}
-        />
+        <div className="flex shrink-0 items-center gap-0.5">
+          <ViewButtons
+            locked={locked}
+            onLock={toggle}
+            onFitHeight={() => chart.current?.fitHeight()}
+            onReset={() => {
+              if (viewKey !== undefined) useViewState.getState().clearView(viewKey);
+              chart.current?.reset();
+            }}
+          />
+          <ElementActions targetRef={container} elementKey={viewKey} title={spec.title} />
+        </div>
       </div>
       {legendPosition === "top" && <Legend spec={spec} />}
       {failed ? (

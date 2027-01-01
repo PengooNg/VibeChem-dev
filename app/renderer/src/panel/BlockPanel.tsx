@@ -67,11 +67,13 @@ import {
 import { startRun, useExecution } from "@/state/execution";
 import { flush, useProject } from "@/state/project";
 import { markStale, useRun } from "@/state/run";
+import { usePersistentViewState } from "@/state/viewState";
 import { Button } from "@/ui/Button";
 import { CrashGuard } from "@/ui/CrashGuard";
 import { cn } from "@/ui/utils";
 import { canTry } from "@/validation/tryValues";
 import { TryValuesEditor } from "@/validation/TryValuesEditor";
+import { PopoutElementContext } from "@/viewers/ElementActions";
 import { ResultViewer } from "@/viewers/ResultViewer";
 
 import { addValidation } from "./addValidation";
@@ -669,141 +671,153 @@ function Body({
   return (
     // No container of its own: the halves and the button between them (in the header) are measured
     // on the panel, so none is hidden without the other.
-    <div ref={scroller} className="relative min-h-0 flex-1 overflow-y-auto">
-      <div className="grid min-h-full @lg:h-full @lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-        <section
-          aria-label={t("panel.settings", { defaultValue: "Settings" })}
-          className={cn(
-            "flex min-w-0 flex-col gap-3 p-3 @lg:overflow-y-auto",
-            view === "result" && ONE_HALF,
-          )}
-        >
-          <div className="flex min-h-8 items-center gap-2">
-            <h3 className="text-foreground min-w-0 flex-1 text-xs font-semibold">
-              {t("panel.settings", { defaultValue: "Settings" })}
-            </h3>
-            <button
-              type="button"
-              aria-label={t("panel.reset_all", { defaultValue: "Reset settings" })}
-              title={t("panel.reset_all", { defaultValue: "Reset settings" })}
-              disabled={!canReset}
-              onClick={resetAll}
-              className={ICON_BUTTON}
-            >
-              <RotateCcw aria-hidden size={16} />
-            </button>
-          </div>
-          {waitsForRun && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <p role="status" className="text-muted-foreground min-w-0 flex-1 basis-40 text-xs">
-                {t("panel.pick.not_run")}
-              </p>
-              {!windowed && input.sourceId !== undefined && (
-                <Button
-                  className="text-xs"
-                  disabled={running}
-                  onClick={() => {
-                    void startRun({ targets: [input.sourceId ?? ""], lane: "manual" });
-                  }}
-                >
-                  {t("panel.pick.run")}
-                </Button>
-              )}
-            </div>
-          )}
-          {params.length === 0 && !validates && (
-            <p className="text-muted-foreground text-xs">{t("inspector.no_params")}</p>
-          )}
-          {!compared && Object.keys(tried).length > 0 && (
-            <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <p className="text-muted-foreground min-w-0 flex-1 basis-40 text-xs">
-                {t("panel.try_no_validation", {
-                  defaultValue: "Values are not chosen yet. Add Validation.",
-                })}
-              </p>
-              {/* Another window cannot add a block to the canvas. */}
-              {!windowed && (
-                <Button
-                  className="text-xs"
-                  onClick={() => {
-                    const added = addValidation(nodeId, blocks);
-                    // Without a model there is nothing to wire: its own panel says what it lacks.
-                    if (!added.wired) usePanel.getState().openPanel(added.id);
-                  }}
-                >
-                  {t("panel.add_validation", { defaultValue: "Add Validation" })}
-                </Button>
-              )}
-            </div>
-          )}
-          <PickerInputContext value={input}>
-            {validates && <TestSettings node={node} columns={metadataColumns} changed={changed} />}
-            {main.map(field)}
-          </PickerInputContext>
-          <MoreSettings problem={moreHasProblem} reveal={reveal}>
-            <PickerInputContext value={input}>
-              {validates && <TestParams node={node} part="more" changed={changed} />}
-              {more.map(field)}
-            </PickerInputContext>
-            <NoteField
-              label={t("inspector.note")}
-              value={node.data.notes ?? ""}
-              onChange={(text) => {
-                usePipeline.getState().setNote(nodeId, text);
-              }}
-            />
-          </MoreSettings>
-        </section>
-        <div
-          className={cn(
-            "flex min-w-0 flex-col gap-3 border-t p-3 @lg:overflow-y-auto @lg:border-t-0 @lg:border-l",
-            view === "settings" && ONE_HALF,
-            view === "result" && "@max-lg:[@media(height<45rem)]:border-t-0",
-            // At its small size the panel shows a whole plot without scrolling.
-            !windowed && !expanded && "[--plot-max-h:clamp(5rem,14vh,12rem)]",
-          )}
-        >
-          {/* The live preview says it itself, about the settings as they are now. */}
-          {failed?.state === "error" &&
-            !(live && (state.error !== null || unset !== undefined)) && (
-              <p
-                role="alert"
-                className="border-state-error text-state-error rounded-md border px-2 py-1.5 text-xs leading-relaxed"
-              >
-                {nodeErrorText(failed.error, t, blockId)}
-              </p>
+    <PopoutElementContext value={{ kind: "panel", nodeId }}>
+      <div ref={scroller} className="relative min-h-0 flex-1 overflow-y-auto">
+        <div className="grid min-h-full @lg:h-full @lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+          <section
+            aria-label={t("panel.settings", { defaultValue: "Settings" })}
+            className={cn(
+              "flex min-w-0 flex-col gap-3 p-3 @lg:overflow-y-auto",
+              view === "result" && ONE_HALF,
             )}
-          {live ? (
-            <LivePreview
-              nodeId={nodeId}
-              sameSamples={keepsSamples(blockId)}
-              state={state}
-              connected={connected}
-              unset={unset === undefined ? null : paramLabel(unset, t)}
-              render={renderPreview}
-              full={windowed || expanded}
-            />
-          ) : (
-            <LastResult
-              nodeId={nodeId}
-              connected={connected || inGroup || detail.inputs.length === 0}
-              full={windowed || expanded}
-              numbers={outcome}
-            >
-              {!windowed && hasResult && (
-                <ModelExport
-                  blockId={blockId}
-                  nodeId={nodeId}
-                  suggestedName={node.data.label ?? t(detail.title_key, { defaultValue: blockId })}
-                />
+          >
+            <div className="flex min-h-8 items-center gap-2">
+              <h3 className="text-foreground min-w-0 flex-1 text-xs font-semibold">
+                {t("panel.settings", { defaultValue: "Settings" })}
+              </h3>
+              <button
+                type="button"
+                aria-label={t("panel.reset_all", { defaultValue: "Reset settings" })}
+                title={t("panel.reset_all", { defaultValue: "Reset settings" })}
+                disabled={!canReset}
+                onClick={resetAll}
+                className={ICON_BUTTON}
+              >
+                <RotateCcw aria-hidden size={16} />
+              </button>
+            </div>
+            {waitsForRun && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <p role="status" className="text-muted-foreground min-w-0 flex-1 basis-40 text-xs">
+                  {t("panel.pick.not_run")}
+                </p>
+                {!windowed && input.sourceId !== undefined && (
+                  <Button
+                    className="text-xs"
+                    disabled={running}
+                    onClick={() => {
+                      void startRun({ targets: [input.sourceId ?? ""], lane: "manual" });
+                    }}
+                  >
+                    {t("panel.pick.run")}
+                  </Button>
+                )}
+              </div>
+            )}
+            {params.length === 0 && !validates && (
+              <p className="text-muted-foreground text-xs">{t("inspector.no_params")}</p>
+            )}
+            {!compared && Object.keys(tried).length > 0 && (
+              <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <p className="text-muted-foreground min-w-0 flex-1 basis-40 text-xs">
+                  {t("panel.try_no_validation", {
+                    defaultValue: "Values are not chosen yet. Add Validation.",
+                  })}
+                </p>
+                {/* Another window cannot add a block to the canvas. */}
+                {!windowed && (
+                  <Button
+                    className="text-xs"
+                    onClick={() => {
+                      const added = addValidation(nodeId, blocks);
+                      // Without a model there is nothing to wire: its own panel says what it lacks.
+                      if (!added.wired) usePanel.getState().openPanel(added.id);
+                    }}
+                  >
+                    {t("panel.add_validation", { defaultValue: "Add Validation" })}
+                  </Button>
+                )}
+              </div>
+            )}
+            <PickerInputContext value={input}>
+              {validates && (
+                <TestSettings node={node} columns={metadataColumns} changed={changed} />
               )}
-              {!validates && job !== null && <JobSummary job={job} />}
-              {validates && <ValidationMap node={node} changed={changed} />}
-            </LastResult>
-          )}
+              {main.map(field)}
+            </PickerInputContext>
+            <MoreSettings
+              viewKey={
+                projectId === null ? undefined : `panel:${pipelineId ?? "default"}:${nodeId}`
+              }
+              problem={moreHasProblem}
+              reveal={reveal}
+            >
+              <PickerInputContext value={input}>
+                {validates && <TestParams node={node} part="more" changed={changed} />}
+                {more.map(field)}
+              </PickerInputContext>
+              <NoteField
+                label={t("inspector.note")}
+                value={node.data.notes ?? ""}
+                onChange={(text) => {
+                  usePipeline.getState().setNote(nodeId, text);
+                }}
+              />
+            </MoreSettings>
+          </section>
+          <div
+            className={cn(
+              "flex min-w-0 flex-col gap-3 border-t p-3 @lg:overflow-y-auto @lg:border-t-0 @lg:border-l",
+              view === "settings" && ONE_HALF,
+              view === "result" && "@max-lg:[@media(height<45rem)]:border-t-0",
+              // At its small size the panel shows a whole plot without scrolling.
+              !windowed && !expanded && "[--plot-max-h:clamp(5rem,14vh,12rem)]",
+            )}
+          >
+            {/* The live preview says it itself, about the settings as they are now. */}
+            {failed?.state === "error" &&
+              !(live && (state.error !== null || unset !== undefined)) && (
+                <p
+                  role="alert"
+                  className="border-state-error text-state-error rounded-md border px-2 py-1.5 text-xs leading-relaxed"
+                >
+                  {nodeErrorText(failed.error, t, blockId)}
+                </p>
+              )}
+            {live ? (
+              <LivePreview
+                nodeId={nodeId}
+                sameSamples={keepsSamples(blockId)}
+                state={state}
+                connected={connected}
+                unset={unset === undefined ? null : paramLabel(unset, t)}
+                render={renderPreview}
+                full={windowed || expanded}
+              />
+            ) : (
+              <LastResult
+                nodeId={nodeId}
+                connected={connected || inGroup || detail.inputs.length === 0}
+                full={windowed || expanded}
+                numbers={outcome}
+              >
+                {!windowed && hasResult && (
+                  <ModelExport
+                    blockId={blockId}
+                    nodeId={nodeId}
+                    suggestedName={
+                      node.data.label ?? t(detail.title_key, { defaultValue: blockId })
+                    }
+                  />
+                )}
+                {!validates && job !== null && <JobSummary job={job} />}
+                {validates && <ValidationMap node={node} changed={changed} />}
+              </LastResult>
+            )}
+          </div>
         </div>
       </div>
-    </div>
+    </PopoutElementContext>
   );
 }
 
@@ -1255,10 +1269,12 @@ function ValidationMap({ node, changed }: { node: PipelineNode; changed: () => v
 }
 
 function MoreSettings({
+  viewKey,
   problem,
   reveal,
   children,
 }: {
+  viewKey?: string | undefined;
   problem: boolean;
   /** One of the settings in here was asked for; every new object asks again. */
   reveal: object | null;
@@ -1266,14 +1282,14 @@ function MoreSettings({
 }) {
   const { t } = useTranslation();
   const id = useId();
-  const [choice, setChoice] = useState<boolean | null>(null);
-  const [asked, setAsked] = useState<object | null>(null);
-  if (reveal !== asked) {
-    setAsked(reveal);
-    if (reveal !== null) setChoice(true);
-  }
+  const [{ choice }, setViewState] = usePersistentViewState(viewKey, {
+    choice: null as boolean | null,
+  });
+  useEffect(() => {
+    if (reveal !== null) setViewState({ choice: true });
+  }, [reveal, setViewState]);
   // A setting with an error is never left out of sight.
-  const open = choice ?? problem;
+  const open = choice ?? (reveal !== null || problem);
   return (
     <div className="border-t pt-2">
       <button
@@ -1281,7 +1297,7 @@ function MoreSettings({
         aria-expanded={open}
         aria-controls={id}
         onClick={() => {
-          setChoice(!open);
+          setViewState({ choice: !open });
         }}
         className={cn(
           "text-muted-foreground hover:text-foreground flex h-8 w-full cursor-pointer items-center gap-1 rounded-md text-xs font-medium",

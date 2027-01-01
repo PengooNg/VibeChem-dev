@@ -3,7 +3,7 @@
 // of a regression validation result (T6.00b; DATA_MODEL.md §2.8 `view=scatter`). A sample picked in one
 // plot is marked in the other.
 import { useQuery } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useId } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -13,6 +13,8 @@ import {
   requestArrow,
 } from "@/api/client";
 import { useProject } from "@/state/project";
+import { usePersistentViewState } from "@/state/viewState";
+import { Select } from "@/ui/Select";
 
 import { ChartToggle } from "./PlotButtons";
 import { ScatterPlot } from "./ScatterPlot";
@@ -27,10 +29,16 @@ interface ValidationPlotsProps {
 export function ValidationPlots({ resultKey, yUnit }: ValidationPlotsProps) {
   const { t } = useTranslation();
   const projectId = useProject((s) => s.project?.project_id);
-  const [showPred, setShowPred] = useState(true);
-  const [showRes, setShowRes] = useState(false);
-  const [selectedCol, setSelectedCol] = useState<string | null>(null);
-  const [selected, setSelected] = useState<number[]>([]);
+  const [view, setView] = usePersistentViewState(
+    projectId === undefined ? undefined : `validation-plots:${resultKey}`,
+    {
+      showPred: true,
+      showRes: false,
+      selectedCol: null as string | null,
+      selected: [] as number[],
+    },
+  );
+  const { showPred, showRes, selectedCol, selected } = view;
   const selectId = useId();
   const anyOpen = showPred || showRes;
 
@@ -55,7 +63,7 @@ export function ValidationPlots({ resultKey, yUnit }: ValidationPlotsProps) {
         <ChartToggle
           pressed={showPred}
           onClick={() => {
-            setShowPred((open) => !open);
+            setView((prev) => ({ showPred: !prev.showPred }));
           }}
         >
           {t("plots.validation.pred_vs_meas")}
@@ -63,7 +71,7 @@ export function ValidationPlots({ resultKey, yUnit }: ValidationPlotsProps) {
         <ChartToggle
           pressed={showRes}
           onClick={() => {
-            setShowRes((open) => !open);
+            setView((prev) => ({ showRes: !prev.showRes }));
           }}
         >
           {t("plots.validation.residuals")}
@@ -86,20 +94,20 @@ export function ValidationPlots({ resultKey, yUnit }: ValidationPlotsProps) {
               <label htmlFor={selectId} className="text-muted-foreground text-xs">
                 {t("plots.validation.y_column")}
               </label>
-              <select
+              <Select
                 id={selectId}
                 value={activeColumn.name}
+                wrapperClassName="min-w-0 flex-1"
                 onChange={(event) => {
-                  setSelectedCol(event.target.value);
+                  setView({ selectedCol: event.target.value });
                 }}
-                className="bg-surface-2 text-foreground focus-visible:outline-focus h-8 min-w-0 flex-1 rounded-md border px-2 text-xs focus-visible:outline-2 focus-visible:outline-offset-2"
               >
                 {columns.map((col) => (
                   <option key={col.name} value={col.name}>
                     {col.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
           )}
           {showPred && (
@@ -108,9 +116,12 @@ export function ValidationPlots({ resultKey, yUnit }: ValidationPlotsProps) {
               sampleIds={scatter.data.sampleIds}
               repeats={scatter.data.repeats}
               column={activeColumn}
+              viewKey={`validation-plots:${resultKey}:pred`}
               {...(yUnit === undefined ? {} : { yUnit })}
               selectedIndices={selected}
-              onSelectionChange={setSelected}
+              onSelectionChange={(indices) => {
+                setView({ selected: indices });
+              }}
             />
           )}
           {showRes && (
@@ -119,9 +130,12 @@ export function ValidationPlots({ resultKey, yUnit }: ValidationPlotsProps) {
               sampleIds={scatter.data.sampleIds}
               repeats={scatter.data.repeats}
               column={activeColumn}
+              viewKey={`validation-plots:${resultKey}:res`}
               {...(yUnit === undefined ? {} : { yUnit })}
               selectedIndices={selected}
-              onSelectionChange={setSelected}
+              onSelectionChange={(indices) => {
+                setView({ selected: indices });
+              }}
             />
           )}
         </>

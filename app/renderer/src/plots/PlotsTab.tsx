@@ -2,7 +2,7 @@
 // app/renderer/src/plots/PlotsTab.tsx — the charts of one block's stored results: a button per chart, the
 // chart that says most open. Charts of any table are the plot blocks' work.
 import { useQuery } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
+import { type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -20,8 +20,9 @@ import { errorText } from "@/api/errorText";
 import { useNodeOutputs } from "@/inspector/useNodeOutputs";
 import { popoutTarget, requestAddFigurePanel, requestOpenFigureComposer } from "@/panel/popoutLink";
 import { dispatchCommand } from "@/state/commands";
-import type { PipelineNode } from "@/state/pipeline";
+import { type PipelineNode, usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
+import { usePersistentViewState } from "@/state/viewState";
 import { Button } from "@/ui/Button";
 
 import { DendrogramCanvas } from "./DendrogramCanvas";
@@ -120,19 +121,24 @@ function Chart({
   kind,
   mode,
   outputs,
+  viewKey,
 }: {
   kind: PlotKind;
   mode: unknown;
   outputs: readonly ExplorationOutput[];
+  viewKey?: string | undefined;
 }) {
   const { t } = useTranslation();
   const projectId = useProject((state) => state.project?.project_id);
-  const [pcXChoice, setPcX] = useState(1);
-  const [pcYChoice, setPcY] = useState(2);
-  const [modeChoice, setMode] = useState<InfluenceMode | null>(null);
-  const [yChoice, setY] = useState<string | null>(null);
-  const [seriesChoice, setSeries] = useState<SpectraSeries | null>(null);
-  const [componentChoice, setComponent] = useState(1);
+  const [view, setView] = usePersistentViewState(viewKey, {
+    pcXChoice: 1,
+    pcYChoice: 2,
+    modeChoice: null as InfluenceMode | null,
+    yChoice: null as string | null,
+    seriesChoice: null as SpectraSeries | null,
+    componentChoice: 1,
+  });
+  const { pcXChoice, pcYChoice, modeChoice, yChoice, seriesChoice, componentChoice } = view;
 
   const scores = outputPort(outputs, "scores") ?? outputs.find(isTableOutput);
   const model =
@@ -254,10 +260,12 @@ function Chart({
     const one = kind === "pca_loadings";
     if (kind !== "pca_variance") {
       const xName = t(one ? "plots.exploration.pc" : "plots.exploration.pc_x");
-      select("x", xName, String(pcX + 1), pcs, (n) => setPcX(Number(n)));
+      select("x", xName, String(pcX + 1), pcs, (n) => {
+        setView({ pcXChoice: Number(n) });
+      });
       if (!one) {
         select("y", t("plots.exploration.pc_y"), String(pcY + 1), pcs, (n) => {
-          setPcY(Number(n));
+          setView({ pcYChoice: Number(n) });
         });
       }
     }
@@ -271,19 +279,29 @@ function Chart({
     }
   } else if (kind === "correlation_matrix" && table.data !== undefined) {
     if (numericColumns(table.data).length > 0 && table.data.numRows > 0) {
-      drawn = <HeatmapCanvas model={correlationMatrix(table.data, mode === "samples", t)} />;
+      drawn = (
+        <HeatmapCanvas
+          model={correlationMatrix(table.data, mode === "samples", t)}
+          viewKey={viewKey}
+        />
+      );
     }
   } else if (kind === "correlation_spectrum" && table.data !== undefined) {
     if (numericColumns(table.data).length > 1) spec = correlationSpectrumSpec(table.data, t);
   } else if (kind === "dendrogram" && table.data !== undefined && clusterTable.data !== undefined) {
     if (clusterTable.data.numRows > 0) {
-      drawn = <DendrogramCanvas model={hierarchicalDendrogram(table.data, clusterTable.data, t)} />;
+      drawn = (
+        <DendrogramCanvas
+          model={hierarchicalDendrogram(table.data, clusterTable.data, t)}
+          viewKey={viewKey}
+        />
+      );
     }
   } else if (kind === "cv_curve" && summary !== undefined) {
     if (summary.cv_curve != null) spec = cvCurveSpec(summary.cv_curve, summary.y_unit, t);
     else if (summary.outer != null) spec = outerFoldSpec(summary.outer, summary.y_unit, t);
   } else if (kind === "confusion_matrix" && summary?.confusion != null) {
-    drawn = <HeatmapCanvas model={confusionHeatmap(summary.confusion, t)} />;
+    drawn = <HeatmapCanvas model={confusionHeatmap(summary.confusion, t)} viewKey={viewKey} />;
   } else if (kind === "roc_curve" && roc.data !== undefined && roc.data.curves.length > 0) {
     spec = rocCurveSpec(roc.data, t);
   } else if (kind === "permutation" && summary?.permutation != null) {
@@ -297,18 +315,20 @@ function Chart({
       ...(data.leverage === undefined ? [] : ["leverage_residual" as const]),
       ...(data.t2 === undefined || data.q === undefined ? [] : ["t2_q" as const]),
     ];
-    const view = modes.find((m) => m === modeChoice) ?? modes[0];
+    const viewMode = modes.find((m) => m === modeChoice) ?? modes[0];
     const names = data.columns.map((column) => column.name);
     const y = names.find((name) => name === yChoice) ?? names[0] ?? "";
-    if (view !== undefined) {
+    if (viewMode !== undefined) {
       const labels = modes.map((m) => ({ value: m, label: t(`plots.diagnostics.${m}`) }));
-      select("mode", t("plots.diagnostics.show"), view, labels, (m) => {
-        setMode(m as InfluenceMode);
+      select("mode", t("plots.diagnostics.show"), viewMode, labels, (m) => {
+        setView({ modeChoice: m as InfluenceMode });
       });
-      if (view === "leverage_residual") {
-        select("column", t("plots.validation.y_column"), y, same(names), setY);
+      if (viewMode === "leverage_residual") {
+        select("column", t("plots.validation.y_column"), y, same(names), (col) => {
+          setView({ yChoice: col });
+        });
       }
-      spec = influenceSpec(data, view, y, summary?.y_unit, t);
+      spec = influenceSpec(data, viewMode, y, summary?.y_unit, t);
     }
   } else if (kind === "model_spectra" && spectra !== undefined && modelTable.data !== undefined) {
     const shown: SpectraSeries[] = [
@@ -322,16 +342,20 @@ function Chart({
     const component = Math.min(componentChoice, spectra.n_components);
     const labels = shown.map((s) => ({ value: s, label: t(`plots.diagnostics.series_${s}`) }));
     select("series", t("plots.diagnostics.show"), series, labels, (s) => {
-      setSeries(s as SpectraSeries);
+      setView({ seriesChoice: s as SpectraSeries });
     });
     if (series === "coefficients") {
-      select("column", t("plots.validation.y_column"), y, same(names), setY);
+      select("column", t("plots.validation.y_column"), y, same(names), (col) => {
+        setView({ yChoice: col });
+      });
     }
     if (series === "loadings") {
       const pls = state?.producer.block_id.startsWith("model.pls") === true;
       const name = t(pls ? "plots.diagnostics.latent_variable" : "plots.diagnostics.component");
       const all = same(upTo(spectra.n_components));
-      select("component", name, String(component), all, (n) => setComponent(Number(n)));
+      select("component", name, String(component), all, (n) => {
+        setView({ componentChoice: Number(n) });
+      });
     }
     if (modelTable.data.numRows > 0) {
       const which = { coefficients: y, vip: "", loadings: String(component) }[series];
@@ -347,7 +371,7 @@ function Chart({
         (drawn ?? <p className="text-muted-foreground text-xs">{t("plots.exploration.empty")}</p>)
       ) : (
         <>
-          <ExplorationChart spec={spec} />
+          <ExplorationChart spec={spec} viewKey={viewKey} />
           <AddToFigure spec={spec} />
         </>
       )}
@@ -357,11 +381,17 @@ function Chart({
 
 export function PlotsTab({ node }: { node: PipelineNode }) {
   const { t } = useTranslation();
+  const projectId = useProject((s) => s.project?.project_id);
+  const pipelineId = usePipeline((s) => s.meta?.pipeline_id);
   const { list: outputs } = useNodeOutputs(node.id);
   const mode = node.data.params?.["mode"];
   const kinds = availablePlotKinds(node.data.blockId, mode, outputs);
+  const tabKey =
+    projectId === undefined ? undefined : `plots:${pipelineId ?? "default"}:${node.id}`;
   // `undefined`: the user has not chosen. Predictions have a chart of their own above, open already.
-  const [choice, setChoice] = useState<PlotKind | null | undefined>(undefined);
+  const [{ choice }, setTabView] = usePersistentViewState(tabKey, {
+    choice: undefined as PlotKind | null | undefined,
+  });
   const first = kinds.includes("influence") ? null : (kinds[0] ?? null);
   const open = choice === undefined ? first : (kinds.find((kind) => kind === choice) ?? null);
   if (kinds.length === 0) return null;
@@ -373,7 +403,7 @@ export function PlotsTab({ node }: { node: PipelineNode }) {
             key={kind}
             pressed={kind === open}
             onClick={() => {
-              setChoice(kind === open ? null : kind);
+              setTabView({ choice: kind === open ? null : kind });
             }}
           >
             {t(`plots.exploration.kind.${kind}`, {
@@ -383,7 +413,15 @@ export function PlotsTab({ node }: { node: PipelineNode }) {
           </ChartToggle>
         ))}
       </div>
-      {open !== null && <Chart key={open} kind={open} mode={mode} outputs={outputs} />}
+      {open !== null && (
+        <Chart
+          key={open}
+          kind={open}
+          mode={mode}
+          outputs={outputs}
+          viewKey={tabKey === undefined ? undefined : `${tabKey}:${open}`}
+        />
+      )}
     </div>
   );
 }

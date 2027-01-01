@@ -16,6 +16,8 @@ import {
   type SpectraPreview,
 } from "@/api/client";
 import { useProject } from "@/state/project";
+import { usePersistentViewState } from "@/state/viewState";
+import { Select } from "@/ui/Select";
 import { columnLabel } from "@/viewers/columns";
 
 import { compactRows, rowMeta } from "./spectraStats";
@@ -62,9 +64,15 @@ export function SpectraOutput({
   const container = useRef<HTMLDivElement>(null);
   const [measured, setMeasured] = useState(0);
   // Until the user picks one the engine decides by its own default (500 lines).
-  const [mode, setMode] = useState<ViewerMode | undefined>(undefined);
-  const [resolution, setResolution] = useState<number | "auto">("auto");
-  const [colourBy, setColourBy] = useState<string | undefined>(undefined);
+  const [view, setView] = usePersistentViewState(
+    projectId === undefined ? undefined : `spectra-output:${resultKey}`,
+    {
+      mode: undefined as ViewerMode | undefined,
+      resolution: "auto" as number | "auto",
+      colourBy: undefined as string | undefined,
+    },
+  );
+  const { mode, resolution, colourBy } = view;
   const [ownRows, setOwnRows] = useState<number[]>([]);
   const shared = usePlotSelection();
   const selectedRows = shared?.rows ?? ownRows;
@@ -163,12 +171,13 @@ export function SpectraOutput({
             {(meta?.variables.length ?? 0) > 0 && (
               <label className="flex items-center gap-1 text-xs">
                 <span className="text-muted-foreground">{t("plots.viewer.colour_by")}</span>
-                <select
+                <Select
                   value={colourBy ?? ""}
                   onChange={(event) => {
-                    setColourBy(event.target.value === "" ? undefined : event.target.value);
+                    setView({
+                      colourBy: event.target.value === "" ? undefined : event.target.value,
+                    });
                   }}
-                  className="bg-surface-2 text-foreground focus-visible:outline-focus h-8 cursor-pointer rounded-md border px-2 text-xs focus-visible:outline-2 focus-visible:outline-offset-2"
                 >
                   <option value="">{t("plots.viewer.colour_none")}</option>
                   {(meta?.variables ?? []).map((variable) => (
@@ -176,21 +185,20 @@ export function SpectraOutput({
                       {columnLabel(variable.name, false, t)}
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
             )}
             <label className="flex items-center gap-1 text-xs">
               <span className="text-muted-foreground">
                 {t("plots.viewer.resolution", { defaultValue: "Display resolution" })}
               </span>
-              <select
+              <Select
                 value={resolution === "auto" ? "auto" : String(resolution)}
                 onChange={(event) => {
-                  setResolution(
-                    event.target.value === "auto" ? "auto" : Number(event.target.value),
-                  );
+                  setView({
+                    resolution: event.target.value === "auto" ? "auto" : Number(event.target.value),
+                  });
                 }}
-                className="bg-surface-2 text-foreground focus-visible:outline-focus h-8 cursor-pointer rounded-md border px-2 text-xs focus-visible:outline-2 focus-visible:outline-offset-2"
               >
                 <option value="auto">
                   {t("plots.viewer.resolution_auto", { defaultValue: "Auto" })}
@@ -200,7 +208,7 @@ export function SpectraOutput({
                     {value}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
           </div>
           <SpectraViewer
@@ -208,12 +216,15 @@ export function SpectraOutput({
             overlay={selection === "" ? undefined : overlay.data}
             xUnit={xUnit}
             yLabel={yLabel}
+            viewKey={projectId === undefined ? undefined : `viewer:${resultKey}`}
             {...(yUnit === undefined ? {} : { yUnit })}
             {...(meta === undefined ? {} : { meta })}
             {...(colourBy === undefined ? {} : { colourBy })}
             selectedRows={selectedRows}
             onSelectedRowsChange={setSelectedRows}
-            onModeChange={setMode}
+            onModeChange={(nextMode) => {
+              setView({ mode: nextMode });
+            }}
           />
         </>
       )}

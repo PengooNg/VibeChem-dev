@@ -7,6 +7,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Predictions } from "@/api/client";
+import { ElementActions } from "@/viewers/ElementActions";
 import { ChartReadout } from "./ChartReadout";
 import { rebuildChart, registerThemeRedraw } from "./palette";
 import { SelectionBar, ViewButtons } from "./PlotButtons";
@@ -25,6 +26,7 @@ interface ScatterPlotProps {
   repeats: readonly number[];
   column: Predictions["columns"][number];
   yUnit?: string | null;
+  viewKey?: string | undefined;
   /** Selected samples as positions in `sampleIds`. */
   selectedIndices?: readonly number[] | undefined;
   /** Without it samples cannot be selected. */
@@ -37,6 +39,7 @@ export function ScatterPlot({
   repeats,
   column,
   yUnit,
+  viewKey,
   selectedIndices = NONE,
   onSelectionChange,
 }: ScatterPlotProps) {
@@ -244,12 +247,15 @@ export function ScatterPlot({
         };
 
   return (
-    <div className="flex min-w-0 flex-col gap-1" data-scatter={kind}>
+    <div data-element-key={viewKey} className="flex min-w-0 flex-col gap-1" data-scatter={kind}>
       <div className="flex min-w-0 items-start gap-2">
         <div className="min-w-0 flex-1">
           <ChartReadout readout={readout} hint={t("plots.viewer.hover_hint")} />
         </div>
-        <ViewButtons locked={locked} onLock={toggle} onReset={() => chart.current?.reset()} />
+        <div className="flex shrink-0 items-center gap-0.5">
+          <ViewButtons locked={locked} onLock={toggle} onReset={() => chart.current?.reset()} />
+          <ElementActions targetRef={container} elementKey={viewKey} title={title} />
+        </div>
       </div>
       <div
         ref={container}

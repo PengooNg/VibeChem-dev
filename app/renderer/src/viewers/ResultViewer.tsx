@@ -31,35 +31,52 @@ const ValidationPlots = lazy(() =>
   import("@/plots/ValidationPlots").then((m) => ({ default: m.ValidationPlots })),
 );
 
-function PayloadView({ payload, dimmed }: { payload: ViewerPayload; dimmed: boolean }) {
+function PayloadView({
+  payload,
+  dimmed,
+  viewKey,
+}: {
+  payload: ViewerPayload;
+  dimmed: boolean;
+  viewKey?: string | undefined;
+}) {
   switch (payload.kind) {
     case "numbers":
-      return <NumbersViewer data={payload.data} />;
+      return <NumbersViewer data={payload.data} viewKey={viewKey} />;
     case "table":
-      return <TableViewer data={payload.data} />;
+      return <TableViewer data={payload.data} viewKey={viewKey} />;
     case "spectra":
-      return <SpectraMiniViewer data={payload.data} dimmed={dimmed} />;
+      return <SpectraMiniViewer data={payload.data} dimmed={dimmed} viewKey={viewKey} />;
     case "plot":
-      return <PlotViewer data={payload.data} />;
+      return <PlotViewer data={payload.data} viewKey={viewKey} />;
     case "text":
       return <TextViewer data={payload.data} />;
     case "figure":
-      return <FigureViewer figure={payload.data} />;
+      return <FigureViewer figure={payload.data} viewKey={viewKey} />;
   }
 }
 
 function Payloads({
   payloads,
   dimmed = false,
+  keyPrefix,
 }: {
   payloads: readonly ViewerPayload[];
   dimmed?: boolean;
+  keyPrefix?: string | undefined;
 }) {
   if (payloads.length === 0) return null;
   return (
     <div className="flex min-w-0 flex-col gap-4">
       {payloads.map((payload, i) => (
-        <PayloadView key={`${payload.kind}-${String(i)}`} payload={payload} dimmed={dimmed} />
+        <PayloadView
+          key={`${payload.kind}-${String(i)}`}
+          payload={payload}
+          dimmed={dimmed}
+          viewKey={
+            keyPrefix === undefined ? undefined : `${keyPrefix}:${payload.kind}:${String(i)}`
+          }
+        />
       ))}
     </div>
   );
@@ -100,19 +117,21 @@ function SourceView({
   const { payloads, loading, error } = useResultPayloads(source, plot === null);
   const wait = t("viewers.loading", { defaultValue: "Loading the result…" });
   const isTable = (payload: ViewerPayload) => payload.kind === "table";
+  const prefix = `viewer:${source.resultKey}`;
   return (
     <div className="flex min-w-0 flex-col gap-4">
       {error !== null && <ErrorNote error={error} />}
       <Payloads
         payloads={plot === null ? payloads : payloads.filter((p) => !isTable(p))}
         dimmed={dimmed}
+        keyPrefix={prefix}
       />
       {plot !== null && (
         <>
           <Suspense fallback={<p className="text-muted-foreground text-xs">{wait}</p>}>
             {plot}
           </Suspense>
-          <Payloads payloads={payloads.filter(isTable)} />
+          <Payloads payloads={payloads.filter(isTable)} keyPrefix={prefix} />
         </>
       )}
       {loading && (

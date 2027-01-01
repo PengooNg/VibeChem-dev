@@ -162,7 +162,7 @@ describe("import table", () => {
       "Skip",
     ]);
     // Both marks stand in the same place, 24 px wide, and the words start after it.
-    const slots = boxes.map((box) => box.previousElementSibling?.className);
+    const slots = boxes.map((box) => box.closest("[data-mark-row]")?.firstElementChild?.className);
     expect(slots[0]).toContain("w-6");
     expect(slots[1]).toBe(slots[0]);
     expect(boxes[1]?.className).toBe(boxes[0]?.className);
@@ -250,13 +250,20 @@ describe("import table", () => {
     expect(extraHeader.style.borderTopColor).toBe("var(--role-features)");
     expect(extraHeader.className).toContain("border-t-2");
     expect(within(extraHeader).getByText("Feature 2")).toBeTruthy();
-    expect(within(extraHeader).getByText("Feature")).toBeTruthy();
-    expect(within(extraHeader).getByText("Numerical")).toBeTruthy();
     expect(extraHeader.querySelector('[data-role-chip="features"]')?.textContent).toBe("X");
     expect(extraHeader.querySelector('[data-type-glyph="numerical"]')).toBeTruthy();
     expect(within(extraHeader).getByText("1300 … 1700")).toBeTruthy();
     expect(within(extraHeader).getByText("201 columns")).toBeTruthy();
-    expect(within(extraHeader).queryByRole("combobox")).toBeNull();
+    const extraBoxes = within(extraHeader).getAllByRole<HTMLSelectElement>("combobox");
+    expect(extraBoxes).toHaveLength(2);
+    expect(extraBoxes[0]?.value).toBe("numerical");
+    expect(extraBoxes[1]?.value).toBe("features");
+    // Changing Type on Feature 2 updates dataType on [range.from..range.to].
+    fireEvent.change(extraBoxes[0] as HTMLElement, { target: { value: "ordinal" } });
+    expect(store.getState().draft.columns[204]?.dataType).toBe("ordinal");
+    expect(store.getState().draft.columns[404]?.dataType).toBe("ordinal");
+    // Reset back to numerical, then verify removing by button still works cleanly.
+    fireEvent.change(extraBoxes[0] as HTMLElement, { target: { value: "numerical" } });
     const images = screen.getAllByRole("img");
     expect(images).toHaveLength(4);
     const extraLines = images.filter((img) =>
@@ -269,6 +276,22 @@ describe("import table", () => {
     expect(document.querySelector("[data-range-preview]")).toBeNull();
     expect(document.querySelector("[data-primary-range]")?.textContent).toBe("Feature 1");
     expect(screen.getAllByRole("img")).toHaveLength(2);
+  });
+
+  it("changing Role on Feature 2 away from features updates those columns and removes the range", () => {
+    store.setState({ draft: addRange(suggestDraft(PREVIEW)) });
+    render(<Host />);
+    const extraHeader = document.querySelector<HTMLElement>("[data-range-preview]");
+    if (extraHeader === null) throw new Error("no extra range column");
+    const roleBox = within(extraHeader).getByRole<HTMLSelectElement>("combobox", {
+      name: "Feature 2",
+    });
+    fireEvent.change(roleBox, { target: { value: "skip" } });
+    expect(store.getState().draft.ranges).toHaveLength(1);
+    expect(store.getState().draft.columns[204]?.role).toBe("skip");
+    expect(store.getState().draft.columns[404]?.role).toBe("skip");
+    expect(store.getState().draft.columns[4]?.role).toBe("features");
+    expect(document.querySelector("[data-range-preview]")).toBeNull();
   });
 
   it("gives every heading the same rows: name, data type, role, then what it holds", () => {

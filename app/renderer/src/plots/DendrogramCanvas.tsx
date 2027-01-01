@@ -3,6 +3,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { ElementActions } from "@/viewers/ElementActions";
+
 import { ChartReadout } from "./ChartReadout";
 import type { dendrogramGeometry } from "./explorationData";
 import { categoricalColour, registerThemeRedraw } from "./palette";
@@ -38,7 +40,13 @@ function clusterColour(cluster: string, muted: string): string {
   return categoricalColour(hash);
 }
 
-export function DendrogramCanvas({ model }: { model: DendrogramModel }) {
+export function DendrogramCanvas({
+  model,
+  viewKey,
+}: {
+  model: DendrogramModel;
+  viewKey?: string | undefined;
+}) {
   const { t } = useTranslation();
   const container = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -149,8 +157,13 @@ export function DendrogramCanvas({ model }: { model: DendrogramModel }) {
   }, [geometry, model.xLabel, model.yLabel]);
 
   return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <ChartReadout readout={readout} />
+    <div data-element-key={viewKey} className="flex min-w-0 flex-col gap-1">
+      <div className="flex min-w-0 items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <ChartReadout readout={readout} />
+        </div>
+        <ElementActions targetRef={container} elementKey={viewKey} title={model.title} />
+      </div>
       <div
         ref={container}
         role="img"

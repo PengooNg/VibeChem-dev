@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/viewers/TableViewer.tsx — any table result: search, sort by a column, copy for a
 // spreadsheet. Only part of a big table is in the page; search, sort and copy use every row given.
-import { ArrowDown, ArrowUp, Check, Copy, X } from "lucide-react";
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { ArrowDown, ArrowUp } from "lucide-react";
+import { useDeferredValue, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useAppPrefs } from "@/settings/appSettings";
+import { usePersistentViewState } from "@/state/viewState";
 import { Button } from "@/ui/Button";
 
-import { copyText, formatNumber, isMissing, toTsv, withComma } from "./format";
+import { ElementActions } from "./ElementActions";
+import { formatNumber, isMissing, toTsv, withComma } from "./format";
 import type { TableCell, TableData } from "./types";
 
 /** Rows added to the page at a time. */
@@ -17,8 +19,6 @@ const PAGE = 100;
 const SHORT = 10;
 /** Columns shown; the copy holds all of them. */
 const MAX_COLUMNS = 40;
-/** How long the copy button says what happened, ms. */
-const COPIED_MS = 2000;
 /** Bars of the small histogram of a number column. */
 const BINS = 12;
 /**
@@ -101,12 +101,14 @@ function Spark({
   );
 }
 
-export function TableViewer({ data }: { data: TableData }) {
+export function TableViewer({ data, viewKey }: { data: TableData; viewKey?: string | undefined }) {
   const { t } = useTranslation();
-  const [search, setSearch] = useState("");
-  const [sort, setSort] = useState<Sort>(null);
-  const [limit, setLimit] = useState(PAGE);
-  const [copy, setCopy] = useState<"done" | "failed" | null>(null);
+  const [view, setView] = usePersistentViewState(viewKey, {
+    search: "",
+    sort: null as Sort,
+    limit: PAGE,
+  });
+  const { search, sort, limit } = view;
   // What is shown follows the number preferences; the copy keeps full precision and points.
   const { sig_figs, decimal_sign } = useAppPrefs();
   const comma = decimal_sign === "comma";
@@ -148,32 +150,21 @@ export function TableViewer({ data }: { data: TableData }) {
       : [...found].sort((a, b) => compare(a[sort.column], b[sort.column], sort.descending));
   }, [data.rows, query, sort, sig_figs, comma]);
 
-  useEffect(() => {
-    if (copy === null) return;
-    const timer = window.setTimeout(() => {
-      setCopy(null);
-    }, COPIED_MS);
-    return () => {
-      window.clearTimeout(timer);
-    };
-  }, [copy]);
-
   const total = data.rows.length;
   const count = (n: number) => formatNumber(n, sig_figs, comma);
   return (
-    <div className="flex min-w-0 flex-col gap-1.5">
+    <div data-element-key={viewKey} className="flex min-w-0 flex-col gap-1.5">
       <div className="flex flex-wrap items-center gap-2">
         {(total > SHORT || search.trim() !== "") && (
           <input
             type="search"
             value={search}
             onChange={(event) => {
-              setSearch(event.target.value);
-              setLimit(PAGE);
+              setView({ search: event.target.value, limit: PAGE });
             }}
             aria-label={t("viewers.table.search", { defaultValue: "Search the table" })}
             placeholder={t("viewers.table.search", { defaultValue: "Search the table" })}
-            className="bg-surface-2 text-foreground focus-visible:outline-focus h-8 min-w-24 flex-1 rounded-md border px-2 text-xs focus-visible:outline-2 focus-visible:outline-offset-2"
+            className="bg-surface border-border text-foreground focus-visible:outline-focus h-8 min-w-24 flex-1 rounded-md border px-2 text-xs focus-visible:outline-2 focus-visible:outline-offset-2"
           />
         )}
         <span
@@ -188,30 +179,17 @@ export function TableViewer({ data }: { data: TableData }) {
                 n: count(total),
               })}
         </span>
-        <Button
-          className="px-2 text-xs"
-          title={t("viewers.table.copy_hint", {
+        <ElementActions
+          className="ml-auto"
+          getTsv={() => toTsv(data.columns, rows)}
+          copyLabel={t("viewers.table.copy", { defaultValue: "Copy" })}
+          copyHint={t("viewers.table.copy_hint", {
             defaultValue: "Copy these rows for a spreadsheet",
           })}
-          onClick={() => {
-            setCopy(copyText(toTsv(data.columns, rows)) ? "done" : "failed");
-          }}
-        >
-          {copy === "done" ? (
-            <Check aria-hidden size={14} />
-          ) : copy === "failed" ? (
-            <X aria-hidden size={14} />
-          ) : (
-            <Copy aria-hidden size={14} />
-          )}
-          <span aria-live="polite">
-            {copy === "done"
-              ? t("viewers.table.copied", { defaultValue: "Copied" })
-              : copy === "failed"
-                ? t("viewers.table.copy_failed", { defaultValue: "Could not copy" })
-                : t("viewers.table.copy", { defaultValue: "Copy" })}
-          </span>
-        </Button>
+          showCopyText
+          elementKey={viewKey}
+          title={t("viewers.table.label", { defaultValue: "Table" })}
+        />
       </div>
       {data.totalRows !== undefined && data.totalRows > total && (
         <p className="text-muted-foreground text-xs">
@@ -261,7 +239,9 @@ export function TableViewer({ data }: { data: TableData }) {
                       type="button"
                       title={label}
                       onClick={() => {
-                        setSort({ column: index, descending: active && !sort.descending });
+                        setView({
+                          sort: { column: index, descending: active && !sort.descending },
+                        });
                       }}
                       className={`hover:text-primary focus-visible:outline-focus flex min-h-8 w-full cursor-pointer items-center gap-1 px-2 focus-visible:outline-2 focus-visible:-outline-offset-2 ${
                         numeric[index] ? "flex-row-reverse" : ""
@@ -319,7 +299,7 @@ export function TableViewer({ data }: { data: TableData }) {
           <Button
             className="m-2 text-xs"
             onClick={() => {
-              setLimit((n) => n + PAGE);
+              setView((prev) => ({ limit: prev.limit + PAGE }));
             }}
           >
             {t("viewers.table.more", {

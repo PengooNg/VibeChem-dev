@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/drawer/ResultsTab.tsx — the results of the selected block, or the models compared;
 // also the content of the Results window.
-import { memo, useState } from "react";
+import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
@@ -13,6 +13,8 @@ import { requestFocusNode } from "@/panel/popoutLink";
 import { runAuto, useExecution } from "@/state/execution";
 import { endBatch, type PipelineNode, startBatch, usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
+import { usePersistentViewState } from "@/state/viewState";
+import { PopoutElementContext } from "@/viewers/ElementActions";
 import { ResultViewer } from "@/viewers/ResultViewer";
 
 import { CompareModelsView } from "./CompareModelsView";
@@ -185,37 +187,50 @@ function ThisBlock() {
 
 export const ResultsTab = memo(function ResultsTab() {
   const { t } = useTranslation();
-  const [view, setView] = useState<"block" | "compare">("block");
+  const projectId = useProject((s) => s.project?.project_id);
+  const pipelineId = usePipeline((s) => s.meta?.pipeline_id);
+  const selectedId = useSelectedNode()?.id;
+  const viewKey =
+    projectId === undefined
+      ? undefined
+      : `results:${pipelineId ?? "default"}:${selectedId ?? "none"}`;
+  const [{ view }, setViewState] = usePersistentViewState(viewKey, {
+    view: "block" as "block" | "compare",
+  });
   const views = [
     ["block", t("right_drawer.results.this_block", { defaultValue: "This node" })],
     ["compare", t("right_drawer.results.compare", { defaultValue: "Compare models" })],
   ] as const;
   return (
-    <div className="flex min-w-0 flex-col rounded-md border">
-      <div
-        role="group"
-        aria-label={t("right_drawer.results.view", { defaultValue: "Results view" })}
-        className="bg-surface-2 border-border flex w-full gap-1 rounded-t-[5px] border-b p-1"
-      >
-        {views.map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            aria-pressed={view === id}
-            onClick={() => {
-              setView(id);
-            }}
-            className={`focus-visible:outline-focus min-h-8 flex-1 cursor-pointer rounded-[3px] px-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 ${
-              view === id
-                ? "bg-surface text-foreground shadow-[0_0_0_1px_var(--border)]"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            {label}
-          </button>
-        ))}
+    <PopoutElementContext value={{ kind: "results", nodeId: selectedId }}>
+      <div className="bg-surface border-border flex min-w-0 flex-col rounded-md border">
+        <div
+          role="group"
+          aria-label={t("right_drawer.results.view", { defaultValue: "Results view" })}
+          className="bg-surface-2 border-border flex w-full gap-1 rounded-t-[5px] border-b p-1"
+        >
+          {views.map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={view === id}
+              onClick={() => {
+                setViewState({ view: id });
+              }}
+              className={`focus-visible:outline-focus min-h-8 flex-1 cursor-pointer rounded-[3px] px-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 ${
+                view === id
+                  ? "bg-surface text-foreground shadow-[0_0_0_1px_var(--border)]"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="bg-surface min-w-0 p-2">
+          {view === "block" ? <ThisBlock /> : <Comparison />}
+        </div>
       </div>
-      <div className="min-w-0 p-2">{view === "block" ? <ThisBlock /> : <Comparison />}</div>
-    </div>
+    </PopoutElementContext>
   );
 });

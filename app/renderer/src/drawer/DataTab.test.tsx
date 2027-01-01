@@ -8,7 +8,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { EngineRequestError } from "@/api/client";
 import { notifyDatasetsChanged, useDatasetsVersion } from "@/data/importData";
+import { usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
+import { EMPTY_HUD, useRun } from "@/state/run";
+import { useViewState } from "@/state/viewState";
 
 import { DataTab } from "./DataTab";
 
@@ -39,6 +42,9 @@ beforeEach(() => {
 afterEach(async () => {
   cleanup();
   useProject.setState({ project: null });
+  usePipeline.setState({ meta: null, nodes: [], edges: [], groups: [] });
+  useRun.setState({ nodes: {}, hud: EMPTY_HUD });
+  useViewState.getState().reset();
   await i18next.changeLanguage("en");
 });
 
@@ -173,5 +179,77 @@ describe("searching a long list", () => {
     show();
     const sort = await screen.findByRole<HTMLSelectElement>("combobox", { name: "Sort by" });
     expect([...sort.options].map((option) => option.textContent)).toContain("Missing values");
+  });
+
+  it("skips data.dataset nodes under Outputs so datasets never appear twice", async () => {
+    usePipeline.setState({
+      meta: { pipeline_id: "ppl_1" } as never,
+      nodes: [
+        {
+          id: "nd_ds",
+          type: "library",
+          position: { x: 0, y: 0 },
+          data: { blockId: "data.dataset", label: "Dataset A" },
+        },
+        {
+          id: "nd_snv",
+          type: "library",
+          position: { x: 200, y: 0 },
+          data: { blockId: "preprocess.snv", label: "SNV 1" },
+        },
+      ],
+      edges: [],
+      groups: [],
+    });
+    useRun.setState({
+      nodes: {
+        nd_ds: { state: "done", warning: false, stored: true },
+        nd_snv: { state: "done", warning: false, stored: true },
+      },
+      hud: EMPTY_HUD,
+    });
+    engine.request.mockImplementation((_c: unknown, method: string, route: string) => {
+      if (method === "delete") return Promise.resolve(undefined);
+      if (route.endsWith("/datasets")) return Promise.resolve({ datasets: list(1), damaged: [] });
+      return Promise.resolve({
+        outputs: [
+          {
+            port_id: "spectra",
+            port_type: "Spectra",
+            result_key: "rk_out",
+            summary: { shape: [10, 5], axis: { min: 900, max: 1700, unit: "nm" } },
+          },
+        ],
+      });
+    });
+
+    show();
+    expect(await screen.findByText("SNV 1")).toBeTruthy();
+    expect(screen.queryByText("Dataset A")).toBeNull();
+  });
+
+  it("preserves filter and sort state across unmount and remount via useViewState", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { unmount } = render(
+      <QueryClientProvider client={client}>
+        <DataTab />
+      </QueryClientProvider>,
+    );
+    const search = await screen.findByRole<HTMLInputElement>("searchbox", { name: "Search data" });
+    fireEvent.change(search, { target: { value: "Sample 2" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Sort by" }), {
+      target: { value: "size" },
+    });
+    unmount();
+
+    render(
+      <QueryClientProvider client={client}>
+        <DataTab />
+      </QueryClientProvider>,
+    );
+    expect(
+      (await screen.findByRole<HTMLInputElement>("searchbox", { name: "Search data" })).value,
+    ).toBe("Sample 2");
+    expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Sort by" }).value).toBe("size");
   });
 });

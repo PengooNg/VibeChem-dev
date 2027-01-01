@@ -9,7 +9,6 @@ import {
   Database,
   ExternalLink,
   type LucideIcon,
-  PanelRightClose,
   TriangleAlert,
 } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
@@ -34,6 +33,7 @@ import { usePipeline } from "@/state/pipeline";
 import { useRun } from "@/state/run";
 import { Button } from "@/ui/Button";
 import { CrashGuard } from "@/ui/CrashGuard";
+import { SidebarToggle } from "@/ui/SidebarToggle";
 import {
   DUR_DRAWER_IN,
   DUR_DRAWER_OUT,
@@ -415,7 +415,7 @@ export function RightDrawer({ onPopOut, onBringBack, hidden = false }: RightDraw
       // rem, not px, so the card grows with the root font (UI_GUIDE.md §0.1): 340 / 380 / 464 px at 100 %.
       className="nokey border-border bg-surface shadow-float absolute top-3 right-3 z-(--z-panel) flex min-h-40 rounded-lg border w-[21.25rem] max-w-[calc(100%-1.5rem)] flex-col sm:w-[23.75rem] lg:w-[29rem]"
     >
-      <div className="border-border bg-surface-2/75 flex h-10 shrink-0 items-center gap-1 rounded-t-[5px] border-b px-1.5">
+      <div className="border-border bg-surface-2 flex h-10 shrink-0 items-center gap-1 rounded-t-[5px] border-b px-1.5">
         <div
           role="tablist"
           aria-label={title}
@@ -482,8 +482,9 @@ export function RightDrawer({ onPopOut, onBringBack, hidden = false }: RightDraw
             <ExternalLink aria-hidden size={16} />
           </button>
         )}
-        <button
-          type="button"
+        <SidebarToggle
+          side="right"
+          open={true}
           aria-label={closeText}
           title={closeText}
           onClick={(event) => {
@@ -492,10 +493,7 @@ export function RightDrawer({ onPopOut, onBringBack, hidden = false }: RightDraw
             if (event.detail > 0 && !reducedMotion) setLeaving(tab);
             else close();
           }}
-          className={ICON_BUTTON}
-        >
-          <PanelRightClose aria-hidden size={16} />
-        </button>
+        />
       </div>
       <motion.div
         key={tab}
