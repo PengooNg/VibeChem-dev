@@ -160,7 +160,7 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
   return (
     <>
       {/* The other arm of the block menu's L-frame: the same fill, a line at every seam. */}
-      <div className="bg-surface-2 shrink-0 border-b border-(--chrome-divider)">
+      <div className="bg-chrome-bg shrink-0 border-b border-(--chrome-divider)">
         {/* The light has the room the menus leave, so it never crosses a word or a button. */}
         {hasMenuBar() && (
           <div className="flex min-w-0 border-b border-(--chrome-divider)">

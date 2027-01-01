@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/state/recents.test.ts — the projects and files used lately.
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { EngineRequestError } from "@/api/client";
 
 import { type Project, useProject } from "./project";
 import {
   bindRecentProjects,
+  isTransientProjectPath,
   MAX_RECENT_PATHS,
   openRecent,
+  pruneRecentProjects,
   RECENT_PROJECTS_KEY,
   recordFiles,
   splitPath,
@@ -26,6 +28,10 @@ beforeEach(() => {
   useProject.setState({ project: null, isScratch: false });
   bindRecentProjects(null);
   useRecents.setState({ files: [] });
+});
+
+afterEach(() => {
+  delete window.vibechem;
 });
 
 describe("recent projects", () => {
@@ -65,6 +71,49 @@ describe("recent projects", () => {
     expect(keep).toHaveBeenCalledWith(["/lab2", "/lab"]);
     bindRecentProjects(null);
     expect(useRecents.getState().projects).toEqual(["/mine"]);
+  });
+
+  it("identifies and excludes scratch, test, and OS temp folders from recording and loading", () => {
+    const transient = [
+      "C:\\Users\\u\\AppData\\Roaming\\VibeChem\\scratch\\untitled-550e8400-e29b-41d4-a716-446655440000",
+      "/home/u/.config/VibeChem/scratch/untitled-550e8400-e29b-41d4-a716-446655440000",
+      "C:\\Users\\u\\AppData\\Local\\Temp\\my-proj",
+      "/tmp/demo-project",
+      "/private/tmp/demo-project",
+      "/var/folders/ab/T/vc-verify-123/proj",
+      "/var/folders/ab/T/vibechem-e2e-xyz/proj",
+    ];
+    for (const path of transient) {
+      expect(isTransientProjectPath(path), path).toBe(true);
+      useProject.setState({ project: project(path), isScratch: false });
+    }
+    expect(useRecents.getState().projects).toEqual([]);
+
+    const real = [
+      "C:\\lab\\Honey NIR",
+      "/data/templates/NIR",
+      "/home/u/attempts/oil",
+      "C:\\Users\\u\\temp_control\\run1",
+    ];
+    for (const path of real) {
+      expect(isTransientProjectPath(path), path).toBe(false);
+    }
+
+    localStorage.setItem(RECENT_PROJECTS_KEY, JSON.stringify([...transient, ...real]));
+    bindRecentProjects(null);
+    expect(useRecents.getState().projects).toEqual(real);
+  });
+
+  it("prunes folders deleted from disk via window.vibechem.pathsExist", async () => {
+    useProject.setState({ project: project("/lab/gone") });
+    useProject.setState({ project: project("/lab/kept") });
+    const pathsExist = vi.fn().mockResolvedValue(["/lab/kept"]);
+    window.vibechem = { pathsExist } as unknown as NonNullable<Window["vibechem"]>;
+
+    await pruneRecentProjects();
+    expect(pathsExist).toHaveBeenCalledWith(["/lab/kept", "/lab/gone"]);
+    expect(useRecents.getState().projects).toEqual(["/lab/kept"]);
+    expect(kept()).toEqual(["/lab/kept"]);
   });
 });
 

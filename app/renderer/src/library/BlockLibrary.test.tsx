@@ -318,7 +318,7 @@ describe("BlockLibrary", () => {
     for (const name of ["rounded-lg", "border", "bg-surface", "shadow-(--shadow-card)"])
       expect(section.classList).toContain(name);
     const frame = screen.getByRole("complementary", { name: "Nodes" });
-    for (const name of ["bg-surface-2", "border-r", "border-(--chrome-divider)"])
+    for (const name of ["bg-chrome-bg", "border-r", "border-(--chrome-divider)"])
       expect(frame.classList).toContain(name);
     const rows = [...section.querySelectorAll("li > div")];
     expect(rows).toHaveLength(2);
@@ -628,6 +628,21 @@ describe("BlockLibrary", () => {
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "" } });
     motionSpy.reduced = true;
     fireEvent.click(screen.getByRole("button", { name: "Model" }), { detail: 1 });
+    expect(motionSpy.transition).toBe(INSTANT_TRANSITION);
+  });
+
+  it("glides Collapse all / Expand all on pointer click only, staying instant for keyboard and reduced motion", async () => {
+    request.mockResolvedValue({ blocks: BLOCKS });
+    renderLibrary();
+    await screen.findByRole("button", { name: "Model" });
+    fireEvent.click(screen.getByRole("button", { name: "Collapse all" }), { detail: 1 });
+    expect(motionSpy.transition).toBe(SPRING_PANEL);
+    fireEvent.click(screen.getByRole("button", { name: "Expand all" }), { detail: 0 });
+    expect(motionSpy.transition).toBe(INSTANT_TRANSITION);
+    fireEvent.click(screen.getByRole("button", { name: "Collapse all" }), { detail: 1 });
+    expect(motionSpy.transition).toBe(SPRING_PANEL);
+    motionSpy.reduced = true;
+    fireEvent.click(screen.getByRole("button", { name: "Expand all" }), { detail: 1 });
     expect(motionSpy.transition).toBe(INSTANT_TRANSITION);
   });
 

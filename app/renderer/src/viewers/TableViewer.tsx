@@ -25,8 +25,7 @@ const BINS = 12;
  * A row of the striped ledger, for the result tables and number lists. Hover and selection are
  * `!important`: the night stripe is more specific and would hide them.
  */
-export const LEDGER_ROW =
-  "even:bg-surface-2/60 dark:even:bg-[#1d1d21] hover:bg-hover! aria-selected:bg-selected!";
+export const LEDGER_ROW = "even:bg-stripe hover:bg-hover! aria-selected:bg-selected!";
 
 type Sort = { column: number; descending: boolean } | null;
 
