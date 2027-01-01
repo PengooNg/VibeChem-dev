@@ -95,7 +95,7 @@ function AddToFigure({ spec }: { spec: ExplorationChartSpec }) {
         {count > 0 && (
           <span
             aria-hidden
-            className="bg-primary text-primary-foreground rounded-full px-1.5 text-[0.6875rem] leading-4 tabular-nums"
+            className="bg-primary text-primary-foreground rounded-full px-1.5 text-xs leading-4 tabular-nums"
           >
             {count}
           </span>

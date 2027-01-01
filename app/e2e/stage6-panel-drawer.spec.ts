@@ -311,7 +311,7 @@ test("Right drawer: four tabs over a graph that never moves, and a problem leads
         .getByRole("button", { name: /^Gasoline NIR/ });
       await expect(dataset).toContainText("60 samples with 401 variables");
       await expect(dataset).toContainText("900 to 1,700");
-      const outputs = data.getByRole("region", { name: "Results of nodes" });
+      const outputs = data.getByRole("region", { name: "Outputs" });
       const output = outputs.getByRole("button", { name: /^SNV/ });
       await expect(output).toContainText("60 samples with 401 variables");
 
@@ -450,9 +450,9 @@ test("Data and Results pop out into a window each, and come back when it closes"
       await expect(content[kind](drawer)).toBeVisible({ timeout: 30_000 });
     }
 
-    // "Bring back" in the drawer closes the window too.
+    // "Dock back" in the drawer closes the window too.
     await popOut(app, popOutButton);
-    await drawer.getByRole("button", { name: "Bring back" }).click();
+    await drawer.getByRole("button", { name: "Dock back" }).click();
     await expect.poll(() => windowCount(app)).toBe(1);
     await expect(content.results(drawer)).toBeVisible({ timeout: 30_000 });
   });

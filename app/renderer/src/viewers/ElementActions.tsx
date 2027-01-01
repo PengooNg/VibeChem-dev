@@ -318,8 +318,8 @@ export function ElementActions({
     ? t("popout.dock_back", { defaultValue: "Dock back" })
     : t("viewers.actions.pop_out", { defaultValue: "Pop out" });
   const popTitle = inPopout
-    ? t("popout.dock_back_hint", { defaultValue: "Return to main window" })
-    : t("viewers.actions.pop_out_hint", { defaultValue: "Open in separate window" });
+    ? t("popout.dock_back_hint", { defaultValue: "Return to the main window" })
+    : t("viewers.actions.pop_out_hint", { defaultValue: "Open in a separate window" });
 
   return (
     <div className={cn("inline-flex shrink-0 items-center gap-0.5", className)}>

@@ -375,7 +375,7 @@ const ROLE_TEXT: Readonly<
     labelDefault: "Spectra",
     detailKey: "canvas.carries.detail.spectra",
     detailDefault:
-      "Ordered numeric variables along a shared axis (e.g., wavelength, wavenumber, time)",
+      "Numeric variables in order along one axis, such as wavelength, wavenumber or time",
   },
   numeric_features: {
     labelKey: "canvas.carries.role.numeric_features",

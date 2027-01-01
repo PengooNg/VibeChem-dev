@@ -108,7 +108,7 @@ function RecentProjects() {
           const { name, folder } = splitPath(path);
           const removeLabel = t("start.remove_recent", {
             name,
-            defaultValue: "Remove {{name}} from recent projects",
+            defaultValue: "Remove {{name}} from the list",
           });
           return (
             <li key={path} className="group hover:bg-hover flex items-center rounded-md">

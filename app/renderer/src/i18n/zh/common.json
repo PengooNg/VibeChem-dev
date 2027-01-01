@@ -92,7 +92,23 @@
       "correlation": "相关性",
       "dendrogram": "树状图",
       "features": "谱带数值",
-      "summary": "摘要"
+      "summary": "摘要",
+      "role": {
+        "spectra": "光谱",
+        "numeric_features": "数值特征",
+        "features_target": "特征与目标",
+        "features_class": "特征与类别",
+        "grouped_samples": "分组样品",
+        "samples": "样品"
+      },
+      "detail": {
+        "spectra": "沿同一坐标轴（如波长、波数或时间）按顺序排列的数值变量",
+        "numeric_features": "数值特征列 (X)",
+        "features_target": "数值特征 (X) 与数值目标 (Y)",
+        "features_class": "数值特征 (X) 与类别标签",
+        "grouped_samples": "带有分组列或重复测定列的样品",
+        "samples": "用于划分或交叉验证的样品行"
+      }
     },
     "lock": {
       "connect_data": "连接数据",
@@ -199,7 +215,6 @@
       },
       "select": {
         "title": "选择样品和区间",
-        "short_title": "选择数据",
         "tip": "保留或去除样品和变量区间。用于排除已确认的异常样品或不含信息的区域。",
         "search": "选择, 排除, 行, 列, 样品 ID, 筛选, 变量区间, 波长范围",
         "params": {
@@ -358,8 +373,7 @@
           "mode.options.mirror": "镜像光谱",
           "mode.options.constant": "补零",
           "mode.options.wrap": "从另一端接续"
-        },
-        "short_title": "Savitzky–Golay"
+        }
       },
       "msc": {
         "title": "MSC",
@@ -377,7 +391,6 @@
       },
       "baseline": {
         "title": "基线校正",
-        "short_title": "基线",
         "tip": "估计每条光谱下方的平滑背景并将其减去。用于拉曼荧光背景以及倾斜或弯曲的基线。",
         "search": "基线, 背景, 多项式, 橡皮筋, 凸包, 线性, 校正, baseline, background, polynomial, ALS, AsLS, airPLS, SNIP, rubber band, convex hull, linear, correction",
         "params": {
@@ -511,7 +524,6 @@
       },
       "normalise_reference": {
         "title": "参比归一化",
-        "short_title": "参比归一化",
         "tip": "用所连接的参比逐变量去除每个样品。对于光谱，可用于去除光源、背景或白板参比的轮廓。",
         "search": "参比归一化, 归一化, 逐点, 比值, 背景, 白板, normalise by reference, normalize, pointwise, ratio, background, white reference"
       },
@@ -594,7 +606,6 @@
       },
       "hierarchical": {
         "title": "层次聚类",
-        "short_title": "聚类",
         "tip": "将相似样品逐步合并成树，再把树切分为簇。用于查看哪些样品属于一类。",
         "search": "层次聚类, 系统聚类, 聚类, 树状图, 连接, 树, hierarchical, HCA, clustering, dendrogram, ward, linkage, tree",
         "params": {
@@ -783,7 +794,6 @@
       },
       "elastic_net": {
         "title": "弹性网络回归",
-        "short_title": "弹性网络",
         "tip": "Lasso 与 Ridge 的混合：舍弃弱变量，但把相关的相似变量一起保留。惩罚强度和 Lasso 占比请交给验证来选择。",
         "search": "弹性网络, L1, L2, 正则化回归, 稀疏, 回归, 校正, Elastic Net, elastic net, regularised regression, sparse, regression, calibration",
         "params": {
@@ -846,7 +856,7 @@
       },
       "knn": {
         "title": "k 近邻",
-        "short_title": "kNN",
+        "short_title": "k-NN",
         "tip": "把距每个样品最近的训练样品中最常见的类别赋给它。方法简单，能适应弯曲的类别边界；请先对特征做标度化。",
         "search": "kNN, k 近邻, 分类, 距离, k-nearest neighbours, classification, distance",
         "params": {
@@ -939,7 +949,6 @@
       },
       "contiguous_blocks": {
         "title": "连续块交叉验证",
-        "short_title": "连续块 CV",
         "tip": "按表中顺序把样品切成连续的几段。适用于相邻样品彼此相关的情况，例如时间序列。",
         "search": "CV, 连续块, 交叉验证, contiguous blocks, consecutive, cross-validation",
         "params": {
@@ -987,7 +996,6 @@
       },
       "grid_search": {
         "title": "预处理网格搜索",
-        "short_title": "网格搜索",
         "tip": "尝试您列出的所有预处理组合并排名。最佳结果看起来会比实际更好，因此请报告嵌套交叉验证的误差。",
         "search": "网格搜索, 调参, 优化, 预处理, 比较, grid search, tuning, optimise, optimize, preprocessing, compare",
         "params": {
@@ -1131,7 +1139,6 @@
       },
       "compare": {
         "title": "模型比较",
-        "short_title": "比较",
         "tip": "逐个样品比较两个或多个模型，检验差异是真实的还是偶然的。在断定哪个模型更好之前使用。",
         "search": "比较, 模型比较, 配对 t 检验, 模型选择, compare, model comparison, van der Voet, paired t-test, Wilcoxon, model selection",
         "params": {
@@ -1147,7 +1154,6 @@
       },
       "iso12099": {
         "title": "偏差与斜率检验（ISO 12099）",
-        "short_title": "偏差与斜率",
         "tip": "按 ISO 12099 的检验，判断预测值相对参考值是否有偏移（偏差）或伸缩（斜率）。用于测试集的预测结果。",
         "search": "ISO 12099, 偏差, 斜率, 截距, 准确度, 线性, 验证, bias, slope, intercept, accuracy, linearity, validation",
         "params": {
@@ -1198,7 +1204,6 @@
     "split": {
       "kennard_stone": {
         "title": "Kennard–Stone 划分",
-        "short_title": "Kennard–Stone",
         "tip": "挑选能均匀覆盖整个特征范围的训练样品，其余作为测试集。这样的测试比用全新样品容易。",
         "search": "KS, 训练测试划分, 校正集, Kennard-Stone, train test split, calibration set",
         "params": {
@@ -1368,7 +1373,6 @@
       },
       "selectivity_ratio": {
         "title": "按选择性比率选择变量",
-        "short_title": "选择性比率",
         "tip": "保留紧密跟随待预测性质且几乎不含其他信息的变量。适合寻找属于某一物质或原因的变量。",
         "search": "选择性比率, 目标投影, F 检验, 变量选择, 变量筛选, 波长选择, selectivity ratio, target projection, SR, F-test, variable selection, wavelength selection",
         "params": {
@@ -1392,7 +1396,6 @@
       },
       "jackknife": {
         "title": "刀切法变量选择",
-        "short_title": "刀切法",
         "tip": "保留在去掉部分样品后 PLS 系数仍基本不变的变量，去除不稳定的变量。",
         "search": "刀切法, 不确定性检验, 变量选择, 变量筛选, 波长选择, 留一法, PLS, jackknife, uncertainty test, variable selection, wavelength selection, leave-one-out",
         "params": {
@@ -1470,7 +1473,6 @@
     "stats": {
       "describe": {
         "title": "描述性统计",
-        "short_title": "描述统计",
         "tip": "按组列出某个 Y 列、元数据列或某一变量的均值、离散度、中位数和范围。用于在划分或建模之前了解数据。",
         "search": "描述, 汇总, 统计, 均值, 标准差, 中位数, 四分位数, 置信区间, 偏度, 峰度, describe, summary, statistics, mean, standard deviation, median, quartiles, confidence interval, skewness, kurtosis",
         "params": {
@@ -1491,7 +1493,6 @@
       },
       "normality": {
         "title": "正态性与方差检验",
-        "short_title": "正态性检验",
         "tip": "检查数值是否服从正态分布，或各组方差是否相等。在 t 检验或方差分析之前使用。",
         "search": "正态性, 方差, 齐性, 检验, normality, Shapiro-Wilk, Levene, variance, homogeneity, test",
         "params": {
@@ -2113,7 +2114,17 @@
       "colour_by": "着色依据",
       "colour_none": "无",
       "resolution": "显示分辨率",
-      "resolution_auto": "自动"
+      "resolution_auto": "自动",
+      "palette": "配色",
+      "palettes": {
+        "viridis": "Viridis",
+        "plasma": "Plasma",
+        "cividis": "Cividis",
+        "rdbu": "RdBu",
+        "okabe_ito": "Okabe–Ito",
+        "tableau10": "Tableau 10",
+        "greys": "Greys"
+      }
     },
     "validation": {
       "pred_vs_meas": "预测值对实测值",
@@ -2214,7 +2225,10 @@
         "okabe_ito": "Okabe–Ito（色盲友好）",
         "tableau10": "鲜艳颜色",
         "viridis": "紫色到绿色",
-        "greys": "灰度，适合黑白打印"
+        "greys": "灰度，适合黑白打印",
+        "plasma": "蓝到黄（Plasma）",
+        "cividis": "柔和的蓝到黄（Cividis）",
+        "rdbu": "蓝、白、红（RdBu）"
       },
       "charts": "图表",
       "chart_title": "图表标题",
@@ -2237,7 +2251,6 @@
       "legend_names": "图例中的名称",
       "series_name": "线或组 {{number}} 的名称",
       "provenance": "保存溯源信息 (.vcp.json)",
-      "save": "将图片保存为 {{formats}}，{{size}}",
       "warnings": {
         "TEXT_BELOW_MIN": "文字打印后为 {{value}} pt，不易阅读。请至少设为 {{limit}} pt。",
         "HEIGHT_ABOVE_MAX": "图片打印后高 {{value}} mm，但该期刊只允许 {{limit}} mm。请降低高度。",
@@ -2283,7 +2296,35 @@
       "scores": "得分",
       "add_rows": "按行以折线添加到图件",
       "add_all": "将所有图表添加到图件",
-      "left_out": "因图件仅支持折线和散点而被跳过的图表：{{left}}"
+      "left_out": "因图件仅支持折线和散点而被跳过的图表：{{left}}",
+      "aspect_ratio": {
+        "label": "宽高比",
+        "auto": "自动",
+        "4_3": "4:3",
+        "16_9": "16:9",
+        "3_2": "3:2",
+        "1_1": "1:1",
+        "golden": "黄金比例"
+      },
+      "frame_style": {
+        "label": "边框",
+        "open": "仅坐标轴",
+        "box": "完整边框"
+      },
+      "tick_direction": {
+        "label": "刻度线",
+        "out": "朝外",
+        "in": "朝内"
+      },
+      "panel_spacing": {
+        "label": "子图间距",
+        "tight": "紧凑",
+        "normal": "标准",
+        "wide": "宽松"
+      },
+      "show_grid": "网格线",
+      "export": "导出",
+      "exporting": "正在导出…"
     },
     "signal_absorbance": "吸光度",
     "signal_reflectance": "反射率",
@@ -2999,7 +3040,6 @@
     "try_add": "添加一个值",
     "try_remove": "移除 {{value}}",
     "try_stop": "只用一个值",
-    "try_single": "逐个选择值",
     "try_range": "选择范围",
     "try_order": "“到”必须大于“从”，步长必须大于 0。",
     "try_count": "请选择 2 到 {{max, number}} 个值。",
@@ -3025,7 +3065,12 @@
     "try_shortened": "在 {{total, number}} 个值中保留了 {{n, number}} 个（含首尾值）。",
     "decrease": "减少",
     "increase": "增加",
-    "click_to_edit": "点击输入数值"
+    "click_to_edit": "点击输入数值",
+    "try_clear": "清除",
+    "try_custom": "自定义值",
+    "try_factor": "倍数 (×)",
+    "try_range_prompt": "请设置要调优的范围",
+    "try_two_prompt": "请选择 2 个或更多要调优的值"
   },
   "jobs": {
     "title": "运行记录",
@@ -3542,7 +3587,8 @@
     "welcome_hint": "项目是存放数据、流程和结果的文件夹。",
     "data": "从您的数据开始",
     "datasets": "使用此项目中的数据",
-    "recent": "最近的项目"
+    "recent": "最近的项目",
+    "remove_recent": "从列表中移除 {{name}}"
   },
   "right_drawer": {
     "title": "数据与结果",
@@ -3572,7 +3618,7 @@
       },
       "descending": "降序",
       "datasets": "数据集",
-      "outputs": "节点结果",
+      "outputs": "输出",
       "type_spectra": "特征",
       "type_table": "表格",
       "spectra_line": "{{n}} 个样品，{{p}} 个变量",
@@ -3668,7 +3714,11 @@
       "samples": "样品数",
       "components": "主成分数",
       "more": "更多数值",
-      "latent_variables": "潜变量数"
+      "latent_variables": "潜变量数",
+      "metric": "指标",
+      "value": "数值",
+      "copy": "复制数值",
+      "copy_hint": "复制这些数值以粘贴到电子表格"
     },
     "text": {
       "leakage": "部分测试样品可能参与了训练，因此这些数值可能好于实际。",
@@ -3803,6 +3853,11 @@
       "residual": "残差",
       "bias": "偏差",
       "slope": "斜率"
+    },
+    "actions": {
+      "copy_image": "复制图片",
+      "pop_out": "独立窗口",
+      "pop_out_hint": "在独立窗口中打开"
     }
   },
   "panel": {
@@ -3902,7 +3957,9 @@
       "group": "分组",
       "value": "数值",
       "groups_kept": "同一组的样品始终位于同一部分。",
-      "empty": "这些设置下没有可显示的内容。"
+      "empty": "这些设置下没有可显示的内容。",
+      "samples_col": "样品",
+      "split": "划分"
     },
     "range": {
       "low": "区间 {{n}}：下限",
@@ -4014,10 +4071,14 @@
       "fold_count_other": "{{count, number}} 折"
     },
     "try_several": "调优",
-    "previewing": "预览中",
     "try_no_validation": "尚未选定数值。请添加验证。",
     "add_validation": "添加验证",
-    "reset_all": "重置设置"
+    "reset_all": "重置设置",
+    "macro": {
+      "candidates_one": "{{count, number}} 个候选",
+      "candidates_other": "{{count, number}} 个候选"
+    },
+    "resize_split": "调整设置与预览的宽度"
   },
   "ports": {
     "figure": "图片"
@@ -4123,9 +4184,7 @@
     "type_txt": "纯文本",
     "preview": "报告预览",
     "loading": "正在准备预览…",
-    "save": "将报告保存为 {{type}}",
     "no_finished": "请先运行流水线。报告需要至少一个已完成的节点。",
-    "saving": "正在保存…",
     "type_md": "Markdown",
     "type_pdf": "PDF",
     "canvas_snapshot": "画布快照",
@@ -4145,7 +4204,15 @@
     "preset_save": "保存预设",
     "preset_update": "更新预设",
     "preset_delete": "删除预设",
-    "preset_failed": "无法在此电脑上保存预设。"
+    "preset_failed": "无法在此电脑上保存预设。",
+    "bibliography": "引用与参考文献列表",
+    "bib_format": "引用格式",
+    "bib_bibtex": "BibTeX",
+    "bib_ris": "RIS",
+    "copy_citations": "复制引用",
+    "copied_citations": "已复制",
+    "export": "导出",
+    "exporting": "正在导出…"
   },
   "examples": {
     "illustrative": "示意数据",
@@ -4169,5 +4236,14 @@
       "title": "双仪器 NIR",
       "hint": "2 台仪器测得的 30 片药片，含异常值和缺失值。"
     }
+  },
+  "popout": {
+    "close_window": "关闭窗口",
+    "dock_back": "移回主窗口",
+    "dock_back_hint": "移回主窗口"
+  },
+  "sidebar": {
+    "open": "打开侧边栏",
+    "close": "关闭侧边栏"
   }
 }

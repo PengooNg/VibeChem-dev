@@ -204,7 +204,7 @@ describe("EditLinksDialog", () => {
     expect(lines()).toEqual(["Disconnect Features and target → Spectra"]);
     // Ordered-axis detail is shown as subtitle on the SNV Spectra port.
     expect(
-      side("SNV").getByRole("button", { name: /^SpectraOrdered numeric variables/ }),
+      side("SNV").getByRole("button", { name: /^SpectraNumeric variables in order/ }),
     ).toBeDefined();
     fireEvent.click(button("Disconnect all"));
     expect(button("Disconnect all").hasAttribute("disabled")).toBe(true);
@@ -330,7 +330,9 @@ describe("EditLinksDialog", () => {
     );
     expect(lines()).toEqual(["Disconnect NIR [900, 1700] → Spectra"]);
     press("Dataset", "C–H [1300, 1700]Features and target");
-    fireEvent.click(side("SNV").getByRole("button", { name: /^SpectraOrdered numeric variables/ }));
+    fireEvent.click(
+      side("SNV").getByRole("button", { name: /^SpectraNumeric variables in order/ }),
+    );
     done();
     expect(edges()).toEqual(["e1 data.ch>spectra"]);
   });

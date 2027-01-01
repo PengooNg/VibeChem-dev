@@ -60,8 +60,7 @@ test("figure composer exports a two-panel TIFF and PDF and shows live warnings",
     await expect(figure.getByRole("combobox", { name: "Size", exact: true })).toHaveValue(
       "generic one",
     );
-    const save = figure.getByRole("button", { name: /^Save figure as/ });
-    await expect(save).toHaveText("Save figure as PDF, 85 × 32 mm");
+    const save = figure.getByRole("button", { name: "Export", exact: true });
     const panels = figure.getByRole("listitem");
     await expect(panels).toHaveCount(2);
     await expect(panels.nth(0).getByText("a", { exact: true })).toBeVisible();

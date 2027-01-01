@@ -264,8 +264,8 @@ describe("size", () => {
       within(screen.getByRole("region", { name: "Preflight" })).getByText("85.0 × 85.0 mm"),
     ).toBeDefined();
 
-    // Boxed frame removes the open-axes path and sets data-frame-style="box".
-    fireEvent.click(screen.getByRole("button", { name: "Boxed frame" }));
+    // Full box removes the open-axes path and sets data-frame-style="box".
+    fireEvent.click(screen.getByRole("button", { name: "Full box" }));
     expect(store().frameStyle).toBe("box");
     expect(page().getAttribute("data-frame-style")).toBe("box");
     expect(page().querySelector("[data-frame-axes='open']")).toBeNull();
@@ -444,7 +444,7 @@ describe("the preview", () => {
     expect(within(group).getAllByRole("button")).toHaveLength(7);
     fireEvent.click(screen.getByRole("button", { name: "Bright colours" }));
     expect(colour()).toBe("#4E79A7");
-    fireEvent.click(screen.getByRole("button", { name: "Plasma" }));
+    fireEvent.click(screen.getByRole("button", { name: "Blue to yellow (Plasma)" }));
     expect(store().palette).toBe("plasma");
     expect(colour()).toMatch(/^#[0-9a-f]{6}$/i);
   });

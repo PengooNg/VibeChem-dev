@@ -582,7 +582,7 @@ export function ImportTableEditor({
                           data-auto-type
                           title={t("import.table.auto_tip")}
                           className={cn(
-                            "bg-surface text-muted-foreground ml-auto shrink-0 rounded-md border px-1.5 text-[11px] leading-4 font-normal",
+                            "bg-surface text-muted-foreground ml-auto shrink-0 rounded-md border px-1.5 text-xs leading-4 font-normal",
                             skipped && cn(DIMMED, "text-foreground"),
                           )}
                         >

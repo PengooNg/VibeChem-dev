@@ -156,7 +156,7 @@ export default function LearnPanel({ blockId, onSelectBlock }: LearnPanelProps) 
           }}
           aria-label={searchText}
           placeholder={searchText}
-          className="bg-surface text-foreground placeholder:text-muted-foreground focus-visible:outline-focus h-8 min-w-0 flex-1 rounded-md border px-2 text-[13px] focus-visible:outline-2 focus-visible:-outline-offset-2"
+          className="bg-surface text-foreground placeholder:text-muted-foreground focus-visible:outline-focus h-8 min-w-0 flex-1 rounded-md border px-2 text-sm focus-visible:outline-2 focus-visible:-outline-offset-2"
         />
         <button
           type="button"

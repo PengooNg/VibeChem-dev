@@ -260,7 +260,7 @@ export function MenuBar() {
       role="menubar"
       aria-label={t("app_menu.bar")}
       data-menu-bar
-      className="flex min-h-8 min-w-0 flex-wrap items-center px-1"
+      className="flex min-h-7 min-w-0 flex-wrap items-center px-1"
     >
       {menus.map((menu, i) => {
         const { id = "", label, submenu = [] } = menu;
@@ -313,7 +313,7 @@ export function MenuBar() {
                 else return;
                 event.preventDefault();
               }}
-              className="hover:bg-hover data-[state=open]:bg-hover focus-visible:outline-focus h-8 cursor-pointer rounded-md px-2 text-[13px] whitespace-nowrap focus-visible:outline-2 focus-visible:-outline-offset-2"
+              className="hover:bg-hover data-[state=open]:bg-hover focus-visible:outline-focus h-7 cursor-pointer rounded-md px-2 text-xs whitespace-nowrap focus-visible:outline-2 focus-visible:-outline-offset-2"
             >
               <MenuName label={label} letter={letter} at={at} marked={marked} />
             </DropdownMenu.Trigger>

@@ -113,7 +113,7 @@ export function NumbersViewer({
           getTsv={getTsv}
           copyLabel={t("viewers.numbers.copy", { defaultValue: "Copy numbers" })}
           copyHint={t("viewers.numbers.copy_hint", {
-            defaultValue: "Copy these numbers as tab-separated values",
+            defaultValue: "Copy these numbers for a spreadsheet",
           })}
           elementKey={viewKey}
           title={t("viewers.numbers.label", { defaultValue: "Key numbers" })}

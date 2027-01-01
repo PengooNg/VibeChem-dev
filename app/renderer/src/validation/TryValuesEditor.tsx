@@ -719,7 +719,7 @@ function NumberTune({
         />
         <div
           aria-hidden
-          className="text-muted-foreground pointer-events-none -mt-1.5 flex justify-between px-4 text-[11px] tabular-nums"
+          className="text-muted-foreground pointer-events-none -mt-1.5 flex justify-between px-4 text-xs tabular-nums"
         >
           <span>{endText(tSpec.ends[0])}</span>
           <span>{endText(tSpec.ends[1])}</span>

@@ -221,7 +221,7 @@ export interface RightDrawerProps {
    * `returnPoppedOut` when it closes. Without it there is no Pop out button.
    */
   onPopOut?: (tab: PopOutTab) => void;
-  /** "Bring back" was pressed and the tab is back here: close its window. */
+  /** "Dock back" was pressed and the tab is back here: close its window. */
   onBringBack?: (tab: PopOutTab) => void;
   /** Draw nothing (focus mode); the drawer keeps its state. */
   hidden?: boolean;
@@ -323,7 +323,7 @@ export function RightDrawer({ onPopOut, onBringBack, hidden = false }: RightDraw
                     <span
                       aria-hidden
                       data-severity={worst}
-                      className={`text-surface absolute -top-0.5 -right-0.5 min-w-4 rounded-full px-1 text-center text-[0.625rem] leading-4 font-semibold tabular-nums ${
+                      className={`text-surface absolute -top-0.5 -right-0.5 min-w-4 rounded-full px-1 text-center text-xs leading-4 font-semibold tabular-nums ${
                         worst === "error" ? "bg-state-error" : "bg-state-warning"
                       }`}
                     >
@@ -368,7 +368,7 @@ export function RightDrawer({ onPopOut, onBringBack, hidden = false }: RightDraw
               onBringBack?.(canPopOut);
             }}
           >
-            {t("right_drawer.bring_back", { defaultValue: "Bring back" })}
+            {t("right_drawer.bring_back", { defaultValue: "Dock back" })}
           </Button>
         </div>
       );

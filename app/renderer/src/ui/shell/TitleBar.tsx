@@ -83,7 +83,7 @@ function ProjectFolder({ project }: { project: Project }) {
             ref={trigger}
             type="button"
             title={project.name}
-            className="hover:bg-titlebar-foreground/10 focus-visible:outline-titlebar-foreground h-8 min-w-8 cursor-pointer truncate px-2 text-[13px] font-medium focus-visible:outline-2 focus-visible:-outline-offset-2"
+            className="hover:bg-titlebar-foreground/10 focus-visible:outline-titlebar-foreground h-8 min-w-8 cursor-pointer truncate px-2 text-xs font-medium focus-visible:outline-2 focus-visible:-outline-offset-2"
           >
             {project.name}
           </button>
@@ -147,7 +147,7 @@ function UnsavedProject() {
       })}
       aria-label={`${untitled} · ${unsaved}`}
       onClick={() => dispatchCommand("file.save")}
-      className="hover:bg-titlebar-foreground/10 focus-visible:outline-titlebar-foreground flex h-8 min-w-8 cursor-pointer items-center gap-1 px-2 text-[13px] focus-visible:outline-2 focus-visible:-outline-offset-2"
+      className="hover:bg-titlebar-foreground/10 focus-visible:outline-titlebar-foreground flex h-8 min-w-8 cursor-pointer items-center gap-1 px-2 text-xs focus-visible:outline-2 focus-visible:-outline-offset-2"
     >
       <span className="truncate font-medium">{untitled}</span>
       <span className="shrink-0 whitespace-nowrap">{`· ${unsaved}`}</span>

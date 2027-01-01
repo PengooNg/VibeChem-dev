@@ -80,7 +80,7 @@ function WireLabel(props: {
           <span
             key={detail}
             data-testid="wire-detail"
-            className="text-muted-foreground mt-0.5 block text-[11px] leading-snug whitespace-normal"
+            className="text-muted-foreground mt-0.5 block text-xs leading-snug whitespace-normal"
           >
             {detail}
           </span>

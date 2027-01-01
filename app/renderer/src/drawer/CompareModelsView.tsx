@@ -38,7 +38,7 @@ const PAGE = 10;
 const HEAD =
   "bg-surface-2 sticky top-0 z-[2] h-[34px] border-b px-2 font-semibold whitespace-nowrap";
 const CELL = "px-2 py-[5px]";
-const NUMBER = `${CELL} font-numbers text-right text-[13px] tabular-nums`;
+const NUMBER = `${CELL} font-numbers text-right text-xs tabular-nums`;
 /** A row with its plot box ticked is a selected row. */
 const ROW = `${LEDGER_ROW} has-checked:bg-selected! cursor-pointer`;
 /**
@@ -375,7 +375,7 @@ function ModelTable({
                 {columns.slice(1).map((id) => (
                   <td key={id} className={NUMBER}>
                     {id === "pValue" && row === best && rows.length > 1 ? (
-                      <span className="bg-primary text-primary-foreground inline-block rounded-full px-1.5 font-sans text-[11px] font-semibold">
+                      <span className="bg-primary text-primary-foreground inline-block rounded-full px-1.5 font-sans text-xs font-semibold">
                         {t("right_drawer.compare.best")}
                       </span>
                     ) : (

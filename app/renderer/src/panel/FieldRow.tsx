@@ -84,7 +84,7 @@ export function FieldRow({
           <label
             id={labelId}
             htmlFor={morphed ? undefined : htmlFor}
-            className="text-foreground min-w-0 text-[13px] font-medium break-words"
+            className="text-foreground min-w-0 text-sm font-medium break-words"
           >
             {label}
           </label>
@@ -112,15 +112,12 @@ export function FieldRow({
         {!morphed && (aside !== undefined || previewing !== null) && (
           <div className="ml-auto flex max-w-full min-w-0 items-center gap-1">
             {previewing !== null && (
-              <span className="text-muted-foreground text-[13px]">{previewing}</span>
+              <span className="text-muted-foreground text-xs">{previewing}</span>
             )}
             <div
               data-previewing={previewing !== null || undefined}
               // A value that a click turns into a box (NumberControls.tsx) is as large as the name.
-              className={cn(
-                "flex min-w-0 items-center gap-1 [&>button.tabular-nums]:text-[13px]",
-                dim,
-              )}
+              className={cn("flex min-w-0 items-center gap-1", dim)}
             >
               {aside}
             </div>

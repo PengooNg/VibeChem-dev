@@ -255,17 +255,17 @@ describe("portLabel", () => {
       [
         "preprocess.baseline",
         "Spectra",
-        "Ordered numeric variables along a shared axis (e.g., wavelength, wavenumber, time)",
+        "Numeric variables in order along one axis, such as wavelength, wavenumber or time",
       ],
       [
         "preprocess.snv",
         "Spectra",
-        "Ordered numeric variables along a shared axis (e.g., wavelength, wavenumber, time)",
+        "Numeric variables in order along one axis, such as wavelength, wavenumber or time",
       ],
       [
         "plot.spectral_map",
         "Spectra",
-        "Ordered numeric variables along a shared axis (e.g., wavelength, wavenumber, time)",
+        "Numeric variables in order along one axis, such as wavelength, wavenumber or time",
       ],
       ["explore.pca", "Numeric features", "Numeric feature columns (X)"],
       ["preprocess.autoscale", "Numeric features", "Numeric feature columns (X)"],
@@ -292,7 +292,7 @@ describe("portLabel", () => {
     const ref = port("reference", "Spectra");
     expect(portLabel(ref, [spectra, ref], t, "preprocess.msc")).toBe("Reference");
     expect(typeLabel(ref, t, "preprocess.msc")).toBe("Spectra");
-    expect(portHoverDetail(ref, "preprocess.msc", t)).toContain("Ordered numeric variables");
+    expect(portHoverDetail(ref, "preprocess.msc", t)).toContain("Numeric variables in order");
     expect(typeLabel(ref, t, "preprocess.normalise_reference")).toBe("Numeric features");
     expect(portHoverDetail(port("model", "Model"), "model.pls", t)).toBeUndefined();
     expect(spectraRoleOf("data.dataset")).toBeUndefined();

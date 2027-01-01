@@ -91,12 +91,12 @@ const ASPECT_RATIO_LABEL: Record<FigureAspectRatio, { key: string; fallback: str
   "16:9": { key: "plots.figure.aspect_ratio.16_9", fallback: "16:9" },
   "3:2": { key: "plots.figure.aspect_ratio.3_2", fallback: "3:2" },
   "1:1": { key: "plots.figure.aspect_ratio.1_1", fallback: "1:1" },
-  golden: { key: "plots.figure.aspect_ratio.golden", fallback: "Golden" },
+  golden: { key: "plots.figure.aspect_ratio.golden", fallback: "Golden ratio" },
 };
 
 const FRAME_STYLE_LABEL: Record<FigureFrameStyle, { key: string; fallback: string }> = {
   open: { key: "plots.figure.frame_style.open", fallback: "Open axes" },
-  box: { key: "plots.figure.frame_style.box", fallback: "Boxed frame" },
+  box: { key: "plots.figure.frame_style.box", fallback: "Full box" },
 };
 
 const TICK_DIRECTION_LABEL: Record<FigureTickDirection, { key: string; fallback: string }> = {
@@ -902,7 +902,7 @@ export function FigureComposerTab() {
           />
           <div className="flex flex-col gap-2.5">
             <Toggles
-              label={t("plots.figure.frame_style.label", { defaultValue: "Frame style" })}
+              label={t("plots.figure.frame_style.label", { defaultValue: "Frame" })}
               items={FRAME_STYLES.map((style) => ({
                 value: style,
                 name: t(FRAME_STYLE_LABEL[style].key, {
@@ -915,7 +915,7 @@ export function FigureComposerTab() {
               }}
             />
             <Toggles
-              label={t("plots.figure.tick_direction.label", { defaultValue: "Tick direction" })}
+              label={t("plots.figure.tick_direction.label", { defaultValue: "Tick marks" })}
               items={TICK_DIRECTIONS.map((dir) => ({
                 value: dir,
                 name: t(TICK_DIRECTION_LABEL[dir].key, {
@@ -928,7 +928,9 @@ export function FigureComposerTab() {
               }}
             />
             <Toggles
-              label={t("plots.figure.panel_spacing.label", { defaultValue: "Panel spacing" })}
+              label={t("plots.figure.panel_spacing.label", {
+                defaultValue: "Space between panels",
+              })}
               items={PANEL_SPACINGS.map((spacing) => ({
                 value: spacing,
                 name: t(PANEL_SPACING_LABEL[spacing].key, {

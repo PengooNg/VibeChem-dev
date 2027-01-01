@@ -68,7 +68,7 @@ describe("ExecutionToolbar", () => {
     const run = screen.getByRole("button", { name: "Run" });
     const group = screen.getByRole("group");
     expect(group.contains(auto()) && group.contains(run)).toBe(true);
-    for (const name of ["h-9", "rounded-[8px]", "border-(--run-tray-border)", "bg-(--run-tray)"])
+    for (const name of ["h-8", "rounded-[8px]", "border-(--run-tray-border)", "bg-(--run-tray)"])
       expect(classes(group)).toContain(name);
     expect(group.children).toHaveLength(2); // no line between the segments
     expect(auto().querySelector(".lucide-refresh-cw")).not.toBeNull();

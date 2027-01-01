@@ -620,7 +620,7 @@ function ProfileDefaultsForm({ settings }: { settings: ProfileSettings }) {
 
   return (
     <div className="flex flex-col gap-2 border-t pt-3">
-      <h4 className="text-[13px] font-semibold">
+      <h4 className="text-sm font-semibold">
         {t("settings.all.profile_defaults", { defaultValue: "Profile defaults" })}
       </h4>
       <div className="text-muted-foreground flex flex-wrap items-center justify-between gap-2">
@@ -983,7 +983,7 @@ function Panes({ start, paneRef }: { start: Category; paneRef: Ref<HTMLElement> 
               setCategory(id);
             }}
             className={cn(
-              "focus-visible:outline-focus flex min-h-[34px] shrink-0 cursor-pointer items-center gap-2 rounded px-2.5 text-left text-[13px] focus-visible:outline-2 max-[600px]:whitespace-nowrap",
+              "focus-visible:outline-focus flex min-h-[34px] shrink-0 cursor-pointer items-center gap-2 rounded px-2.5 text-left text-sm focus-visible:outline-2 max-[600px]:whitespace-nowrap",
               id === category
                 ? "bg-selected text-foreground font-semibold"
                 : "text-muted-foreground hover:bg-hover hover:text-foreground",

@@ -51,7 +51,7 @@ const KEY_MOVES: Readonly<Record<string, XYPosition>> = {
 /** Radius of an arrow's end handle, drawn and for the pointer (C1), screen px. */
 const HANDLE = { drawn: 5, hit: 16 };
 const TEXT_BOX = "absolute top-0 left-0 w-max max-w-[32ch] min-w-8 rounded-sm border px-2 py-1";
-const TEXT = "text-[13px] leading-snug break-words whitespace-pre-wrap";
+const TEXT = "text-sm leading-snug break-words whitespace-pre-wrap";
 
 const at = ({ x, y }: XYPosition) => `translate(${String(x)}px, ${String(y)}px)`;
 

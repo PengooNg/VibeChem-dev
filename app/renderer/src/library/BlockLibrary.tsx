@@ -183,7 +183,7 @@ const Entry = memo(function Entry({
         useLibraryPrefs.getState().recordRecent(item.blockId);
         onAdd(item.blockId);
       }}
-      className="focus-visible:ring-ring flex min-h-8 min-w-0 flex-1 cursor-grab items-center gap-2 rounded-md py-1.5 pl-2 text-left text-[13px] focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+      className="focus-visible:ring-ring flex min-h-8 min-w-0 flex-1 cursor-grab items-center gap-2 rounded-md py-1.5 pl-2 text-left text-sm focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
     >
       {GroupIcon === null ? (
         <BlockGlyph blockId={shownBlock} size={20} />
@@ -354,7 +354,7 @@ const ClassSection = memo(function ClassSection({
           <span className="min-w-0 flex-1 break-words">{group.classLabel}</span>
           <span
             aria-hidden
-            className="shrink-0 rounded-sm bg-black/20 px-1.5 font-mono text-[11px] leading-4 font-medium tracking-normal text-white tabular-nums"
+            className="shrink-0 rounded-sm bg-black/20 px-1.5 font-mono text-xs leading-4 font-medium tracking-normal text-white tabular-nums"
           >
             {group.items.length}
           </span>
@@ -609,7 +609,7 @@ export const BlockLibrary = memo(function BlockLibrary({
               onKeyDown={onSearchKey}
               aria-label={t("library.search")}
               placeholder={t("library.search_short", { defaultValue: "Search (/)" })}
-              className="border-border bg-surface focus-visible:outline-focus hover:border-node-border h-8 min-w-0 flex-1 rounded-md border px-2 shadow-(--shadow-control) transition-[border-color] duration-(--dur-1) motion-reduce:transition-none text-[13px] focus-visible:outline-2 focus-visible:outline-offset-2"
+              className="border-border bg-surface focus-visible:outline-focus hover:border-node-border h-8 min-w-0 flex-1 rounded-md border px-2 shadow-(--shadow-control) transition-[border-color] duration-(--dur-1) motion-reduce:transition-none text-sm focus-visible:outline-2 focus-visible:outline-offset-2"
             />
             <Button
               aria-label={toggleLabel}

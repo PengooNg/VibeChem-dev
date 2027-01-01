@@ -213,7 +213,7 @@ export async function expectOutputShape(
   const data = await openDrawerTab(window, "Data");
   await expect(
     data
-      .getByRole("region", { name: "Results of nodes" })
+      .getByRole("region", { name: "Outputs" })
       .getByRole("button")
       .filter({ has: window.getByText(name, { exact: true }) })
       .filter({ hasText: `${rows} samples with ${variables} variables` }),

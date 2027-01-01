@@ -380,7 +380,7 @@ function Choices({
     ["include_seed", t("report_export.seed", { defaultValue: "Random seed" }), form !== "summary"],
     [
       "include_bibliography",
-      t("report_export.bibliography", { defaultValue: "Citations & bibliography" }),
+      t("report_export.bibliography", { defaultValue: "Citations and reference list" }),
       citationsUsed,
     ],
   ] as const;

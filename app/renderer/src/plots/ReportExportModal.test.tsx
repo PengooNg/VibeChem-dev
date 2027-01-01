@@ -252,7 +252,8 @@ describe("the preview", () => {
 
     await open();
     expect(
-      screen.getByRole<HTMLInputElement>("checkbox", { name: "Citations & bibliography" }).checked,
+      screen.getByRole<HTMLInputElement>("checkbox", { name: "Citations and reference list" })
+        .checked,
     ).toBe(true);
     expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Citation format" }).value).toBe(
       "bibtex",
@@ -272,7 +273,7 @@ describe("the preview", () => {
     });
 
     // Disabling citations hides both the format selector and Copy citations button.
-    fireEvent.click(screen.getByRole("checkbox", { name: "Citations & bibliography" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Citations and reference list" }));
     expect(screen.queryByRole("combobox", { name: "Citation format" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Copy citations|Copied/ })).toBeNull();
     await waitFor(() => {
@@ -315,13 +316,18 @@ describe("the preview", () => {
       "Settings",
       "Versions",
       "Random seed",
-      "Citations & bibliography",
+      "Citations and reference list",
     ]);
     choose("File type", "txt");
     expect(shown()).toEqual(["Tables", "Warnings", "Settings", "Versions", "Random seed"]);
     choose("File type", "pdf");
     choose("Contents", "methods_text");
-    expect(shown()).toEqual(["Warnings", "Versions", "Random seed", "Citations & bibliography"]);
+    expect(shown()).toEqual([
+      "Warnings",
+      "Versions",
+      "Random seed",
+      "Citations and reference list",
+    ]);
   });
 
   it("writes in the chosen language, with the names of that language", async () => {

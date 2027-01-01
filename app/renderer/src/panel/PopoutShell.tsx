@@ -88,7 +88,7 @@ export function PopoutShell({ target }: { target: PopoutTarget }) {
   }, [ready, focusElementKey]);
 
   const dockBackLabel = t("popout.dock_back", { defaultValue: "Dock back" });
-  const dockBackHint = t("popout.dock_back_hint", { defaultValue: "Return to main window" });
+  const dockBackHint = t("popout.dock_back_hint", { defaultValue: "Return to the main window" });
   const closeWindowLabel = t("popout.close_window", { defaultValue: "Close window" });
 
   return (

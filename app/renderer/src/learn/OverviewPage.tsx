@@ -37,7 +37,7 @@ export function OverviewPage({
           return (
             <li key={key} className="flex flex-col items-start">
               {blockId === undefined ? (
-                <span className="text-foreground text-[13px] font-semibold">{label}</span>
+                <span className="text-foreground text-sm font-semibold">{label}</span>
               ) : (
                 <button
                   type="button"
@@ -49,7 +49,7 @@ export function OverviewPage({
                   {label}
                 </button>
               )}
-              <p className="font-read text-foreground text-[14px] leading-[1.55] text-pretty">
+              <p className="font-read text-foreground text-sm leading-[1.55] text-pretty">
                 {t(`${base}.text.${key}`)}
               </p>
             </li>
@@ -57,7 +57,7 @@ export function OverviewPage({
         })}
       </ul>
 
-      <p className="font-read text-foreground border-t pt-2 text-[14px] leading-[1.55] text-pretty">
+      <p className="font-read text-foreground border-t pt-2 text-sm leading-[1.55] text-pretty">
         {t(`${base}.rule`)}
       </p>
     </article>

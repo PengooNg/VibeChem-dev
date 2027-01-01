@@ -334,7 +334,7 @@ describe("LibraryNode outputs of a dataset with several named ranges", () => {
     expect(sources()).toEqual([
       [
         "spectra",
-        "Spectra\nOrdered numeric variables along a shared axis (e.g., wavelength, wavenumber, time)",
+        "Spectra\nNumeric variables in order along one axis, such as wavelength, wavenumber or time",
       ],
     ]);
   });

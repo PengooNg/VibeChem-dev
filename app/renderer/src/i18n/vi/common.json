@@ -92,7 +92,23 @@
       "correlation": "Tương quan",
       "dendrogram": "Biểu đồ cây",
       "features": "Giá trị dải phổ",
-      "summary": "Tóm tắt"
+      "summary": "Tóm tắt",
+      "role": {
+        "spectra": "Phổ",
+        "numeric_features": "Đặc trưng dạng số",
+        "features_target": "Đặc trưng và biến mục tiêu",
+        "features_class": "Đặc trưng và lớp",
+        "grouped_samples": "Mẫu theo nhóm",
+        "samples": "Mẫu"
+      },
+      "detail": {
+        "spectra": "Các biến số xếp theo thứ tự trên một trục, như bước sóng, số sóng hoặc thời gian",
+        "numeric_features": "Các cột đặc trưng dạng số (X)",
+        "features_target": "Đặc trưng dạng số (X) cùng biến mục tiêu dạng số (Y)",
+        "features_class": "Đặc trưng dạng số (X) cùng nhãn lớp",
+        "grouped_samples": "Mẫu có cột nhóm hoặc cột mẫu lặp",
+        "samples": "Các hàng mẫu để chia tập hoặc kiểm định chéo"
+      }
     },
     "lock": {
       "connect_data": "Hãy kết nối dữ liệu",
@@ -199,7 +215,6 @@
       },
       "select": {
         "title": "Chọn mẫu và khoảng biến",
-        "short_title": "Chọn dữ liệu",
         "tip": "Giữ hoặc loại mẫu và các khoảng biến. Dùng để bỏ mẫu ngoại lai đã xác nhận hoặc vùng không có thông tin.",
         "search": "chọn, loại, hàng, cột, mã mẫu, lọc, khoảng biến, khoảng bước sóng",
         "params": {
@@ -358,8 +373,7 @@
           "mode.options.mirror": "Lấy đối xứng gương",
           "mode.options.constant": "Điền số 0",
           "mode.options.wrap": "Nối tiếp từ đầu kia"
-        },
-        "short_title": "Savitzky–Golay"
+        }
       },
       "msc": {
         "title": "MSC",
@@ -377,7 +391,6 @@
       },
       "baseline": {
         "title": "Hiệu chỉnh đường nền",
-        "short_title": "Đường nền",
         "tip": "Ước lượng nền trơn bên dưới mỗi phổ rồi trừ đi. Dùng cho nền huỳnh quang Raman và đường nền nghiêng hoặc cong.",
         "search": "đường nền, nền, đa thức, ALS, AsLS, airPLS, SNIP, rubber band, bao lồi, tuyến tính, hiệu chỉnh",
         "params": {
@@ -511,7 +524,6 @@
       },
       "normalise_reference": {
         "title": "Chuẩn hóa theo dữ liệu tham chiếu",
-        "short_title": "Chuẩn hóa tham chiếu",
         "tip": "Chia từng biến của mỗi mẫu cho dữ liệu tham chiếu bạn nối vào. Với phổ, dùng để loại dạng của đèn, nền hoặc mẫu trắng tham chiếu.",
         "search": "chuẩn hóa theo tham chiếu, normalize, từng điểm, tỷ số, nền, tham chiếu trắng"
       },
@@ -594,7 +606,6 @@
       },
       "hierarchical": {
         "title": "Phân cụm phân cấp",
-        "short_title": "Phân cụm",
         "tip": "Ghép dần các mẫu giống nhau thành cây, rồi cắt cây thành các cụm. Dùng để xem mẫu nào thuộc cùng nhóm.",
         "search": "phân cụm phân cấp, HCA, dendrogram, cây phân cụm, ward, liên kết",
         "params": {
@@ -783,7 +794,6 @@
       },
       "elastic_net": {
         "title": "Hồi quy Elastic Net",
-        "short_title": "Elastic Net",
         "tip": "Kết hợp Lasso và Ridge: bỏ biến yếu nhưng giữ cùng nhau các biến tương quan, giống nhau. Hãy để kiểm định chọn mức phạt và tỷ lệ Lasso.",
         "search": "Elastic Net, L1, L2, hồi quy có điều chuẩn, thưa, hồi quy, hiệu chuẩn",
         "params": {
@@ -846,7 +856,7 @@
       },
       "knn": {
         "title": "k lân cận gần nhất (kNN)",
-        "short_title": "kNN",
+        "short_title": "k-NN",
         "tip": "Gán cho mỗi mẫu lớp phổ biến nhất trong các mẫu huấn luyện gần nó nhất. Đơn giản và theo được ranh giới lớp cong; hãy co giãn đặc trưng trước.",
         "search": "kNN, k lân cận gần nhất, phân loại, khoảng cách",
         "params": {
@@ -939,7 +949,6 @@
       },
       "contiguous_blocks": {
         "title": "Kiểm định chéo đoạn liền nhau",
-        "short_title": "CV đoạn liền",
         "tip": "Cắt các mẫu thành những đoạn liền nhau, theo thứ tự trong bảng. Dùng khi các mẫu cạnh nhau có liên quan, như chuỗi thời gian.",
         "search": "CV, đoạn liền nhau, khối liên tiếp, kiểm định chéo",
         "params": {
@@ -987,7 +996,6 @@
       },
       "grid_search": {
         "title": "Tìm kiếm lưới tiền xử lý",
-        "short_title": "Tìm kiếm lưới",
         "tip": "Thử mọi tổ hợp của các bước tiền xử lý bạn liệt kê và xếp hạng chúng. Điểm tốt nhất trông đẹp hơn thực tế, nên hãy báo cáo sai số từ kiểm định chéo lồng nhau.",
         "search": "tìm lưới, tinh chỉnh, tối ưu, tiền xử lý, so sánh",
         "params": {
@@ -1131,7 +1139,6 @@
       },
       "compare": {
         "title": "So sánh mô hình",
-        "short_title": "So sánh",
         "tip": "Kiểm tra xem khác biệt giữa hai hay nhiều mô hình là thật hay chỉ ngẫu nhiên, so từng mẫu. Dùng trước khi kết luận mô hình nào tốt hơn.",
         "search": "so sánh, so sánh mô hình, van der Voet, kiểm định t ghép cặp, Wilcoxon, chọn mô hình",
         "params": {
@@ -1147,7 +1154,6 @@
       },
       "iso12099": {
         "title": "Kiểm định độ chệch và độ dốc (ISO 12099)",
-        "short_title": "Bias & độ dốc",
         "tip": "Kiểm tra xem giá trị dự đoán có bị lệch (độ chệch, bias) hoặc bị co giãn (độ dốc) so với giá trị tham chiếu không, theo ISO 12099. Dùng cho dự đoán của tập kiểm tra.",
         "search": "ISO 12099, độ chệch, độ lệch, độ dốc, hệ số chặn, độ chính xác, tính tuyến tính, kiểm định",
         "params": {
@@ -1198,7 +1204,6 @@
     "split": {
       "kennard_stone": {
         "title": "Chia Kennard–Stone",
-        "short_title": "Kennard–Stone",
         "tip": "Chọn mẫu huấn luyện phủ đều toàn bộ phạm vi của đặc trưng; phần còn lại là tập kiểm tra. Phép kiểm tra khi đó dễ hơn so với mẫu thật sự mới.",
         "search": "KS, Kennard-Stone, huấn luyện, kiểm tra, chia",
         "params": {
@@ -1368,7 +1373,6 @@
       },
       "selectivity_ratio": {
         "title": "Chọn biến theo tỷ số chọn lọc",
-        "short_title": "Tỷ số chọn lọc",
         "tip": "Giữ các biến bám sát tính chất được dự đoán và ít mang thông tin khác. Phù hợp để tìm biến thuộc về một chất hoặc một nguyên nhân.",
         "search": "tỷ số chọn lọc, chiếu mục tiêu, SR, kiểm định F, chọn biến, chọn bước sóng",
         "params": {
@@ -1392,7 +1396,6 @@
       },
       "jackknife": {
         "title": "Chọn biến bằng jackknife",
-        "short_title": "Jackknife",
         "tip": "Giữ các biến có hệ số PLS gần như không đổi khi bỏ bớt một phần mẫu. Các biến không ổn định bị loại.",
         "search": "jackknife, kiểm định bất định, chọn biến, chọn bước sóng, bỏ từng mẫu, PLS",
         "params": {
@@ -1470,7 +1473,6 @@
     "stats": {
       "describe": {
         "title": "Thống kê mô tả",
-        "short_title": "Thống kê",
         "tip": "Liệt kê trung bình, độ phân tán, trung vị và khoảng giá trị của một cột Y, một cột thông tin mẫu hoặc một biến, theo từng nhóm. Dùng để hiểu dữ liệu trước khi chia hoặc lập mô hình.",
         "search": "mô tả, tóm tắt, thống kê, trung bình, độ lệch chuẩn, trung vị, tứ phân vị, khoảng tin cậy, độ xiên, độ nhọn",
         "params": {
@@ -1491,7 +1493,6 @@
       },
       "normality": {
         "title": "Kiểm định tính chuẩn và phương sai",
-        "short_title": "Tính chuẩn",
         "tip": "Kiểm tra các giá trị có theo phân phối chuẩn không, hoặc các nhóm có cùng phương sai không. Dùng trước khi kiểm định t hoặc ANOVA.",
         "search": "tính chuẩn, phân phối chuẩn, Shapiro-Wilk, Levene, phương sai, đồng nhất, kiểm định",
         "params": {
@@ -2113,7 +2114,17 @@
       "colour_by": "Tô màu theo",
       "colour_none": "Không",
       "resolution": "Độ phân giải hiển thị",
-      "resolution_auto": "Tự động"
+      "resolution_auto": "Tự động",
+      "palette": "Bảng màu",
+      "palettes": {
+        "viridis": "Viridis",
+        "plasma": "Plasma",
+        "cividis": "Cividis",
+        "rdbu": "RdBu",
+        "okabe_ito": "Okabe–Ito",
+        "tableau10": "Tableau 10",
+        "greys": "Greys"
+      }
     },
     "validation": {
       "pred_vs_meas": "Dự đoán so với giá trị đo",
@@ -2214,7 +2225,10 @@
         "okabe_ito": "Okabe–Ito (an toàn cho người mù màu)",
         "tableau10": "Màu tươi",
         "viridis": "Tím đến vàng",
-        "greys": "Thang xám, để in đen trắng"
+        "greys": "Thang xám, để in đen trắng",
+        "plasma": "Xanh đến vàng (Plasma)",
+        "cividis": "Xanh đến vàng dịu (Cividis)",
+        "rdbu": "Xanh, trắng, đỏ (RdBu)"
       },
       "charts": "Biểu đồ",
       "chart_title": "Tiêu đề biểu đồ",
@@ -2237,7 +2251,6 @@
       "legend_names": "Tên trong chú giải",
       "series_name": "Tên của đường hoặc nhóm {{number}}",
       "provenance": "Lưu nguồn gốc (.vcp.json)",
-      "save": "Lưu hình dạng {{formats}}, {{size}}",
       "warnings": {
         "TEXT_BELOW_MIN": "Chữ được in ở cỡ {{value}} pt nên khó đọc. Hãy tăng lên ít nhất {{limit}} pt.",
         "HEIGHT_ABOVE_MAX": "Hình được in cao {{value}} mm, nhưng tạp chí này chỉ cho phép {{limit}} mm. Hãy giảm chiều cao.",
@@ -2283,7 +2296,35 @@
       "scores": "Điểm số",
       "add_rows": "Thêm vào hình dạng đường, mỗi hàng một đường",
       "add_all": "Thêm tất cả biểu đồ vào hình",
-      "left_out": "Biểu đồ bị bỏ qua vì tệp hình chỉ hỗ trợ đường và điểm: {{left}}"
+      "left_out": "Biểu đồ bị bỏ qua vì tệp hình chỉ hỗ trợ đường và điểm: {{left}}",
+      "aspect_ratio": {
+        "label": "Tỷ lệ khung hình",
+        "auto": "Tự động",
+        "4_3": "4:3",
+        "16_9": "16:9",
+        "3_2": "3:2",
+        "1_1": "1:1",
+        "golden": "Tỷ lệ vàng"
+      },
+      "frame_style": {
+        "label": "Khung",
+        "open": "Chỉ có trục",
+        "box": "Khung kín"
+      },
+      "tick_direction": {
+        "label": "Vạch chia",
+        "out": "Hướng ra ngoài",
+        "in": "Hướng vào trong"
+      },
+      "panel_spacing": {
+        "label": "Khoảng cách giữa các hình",
+        "tight": "Hẹp",
+        "normal": "Vừa",
+        "wide": "Rộng"
+      },
+      "show_grid": "Đường lưới",
+      "export": "Xuất",
+      "exporting": "Đang xuất…"
     },
     "signal_absorbance": "Độ hấp thụ",
     "signal_reflectance": "Độ phản xạ",
@@ -2999,7 +3040,6 @@
     "try_add": "Thêm giá trị",
     "try_remove": "Bỏ {{value}}",
     "try_stop": "Dùng một giá trị",
-    "try_single": "Chọn từng giá trị",
     "try_range": "Chọn khoảng",
     "try_order": "“Đến” phải lớn hơn “Từ” và bước phải lớn hơn 0.",
     "try_count": "Chọn từ 2 đến {{max, number}} giá trị.",
@@ -3025,7 +3065,12 @@
     "try_shortened": "Đã giữ {{n, number}} trên {{total, number}} giá trị, gồm giá trị đầu và cuối.",
     "decrease": "Giảm",
     "increase": "Tăng",
-    "click_to_edit": "Nhấn để nhập giá trị"
+    "click_to_edit": "Nhấn để nhập giá trị",
+    "try_clear": "Xóa",
+    "try_custom": "Giá trị tùy chọn",
+    "try_factor": "Hệ số (×)",
+    "try_range_prompt": "Đặt khoảng cần tinh chỉnh",
+    "try_two_prompt": "Chọn từ 2 giá trị trở lên để tinh chỉnh"
   },
   "jobs": {
     "title": "Các lần chạy",
@@ -3542,7 +3587,8 @@
     "welcome_hint": "Dự án là một thư mục chứa dữ liệu, pipeline và kết quả của bạn.",
     "data": "Bắt đầu với dữ liệu của bạn",
     "datasets": "Dùng dữ liệu của dự án này",
-    "recent": "Dự án gần đây"
+    "recent": "Dự án gần đây",
+    "remove_recent": "Xóa {{name}} khỏi danh sách"
   },
   "right_drawer": {
     "title": "Dữ liệu và kết quả",
@@ -3572,7 +3618,7 @@
       },
       "descending": "Thứ tự giảm dần",
       "datasets": "Bộ dữ liệu",
-      "outputs": "Kết quả của các nút",
+      "outputs": "Đầu ra",
       "type_spectra": "Đặc trưng",
       "type_table": "Bảng",
       "spectra_line": "{{n}} mẫu với {{p}} biến",
@@ -3668,7 +3714,11 @@
       "samples": "Số mẫu",
       "components": "Số thành phần",
       "more": "Các số liệu khác",
-      "latent_variables": "Số biến ẩn"
+      "latent_variables": "Số biến ẩn",
+      "metric": "Chỉ số",
+      "value": "Giá trị",
+      "copy": "Sao chép số liệu",
+      "copy_hint": "Sao chép các số này để dán vào bảng tính"
     },
     "text": {
       "leakage": "Một số mẫu kiểm tra có thể đã được dùng để huấn luyện, nên các con số này có thể đẹp hơn thực tế.",
@@ -3803,6 +3853,11 @@
       "residual": "Phần dư",
       "bias": "Độ chệch",
       "slope": "Độ dốc"
+    },
+    "actions": {
+      "copy_image": "Sao chép hình",
+      "pop_out": "Tách cửa sổ",
+      "pop_out_hint": "Mở trong cửa sổ riêng"
     }
   },
   "panel": {
@@ -3902,7 +3957,9 @@
       "group": "Nhóm",
       "value": "Giá trị",
       "groups_kept": "Các mẫu cùng nhóm luôn nằm trong cùng một phần.",
-      "empty": "Không có gì để hiển thị với các thiết lập này."
+      "empty": "Không có gì để hiển thị với các thiết lập này.",
+      "samples_col": "Mẫu",
+      "split": "Phần chia"
     },
     "range": {
       "low": "Vùng {{n}}: đầu thấp",
@@ -4014,10 +4071,14 @@
       "fold_count_other": "{{count, number}} phần"
     },
     "try_several": "Tinh chỉnh",
-    "previewing": "Đang xem trước",
     "try_no_validation": "Các giá trị chưa được chọn. Hãy thêm Kiểm định.",
     "add_validation": "Thêm Kiểm định",
-    "reset_all": "Đặt lại cài đặt"
+    "reset_all": "Đặt lại cài đặt",
+    "macro": {
+      "candidates_one": "{{count, number}} phương án",
+      "candidates_other": "{{count, number}} phương án"
+    },
+    "resize_split": "Đổi độ rộng của thiết lập và bản xem trước"
   },
   "ports": {
     "figure": "Hình vẽ"
@@ -4123,9 +4184,7 @@
     "type_txt": "Văn bản thuần",
     "preview": "Xem trước báo cáo",
     "loading": "Đang chuẩn bị bản xem trước…",
-    "save": "Lưu báo cáo dạng {{type}}",
     "no_finished": "Hãy chạy pipeline trước. Báo cáo cần ít nhất một nút đã hoàn tất.",
-    "saving": "Đang lưu…",
     "type_md": "Markdown",
     "type_pdf": "PDF",
     "canvas_snapshot": "Ảnh chụp khung vẽ",
@@ -4145,7 +4204,15 @@
     "preset_save": "Lưu mẫu",
     "preset_update": "Cập nhật mẫu",
     "preset_delete": "Xóa mẫu",
-    "preset_failed": "Không thể lưu mẫu trên máy tính này."
+    "preset_failed": "Không thể lưu mẫu trên máy tính này.",
+    "bibliography": "Trích dẫn và danh mục tài liệu",
+    "bib_format": "Định dạng trích dẫn",
+    "bib_bibtex": "BibTeX",
+    "bib_ris": "RIS",
+    "copy_citations": "Sao chép trích dẫn",
+    "copied_citations": "Đã sao chép",
+    "export": "Xuất",
+    "exporting": "Đang xuất…"
   },
   "examples": {
     "illustrative": "Minh họa",
@@ -4169,5 +4236,14 @@
       "title": "NIR hai máy",
       "hint": "30 viên thuốc trên 2 máy, có ngoại lệ và giá trị thiếu."
     }
+  },
+  "popout": {
+    "close_window": "Đóng cửa sổ",
+    "dock_back": "Đưa trở lại",
+    "dock_back_hint": "Đưa về cửa sổ chính"
+  },
+  "sidebar": {
+    "open": "Mở thanh bên",
+    "close": "Đóng thanh bên"
   }
 }

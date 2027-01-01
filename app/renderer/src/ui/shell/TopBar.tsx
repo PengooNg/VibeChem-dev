@@ -39,7 +39,6 @@ import { openRecent, splitPath, useRecents } from "@/state/recents";
 import { Button } from "@/ui/Button";
 import { SplitButton } from "@/ui/SplitButton";
 
-import { PrismArt } from "./BarArt";
 import { MenuBar } from "./MenuBar";
 
 /** Whether this window draws the app's own menu bar (not macOS, with its system menu). */
@@ -161,15 +160,10 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
     <>
       {/* The other arm of the block menu's L-frame: the same fill, a line at every seam. */}
       <div className="bg-chrome-bg shrink-0 border-b border-(--chrome-divider)">
-        {/* The light has the room the menus leave, so it never crosses a word or a button. */}
-        {hasMenuBar() && (
-          <div className="flex min-w-0 border-b border-(--chrome-divider)">
-            <MenuBar />
-            <PrismArt />
-          </div>
-        )}
+        {/* One ground with the buttons below it: no line between the two rows. */}
+        {hasMenuBar() && <MenuBar />}
         {/* The bar wraps to a second row rather than clip a button (R101 (i), R127 (c)). */}
-        <div className="flex min-h-11 flex-wrap items-center gap-1.5 px-2 pt-2 pb-1.5">
+        <div className="flex flex-wrap items-center gap-1.5 px-2 pt-0.5 pb-1.5">
           <div className="flex flex-wrap items-center gap-2">
             <SplitButton
               ref={importButton}

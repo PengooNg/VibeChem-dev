@@ -8,7 +8,7 @@ export function CardText(props: { name: string; zoom: Zoom }) {
   const { name, zoom } = props;
   if (zoom === "far") return <span className="sr-only">{name}</span>;
   return (
-    <span className="max-w-full text-center text-[11px] leading-[13px] font-medium [overflow-wrap:anywhere] text-balance">
+    <span className="max-w-full text-center text-xs leading-[14px] font-medium [overflow-wrap:anywhere] text-balance">
       {name}
     </span>
   );

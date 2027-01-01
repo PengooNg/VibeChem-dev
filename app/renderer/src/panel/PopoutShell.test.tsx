@@ -35,7 +35,7 @@ describe("PopoutShell header", () => {
 
       expect(screen.getByRole("heading", { name: "Results" })).toBeTruthy();
       const dockBack = screen.getByRole("button", { name: "Dock back" });
-      expect(dockBack.getAttribute("title")).toBe("Return to main window");
+      expect(dockBack.getAttribute("title")).toBe("Return to the main window");
       const closeBtn = screen.getByRole("button", { name: "Close window" });
       expect(closeBtn.getAttribute("title")).toBe("Close window");
 

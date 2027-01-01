@@ -196,7 +196,7 @@ describe("recent projects", () => {
     expect(openButtons[0]?.title).toBe("C:/lab/Honey NIR");
 
     fireEvent.click(
-      within(list).getByRole("button", { name: "Remove Honey NIR from recent projects" }),
+      within(list).getByRole("button", { name: "Remove Honey NIR from the list" }),
     );
     expect(useRecents.getState().projects).toEqual(["C:/lab/Oil"]);
 

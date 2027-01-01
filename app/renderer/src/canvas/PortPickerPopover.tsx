@@ -87,7 +87,7 @@ export function PortPickerPopover({
                   onSelect={() => {
                     onPick(pair);
                   }}
-                  className="data-[highlighted]:bg-hover focus-visible:outline-focus flex min-h-8 cursor-pointer items-center gap-1.5 rounded-sm px-2 py-1 text-[13px] focus-visible:outline-2 focus-visible:-outline-offset-2"
+                  className="data-[highlighted]:bg-hover focus-visible:outline-focus flex min-h-8 cursor-pointer items-center gap-1.5 rounded-sm px-2 py-1 text-xs focus-visible:outline-2 focus-visible:-outline-offset-2"
                 >
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-1.5">
@@ -102,7 +102,7 @@ export function PortPickerPopover({
                       </span>
                     </span>
                     {detail !== undefined && (
-                      <span className="text-muted-foreground mt-0.5 block text-[11px] leading-snug">
+                      <span className="text-muted-foreground mt-0.5 block text-xs leading-snug">
                         {detail}
                       </span>
                     )}

@@ -93,7 +93,7 @@ function PortButton(props: {
       )}
     >
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[13px]">{label}</span>
+        <span className="block truncate text-sm">{label}</span>
         {subtitle !== undefined && (
           <span className="text-muted-foreground block truncate text-xs">{subtitle}</span>
         )}
@@ -328,7 +328,7 @@ function LinksDialog(
                 <Dialog.Title className="text-sm font-semibold">
                   {t("canvas.links.title", { defaultValue: "Edit links" })}
                 </Dialog.Title>
-                <Dialog.Description className="text-muted-foreground mt-1 text-[13px]">
+                <Dialog.Description className="text-muted-foreground mt-1 text-sm">
                   {armed === null
                     ? t("canvas.links.hint_drag", {
                         defaultValue:
@@ -355,12 +355,12 @@ function LinksDialog(
                 ref={grid}
                 className="relative grid grid-cols-[minmax(0,1fr)_minmax(3rem,6rem)_minmax(0,1fr)]"
               >
-                <p className="mb-1 flex min-w-0 items-center justify-end gap-2 px-2 text-[13px] font-semibold">
+                <p className="mb-1 flex min-w-0 items-center justify-end gap-2 px-2 text-sm font-semibold">
                   <span className="truncate">{names.source}</span>
                   <BlockGlyph blockId={from.block.block_id} size={20} />
                 </p>
                 <span />
-                <p className="mb-1 flex min-w-0 items-center gap-2 px-2 text-[13px] font-semibold">
+                <p className="mb-1 flex min-w-0 items-center gap-2 px-2 text-sm font-semibold">
                   <BlockGlyph blockId={to.block.block_id} size={20} />
                   <span className="truncate">{names.target}</span>
                 </p>

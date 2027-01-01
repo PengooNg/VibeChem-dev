@@ -111,12 +111,6 @@
   font-family: var(--font-numbers);
   font-variant-numeric: tabular-nums;
 }
-/* Compact reading text is 14 / 21 px; the 13 px notes (captions, references) stay as they are. */
-:root[data-density="compact"] :is(.prose, .font-read:not(.text-\[13px\])) {
-  font-size: 0.875rem;
-  line-height: 1.5;
-}
-
 /* Block card (plan_phase7.md §6.2, §6.4). A run without a known share sweeps a quarter of the outline
    clockwise; under reduced motion that quarter stands still. */
 @keyframes run-sweep {
@@ -294,77 +288,6 @@
 [role="dialog"],
 [data-layer="float"] {
   app-region: no-drag;
-}
-
-/* The light of the bars (ui/shell/BarArt.tsx). It fills what the menus leave of their row; a row too
-   full for it has none. The prism keeps its distance from the right edge. Only transforms move, so
-   the graphics card does the work and nothing is laid out or painted again. */
-.prism-art {
-  --beam-y: 50%;
-  --prism-x: calc(100% - 124px);
-  position: relative;
-  flex: 1 1 0;
-  min-width: 0;
-  min-height: 32px;
-  overflow: hidden;
-  pointer-events: none;
-  container-type: inline-size;
-}
-@container (width < 200px) {
-  .prism-art > * {
-    display: none;
-  }
-}
-.prism-beam {
-  position: absolute;
-  top: calc(var(--beam-y) - 0.75px);
-  left: 16px;
-  width: calc(var(--prism-x) - 24px);
-  height: 1.5px;
-  background: linear-gradient(to right, transparent, var(--beam) 160px);
-  filter: drop-shadow(0 0 3px var(--beam-glow));
-}
-.prism-ray {
-  position: absolute;
-  top: calc(var(--beam-y) - 0.75px);
-  left: var(--prism-x);
-  width: 116px;
-  height: 1.5px;
-  overflow: hidden;
-  transform-origin: 0 50%;
-  opacity: 0.75;
-}
-/* Light that has just left the prism: it draws out once and stays. */
-.prism-ray::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: var(--ray);
-}
-.prism-glass {
-  position: absolute;
-  top: calc(var(--beam-y) - 14px);
-  left: calc(var(--prism-x) - 14px);
-  width: 28px;
-  height: 24px;
-  fill: var(--prism-fill);
-  stroke: var(--prism-edge);
-  stroke-width: 1.25;
-  stroke-linejoin: round;
-}
-@keyframes prism-ray {
-  from {
-    transform: translateX(-100%);
-  }
-  to {
-    transform: translateX(0);
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  :root:not([data-motion="reduced"]) .prism-ray::before {
-    /* Once, at the start and after a finished run (BarArt.tsx); the resting light costs nothing. */
-    animation: prism-ray 5.6s cubic-bezier(0.45, 0, 0.55, 1) calc(var(--at) * 0.35s) 1 both;
-  }
 }
 
 /* "Try several" in the row of a setting (panel/FieldRow.tsx): a chip beside the name, 24 px drawn and

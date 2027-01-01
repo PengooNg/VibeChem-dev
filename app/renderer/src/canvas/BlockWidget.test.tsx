@@ -453,13 +453,13 @@ describe("ArcEdge", () => {
     show({
       channels: ["Spectra → Spectra"],
       channelDetails: [
-        "Ordered numeric variables along a shared axis (e.g., wavelength, wavenumber, time)",
+        "Numeric variables in order along one axis, such as wavelength, wavenumber or time",
       ],
     });
     const [, hit] = paths();
     fireEvent.mouseEnter(hit as Element);
     const detail = await screen.findByTestId("wire-detail");
-    expect(detail.textContent).toContain("Ordered numeric variables along a shared axis");
+    expect(detail.textContent).toContain("Numeric variables in order along one axis");
     expect(detail.className).not.toContain("truncate");
   });
 });
@@ -540,7 +540,7 @@ describe("PortPickerPopover", () => {
     );
     const items = await screen.findAllByRole("menuitemradio");
     expect(items[0]?.textContent).toContain("Spectra");
-    expect(items[0]?.textContent).toContain("Ordered numeric variables along a shared axis");
+    expect(items[0]?.textContent).toContain("Numeric variables in order along one axis");
     expect(items[1]?.textContent).toContain("Reference");
   });
 });

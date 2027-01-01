@@ -216,7 +216,7 @@ function PillRow(props: {
           props.onHover(false);
         }}
         className={cn(
-          "hover:bg-hover aria-[current=true]:bg-selected absolute inset-x-0.5 inset-y-[3px] flex cursor-pointer items-center gap-1.5 rounded-md pr-2 text-left text-[11.5px] focus-visible:-outline-offset-1",
+          "hover:bg-hover aria-[current=true]:bg-selected absolute inset-x-0.5 inset-y-[3px] flex cursor-pointer items-center gap-1.5 rounded-md pr-2 text-left text-xs focus-visible:-outline-offset-1",
           // The hit area fills the row: rows touch, so it cannot be taller without overlap (C1).
           "after:absolute after:inset-x-0 after:-inset-y-[3px] after:content-['']",
           FOCUS_RING,
@@ -231,7 +231,7 @@ function PillRow(props: {
           {pill.label}
         </span>
         <span
-          className="text-muted-foreground max-w-[65%] shrink-0 truncate font-mono text-[11px] tabular-nums"
+          className="text-muted-foreground max-w-[65%] shrink-0 truncate font-mono text-xs tabular-nums"
           title={value}
         >
           {value}
@@ -619,7 +619,7 @@ export function PillNodeShell(props: PillNodeShellProps) {
           data-testid="node-summary"
           data-summary-position={rows > 0 ? "above" : "below"}
           className={cn(
-            "text-muted-foreground pointer-events-none absolute left-1/2 -translate-x-1/2 text-[10.5px] leading-tight whitespace-nowrap tabular-nums empty:hidden",
+            "text-muted-foreground pointer-events-none absolute left-1/2 -translate-x-1/2 text-xs leading-tight whitespace-nowrap tabular-nums empty:hidden",
             rows > 0 ? "bottom-full mb-2.5" : "top-full mt-1.5",
           )}
         >
@@ -692,7 +692,7 @@ export function PillNodeShell(props: PillNodeShellProps) {
                   openPanel();
                 }}
                 className={cn(
-                  "text-muted-foreground hover:bg-hover relative mx-0.5 h-[22px] flex-1 cursor-pointer rounded-md font-mono text-[11px] tabular-nums after:absolute after:inset-x-0 after:-inset-y-[3px] after:content-[''] focus-visible:-outline-offset-1",
+                  "text-muted-foreground hover:bg-hover relative mx-0.5 h-[22px] flex-1 cursor-pointer rounded-md font-mono text-xs tabular-nums after:absolute after:inset-x-0 after:-inset-y-[3px] after:content-[''] focus-visible:-outline-offset-1",
                   FOCUS_RING,
                 )}
               >

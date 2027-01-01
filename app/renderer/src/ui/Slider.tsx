@@ -303,7 +303,7 @@ export function StepperRow({
         <div
           aria-hidden
           data-slider-ends
-          className="text-muted-foreground pointer-events-none -mt-2 flex justify-between px-3 text-[11px] tabular-nums"
+          className="text-muted-foreground pointer-events-none -mt-2 flex justify-between px-3 text-xs tabular-nums"
         >
           <span>{first}</span>
           <span>{last}</span>

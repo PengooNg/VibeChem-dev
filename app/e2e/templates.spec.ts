@@ -60,7 +60,7 @@ test("start from the NIR PLS template, run nested CV and export its HTML report"
       }, htmlPath);
       await pickInMenu(window, "Save and export options", "Export report…");
       const dialog = window.getByRole("dialog", { name: "Export report" });
-      await dialog.getByRole("button", { name: /^Save report as/ }).click();
+      await dialog.getByRole("button", { name: "Export", exact: true }).click();
       await expect.poll(() => existsSync(htmlPath), { timeout: 30_000 }).toBe(true);
       const html = readFileSync(htmlPath, "utf8");
       expect(html).toContain("<td>Prediction error (RMSECV)</td>");

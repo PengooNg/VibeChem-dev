@@ -153,26 +153,6 @@ function scanLayout(): string[] {
       if (overlap(r, rect(other))) out.push(`top bar: ${name(el)} overlaps ${name(other)}`);
   });
 
-  // The light beside the menus: what shows of it stays clear of every menu name.
-  const prism = banner.querySelector('[data-testid="prism-art"]');
-  if (prism !== null) {
-    const clip = rect(prism);
-    const menus = [...banner.querySelectorAll('[role="menubar"] [role="menuitem"]')].filter(shown);
-    for (const part of [...prism.children].filter(shown)) {
-      const r = rect(part);
-      const left = Math.max(r.left, clip.left);
-      const top = Math.max(r.top, clip.top);
-      const visible = new DOMRect(
-        left,
-        top,
-        Math.max(0, Math.min(r.right, clip.right) - left),
-        Math.max(0, Math.min(r.bottom, clip.bottom) - top),
-      );
-      for (const menu of menus)
-        if (overlap(visible, rect(menu))) out.push(`the prism art lies on ${name(menu)}`);
-    }
-  }
-
   // Cards and dialogs: on screen, nothing in them hangs out or needs a sideways scroll.
   const surfaces = [
     ...document.querySelectorAll(
@@ -352,11 +332,6 @@ test("start screen: sizes, Day and Night, four languages, large text and zoom, a
           await checkLayout(window, `${theme}, ${size.join("×")}`);
         }
         await checkAxe(window, `axe, start screen, ${theme}`);
-      }
-      // The widest window has room for the light, so its check above looked at something.
-      // macOS has its menu at the top of the screen, so no menu row and no light there.
-      if (process.platform !== "darwin") {
-        await expect(window.getByTestId("prism-art").locator("svg")).toBeVisible();
       }
       await setTheme(app, window, "daylight");
     });
