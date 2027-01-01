@@ -142,7 +142,7 @@ test("train, save model package, predict on a second file with one flagged sampl
     // Step 4: run prediction and verify the applicability flags are shown in text.
     await predictPanel.getByRole("button", { name: "Predict", exact: true }).click();
     await expect(predictPanel.getByRole("status")).toContainText(
-      "1 of 3 spectra exceeds T² or Q limits",
+      "1 of 3 samples exceeds T² or Q limits",
       {
         timeout: 30_000,
       },

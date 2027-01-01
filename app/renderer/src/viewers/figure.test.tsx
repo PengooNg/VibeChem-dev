@@ -250,7 +250,7 @@ describe("composerPanel with many spectra", () => {
     expect(panel?.series).toHaveLength(3);
     // One name, so one colour and one line in the legend.
     expect(panel?.series.map((item) => item.label)).toEqual(
-      Array.from({ length: 3 }, () => "Mean ± SD of 505 spectra"),
+      Array.from({ length: 3 }, () => "Mean ± SD of 505 samples"),
     );
     const [mean, upper, lower] = panel?.series.map((item) => item.y[0] ?? 0) ?? [];
     expect(mean).toBeCloseTo(1009 / 505, 10);
@@ -283,8 +283,8 @@ describe("composerPanel with many spectra", () => {
   it("summarises each group by itself", () => {
     const panel = composerPanel(inGroups(300), "p", t);
     expect(panel?.series.map((item) => item.label)).toEqual([
-      ...Array.from({ length: 3 }, () => "A, Mean ± SD of 300 spectra"),
-      ...Array.from({ length: 3 }, () => "B, Mean ± SD of 300 spectra"),
+      ...Array.from({ length: 3 }, () => "A, Mean ± SD of 300 samples"),
+      ...Array.from({ length: 3 }, () => "B, Mean ± SD of 300 samples"),
     ]);
   });
 

@@ -84,7 +84,7 @@ export function PreviewView({
         <p className="text-muted-foreground text-xs">
           {t("panel.preview.lines", {
             ...lines,
-            defaultValue: "{{shown, number}} of {{total, number}} spectra drawn",
+            defaultValue: "{{shown, number}} of {{total, number}} samples drawn",
           })}
         </p>
       )}

@@ -2,8 +2,9 @@
 # packages/engine/src/vibechem_engine/templates.py
 """Built-in pipeline templates and pipeline instantiation (DATA_MODEL.md §2.6, §6.7).
 
-Three built-in templates ship with the engine: NIR PLS with nested CV, PCA exploration
-and PLS-DA classification; the two models are tested by one Validation node. They are written as dictionaries and validated as
+Four built-in templates ship with the engine: PLS with nested CV for any numeric table,
+the same for NIR spectra, PCA exploration and PLS-DA classification; the models are tested
+by one Validation node. They are written as dictionaries and validated as
 :class:`~vibechem_engine.formats.template.TemplateFile` on first use, so importing this
 module stays cheap (no numpy or core blocks). :func:`instantiate` copies a template's
 nodes, edges, groups and frames for a new pipeline and fills every ``data.dataset``
@@ -116,6 +117,44 @@ _NIR_PLS: dict[str, Any] = {
     ),
     "groups": (),
     "frames": (),
+}
+
+# The general calibration: the NIR one with autoscaling in place of SNV and Savitzky-Golay.
+_GENERAL_PLS: dict[str, Any] = {
+    **_NIR_PLS,
+    "template_id": "tpl_general_pls",
+    "title_key": "templates.general_pls.title",
+    "description_key": "templates.general_pls.description",
+    "nodes": (
+        _NIR_PLS["nodes"][0],
+        {
+            "node_id": "nd_scale",
+            "block_id": "preprocess.scale",
+            "block_version": "1.0.0",
+            "params": {"method": "autoscale"},
+            "position": {"x": 232, "y": 120},
+            "label": None,
+        },
+        {**_NIR_PLS["nodes"][3], "position": {"x": 424, "y": 120}},
+        {**_NIR_PLS["nodes"][4], "position": {"x": 616, "y": 120}},
+    ),
+    "edges": (
+        {
+            "edge_id": "eg_1",
+            "from_node": "nd_src",
+            "from_port": "spectra",
+            "to_node": "nd_scale",
+            "to_port": "spectra",
+        },
+        {
+            "edge_id": "eg_2",
+            "from_node": "nd_scale",
+            "from_port": "spectra",
+            "to_node": "nd_pls",
+            "to_port": "spectra",
+        },
+        _NIR_PLS["edges"][3],
+    ),
 }
 
 _EXPLORE_PCA: dict[str, Any] = {
@@ -242,7 +281,12 @@ _CLASSIFICATION_PLSDA: dict[str, Any] = {
     "frames": (),
 }
 
-_BUILTIN_DOCS: tuple[dict[str, Any], ...] = (_NIR_PLS, _EXPLORE_PCA, _CLASSIFICATION_PLSDA)
+_BUILTIN_DOCS: tuple[dict[str, Any], ...] = (
+    _GENERAL_PLS,
+    _NIR_PLS,
+    _EXPLORE_PCA,
+    _CLASSIFICATION_PLSDA,
+)
 
 
 @cache

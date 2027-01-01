@@ -528,7 +528,7 @@ test("plot.spectra and the Results tab: spectra functions on real engine output"
     // Colour by variable: the two classes of `group_id` get a legend of labels.
     const results = await showResults(window, "nd_plot");
     const figure = results.locator('[data-figure-kind="spectra"]');
-    const plot = figure.getByRole("img", { name: /Spectra plot/ });
+    const plot = figure.getByRole("img", { name: /Line plot/ });
     await expect(plot).toHaveAttribute("data-point-count", String(40 * AXIS.length), {
       timeout: 30_000,
     });
@@ -602,21 +602,21 @@ test("plot.spectra and the Results tab: spectra functions on real engine output"
     const split = await showResults(window, "nd_split");
     const train = split.getByRole("group", { name: /^train/i });
     const held = split.getByRole("group", { name: /^test/i });
-    await expect(train.getByRole("img", { name: /^Spectra plot: .* Wavenumber/ })).toBeVisible({
+    await expect(train.getByRole("img", { name: /^Line plot: .* Wavenumber/ })).toBeVisible({
       timeout: 30_000,
     });
-    await expect(held.getByRole("img", { name: /^Spectra plot: .* Wavenumber/ })).toBeVisible();
+    await expect(held.getByRole("img", { name: /^Line plot: .* Wavenumber/ })).toBeVisible();
 
     // R101 (c): the Results tab draws cm⁻¹ reversed; hovering reads a sample's value.
     const source = await showResults(window, "nd_src");
-    const chart = source.getByRole("img", { name: /^Spectra plot: .* Wavenumber .*reversed/ });
+    const chart = source.getByRole("img", { name: /^Line plot: .* Wavenumber .*reversed/ });
     await expect(chart).toBeVisible({ timeout: 30_000 });
     await chart.hover();
     await expect(source.locator("[data-readout]")).toContainText(/S\d+.*cm⁻¹/);
 
     // One spectrum is drawn as it is.
     const single = await showResults(window, "nd_one");
-    await expect(single.getByRole("img", { name: /^Spectra plot: .* Wavenumber/ })).toBeVisible({
+    await expect(single.getByRole("img", { name: /^Line plot: .* Wavenumber/ })).toBeVisible({
       timeout: 30_000,
     });
 

@@ -61,7 +61,7 @@ describe("errorText of a refused run", () => {
     const id = usePipeline.getState().add("validate.kfold");
     const title = t("blocks.validate.kfold.title");
     const missingSpectra =
-      "This node needs spectra, but nothing is connected there. Connect a node that gives it.";
+      "This node needs features, but nothing is connected there. Connect a node that gives it.";
     const missing = issue(id, "PIPELINE_REQUIRED_INPUT_MISSING", "spectra");
     expect(errorText(refused([missing]), t)).toBe(`Cannot run. ${title}: ${missingSpectra}`);
     expect(errorText(refused([missing, { ...missing, port_id: "folds" }]), t)).toBe(
@@ -169,7 +169,7 @@ describe("nodeErrorText", () => {
         t,
       ),
     ).toBe(
-      "Some spectra, or the reference spectrum, are flat lines, so this step cannot be calculated. Remove those samples, or check the import.",
+      "Some samples, or the reference, have the same value in every variable, so this step cannot be calculated. Remove those samples, or check the import.",
     );
     expect(
       nodeErrorText(

@@ -237,7 +237,7 @@ describe("spectra", () => {
       "M0.0 500.0L500.0 250.0L1000.0 0.0M0.0 0.0L500.0 0.0L1000.0 0.0",
     );
     expect(screen.getByText("Wavelength (nm)")).toBeTruthy();
-    expect(screen.getByText("Spectra: 2")).toBeTruthy();
+    expect(screen.getByText("Samples: 2")).toBeTruthy();
     expect(screen.getByRole("img").getAttribute("aria-label")).toContain("1,000 to 2,000");
   });
 
@@ -294,7 +294,7 @@ describe("spectra", () => {
 
   it("says so when there is nothing to draw", () => {
     show(<ResultViewer payload={{ kind: "spectra", data: { ...single, after: [] } }} />);
-    expect(screen.getByText("There are no spectra to draw.")).toBeTruthy();
+    expect(screen.getByText("There is no data to draw.")).toBeTruthy();
   });
 });
 

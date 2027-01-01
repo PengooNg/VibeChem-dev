@@ -34,10 +34,10 @@ const TITLES: Record<PreprocessMode, string> = {
   baseline: "AsLS baseline correction",
   detrend: "Detrending",
   despike: "Spike removal",
-  cut: "Spectral range trimming",
+  cut: "Range trimming",
   convert: "Reflectance to absorbance conversion",
   normalise: "Vector normalisation",
-  normalise_reference: "Reference-band normalisation",
+  normalise_reference: "Reference normalisation",
   scale: "Column scaling",
   mean_centre: "Mean centring",
   autoscale: "Autoscaling",
@@ -77,11 +77,11 @@ const CAPTIONS: Record<PreprocessMode, readonly string[]> = {
     "The smoothed spectrum and its derivative are ready for calibration.",
   ],
   smooth: [
-    "A noisy spectrum blurs weak shoulders beside strong absorption bands.",
+    "A noisy signal hides weak shoulders beside strong peaks.",
     "A Gaussian kernel gives the centre point the largest weight.",
-    "Slide the weighted kernel across every wavenumber.",
+    "Slide the weighted kernel across every variable.",
     "Neighbouring noise cancels to a gentle smooth curve.",
-    "Broad chemical peaks stay intact while detector jitter disappears.",
+    "Broad peaks stay intact while the jitter disappears.",
   ],
   baseline: [
     "Broad fluorescence or scatter drift lifts the spectrum off zero.",
@@ -105,10 +105,10 @@ const CAPTIONS: Record<PreprocessMode, readonly string[]> = {
     "The repaired spectrum is clean and ready for smoothing.",
   ],
   cut: [
-    "The spectrum includes noisy detector edges at both ends.",
+    "The sample has noisy edges at both ends.",
     "Mark the unreliable edge regions for removal.",
-    "Move the trim boundaries inward to the clean spectral window.",
-    "Crop the spectrum to the kept interval.",
+    "Move the trim boundaries inward to the clean window.",
+    "Crop the variables to the kept interval.",
     "The retained window expands back to the full plot cleanly.",
   ],
   convert: [
@@ -119,67 +119,67 @@ const CAPTIONS: Record<PreprocessMode, readonly string[]> = {
     "The converted spectrum now follows the Beer–Lambert convention.",
   ],
   normalise: [
-    "Identical chemistry appears at three different overall amplitudes.",
-    "Divide each spectrum by its maximum peak height.",
+    "The same pattern appears at three different overall amplitudes.",
+    "Divide each sample by its maximum value.",
     "Compare area normalisation: scale by the integrated signal.",
     "Try L2 vector normalisation: divide by the Euclidean length.",
-    "Every normalisation brings the three spectra to one scale.",
+    "Every normalisation brings the three samples to one scale.",
   ],
   normalise_reference: [
-    "Three spectra differ in overall gain and baseline offset.",
-    "Highlight the stable reference band used as an internal ruler.",
-    "Read each spectrum’s own intensity at the reference band.",
-    "Divide the spectrum by that reference peak height.",
-    "All spectra meet at 1.0 on the reference band.",
+    "Three samples differ in overall gain and offset.",
+    "Highlight the stable reference region used as an internal ruler.",
+    "Read each sample’s own value in the reference region.",
+    "Divide the sample by that reference value.",
+    "All samples meet at 1.0 in the reference region.",
   ],
   scale: [
-    "Across wavelengths, columns have very different means and spreads.",
-    "Compute the column mean at every wavenumber.",
-    "Subtract the column mean so each channel centres at zero.",
-    "Measure the column standard deviation as the channel spread.",
+    "The variables (columns) have very different means and spreads.",
+    "Compute the mean of every column.",
+    "Subtract the column mean so each variable centres at zero.",
+    "Measure the standard deviation of each column.",
     "Divide each column by its standard deviation for equal weight.",
   ],
   mean_centre: [
-    "Each spectrum carries a different constant baseline offset.",
-    "Compute the average spectrum across the sample set.",
-    "Shift every spectrum by its own offset toward the mean.",
-    "All spectra now oscillate around the same zero mean.",
-    "Peak shapes and differences are preserved with offsets gone.",
+    "Each sample carries a different constant offset.",
+    "Compute the average across the sample set.",
+    "Shift every sample by its own offset toward the mean.",
+    "All samples now oscillate around the same zero mean.",
+    "Shapes and differences are preserved with offsets gone.",
   ],
   autoscale: [
-    "Spectra differ in both mean offset and amplitude.",
-    "Centre every spectrum on zero mean.",
-    "Measure the per-wavelength standard deviation envelope.",
-    "Divide each channel by its standard deviation.",
-    "Every channel has mean zero and unit standard deviation.",
+    "Samples differ in both mean offset and amplitude.",
+    "Centre every variable on zero mean.",
+    "Measure the standard deviation of each variable.",
+    "Divide each variable by its standard deviation.",
+    "Every variable has mean zero and unit standard deviation.",
   ],
   pareto: [
-    "Spectra differ in offset and amplitude across channels.",
-    "Centre every spectrum on zero mean first.",
-    "Measure the per-wavelength standard deviation.",
+    "Samples differ in offset and amplitude across variables.",
+    "Centre every variable on zero mean first.",
+    "Measure each variable’s standard deviation.",
     "Divide by the square root of the standard deviation.",
-    "Noisy channels are tempered without crushing strong peaks.",
+    "Noisy variables are tempered without crushing strong ones.",
   ],
   range_scale: [
-    "One spectrum spans an arbitrary interval of absorbance values.",
-    "Mark the minimum and maximum values of the band.",
+    "One set of values spans an arbitrary interval.",
+    "Mark the minimum and maximum values.",
     "Subtract the minimum so the lowest point sits at zero.",
     "Divide by the range so the highest point reaches one.",
-    "The spectrum now fills the [0, 1] interval smoothly.",
+    "The values now fill the [0, 1] interval.",
   ],
   shift_scale: [
-    "An offset and gain mismatch separates the spectrum from its target.",
+    "An offset and gain mismatch separates the signal from its target.",
     "Apply an additive shift b to move the baseline.",
     "Apply a multiplicative gain a to match the amplitude.",
     "Combine both terms: y = a·x + b.",
-    "The transformed spectrum now overlaps the target band.",
+    "The transformed signal now overlaps the target.",
   ],
   pca_denoise: [
-    "High-frequency noise rides on top of a smooth chemical spectrum.",
+    "High-frequency noise rides on top of a smooth signal.",
     "Extract the top principal components that carry the smooth shape.",
     "Push the unstructured high-frequency residual into discarded PCs.",
-    "Reconstruct the spectrum from the top few score vectors.",
-    "The denoised spectrum keeps peaks while the noise drops away.",
+    "Reconstruct the sample from the top few score vectors.",
+    "The denoised sample keeps its shape while the noise drops away.",
   ],
 };
 
@@ -485,6 +485,9 @@ function Badge({
 const X_LABEL_KEY = "x_axis";
 const X_LABEL_DEFAULT = "Wavenumber (cm⁻¹, reversed)";
 const Y_LABEL_DEFAULT = "Absorbance (a.u.)";
+/** Axes of the steps that are not about spectroscopy. */
+const X_GENERAL_DEFAULT = "Variable";
+const Y_GENERAL_DEFAULT = "Value (a.u.)";
 
 const scenes: Record<PreprocessMode, AnimationScene> = {
   snv: ({ step, p, label }) => {
@@ -860,8 +863,8 @@ const scenes: Record<PreprocessMode, AnimationScene> = {
       <g data-preprocess-scene="smooth">
         <Frame
           zeroY={yFor(0, yMin, yMax)}
-          xLabel={label(X_LABEL_KEY, X_LABEL_DEFAULT)}
-          yLabel={label("y", Y_LABEL_DEFAULT)}
+          xLabel={label(X_LABEL_KEY, X_GENERAL_DEFAULT)}
+          yLabel={label("y", Y_GENERAL_DEFAULT)}
         />
         <path
           d={pathFor(NOISY, yMin, yMax)}
@@ -1178,8 +1181,8 @@ const scenes: Record<PreprocessMode, AnimationScene> = {
       <g data-preprocess-scene="cut">
         <Frame
           zeroY={yFor(0, yMin, yMax)}
-          xLabel={label(X_LABEL_KEY, X_LABEL_DEFAULT)}
-          yLabel={label("y", Y_LABEL_DEFAULT)}
+          xLabel={label(X_LABEL_KEY, X_GENERAL_DEFAULT)}
+          yLabel={label("y", Y_GENERAL_DEFAULT)}
         />
         <path
           d={pathFor(CUT_NOISY_EDGE, yMin, yMax)}
@@ -1351,8 +1354,8 @@ const scenes: Record<PreprocessMode, AnimationScene> = {
       <g data-preprocess-scene="normalise">
         <Frame
           zeroY={yFor(0, yMin, yMax)}
-          xLabel={label(X_LABEL_KEY, X_LABEL_DEFAULT)}
-          yLabel={label("y", Y_LABEL_DEFAULT)}
+          xLabel={label(X_LABEL_KEY, X_GENERAL_DEFAULT)}
+          yLabel={label("y", Y_GENERAL_DEFAULT)}
         />
         {NORM_RAW.map((_, idx) => (
           <path
@@ -1392,8 +1395,8 @@ const scenes: Record<PreprocessMode, AnimationScene> = {
       <g data-preprocess-scene="normalise_reference">
         <Frame
           zeroY={yFor(0, yMin, yMax)}
-          xLabel={label(X_LABEL_KEY, X_LABEL_DEFAULT)}
-          yLabel={label("y", Y_LABEL_DEFAULT)}
+          xLabel={label(X_LABEL_KEY, X_GENERAL_DEFAULT)}
+          yLabel={label("y", Y_GENERAL_DEFAULT)}
         />
         <rect
           x={refX - 9}
@@ -1496,7 +1499,7 @@ const scenes: Record<PreprocessMode, AnimationScene> = {
       <g data-preprocess-scene="scale">
         <Frame
           zeroY={yFor(0, yMin, yMax)}
-          xLabel={label(X_LABEL_KEY, X_LABEL_DEFAULT)}
+          xLabel={label(X_LABEL_KEY, X_GENERAL_DEFAULT)}
           yLabel={label("y", "Column-standardised")}
         />
         {COL_RAW.map((_, idx) => (
@@ -1593,8 +1596,8 @@ const scenes: Record<PreprocessMode, AnimationScene> = {
       <g data-preprocess-scene="mean_centre">
         <Frame
           zeroY={yFor(0, yMin, yMax)}
-          xLabel={label(X_LABEL_KEY, X_LABEL_DEFAULT)}
-          yLabel={label("y", Y_LABEL_DEFAULT)}
+          xLabel={label(X_LABEL_KEY, X_GENERAL_DEFAULT)}
+          yLabel={label("y", Y_GENERAL_DEFAULT)}
         />
         {MC_RAW.map((arr, idx) => {
           const pts = morph(arr, MC_CENTERED[idx] ?? arr, shiftT);
@@ -1684,7 +1687,7 @@ const scenes: Record<PreprocessMode, AnimationScene> = {
       <g data-preprocess-scene="autoscale">
         <Frame
           zeroY={zeroY}
-          xLabel={label(X_LABEL_KEY, X_LABEL_DEFAULT)}
+          xLabel={label(X_LABEL_KEY, X_GENERAL_DEFAULT)}
           yLabel={label("y", "z-score")}
         />
         {NORM_RAW.map((arr, idx) => {
@@ -1745,7 +1748,7 @@ const scenes: Record<PreprocessMode, AnimationScene> = {
       <g data-preprocess-scene="pareto">
         <Frame
           zeroY={zeroY}
-          xLabel={label(X_LABEL_KEY, X_LABEL_DEFAULT)}
+          xLabel={label(X_LABEL_KEY, X_GENERAL_DEFAULT)}
           yLabel={label("y", "√SD scaling")}
         />
         {NORM_RAW.map((arr, idx) => {
@@ -1817,7 +1820,7 @@ const scenes: Record<PreprocessMode, AnimationScene> = {
       <g data-preprocess-scene="range_scale">
         <Frame
           zeroY={yFor(0, yMin, yMax)}
-          xLabel={label(X_LABEL_KEY, X_LABEL_DEFAULT)}
+          xLabel={label(X_LABEL_KEY, X_GENERAL_DEFAULT)}
           yLabel={label("y", "Scaled [0, 1]")}
         />
         {step >= 3 && (
@@ -1905,8 +1908,8 @@ const scenes: Record<PreprocessMode, AnimationScene> = {
       <g data-preprocess-scene="shift_scale">
         <Frame
           zeroY={yFor(0, yMin, yMax)}
-          xLabel={label(X_LABEL_KEY, X_LABEL_DEFAULT)}
-          yLabel={label("y", Y_LABEL_DEFAULT)}
+          xLabel={label(X_LABEL_KEY, X_GENERAL_DEFAULT)}
+          yLabel={label("y", Y_GENERAL_DEFAULT)}
         />
         <path
           d={pathFor(TARGET, yMin, yMax)}
@@ -1964,8 +1967,8 @@ const scenes: Record<PreprocessMode, AnimationScene> = {
       <g data-preprocess-scene="pca_denoise">
         <Frame
           zeroY={yFor(0, yMin, yMax, PLOT_TOP, mainBottom)}
-          xLabel={label(X_LABEL_KEY, X_LABEL_DEFAULT)}
-          yLabel={label("y", Y_LABEL_DEFAULT)}
+          xLabel={label(X_LABEL_KEY, X_GENERAL_DEFAULT)}
+          yLabel={label("y", Y_GENERAL_DEFAULT)}
         />
         <path
           d={pathFor(NOISY, yMin, yMax, PLOT_TOP, mainBottom)}

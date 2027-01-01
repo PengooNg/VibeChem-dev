@@ -418,7 +418,7 @@ test("two overlapping named ranges become two ports that feed a cross-validated 
       // Both blocks have the same name in the Data tab; Results shows the selected one.
       const results = await openDrawerTab(window, "Results");
       await expect(
-        results.getByText(new RegExp(`^24 spectra, Wavelength.* ${from} to 1200;`)),
+        results.getByText(new RegExp(`^24 samples, Wavelength.* ${from} to 1200;`)),
       ).toBeVisible({ timeout: 30_000 });
       await closeDrawer(window);
     }

@@ -145,6 +145,7 @@ describe("StartScreen without a project", () => {
     expect(onImport).toHaveBeenCalledOnce();
     for (const button of examples()) fireEvent.click(button);
     expect(onExampleData.mock.calls).toEqual([
+      ["general_table"],
       ["olive_oil_ftir"],
       ["wheat_nir"],
       ["polymer_raman"],
@@ -171,7 +172,7 @@ describe("StartScreen without a project", () => {
     for (const [i, { title, nSamples, nVariables, synthetic }] of EXAMPLE_DATASETS.entries()) {
       expect(cards[i]?.startsWith(title)).toBe(true);
       expect(cards[i]).toContain(
-        `${String(nSamples)} spectra with ${String(nVariables)} variables`,
+        `${String(nSamples)} samples with ${String(nVariables)} variables`,
       );
       expect(cards[i]?.includes("Illustrative")).toBe(synthetic);
     }

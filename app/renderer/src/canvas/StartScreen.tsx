@@ -130,15 +130,23 @@ const EXAMPLES: readonly {
   id: ExampleDatasetId;
   title: string;
   hint: string;
-  spectra: number;
+  samples: number;
   variables: number;
   synthetic: boolean;
 }[] = [
   {
+    id: "general_table",
+    title: "General table",
+    hint: "Synthetic samples with numeric features, a group factor, and a target. Try regression or classification without spectra.",
+    samples: 80,
+    variables: 24,
+    synthetic: true,
+  },
+  {
     id: "olive_oil_ftir",
     title: "Olive oil FTIR",
     hint: "60 oils from 4 countries, two scans each. Find where an oil comes from.",
-    spectra: 120,
+    samples: 120,
     variables: 570,
     synthetic: false,
   },
@@ -146,7 +154,7 @@ const EXAMPLES: readonly {
     id: "wheat_nir",
     title: "Wheat flour NIR",
     hint: "36 field plots, two scans each. Predict protein and moisture.",
-    spectra: 72,
+    samples: 72,
     variables: 160,
     synthetic: true,
   },
@@ -154,7 +162,7 @@ const EXAMPLES: readonly {
     id: "polymer_raman",
     title: "Polymer Raman",
     hint: "3 polymers with fluorescence and cosmic-ray spikes. Clean up, then classify.",
-    spectra: 60,
+    samples: 60,
     variables: 300,
     synthetic: true,
   },
@@ -162,7 +170,7 @@ const EXAMPLES: readonly {
     id: "nir_transfer",
     title: "Two-instrument NIR",
     hint: "30 tablets on 2 instruments, with outliers and missing values.",
-    spectra: 60,
+    samples: 60,
     variables: 150,
     synthetic: true,
   },
@@ -180,7 +188,7 @@ function ExampleDatasets({ onPick }: { onPick: (id: ExampleDatasetId) => void })
         aria-labelledby={headingId}
         className="grid grid-cols-[repeat(auto-fit,minmax(min(16rem,100%),1fr))] gap-2"
       >
-        {EXAMPLES.map(({ id, title, hint, spectra, variables, synthetic }) => (
+        {EXAMPLES.map(({ id, title, hint, samples, variables, synthetic }) => (
           <li key={id}>
             <button
               type="button"
@@ -196,7 +204,7 @@ function ExampleDatasets({ onPick }: { onPick: (id: ExampleDatasetId) => void })
                 {t(`examples.${id}.hint`, { defaultValue: hint })}
               </span>
               <span className="text-muted-foreground mt-auto flex w-full flex-wrap justify-between gap-x-3 pt-1 text-xs tabular-nums">
-                <span>{t("right_drawer.data.spectra_line", { n: spectra, p: variables })}</span>
+                <span>{t("right_drawer.data.spectra_line", { n: samples, p: variables })}</span>
                 {/* C15: data that nobody measured says so. */}
                 {synthetic && (
                   <span>{t("examples.illustrative", { defaultValue: "Illustrative" })}</span>

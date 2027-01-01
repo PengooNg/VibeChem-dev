@@ -183,7 +183,7 @@ test("failure reason, pill fits at 1280, Right drawer, html lang, Spectra text a
     // R107 (d): edges are announced by the names of their blocks and ports.
     await expect(
       canvas.getByRole("group", {
-        name: "Connection from Dataset to SNV: Feature [900, 920] → Spectra and Y",
+        name: "Connection from Dataset to SNV: Feature [900, 920] → Features and target",
         exact: true,
       }),
     ).toHaveCount(1);
@@ -242,7 +242,7 @@ test("failure reason, pill fits at 1280, Right drawer, html lang, Spectra text a
 
     // R107 (b): the spectra of the gasoline dataset have a text summary in the Results tab.
     const results = await showResults(window, "nd_src");
-    await expect(results.getByText(/^60 spectra, Wavelength.*Absorbance/)).toBeVisible({
+    await expect(results.getByText(/^60 samples, Wavelength.*Absorbance/)).toBeVisible({
       timeout: 30_000,
     });
 

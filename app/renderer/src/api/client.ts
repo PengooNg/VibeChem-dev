@@ -32,16 +32,17 @@ export interface AppMenuItem {
 }
 
 /** An example dataset (main/exampleData.ts). */
-export type ExampleDatasetId = "olive_oil_ftir" | "wheat_nir" | "polymer_raman" | "nir_transfer";
+export type ExampleDatasetId =
+  "general_table" | "olive_oil_ftir" | "wheat_nir" | "polymer_raman" | "nir_transfer";
 
 export interface ExampleDatasetInfo {
   id: ExampleDatasetId;
   /** English name; show `examples.<id>.title` instead. */
   title: string;
-  technique: "FTIR" | "NIR" | "Raman";
+  technique: "General" | "FTIR" | "NIR" | "Raman";
   nSamples: number;
   nVariables: number;
-  axis: { from: number; to: number; unit: "nm" | "cm-1" };
+  axis: { from: number; to: number; unit: "index" | "nm" | "cm-1" };
   /** Made up, not measured. */
   synthetic: boolean;
 }
@@ -89,7 +90,7 @@ declare global {
       /** The example datasets of Help → Example datasets. */
       example?: {
         list(): Promise<ExampleDatasetInfo[]>;
-        /** Writes one to disk (default: wheat) and returns its path. */
+        /** Writes one to disk (default: the general table) and returns its path. */
         prepare(id?: ExampleDatasetId): Promise<string>;
       };
       /** The folder of a project the user has not named yet (main/scratchProject.ts). */

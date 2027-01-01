@@ -34,24 +34,24 @@ const TITLES: Record<ModelMethod, string> = {
 
 const CAPTIONS: Record<ModelMethod, readonly string[]> = {
   pls: [
-    "X spectra and Y responses form two separate clouds.",
+    "X features and Y responses form two separate clouds.",
     "Center both blocks around their means.",
     "Rotate latent axes toward maximum X–Y covariance.",
     "Project each cloud onto its latent score direction.",
     "Latent scores on the two sides line up with strong covariance.",
   ],
   pcr: [
-    "X spectra live in a high-dimensional wavelength space.",
+    "X features live in a high-dimensional variable space.",
     "Fit PCA axes that capture the largest variance in X.",
     "Project samples onto the leading principal component.",
     "Use the PC scores as predictors in a linear regression.",
     "The fitted line predicts Y from compressed X scores.",
   ],
   mlr: [
-    "Three informative wavelength bands carry the signal.",
-    "Estimate one regression weight per wavelength.",
-    "Multiply each band by its fitted weight.",
-    "Sum all weighted bands into one prediction.",
+    "Three informative variable groups carry the signal.",
+    "Estimate one regression weight per variable.",
+    "Multiply each group by its fitted weight.",
+    "Sum all weighted groups into one prediction.",
     "The prediction matches the reference response.",
   ],
   ridge: [
@@ -66,7 +66,7 @@ const CAPTIONS: Record<ModelMethod, readonly string[]> = {
     "The unconstrained optimum needs both weights.",
     "Add an L1 diamond penalty centred on the origin.",
     "The solution hits a diamond corner where one weight is zero.",
-    "Lasso produces sparse weights by eliminating channels.",
+    "Lasso produces sparse weights by eliminating variables.",
   ],
   elastic_net: [
     "Error contours favour a point with both weights active.",
@@ -76,7 +76,7 @@ const CAPTIONS: Record<ModelMethod, readonly string[]> = {
     "Elastic net balances sparsity with correlated predictors.",
   ],
   plsda: [
-    "Two classes overlap in the original wavelength space.",
+    "Two classes overlap in the original variable space.",
     "Find a latent axis that separates class means.",
     "Project both classes onto the latent score axis.",
     "Place a perpendicular decision boundary between classes.",
@@ -90,7 +90,7 @@ const CAPTIONS: Record<ModelMethod, readonly string[]> = {
     "A linear boundary separates the classes in the original space.",
   ],
   pca_lda: [
-    "High-dimensional spectra start in a crowded feature space.",
+    "High-dimensional samples start in a crowded feature space.",
     "PCA finds the two largest-variance directions.",
     "Project samples into the compact PC score plane.",
     "LDA finds the best separating direction in PC space.",
@@ -314,7 +314,7 @@ const scenes: Record<ModelMethod, AnimationScene> = {
             );
           })}
           <text x={cx} y={202} textAnchor="middle" fontSize="12" fill="var(--text-muted)">
-            {panelId === "x" ? label("x_space", "X spectra") : label("y_space", "Y responses")}
+            {panelId === "x" ? label("x_space", "X features") : label("y_space", "Y responses")}
           </text>
         </g>
       );
@@ -397,7 +397,7 @@ const scenes: Record<ModelMethod, AnimationScene> = {
           stroke="var(--border)"
         />
         <text x={170} y={30} textAnchor="middle" fontSize="12" fill="var(--text-muted)">
-          {label("x_cloud", "Spectra (X)")}
+          {label("x_cloud", "Features (X)")}
         </text>
         <text x={440} y={30} textAnchor="middle" fontSize="12" fill="var(--text-muted)">
           {label("score_line", "PC1 score vs Y")}
@@ -503,7 +503,7 @@ const scenes: Record<ModelMethod, AnimationScene> = {
     return (
       <g data-model-scene="mlr">
         <text x={54} y={30} fontSize="12" fill="var(--text-muted)">
-          {label("bands", "Wavelength bands")}
+          {label("bands", "Variable groups")}
         </text>
         <text x={396} y={30} fontSize="12" fill="var(--text-muted)">
           {label("prediction", "Weighted prediction")}

@@ -1,27 +1,38 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// app/main/exampleData.ts — Help → Example datasets: four small sets, written into the profile
-// folder so that each is imported like any file of the user's own. The olive oils are real spectra
-// (CC0-1.0, testdata/datasets/PROVENANCE.md) shipped as a file; the other three are synthetic.
+// app/main/exampleData.ts — Help → Example datasets: five small sets, written into the profile
+// folder so that each is imported like any file of the user's own. The first, the default, is a
+// general table; the other four are spectral. The olive oils are real spectra (CC0-1.0,
+// testdata/datasets/PROVENANCE.md) shipped as a file; the other four sets are synthetic.
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
-export type ExampleDatasetId = "olive_oil_ftir" | "wheat_nir" | "polymer_raman" | "nir_transfer";
+export type ExampleDatasetId =
+  "general_table" | "olive_oil_ftir" | "wheat_nir" | "polymer_raman" | "nir_transfer";
 
 export interface ExampleDatasetInfo {
   id: ExampleDatasetId;
   /** English name; the page and the menu translate `examples.<id>.title`. */
   title: string;
-  technique: "FTIR" | "NIR" | "Raman";
+  technique: "General" | "FTIR" | "NIR" | "Raman";
   nSamples: number;
   nVariables: number;
-  axis: { from: number; to: number; unit: "nm" | "cm-1" };
+  axis: { from: number; to: number; unit: "index" | "nm" | "cm-1" };
   /** Made up by this file, not measured. */
   synthetic: boolean;
 }
 
 export const EXAMPLE_DATASETS: readonly ExampleDatasetInfo[] = [
+  {
+    id: "general_table",
+    title: "General table",
+    technique: "General",
+    nSamples: 80,
+    nVariables: 24,
+    axis: { from: 1, to: 24, unit: "index" },
+    synthetic: true,
+  },
   {
     id: "olive_oil_ftir",
     title: "Olive oil FTIR",
@@ -91,6 +102,47 @@ const toCsv = (rows: readonly (readonly (string | number)[])[]): string =>
   rows.map((row) => `${row.join(",")}\n`).join("");
 
 const numbered = (prefix: string, n: number) => `${prefix}${String(n).padStart(2, "0")}`;
+
+/** Where each group lies on the first two hidden factors: a triangle, so no group hides another. */
+const GROUPS = [
+  { name: "A", centre: [-1.5, -0.8] },
+  { name: "B", centre: [1.5, -0.8] },
+  { name: "C", centre: [0, 1.6] },
+] as const;
+
+/**
+ * A general table, no spectroscopy in it: 80 samples of 3 groups and 24 numeric features on very
+ * different scales, all driven by three hidden factors. `Target` follows the factors, partly along
+ * a curve, so linear and non-linear models both find something.
+ */
+function generalCsv(): string {
+  const spread = spreadOf(24);
+  /** Seeded, standard normal (Box–Muller). */
+  const normal = () =>
+    Math.sqrt(-2 * Math.log(0.5 - spread(0.5))) * Math.cos(2 * Math.PI * spread(0.5));
+  // Each feature: where it lies, how wide it is, and how much of each factor is in it.
+  const features = Array.from({ length: 24 }, (_, j) => ({
+    mean: 10 * (1 + (j % 6)),
+    scale: 0.5 + (j % 4),
+    weights: [0, 1, 2].map((factor) => (j % 3 === factor ? 1 : 0.15) + spread(0.1)),
+  }));
+  const rows: (string | number)[][] = [
+    ["sample_id", "Group", "Target", ...features.map((_, j) => `Feature ${String(j + 1)}`)],
+  ];
+  for (let i = 0; i < 80; i += 1) {
+    const group = GROUPS[i % GROUPS.length] as (typeof GROUPS)[number];
+    const [x, y] = group.centre;
+    const factors = [x + 0.5 * normal(), y + 0.5 * normal(), normal()] as const;
+    const [first, second, third] = factors;
+    const target = 50 + 3 * first + 4 * second + 3 * third + third ** 2 + 0.5 * normal();
+    const values = features.map(({ mean, scale, weights }) => {
+      const signal = factors.reduce((sum, factor, k) => sum + factor * (weights[k] ?? 0), 0);
+      return (mean + scale * (signal + 0.2 * normal())).toFixed(3);
+    });
+    rows.push([numbered("S", i + 1), group.name, target.toFixed(2), ...values]);
+  }
+  return toCsv(rows);
+}
 
 const CULTIVARS = [
   { name: "Aurora", protein: 10.6 },
@@ -285,8 +337,10 @@ function shippedFile(name: string): string {
 }
 
 /** The text of an example file. */
-export async function exampleCsv(id: ExampleDatasetId = "wheat_nir"): Promise<string> {
+export async function exampleCsv(id: ExampleDatasetId = "general_table"): Promise<string> {
   switch (id) {
+    case "general_table":
+      return generalCsv();
     case "olive_oil_ftir":
       return readFile(shippedFile("olive_oil_ftir.csv"), "utf8");
     case "wheat_nir":
@@ -301,7 +355,7 @@ export async function exampleCsv(id: ExampleDatasetId = "wheat_nir"): Promise<st
 /** Write an example below `userData` (whole, or not at all) and return its absolute path. */
 export async function prepareExampleData(
   userData: string,
-  id: ExampleDatasetId = "wheat_nir",
+  id: ExampleDatasetId = "general_table",
 ): Promise<string> {
   // The id comes from the page: it must be one of ours before it is part of a path.
   if (!EXAMPLE_DATASETS.some((example) => example.id === id)) {

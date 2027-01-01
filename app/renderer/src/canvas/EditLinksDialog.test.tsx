@@ -130,7 +130,7 @@ describe("EditLinksDialog", () => {
     expect(names("Chart")).toEqual([
       "Training samplesTable",
       "Test samplesTable",
-      "Reference spectrumSpectra and Y",
+      "ReferenceFeatures and target",
     ]);
     expect(lines()).toEqual(["Disconnect Predictions → Training samples"]);
   });
@@ -201,7 +201,7 @@ describe("EditLinksDialog", () => {
 
   it("works for two blocks with one pair of ports", () => {
     show("data", "snv", [wire("e1", "data", "spectra", "snv", "spectra")]);
-    expect(lines()).toEqual(["Disconnect Spectra and Y → Spectra and Y"]);
+    expect(lines()).toEqual(["Disconnect Features and target → Features and target"]);
     fireEvent.click(button("Disconnect all"));
     expect(button("Disconnect all").hasAttribute("disabled")).toBe(true);
     done();
@@ -217,7 +217,7 @@ describe("EditLinksDialog", () => {
     // Nothing in the chart takes a model, and nothing here gives it spectra.
     expect(can("Protein", "Model")).toBe(false);
     expect(port("Protein", "Model").title).toBe("Nothing in Chart fits this.");
-    expect(can("Chart", "Reference spectrumSpectra and Y")).toBe(false);
+    expect(can("Chart", "ReferenceFeatures and target")).toBe(false);
     press("Protein", "ScoresTable");
     expect(can("Chart", "Training samplesTable")).toBe(true); // its own wire gives way
     expect(can("Chart", "Test samplesTable")).toBe(false);
@@ -255,7 +255,7 @@ describe("EditLinksDialog", () => {
     show("pls", "plot", []);
     drag(port("Protein", "ScoresTable"), screen.getByRole("dialog"));
     drag(port("Protein", "ScoresTable"), port("Protein", "PredictionsTable"));
-    drag(port("Protein", "ScoresTable"), port("Chart", "Reference spectrumSpectra and Y"));
+    drag(port("Protein", "ScoresTable"), port("Chart", "ReferenceFeatures and target"));
     expect(lines()).toEqual([]);
     // A press that hardly moves is a click.
     const scores = port("Protein", "ScoresTable");
@@ -324,9 +324,9 @@ describe("EditLinksDialog", () => {
       [wire("e1", "data", "nir", "snv", "spectra")],
       [node("data", "data.dataset", { params }), node("snv", "preprocess.snv")],
     );
-    expect(lines()).toEqual(["Disconnect NIR [900, 1700] → Spectra and Y"]);
-    press("Dataset", "C–H [1300, 1700]Spectra and Y");
-    press("SNV", "Spectra and Y");
+    expect(lines()).toEqual(["Disconnect NIR [900, 1700] → Features and target"]);
+    press("Dataset", "C–H [1300, 1700]Features and target");
+    press("SNV", "Features and target");
     done();
     expect(edges()).toEqual(["e1 data.ch>spectra"]);
   });

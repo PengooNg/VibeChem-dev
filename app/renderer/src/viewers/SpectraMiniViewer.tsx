@@ -65,7 +65,7 @@ export function SpectraMiniViewer({ data, dimmed = false }: SpectraMiniViewerPro
   if (drawn === null) {
     return (
       <p className="text-muted-foreground text-xs">
-        {t("viewers.spectra.empty", { defaultValue: "There are no spectra to draw." })}
+        {t("viewers.spectra.empty", { defaultValue: "There is no data to draw." })}
       </p>
     );
   }
@@ -127,8 +127,8 @@ export function SpectraMiniViewer({ data, dimmed = false }: SpectraMiniViewerPro
       label: hasBefore
         ? t("viewers.spectra.after", { defaultValue: "After" })
         : data.band !== undefined
-          ? t("viewers.spectra.mean_sd", { defaultValue: "Mean ± SD of {{n}} spectra", n: count })
-          : t("viewers.spectra.count", { defaultValue: "Spectra: {{n}}", n: count }),
+          ? t("viewers.spectra.mean_sd", { defaultValue: "Mean ± SD of {{n}} samples", n: count })
+          : t("viewers.spectra.count", { defaultValue: "Samples: {{n}}", n: count }),
       stroke: "var(--primary)",
       dash: undefined,
     },

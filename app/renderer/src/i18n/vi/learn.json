@@ -112,83 +112,83 @@
   "blocks": {
     "data": {
       "average": {
-        "summary": "Gộp các phổ lặp thành một phổ trung bình hoặc trung vị cho mỗi nhóm.",
-        "overview": "Gộp tất cả phổ của một nhóm thành một phổ. Giá trị tham chiếu và thông tin mẫu dạng số cũng được gộp theo cách đó, giá trị thiếu không được tính vào. Nhóm mẫu vẫn được ghi nhớ nên các bước chia và kiểm định chéo sau đó vẫn giữ đúng nhóm.",
+        "summary": "Gộp các dòng lặp thành một dòng trung bình hoặc trung vị cho mỗi nhóm.",
+        "overview": "Gộp tất cả các dòng của một nhóm thành một dòng. Giá trị tham chiếu và thông tin mẫu dạng số cũng được gộp theo cách đó, giá trị thiếu không được tính vào. Nhóm mẫu vẫn được ghi nhớ nên các bước chia và kiểm định chéo sau đó vẫn giữ đúng nhóm.",
         "popover_use": "Lấy trung bình ba lần quét NIR, IR hoặc Raman của mỗi mẫu trước khi chia dữ liệu hay hiệu chuẩn. Chọn trung vị nếu một số lần quét còn spike.",
         "sym": {
           "x_bar": "trung bình của nhóm g tại biến j",
           "x_tilde": "trung vị của nhóm g tại biến j",
-          "I_gj": "các phổ của nhóm g có giá trị tại biến j",
-          "x_ij": "giá trị của phổ i tại biến j"
+          "I_gj": "các dòng của nhóm g có giá trị ở biến j",
+          "x_ij": "giá trị của dòng i ở biến j"
         },
         "param_method_effect": "Trung bình cho nhiễu thấp nhất khi các lần quét khớp nhau. Trung vị bỏ qua một lần quét hỏng hoặc một spike đơn lẻ.",
-        "param_group_by_effect": "Quyết định những phổ nào thuộc cùng nhau và được gộp thành một.",
-        "param_group_column_effect": "Các phổ có cùng giá trị trong cột này được gộp lại. Chọn nhiều cột để nhóm theo tổ hợp, ví dụ giống và trang trại.",
-        "param_class_conflict_effect": "Cách xử lý khi các phổ trong một nhóm có lớp khác nhau. “Bỏ hết các lớp” xóa lớp khỏi toàn bộ kết quả, chứ không riêng nhóm đó.",
+        "param_group_by_effect": "Quyết định những dòng nào thuộc cùng nhau và được gộp thành một.",
+        "param_group_column_effect": "Các dòng có cùng giá trị ở cột này được gộp lại. Chọn nhiều cột để nhóm theo tổ hợp của chúng, ví dụ giống và trang trại.",
+        "param_class_conflict_effect": "Xử lý khi các dòng trong một nhóm có lớp khác nhau. “Bỏ tất cả các lớp” xóa lớp khỏi toàn bộ kết quả, không chỉ khỏi nhóm này.",
         "limit_variance": "Trung bình che đi mức khác nhau giữa các mẫu lặp. Nếu muốn biết phép đo lặp lại tốt đến đâu, hãy xem các mẫu lặp trước, ví dụ bằng PCA.",
-        "limit_spatial": "Phổ trung bình của một ảnh không còn vị trí trong ảnh, nên không thể hiển thị thành bản đồ.",
+        "limit_spatial": "Các dòng đã lấy trung bình của ảnh không còn vị trí trong ảnh, nên không hiển thị thành bản đồ được.",
         "limit_conflict": "Chỉ một nhóm lẫn lớp cũng đủ để toàn bộ kết quả mất lớp. Để giữ lại, hãy chọn cách khác ở mục “Khi một nhóm có nhiều lớp”."
       },
       "dataset": {
         "summary": "Đưa một bộ dữ liệu đã nhập vào pipeline.",
-        "overview": "Mọi pipeline đều bắt đầu bằng nút Bộ dữ liệu. Nút chuyển tiếp phổ (X), giá trị tham chiếu (Y) nếu có, lớp, nhóm mẫu và thông tin mẫu. Nút không thay đổi giá trị nào.",
+        "overview": "Mọi pipeline đều bắt đầu bằng nút Bộ dữ liệu. Nút này chuyển tiếp đặc trưng (X), giá trị tham chiếu (Y) nếu có, lớp, nhóm mẫu và thông tin mẫu. Nó không thay đổi giá trị nào.",
         "popover_use": "Bắt đầu từ đây sau khi đã nhập tệp. Nối một bộ dữ liệu với nhiều nhánh để so sánh các phương pháp cạnh nhau.",
         "sym": {
-          "X": "phổ, mỗi hàng là một mẫu và mỗi cột là một biến",
+          "X": "đặc trưng, mỗi mẫu một hàng và mỗi biến một cột",
           "n": "số mẫu",
           "p": "số biến (số điểm trên trục)",
-          "lambda": "trục phổ (bước sóng, số sóng hoặc độ dịch Raman)",
+          "lambda": "trục biến (với phổ: bước sóng, số sóng hoặc độ dịch chuyển Raman)",
           "Y": "giá trị tham chiếu, gồm k cột"
         },
         "param_dataset_id_effect": "Bộ dữ liệu đã nhập mà nút này chuyển tiếp.",
-        "param_output_ports_effect": "Dành cho bộ dữ liệu có nhiều vùng phổ: mỗi vùng bạn chọn có một đầu ra riêng. Nếu không chọn, vùng đầu tiên được dùng.",
-        "limit_missing": "Phổ có giá trị thiếu bị loại ra khi bắt đầu chạy, kèm một cảnh báo. Để giữ lại, chỉ nối đầu ra này với “Giá trị thiếu” hoặc “Nội suy”.",
-        "limit_axis": "Mọi phổ trong một vùng dùng chung một trục. Với phổ đo ở các bước sóng / số sóng khác nhau, hãy đưa về trục chung bằng “Nội suy” trước.",
+        "param_output_ports_effect": "Dành cho bộ dữ liệu có nhiều khoảng biến: mỗi khoảng bạn chọn có một đầu ra riêng. Nếu không chọn, khoảng đầu tiên được dùng.",
+        "limit_missing": "Mẫu có giá trị thiếu bị loại ra khi bắt đầu chạy, kèm một cảnh báo. Để giữ lại, chỉ nối đầu ra này với “Giá trị thiếu” hoặc “Nội suy”.",
+        "limit_axis": "Mọi mẫu trong một khoảng dùng chung một trục. Trước hết hãy dùng “Nội suy” để đưa các mẫu đo ở những vị trí khác nhau về trục chung.",
         "limit_groups": "Hãy khai báo mẫu lặp thành nhóm mẫu khi nhập dữ liệu. Chỉ khi đó phép chia và kiểm định chéo mới giữ chúng cùng nhau, nhờ vậy kết quả không đẹp hơn thực tế."
       },
       "impute": {
-        "summary": "Tìm giá trị thiếu trong phổ rồi điền hoặc loại bỏ chúng.",
+        "summary": "Tìm giá trị thiếu trong đặc trưng rồi điền hoặc loại bỏ.",
         "overview": "Hầu hết phương pháp không làm việc được với giá trị thiếu. Nút này điền mỗi chỗ thiếu bằng một giá trị điển hình của cùng biến, loại mẫu hoặc biến liên quan, hoặc dừng lần chạy. Giá trị điền và biến bị loại chỉ được quyết định từ mẫu huấn luyện, nên không có thông tin nào rò rỉ từ mẫu kiểm tra.",
-        "popover_use": "Sửa các phổ có điểm hỏng của đầu dò hoặc chỗ trống sau khi nhập, đặt ngay sau nút Bộ dữ liệu.",
+        "popover_use": "Sửa dữ liệu có kênh cảm biến hỏng hoặc khoảng trống sau khi nhập, đặt ngay sau nút Bộ dữ liệu.",
         "sym": {
           "x_tilde": "giá trị của mẫu i tại biến j sau nút này",
           "x_ij": "giá trị của mẫu i tại biến j trước nút này",
           "s_j": "giá trị điền của biến j: trung bình, trung vị hoặc giá trị thường gặp nhất của mẫu huấn luyện, hoặc giá trị cố định của bạn"
         },
-        "param_action_effect": "Điền vào thì giữ được mọi mẫu và biến. Loại mẫu làm bộ dữ liệu nhỏ đi; loại biến để lại khoảng trống trong phổ.",
+        "param_action_effect": "Điền giá trị giữ nguyên mọi mẫu và biến. Loại mẫu làm bộ dữ liệu nhỏ đi; loại biến để lại khoảng trống trên trục.",
         "param_strategy_effect": "Giá trị điển hình dùng cho mỗi biến. Trung vị ít bị ảnh hưởng bởi giá trị ngoại lai hơn trung bình.",
         "param_fill_value_effect": "Số này được ghi vào mọi chỗ thiếu.",
         "limit_all_nan": "Nếu một biến không có giá trị ở bất kỳ mẫu huấn luyện nào, chỉ có thể điền bằng giá trị cố định. Các lựa chọn khác sẽ dừng và báo lỗi.",
-        "limit_spectral": "Giá trị điền không xét các điểm lân cận của cùng phổ nên có thể tạo thành một bậc. Nếu chỗ thiếu nằm trong dải quan trọng, hãy loại mẫu hoặc biến đó.",
-        "limit_placement": "Nối trực tiếp với nút Bộ dữ liệu. Nếu đầu ra đó còn đi tới nút khác ngoài “Giá trị thiếu” hoặc “Nội suy”, phổ có giá trị thiếu sẽ bị bỏ trước khi đến đây."
+        "limit_spectral": "Giá trị điền không xét đến các biến lân cận của cùng mẫu, nên với dữ liệu có thứ tự như phổ nó có thể lộ ra thành một bậc. Nếu khoảng trống nằm ở vùng quan trọng, hãy loại mẫu hoặc biến đó.",
+        "limit_placement": "Nối trực tiếp vào nút Bộ dữ liệu. Nếu đầu ra đó còn nối tới nút khác ngoài “Giá trị thiếu” hoặc “Nội suy”, mẫu có giá trị thiếu sẽ bị loại trước khi đến đây."
       },
       "interpolate": {
-        "summary": "Đưa mọi phổ về cùng một trục bước sóng hoặc số sóng.",
-        "overview": "Tính mỗi phổ tại các bước sóng / số sóng mới: các bước sóng / số sóng của bộ dữ liệu thứ hai hoặc các bước sóng / số sóng cách đều. Nút chỉ nội suy giữa các điểm đã đo và không bao giờ nối qua khoảng có giá trị thiếu. Mỗi phổ được xử lý riêng nên nút an toàn trong kiểm định chéo.",
-        "popover_use": "Ghép phổ từ hai máy, hoặc đưa phổ mới về đúng trục mà mô hình đã có yêu cầu.",
+        "summary": "Đưa mọi mẫu về cùng một trục biến.",
+        "overview": "Tính lại mỗi mẫu tại các giá trị trục mới: giá trị của bộ dữ liệu thứ hai, hoặc các giá trị cách đều. Chỉ hoạt động giữa các điểm đã đo và không bao giờ nối qua khoảng trống giá trị thiếu. Mỗi mẫu được xử lý riêng nên nút này an toàn trong kiểm định chéo.",
+        "popover_use": "Kết hợp dữ liệu từ hai thiết bị, hoặc đưa mẫu mới về đúng trục mà một mô hình đã xong cần.",
         "sym": {
-          "x_tilde": "giá trị mới của mẫu i tại bước sóng / số sóng λ'_k",
-          "lambda_prime": "bước sóng / số sóng k trên trục mới",
+          "x_tilde": "giá trị mới của mẫu i tại giá trị trục λ'_k",
+          "lambda_prime": "giá trị thứ k trên trục mới",
           "f_s": "đường cong qua các điểm đo của đoạn s (đoạn không có giá trị thiếu)"
         },
-        "param_target_effect": "Lấy các bước sóng / số sóng từ bộ dữ liệu nối vào đầu vào thứ hai, hoặc chia đều giữa hai bước sóng / số sóng bạn đặt.",
+        "param_target_effect": "Lấy các giá trị trục từ bộ dữ liệu nối vào đầu vào thứ hai, hoặc chia đều giữa hai giá trị bạn đặt.",
         "param_start_effect": "Nơi bắt đầu của trục cách đều.",
         "param_stop_effect": "Nơi kết thúc của trục cách đều.",
-        "param_n_points_effect": "Nhiều điểm hơn giữ được chi tiết mịn hơn, nhưng không nhiều hơn những gì đã đo. Ít điểm quá có thể làm mất dải hẹp.",
+        "param_n_points_effect": "Nhiều điểm hơn giữ được chi tiết tinh hơn, nhưng không hơn những gì đã đo. Ít điểm hơn có thể làm mất các đỉnh hẹp.",
         "param_kind_effect": "Cách tìm giá trị giữa hai điểm đo. Đường cong trơn bám đỉnh tốt hơn nhưng có thể vọt lố ở cạnh bậc dốc; đường thẳng thì không.",
-        "param_fill_mode_effect": "Giá trị cho một bước sóng / số sóng mới khi xung quanh không có số đo: để trống, kéo dài đường cong, hoặc lấy giá trị đo gần nhất.",
-        "limit_extrapolate": "Kéo dài đường cong ra ngoài vùng đo có thể sai lệch lớn, nhất là với đường cong trơn. Cắt mọi phổ về vùng chung thì an toàn hơn.",
+        "param_fill_mode_effect": "Một điểm trục mới nhận gì khi xung quanh không có số đo: không có giá trị, đường cong kéo dài, hoặc giá trị đo gần nhất.",
+        "limit_extrapolate": "Kéo dài đường cong ra ngoài khoảng đã đo có thể sai rất xa, nhất là với đường cong trơn. Cắt mọi mẫu về khoảng chung sẽ an toàn hơn.",
         "limit_cubic_ringing": "Đường cong trơn có thể vọt lố ở cạnh các spike nhọn. Hãy loại spike trước hoặc chọn đường thẳng.",
         "limit_unit": "Khi nối bộ dữ liệu thứ hai, cả hai phải dùng cùng đơn vị trục, ví dụ cùng cm⁻¹ hoặc cùng nm."
       },
       "select": {
-        "summary": "Giữ hoặc loại mẫu theo mã mẫu hay giá trị yếu tố, và giữ hoặc loại từng vùng của phổ.",
-        "overview": "Chọn mẫu theo mã mẫu, theo giá trị yếu tố hoặc theo Y bị thiếu, và chọn các phần của phổ theo vùng. Giá trị tham chiếu, lớp và thông tin mẫu luôn đi cùng mẫu. Lý do bạn ghi được lưu trong lịch sử bộ dữ liệu.",
-        "popover_use": "Bỏ mẫu ngoại lai đã xác nhận, hoặc vùng không mang thông tin như dải nước hay dải kim cương ATR.",
+        "summary": "Giữ hoặc loại mẫu theo mã hay giá trị yếu tố, và biến theo khoảng.",
+        "overview": "Chọn mẫu theo mã, theo giá trị của một yếu tố hoặc theo việc thiếu Y, và chọn biến theo khoảng. Giá trị tham chiếu, lớp và thông tin mẫu đi theo mẫu của chúng. Lý do bạn ghi được lưu trong lịch sử bộ dữ liệu.",
+        "popover_use": "Bỏ các mẫu ngoại lai đã xác nhận, hoặc vùng không có thông tin, như kênh cảm biến hỏng hoặc dải ATR kim cương trong phổ.",
         "sym": {
           "s_i": "mã của mẫu i",
           "L": "tập các mã mẫu bạn đã chọn",
-          "lambda_j": "bước sóng / số sóng của biến j trên trục phổ",
+          "lambda_j": "giá trị trục của biến j",
           "range": "vùng r, kể cả hai đầu"
         },
         "param_row_mode_effect": "Quyết định giữ hay loại các mẫu khớp. Nếu dùng cả mã mẫu lẫn giá trị yếu tố, mẫu chỉ được giữ khi cả hai điều kiện đều giữ nó.",
@@ -196,16 +196,16 @@
         "param_filter_column_effect": "Cột thông tin mẫu dùng để chọn mẫu. Chọn nhiều cột để lọc theo tổ hợp của chúng.",
         "param_filter_values_effect": "Mẫu có một trong các giá trị này là mẫu khớp; giá trị kết hợp viết dạng “A x North”. Bộ lọc chỉ hoạt động khi đã đặt cả yếu tố lẫn giá trị.",
         "param_drop_missing_y_effect": "Bỏ mọi mẫu thiếu giá trị ở bất kỳ cột Y nào, bất kể các thiết lập khác. Dữ liệu phải có giá trị Y.",
-        "param_column_mode_effect": "Giữ toàn bộ phổ, chỉ giữ các vùng bạn đánh dấu, hoặc giữ mọi thứ ngoài các vùng đó.",
-        "param_column_ranges_effect": "Các phần của phổ cần giữ hoặc loại, theo đơn vị của trục. Hai đầu mút thuộc về vùng.",
+        "param_column_mode_effect": "Giữ tất cả các biến, chỉ các khoảng bạn đánh dấu, hoặc mọi thứ ngoài các khoảng đó.",
+        "param_column_ranges_effect": "Các biến cần giữ hoặc loại, theo đơn vị của trục. Cả hai đầu đều thuộc khoảng.",
         "param_reason_effect": "Ghi chú của bạn về lý do loại bỏ. Ghi chú được lưu trong lịch sử bộ dữ liệu.",
-        "limit_empty": "Phải còn lại ít nhất một mẫu và một điểm phổ, nếu không nút sẽ dừng và báo lỗi.",
+        "limit_empty": "Phải còn lại ít nhất một mẫu và một biến, nếu không nút sẽ dừng với lỗi.",
         "limit_unknown_id": "Mọi mã mẫu và giá trị yếu tố phải có trong dữ liệu. Nếu gõ sai, nút sẽ dừng và báo lỗi.",
         "limit_comma": "Không dùng được mã mẫu và giá trị yếu tố có chứa dấu phẩy, vì dấu phẩy dùng để phân cách các mục."
       },
       "transform_columns": {
         "summary": "Áp dụng logarit, căn bậc hai, lũy thừa hoặc 1/x cho các cột Y hoặc thông tin mẫu bạn chọn.",
-        "overview": "Cộng một độ dịch vào từng giá trị của các cột đã chọn rồi áp dụng một hàm. Kết quả thay thế cột cũ hoặc thành cột mới. Phổ không bao giờ thay đổi. Nút không học gì từ dữ liệu nên an toàn trong kiểm định chéo.",
+        "overview": "Cộng một độ dời vào mỗi giá trị của các cột đã chọn rồi áp dụng một hàm. Kết quả thay thế cột đó hoặc thành cột mới. Đặc trưng không bao giờ thay đổi. Không học gì từ dữ liệu nên nút này an toàn trong kiểm định chéo.",
         "popover_use": "Lấy logarit của nồng độ trải qua nhiều bậc độ lớn, để vài mẫu có nồng độ cao không chi phối mô hình PLS.",
         "sym": {
           "z": "giá trị sau biến đổi",
@@ -223,44 +223,44 @@
         "limit_domain": "Sau khi cộng độ dịch, giá trị phải lớn hơn 0 với logarit, từ 0 trở lên với căn bậc hai và khác 0 với 1/x. Nếu không, nút dừng và báo lỗi. Giá trị thiếu vẫn là thiếu.",
         "limit_units": "Mô hình huấn luyện trên Y đã biến đổi cũng dự đoán giá trị đã biến đổi và không tự đổi ngược lại. Vì vậy đừng so sánh RMSE của nó với mô hình trên Y gốc.",
         "limit_export": "Không thể xuất mô hình thành tệp (.vcm) nếu Y đã được biến đổi trước đó trong pipeline.",
-        "limit_not_needed": "Không cần dùng khi Y khá đối xứng và phần dư không có dạng cong. Để thay đổi chính phổ, dùng “Chuyển đổi tín hiệu”."
+        "limit_not_needed": "Bạn không cần nút này khi Y gần đối xứng và phần dư không có dạng cong. Để thay đổi chính các đặc trưng, dùng “Chuyển đổi tín hiệu” hoặc một nút tiền xử lý."
       }
     },
     "explore": {
       "correlation": {
-        "summary": "Cho biết tín hiệu tại mỗi bước sóng / số sóng tăng giảm cùng Y mạnh đến mức nào, hoặc các mẫu hay các bước sóng / số sóng giống nhau ra sao.",
-        "overview": "Tương quan nằm giữa −1 và 1: gần 1 là cùng tăng, gần −1 là cái này tăng thì cái kia giảm, gần 0 là không có quan hệ đơn giản. So với Y cho một đường cong dọc theo phổ; so các mẫu hoặc các bước sóng / số sóng với nhau cho một bản đồ màu hình vuông.",
-        "popover_use": "Tìm các vùng phổ biến đổi theo giá trị tham chiếu trước khi lập mô hình.",
+        "summary": "Cho thấy mỗi biến tăng giảm cùng Y mạnh đến đâu, hoặc các mẫu hay các biến giống nhau đến mức nào.",
+        "overview": "Hệ số tương quan nằm trong khoảng −1 đến 1: gần 1 thì cả hai cùng tăng, gần −1 thì cái này tăng cái kia giảm, gần 0 thì không có quan hệ đơn giản. So với Y bạn được một đường cong dọc theo các biến; so các mẫu hoặc các biến với nhau cho một bản đồ vuông tô màu.",
+        "popover_use": "Tìm các vùng biến đổi theo giá trị tham chiếu trước khi lập mô hình.",
         "sym": {
           "r": "tương quan Pearson của u và v; với Spearman thì dùng thứ hạng thay cho giá trị",
           "uv": "hai giá trị ghép cặp tại điểm i",
           "uv_bar": "trung bình của u và v",
           "m": "số cặp"
         },
-        "param_mode_effect": "So với Y để tìm chỗ phổ đi theo giá trị tham chiếu. So các mẫu để tìm mẫu gần trùng và mẫu lạ, hoặc so các bước sóng / số sóng để tìm dải cùng thay đổi.",
+        "param_mode_effect": "So với Y để tìm biến nào đi theo giá trị tham chiếu. So sánh các mẫu để tìm mẫu gần trùng và mẫu lạ, hoặc so sánh các biến để tìm những biến cùng thay đổi.",
         "param_method_effect": "Pearson đo mức độ khớp với một đường thẳng. Spearman chỉ dùng thứ hạng nên thấy được cả xu hướng cong và ít bị ảnh hưởng bởi một mẫu cực đoan.",
-        "limit_collinearity": "Tương quan cao không chứng minh dải đó thuộc về chất của bạn. Một chất khác có thể thay đổi cùng nó.",
+        "limit_collinearity": "Tương quan cao không chứng minh rằng biến đó thuộc về chất hay nguyên nhân bạn quan tâm. Có thể một thứ khác cùng thay đổi với nó.",
         "limit_nonlinear": "Pearson bỏ sót xu hướng đổi chiều, và một mẫu cực đoan có thể tạo ra hoặc che mất tương quan.",
-        "limit_constant": "Nơi tín hiệu hoặc Y không hề thay đổi thì không có tương quan: bước sóng / số sóng đó để trống kèm cảnh báo. Muốn so với Y, dữ liệu phải có cột Y."
+        "limit_constant": "Nếu một biến hoặc Y không hề thay đổi thì không có tương quan: biến đó để trống và bạn nhận cảnh báo. Để so với Y, dữ liệu cần có cột Y."
       },
       "hierarchical": {
-        "summary": "Gộp dần các phổ giống nhau thành một cây rồi cắt cây thành các cụm.",
-        "overview": "Ban đầu mỗi phổ là một cụm. Hai cụm gần nhau nhất được gộp lại, lặp đi lặp lại cho đến khi còn một cụm. Cây cho thấy thứ tự gộp: phổ nối nhau ở phần thấp của cây thì rất giống, nhánh nối nhau ở phần cao thì rất khác.",
+        "summary": "Ghép dần các mẫu giống nhau thành cây rồi cắt cây thành các cụm.",
+        "overview": "Lúc đầu mỗi mẫu là một cụm. Hai cụm gần nhất được ghép lại, lặp đi lặp lại cho đến khi còn một. Cây cho thấy thứ tự: các mẫu ghép ở thấp rất giống nhau, các nhánh ghép ở cao rất khác nhau.",
         "popover_use": "Xem mẫu, lô hoặc xuất xứ nào giống nhau khi chưa biết có bao nhiêu nhóm.",
         "sym": {
           "d_ward": "khoảng cách gộp liên kết Ward giữa cụm A và B (tối thiểu hóa mức tăng phương sai trong cụm)",
-          "sizes": "số phổ trong cụm A và B",
-          "means": "phổ trung bình (trọng tâm) của cụm A và B"
+          "sizes": "số mẫu trong cụm A và B",
+          "means": "giá trị trung bình (trọng tâm) của cụm A và B"
         },
         "param_linkage_effect": "Quyết định cụm nào được gộp tiếp theo. Ward cho các cụm gọn, cỡ gần bằng nhau; “Cặp gần nhất” có thể nối mẫu thành chuỗi dài.",
-        "param_metric_effect": "Euclid so tín hiệu tại từng bước sóng / số sóng nên cường độ có ảnh hưởng. Tương quan và cosin so hình dạng phổ, bỏ qua độ mạnh yếu.",
+        "param_metric_effect": "Euclid so sánh giá trị của mọi biến nên độ lớn có ảnh hưởng. Tương quan và cosin so sánh hình dạng của các mẫu và bỏ qua độ lớn.",
         "param_cut_mode_effect": "Cắt theo số cụm khi bạn biết có bao nhiêu nhóm. Cắt theo độ cao khi cây có khoảng trống rõ.",
         "param_n_clusters_effect": "Nhiều cụm hơn cho nhóm nhỏ hơn và giống nhau hơn.",
         "param_height_effect": "Cây được cắt ở khoảng cách này. Cắt thấp hơn cho nhiều cụm nhỏ hơn.",
-        "param_optimal_ordering_effect": "Sắp xếp cây để các phổ cạnh nhau giống nhau, dễ đọc hơn. Chậm hơn khi có nhiều phổ; các cụm không đổi.",
+        "param_optimal_ordering_effect": "Sắp xếp cây sao cho các nhánh cạnh nhau giống nhau, giúp dễ đọc hơn. Chậm hơn khi có nhiều mẫu; các cụm không đổi.",
         "limit_ward_metric": "Ward chỉ dùng được với khoảng cách Euclid.",
         "limit_scaling": "Lệch đường nền và tán xạ có thể quyết định cách gộp cụm. Hãy hiệu chỉnh trước.",
-        "limit_not_fitted": "Nút này không thể xếp phổ mới vào các cụm. Hãy chạy lại với tất cả các phổ, hoặc dùng Phân cụm k-Means."
+        "limit_not_fitted": "Không gán được mẫu mới vào các cụm. Để đưa chúng vào, hãy chạy lại với tất cả mẫu, hoặc dùng Phân cụm k-Means."
       },
       "integrate": {
         "summary": "Đo diện tích, chiều cao hoặc bước sóng / số sóng của các dải bạn đánh dấu.",
@@ -280,34 +280,34 @@
         "limit_empty_range": "Dải phải nằm trong khoảng đo và chứa ít nhất hai điểm đo để tính diện tích, hoặc một điểm để tính đỉnh."
       },
       "kmeans": {
-        "summary": "Chia các phổ thành số cụm bạn chọn.",
-        "overview": "k-means tìm các tâm cụm sao cho mỗi phổ nằm gần tâm của mình nhất có thể. Tâm là phổ trung bình của cụm nên xem được như mọi phổ khác. Phổ mới được xếp vào tâm gần nhất; các tâm không thay đổi.",
-        "popover_use": "Chia nhiều phổ thành các loại khi chưa biết lớp, hoặc xếp phổ mới vào các loại đã tìm được.",
+        "summary": "Chia các mẫu vào số cụm bạn chọn.",
+        "overview": "k-means tìm các tâm cụm sao cho mỗi mẫu nằm gần tâm của nó nhất có thể. Tâm là trung bình các mẫu trong cụm, nên bạn có thể xem nó như một mẫu bình thường. Mẫu mới vào tâm gần nhất; các tâm không dịch chuyển.",
+        "popover_use": "Phân nhiều mẫu thành các kiểu khi chưa biết lớp, hoặc gán mẫu mới vào các kiểu đã tìm được.",
         "sym": {
-          "C_c": "tập phổ huấn luyện được gán cho cụm c",
+          "C_c": "tập mẫu huấn luyện được gán vào cụm c",
           "k": "số cụm",
-          "x_i": "phổ của mẫu i",
-          "mu_c": "trọng tâm (phổ trung bình) của cụm c"
+          "x_i": "vectơ đặc trưng của mẫu i",
+          "mu_c": "trọng tâm (vectơ đặc trưng trung bình) của cụm c"
         },
         "param_n_clusters_effect": "Nhiều cụm hơn cho nhóm nhỏ hơn và giống nhau hơn. Hãy thử vài giá trị và so sánh các tâm cụm.",
-        "param_init_effect": "“Trải đều” bắt đầu với các tâm xa nhau và thường cho kết quả tốt hơn. “Phổ ngẫu nhiên” bắt đầu từ các phổ chọn ngẫu nhiên.",
+        "param_init_effect": "“Trải đều” bắt đầu với các tâm cách xa nhau và thường cho kết quả tốt hơn. “Mẫu ngẫu nhiên” bắt đầu từ các mẫu chọn ngẫu nhiên.",
         "param_n_init_effect": "Thuật toán chạy bấy nhiêu lần từ các điểm bắt đầu khác nhau và giữ lần tốt nhất. Chạy nhiều lần hơn thì ít khi gặp kết quả kém, nhưng lâu hơn.",
         "param_max_iter_effect": "Thuật toán dừng sau bấy nhiêu bước, kể cả khi các tâm còn dịch chuyển. Giá trị mặc định đủ cho hầu hết dữ liệu.",
         "param_seed_effect": "Cùng một số sẽ cho lại cùng các cụm. Đổi số để xem các cụm có phụ thuộc ngẫu nhiên không.",
         "limit_k_choice": "Bạn phải chọn số cụm. PCA hoặc phân cụm phân cấp có thể gợi ý bao nhiêu là hợp lý.",
         "limit_spherical": "Phù hợp nhất với các cụm tròn, cỡ gần bằng nhau. Cụm dài hoặc lồng nhau sẽ bị cắt ở chỗ không tự nhiên.",
-        "limit_outliers": "Một phổ cực đoan có thể kéo tâm cụm về phía nó. Hãy loại các phổ sai trước."
+        "limit_outliers": "Một mẫu cực đoan có thể kéo tâm cụm về phía nó. Hãy loại dữ liệu sai trước."
       },
       "pca": {
-        "summary": "Tìm vài hướng mà các phổ khác nhau nhiều nhất.",
-        "overview": "Phân tích thành phần chính (PCA) mô tả mỗi phổ bằng vài con số gọi là điểm số (scores). Các mẫu có phổ giống nhau nằm gần nhau trên biểu đồ điểm số, còn hệ số tải (loadings) cho biết dải nào gây ra khác biệt. Hai đại lượng giúp tìm mẫu bất thường: T² lớn khi mẫu nằm xa tâm mô hình, Q lớn khi mẫu có tín hiệu mà mô hình không mô tả được.",
+        "summary": "Tìm vài hướng mà các mẫu khác nhau nhiều nhất.",
+        "overview": "Phân tích thành phần chính (PCA) mô tả mỗi mẫu bằng vài con số, gọi là điểm số. Các mẫu giống nhau nằm gần nhau trên đồ thị điểm số, còn hệ số tải cho thấy biến nào tạo ra khác biệt. Hai thống kê phát hiện mẫu bất thường: T² lớn với mẫu xa tâm mô hình, Q lớn với mẫu có tín hiệu mà mô hình không mô tả được.",
         "popover_use": "Xem qua bộ dữ liệu trước khi lập mô hình: nhóm, xu hướng và mẫu bất thường.",
         "sym": {
-          "X0": "phổ trừ đi phổ huấn luyện trung bình",
-          "x_bar": "phổ huấn luyện trung bình",
+          "X0": "đặc trưng trừ đi trung bình huấn luyện",
+          "x_bar": "vectơ trung bình của dữ liệu huấn luyện",
           "T": "ma trận điểm số (n × A) cho tọa độ mẫu trên A thành phần chính",
-          "P": "ma trận hệ số tải (p × A) chứa A hướng phổ trực chuẩn",
-          "E": "phần của phổ mà A thành phần không mô tả được",
+          "P": "ma trận hệ số tải (p × A) chứa A hướng trực chuẩn",
+          "E": "phần đặc trưng mà A thành phần chưa giải thích",
           "T2": "T² Hotelling: khoảng cách đến tâm bên trong mô hình",
           "lambda_a": "phương sai (trị riêng) được thành phần chính a giải thích",
           "Q": "Q (còn gọi là SPE): tổng bình phương phần mô hình bỏ lại",
@@ -317,26 +317,26 @@
         "param_n_components_effect": "Nhiều thành phần hơn mô tả được khác biệt nhỏ hơn, nhưng các thành phần cuối chủ yếu là nhiễu. Hãy xem phương sai giải thích được và dừng ở chỗ nó hầu như không tăng nữa.",
         "param_confidence_effect": "Đặt vị trí giới hạn T² và Q. Với 0.95, khoảng 5 % mẫu bình thường vượt mỗi giới hạn; giá trị cao hơn sẽ đánh dấu ít mẫu bất thường hơn.",
         "limit_variance": "PCA không biết giá trị tham chiếu của bạn. Các thành phần đầu có thể thể hiện tán xạ hoặc độ ẩm thay vì tính chất bạn quan tâm.",
-        "limit_scaling": "PCA trừ trung bình nhưng không chuẩn hóa thang đo, nên dải mạnh sẽ lấn át. Nếu dải yếu cũng quan trọng, hãy đặt nút Chuẩn hóa thang đo hoặc Chuẩn hóa Pareto trước nút này.",
+        "limit_scaling": "PCA trừ trung bình nhưng không co giãn đặc trưng, nên các biến biến thiên lớn sẽ chi phối. Nếu biến nhỏ cũng quan trọng, đặt Chuẩn hóa thang đo hoặc Chuẩn hóa Pareto phía trước.",
         "limit_outliers": "Vài mẫu cực đoan có thể kéo các thành phần đầu về phía chúng. Hãy kiểm tra mẫu có T² hoặc Q cao rồi chạy lại PCA không có các mẫu sai.",
         "limit_rank": "Cần ít nhất 3 mẫu. Số thành phần phải ít hơn số mẫu ít nhất là hai, ví dụ tối đa 8 với 10 mẫu; nếu lớn hơn, số này được giảm xuống kèm cảnh báo."
       },
       "snr": {
-        "summary": "Dựa vào các lần đo lặp, cho biết tại từng bước sóng / số sóng tín hiệu lớn gấp bao nhiêu lần nhiễu.",
-        "overview": "Các phổ trong một nhóm là các lần đo lặp của cùng một thứ. Tại mỗi bước sóng / số sóng, nút lấy trung bình chia cho độ lệch chuẩn. Giá trị cao nghĩa là phép đo ở đó lặp lại tốt. Mỗi nhóm cho một đường cong.",
+        "summary": "Cho thấy ở mỗi biến tín hiệu lớn thế nào so với nhiễu, dựa trên các lần đo lặp.",
+        "overview": "Các dòng của một nhóm là những lần đo lặp của cùng một đối tượng. Ở mỗi biến, nút lấy trung bình và độ lệch chuẩn rồi chia cho nhau. Giá trị cao nghĩa là phép đo lặp lại tốt ở đó. Mỗi nhóm cho một đường cong.",
         "popover_use": "Kiểm tra độ lặp lại của thiết bị và tìm vùng nhiễu cần cắt bỏ.",
         "sym": {
-          "snr": "tỷ số tín hiệu/nhiễu của nhóm g tại bước sóng / số sóng j",
-          "x_bar": "tín hiệu trung bình của nhóm g tại bước sóng / số sóng j",
-          "s_gj": "độ lệch chuẩn trên n_g phép đo lặp của nhóm g tại bước sóng / số sóng j",
-          "n_g": "số phổ lặp trong nhóm g",
+          "snr": "tỷ số tín hiệu trên nhiễu của nhóm g ở biến j",
+          "x_bar": "giá trị trung bình của nhóm g ở biến j",
+          "s_gj": "độ lệch chuẩn giữa n_g mẫu lặp của nhóm g ở biến j",
+          "n_g": "số dòng lặp trong nhóm g",
           "ddof": "1 với “Mẫu (n − 1)”, 0 với “Tổng thể (n)”"
         },
         "param_output_effect": "Tỷ số cho biết tín hiệu đáng tin ở đâu. Trung bình và độ lệch chuẩn cho xem riêng từng phần của tỷ số đó.",
-        "param_group_by_effect": "Cho biết những phổ nào là các lần đo lặp của cùng một thứ.",
+        "param_group_by_effect": "Cho nút biết những dòng nào là các lần đo lặp của cùng một đối tượng.",
         "param_group_column_effect": "Cột chứa tên nhóm. Nếu chọn nhiều cột, mỗi tổ hợp giá trị là một nhóm.",
         "param_ddof_effect": "“Mẫu” phù hợp khi chỉ có vài lần đo lặp. “Tổng thể” cho độ lệch chuẩn nhỏ hơn một chút nên SNR cao hơn một chút; khi có nhiều lần lặp thì hai cách gần như bằng nhau.",
-        "limit_singleton": "Nhóm chỉ có một phổ, hoặc các phổ y hệt nhau, thì không có nhiễu để so. Đường cong để trống kèm cảnh báo.",
+        "limit_singleton": "Nhóm chỉ có một dòng, hoặc có các dòng giống hệt nhau, không có nhiễu để so sánh. Đường cong của nhóm để trống và bạn nhận cảnh báo.",
         "limit_zero_mean": "Ở nơi tín hiệu trung bình gần 0, ví dụ sau đạo hàm hoặc hiệu chỉnh đường nền, tỷ số thấp hoặc âm dù phép đo vẫn tốt.",
         "limit_replicates": "Nếu một nhóm gồm các mẫu khác nhau, kết quả là khác biệt giữa các mẫu chứ không phải nhiễu của thiết bị."
       }
@@ -344,8 +344,8 @@
     "preprocess": {
       "autoscale": {
         "summary": "Trừ trung bình rồi chia từng biến cho độ lệch chuẩn, nhờ đó mọi biến có trọng số như nhau.",
-        "overview": "Các dải lớn không còn chi phối mô hình vì mọi biến có cùng độ phân tán. Trung bình và độ lệch chuẩn lấy từ mẫu huấn luyện và được dùng nguyên cho mẫu mới.",
-        "popover_use": "Các biến khác đơn vị, hoặc phổ có dải yếu quan trọng không kém dải mạnh.",
+        "overview": "Các biến biến thiên lớn không còn chi phối mô hình, vì mọi biến có cùng độ phân tán. Trung bình và độ lệch chuẩn lấy từ mẫu huấn luyện và được dùng nguyên cho mẫu mới.",
+        "popover_use": "Các biến khác đơn vị, hoặc dữ liệu mà biến thiên nhỏ quan trọng không kém biến thiên lớn.",
         "sym": {
           "x_tilde": "giá trị đã chuẩn hóa thang đo của mẫu i tại biến j",
           "x_ij": "giá trị đầu vào của mẫu i tại biến j",
@@ -353,8 +353,8 @@
           "s_j": "độ lệch chuẩn của biến j trên mẫu huấn luyện (n − 1)",
           "n": "số mẫu huấn luyện"
         },
-        "param_target_effect": "Thường là phổ (X). Chọn giá trị tham chiếu (Y) khi các cột Y có đơn vị hoặc độ lớn rất khác nhau.",
-        "limit_noise": "Vùng phẳng chỉ có nhiễu cũng có trọng số như dải thật. Hãy cắt bỏ chúng trước.",
+        "param_target_effect": "Thường là đặc trưng (X). Chọn giá trị tham chiếu (Y) khi nhiều cột Y có đơn vị hoặc độ lớn rất khác nhau.",
+        "limit_noise": "Các biến phẳng, nhiễu có trọng số ngang với biến chứa thông tin. Hãy loại chúng trước.",
         "limit_constant": "Biến có cùng giá trị ở mọi mẫu huấn luyện chỉ được trừ trung bình, kèm một cảnh báo.",
         "limit_fitted": "Các con số của nút lấy từ mẫu huấn luyện. Trong kiểm định chéo, chúng được tính lại ở mỗi fold nên mẫu kiểm tra không bao giờ ảnh hưởng đến chúng."
       },
@@ -397,16 +397,16 @@
         "limit_km_assumptions": "Kubelka–Munk đúng với lớp dày, hấp thụ yếu và tán xạ đều. Nó khuếch đại nhiễu ở nơi độ phản xạ rất thấp."
       },
       "cut": {
-        "summary": "Chỉ giữ các vùng bước sóng hoặc số sóng bạn đánh dấu.",
-        "overview": "Cắt phổ để chỉ còn một hoặc nhiều vùng; mọi phần khác bị loại. Nhờ đó các nút sau gặp ít nhiễu hơn và chỉ thấy các dải quan trọng.",
-        "popover_use": "Hai đầu phổ nhiễu, vạch laser trong Raman, dải kim cương trong ATR, hoặc khi chỉ tập trung vào vùng vân tay.",
+        "summary": "Chỉ giữ các khoảng biến bạn đánh dấu.",
+        "overview": "Cắt dữ liệu xuống còn một hoặc nhiều khoảng biến; phần còn lại bị loại. Các nút sau sẽ gặp ít nhiễu hơn và chỉ còn những biến quan trọng.",
+        "popover_use": "Bỏ phần đầu mút nhiễu của trục, hoặc tập trung vào một vùng. Với phổ: vạch laser trong Raman, dải kim cương trong ATR, hoặc vùng vân tay.",
         "sym": {
           "J_keep": "các biến được giữ lại, theo thứ tự ban đầu",
-          "lambda_j": "bước sóng / số sóng của biến j trên trục phổ",
+          "lambda_j": "giá trị trục của biến j",
           "bounds": "đầu dưới và đầu trên của vùng r, kể cả hai đầu"
         },
-        "param_ranges_effect": "Các phần của phổ được giữ lại. Kéo trên phổ để đánh dấu; hai đầu mút thuộc về vùng.",
-        "limit_empty": "Phải có ít nhất một điểm phổ nằm trong một vùng, nếu không nút sẽ dừng và báo lỗi.",
+        "param_ranges_effect": "Các biến được giữ lại. Kéo trên đồ thị để đánh dấu; cả hai đầu đều thuộc khoảng.",
+        "limit_empty": "Phải có ít nhất một biến nằm trong khoảng, nếu không nút sẽ dừng với lỗi.",
         "limit_gap_derivative": "Nếu cắt bỏ một đoạn ở giữa, hãy lấy đạo hàm trước khi cắt. Nếu không, chỗ nối sẽ tạo đỉnh giả.",
         "limit_order": "Hãy cắt trước SNV hoặc chuẩn hóa để phần nhiễu không ảnh hưởng đến phép co giãn."
       },
@@ -467,15 +467,15 @@
       },
       "mean_centre": {
         "summary": "Trừ trung bình của mẫu huấn luyện khỏi từng biến.",
-        "overview": "Sau khi trừ trung bình, phổ cho thấy mỗi mẫu khác mẫu trung bình ra sao. Độ lớn của khác biệt giữ nguyên, nên dải mạnh vẫn có trọng số lớn hơn dải yếu. Mẫu mới cũng được trừ đúng trung bình của mẫu huấn luyện.",
-        "popover_use": "Lựa chọn chuẩn cho phổ trước một mô hình tuyến tính, vì mọi biến có cùng đơn vị.",
+        "overview": "Sau khi trừ trung bình, các giá trị cho thấy mỗi mẫu khác mẫu trung bình thế nào. Độ lớn của khác biệt giữ nguyên nên biến biến thiên lớn vẫn có trọng số lớn hơn. Mẫu mới được dịch bằng cùng trung bình huấn luyện.",
+        "popover_use": "Lựa chọn tiêu chuẩn trước mô hình tuyến tính khi mọi biến cùng đơn vị.",
         "sym": {
           "x_tilde": "giá trị đã trừ trung bình của mẫu i tại biến j",
           "x_ij": "giá trị đầu vào của mẫu i tại biến j",
           "x_bar": "trung bình của biến j trên mẫu huấn luyện",
           "n": "số mẫu huấn luyện"
         },
-        "param_target_effect": "Thường là phổ (X). Hiếm khi cần chọn giá trị tham chiếu (Y), vì các mô hình tự trừ trung bình của Y.",
+        "param_target_effect": "Thường là đặc trưng (X). Giá trị tham chiếu (Y) hiếm khi cần, vì mô hình tự trừ trung bình cho chúng.",
         "limit_scale": "Các biến khác đơn vị hoặc khác nhau nhiều về độ lớn vẫn không cân bằng. Hãy dùng “Chuẩn hóa thang đo” hoặc “Chuẩn hóa Pareto”.",
         "limit_fitted": "Các con số của nút lấy từ mẫu huấn luyện. Trong kiểm định chéo, chúng được tính lại ở mỗi fold nên mẫu kiểm tra không bao giờ ảnh hưởng đến chúng.",
         "limit_duplicate": "PCA và PLS tự trừ trung bình. Thêm nút này phía trước không gây hại nhưng không cần thiết."
@@ -496,66 +496,66 @@
         "limit_curved": "Nút chỉ loại một độ lệch không đổi và một hệ số nhân. Dùng “EMSC” khi đường nền bị cong."
       },
       "normalise": {
-        "summary": "Chia từng phổ cho độ dài vector, khoảng biến thiên, diện tích của nó hoặc một giá trị thông tin mẫu.",
-        "overview": "Độ dày mẫu, công suất laser hoặc thời gian phơi sáng làm thay đổi cường độ của cả phổ. Chia mỗi phổ cho một số phản ánh cường độ đó giúp các phổ so sánh được với nhau. Nút không dùng mẫu nào khác.",
-        "popover_use": "Phổ Raman hoặc FTIR khi độ dày mẫu hoặc công suất laser thay đổi, sau khi đã hiệu chỉnh đường nền.",
+        "summary": "Chia mỗi mẫu cho độ dài vectơ, khoảng giá trị, diện tích của nó, hoặc một giá trị thông tin mẫu.",
+        "overview": "Lượng mẫu, cường độ nguồn hoặc thời gian phơi làm thay đổi độ lớn của cả mẫu. Chia mỗi mẫu cho một con số đi theo độ lớn đó giúp các mẫu so sánh được với nhau. Không dùng mẫu nào khác.",
+        "popover_use": "Dữ liệu có độ lớn tổng thể thay đổi vì lý do bạn không quan tâm, ví dụ phổ Raman hoặc FTIR khi độ dày hay công suất laser thay đổi.",
         "sym": {
           "z_ij": "giá trị đã chuẩn hóa của mẫu i tại biến j",
-          "norm2": "độ dài vector của phổ i: căn bậc hai của tổng bình phương các giá trị",
-          "A_i": "diện tích dưới phổ i; vùng đã bị cắt bỏ không được tính"
+          "norm2": "độ dài vectơ của mẫu i: căn bậc hai của tổng bình phương các giá trị",
+          "A_i": "diện tích dưới mẫu i dọc theo trục; khoảng đã cắt bỏ không được tính"
         },
-        "param_method_effect": "Độ dài vector và diện tích loại khác biệt về cường độ tổng thể. Khoảng biến thiên đưa điểm thấp nhất của mỗi phổ về 0 và cao nhất về 1. Cột thông tin mẫu chia cho giá trị bạn đã ghi, như thời gian phơi sáng.",
-        "param_attribute_effect": "Cột số dùng để chia từng phổ, ví dụ khối lượng mẫu hoặc thời gian phơi sáng. Mọi giá trị trong cột phải lớn hơn 0.",
-        "limit_zero_divisor": "Phổ phẳng hoặc bằng 0, hoặc có diện tích hay giá trị thông tin mẫu không lớn hơn 0, sẽ làm nút dừng và báo lỗi.",
+        "param_method_effect": "Độ dài vectơ và diện tích loại bỏ độ lớn tổng thể. Khoảng giá trị đưa giá trị thấp nhất của mỗi mẫu về 0 và cao nhất về 1. Cột thông tin mẫu chia cho giá trị bạn đã ghi, ví dụ thời gian phơi.",
+        "param_attribute_effect": "Cột số dùng để chia từng mẫu, ví dụ khối lượng mẫu hoặc thời gian phơi. Mọi giá trị phải lớn hơn 0.",
+        "limit_zero_divisor": "Mẫu phẳng hoặc bằng 0, hoặc có diện tích hay giá trị thông tin mẫu không lớn hơn 0, làm nút dừng với lỗi.",
         "limit_area_negative": "Hãy hiệu chỉnh đường nền trước khi chia cho diện tích. Phần âm sẽ triệt tiêu các đỉnh dương.",
-        "limit_absolute": "Khác biệt về cường độ tổng thể sẽ mất. Tránh dùng khi chính cường độ phản ánh nồng độ bạn muốn dự đoán."
+        "limit_absolute": "Khác biệt về độ lớn tổng thể biến mất. Tránh dùng khi chính độ lớn đi theo tính chất bạn muốn dự đoán."
       },
       "normalise_reference": {
-        "summary": "Chia từng điểm của mỗi phổ cho một phổ tham chiếu.",
-        "overview": "Phổ thô chứa cả đặc trưng của đèn, hệ quang học và đầu dò. Chia cho phổ tham chiếu đo trên cùng máy sẽ loại được chúng. Nếu bạn nối nhiều phổ tham chiếu, trung bình của chúng được dùng.",
-        "popover_use": "Cường độ thô có kèm phép đo nền, đèn hoặc mẫu trắng chuẩn tương ứng.",
+        "summary": "Chia từng biến của mỗi mẫu cho dữ liệu tham chiếu.",
+        "overview": "Số đo thô chứa đặc tính của nguồn và cảm biến; với phổ là đèn, hệ quang và đầu dò. Chia cho dữ liệu tham chiếu đo trên cùng thiết bị sẽ loại bỏ chúng. Nếu nối nhiều dữ liệu tham chiếu, trung bình của chúng được dùng.",
+        "popover_use": "Số đo thô có phép đo nền hoặc tham chiếu tương ứng, ví dụ đèn hoặc mẫu trắng cho phổ.",
         "sym": {
           "z_ij": "giá trị của mẫu i tại biến j sau phép chia",
           "x_ij": "giá trị của mẫu i tại biến j",
-          "r_j": "phổ tham chiếu tại biến j (lấy trung bình nếu có nhiều phổ)"
+          "r_j": "giá trị tham chiếu ở biến j (trung bình, nếu có nhiều)"
         },
-        "limit_axis": "Phổ và phổ tham chiếu phải có cùng trục và cùng đơn vị. Nếu khác nhau, hãy dùng “Nội suy” trước.",
-        "limit_zero": "Giá trị 0 hoặc giá trị thiếu trong phổ tham chiếu làm nút dừng và báo lỗi.",
-        "limit_noise": "Ở nơi phổ tham chiếu rất yếu, nhiễu trở nên lớn. Hãy cắt bỏ các vùng đó sau khi chia."
+        "limit_axis": "Dữ liệu và dữ liệu tham chiếu phải cùng trục và cùng đơn vị. Nếu khác, hãy dùng “Nội suy” trước.",
+        "limit_zero": "Giá trị 0 hoặc giá trị thiếu trong dữ liệu tham chiếu làm nút dừng với lỗi.",
+        "limit_noise": "Ở nơi dữ liệu tham chiếu rất yếu, nhiễu trở nên lớn. Hãy cắt bỏ các vùng đó sau khi chia."
       },
       "pareto": {
         "summary": "Trừ trung bình rồi chia từng biến cho căn bậc hai của độ lệch chuẩn.",
-        "overview": "Dải mạnh bớt chi phối, nhưng nhiễu không bị nâng nhiều như khi chuẩn hóa thang đo. Trung bình và độ lệch chuẩn lấy từ mẫu huấn luyện và được dùng nguyên cho mẫu mới.",
-        "popover_use": "Phổ IR, Raman hoặc dữ liệu kiểu metabolomics, khi dải yếu cũng quan trọng bên cạnh dải rất mạnh.",
+        "overview": "Các biến biến thiên lớn bớt chi phối, nhưng nhiễu không bị khuếch đại nhiều như khi chuẩn hóa thang đo. Trung bình và độ lệch chuẩn lấy từ mẫu huấn luyện và được dùng nguyên cho mẫu mới.",
+        "popover_use": "Dữ liệu mà biến thiên nhỏ vẫn quan trọng bên cạnh biến thiên rất lớn, ví dụ dữ liệu IR, Raman hoặc metabolomics.",
         "sym": {
           "x_tilde": "giá trị đã chuẩn hóa Pareto của mẫu i tại biến j",
           "x_ij": "giá trị đầu vào của mẫu i tại biến j",
           "x_bar": "trung bình của biến j trên mẫu huấn luyện",
           "s_j": "độ lệch chuẩn của biến j trên mẫu huấn luyện (n − 1)"
         },
-        "param_target_effect": "Thường là phổ (X). Chọn giá trị tham chiếu (Y) khi các cột Y có đơn vị hoặc độ lớn rất khác nhau.",
+        "param_target_effect": "Thường là đặc trưng (X). Chọn giá trị tham chiếu (Y) khi nhiều cột Y có đơn vị hoặc độ lớn rất khác nhau.",
         "limit_units": "Kết quả vẫn phụ thuộc đơn vị, nên các biến khác đơn vị không trở nên ngang nhau. Khi đó hãy dùng “Chuẩn hóa thang đo”.",
         "limit_large_folds": "Khác biệt rất lớn giữa các mẫu vẫn có thể chi phối hệ số tải.",
         "limit_fitted": "Các con số của nút lấy từ mẫu huấn luyện. Trong kiểm định chéo, chúng được tính lại ở mỗi fold nên mẫu kiểm tra không bao giờ ảnh hưởng đến chúng."
       },
       "pca_denoise": {
-        "summary": "Dựng lại mỗi phổ từ các thành phần chính đầu tiên và bỏ nhiễu nằm trong các thành phần còn lại.",
-        "overview": "Những gì nhiều phổ có chung nằm ở các thành phần chính đầu tiên; nhiễu ngẫu nhiên rải ra các thành phần còn lại. Chỉ giữ các thành phần đầu cho phổ sạch hơn mà không làm rộng dải. Các thành phần được tính từ mẫu huấn luyện.",
-        "popover_use": "Bộ dữ liệu lớn gồm các phổ giống nhau và có nhiễu, như bản đồ Raman hoặc FTIR, trước khi vẽ hoặc phân cụm. PLS hiếm khi cần bước này vì tự tách được nhiễu.",
+        "summary": "Dựng lại mỗi mẫu từ các thành phần chính đầu tiên và bỏ nhiễu ở các thành phần còn lại.",
+        "overview": "Những gì chung của nhiều mẫu thể hiện ở các thành phần chính đầu tiên; nhiễu ngẫu nhiên trải ra mọi thành phần còn lại. Chỉ giữ các thành phần đầu cho dữ liệu sạch hơn mà không làm nhòe dọc theo trục. Các thành phần được học từ mẫu huấn luyện.",
+        "popover_use": "Tập lớn các mẫu giống nhau và nhiễu, như bản đồ Raman hoặc FTIR, trước khi vẽ đồ thị hay phân cụm. PLS hiếm khi cần vì tự tách được nhiễu.",
         "sym": {
-          "x_tilde": "phổ được tái tạo (đã khử nhiễu) của mẫu i",
-          "x_i": "phổ đầu vào của mẫu i",
-          "x_bar": "phổ trung bình của mẫu huấn luyện",
+          "x_tilde": "vectơ tái dựng (đã khử nhiễu) của mẫu i",
+          "x_i": "vectơ đầu vào của mẫu i",
+          "x_bar": "vectơ trung bình của các mẫu huấn luyện",
           "V_A": "hệ số tải của A thành phần chính đầu tiên"
         },
         "param_n_components_effect": "Quá ít sẽ xóa mất khác biệt hóa học nhỏ; quá nhiều sẽ đưa nhiễu trở lại.",
-        "limit_minor_signal": "Dải yếu và chất hiếm gặp có thể nằm trong các thành phần bị bỏ và biến mất.",
+        "limit_minor_signal": "Tín hiệu yếu và trường hợp hiếm có thể nằm trong các thành phần bị bỏ và biến mất.",
         "limit_fitted": "Các thành phần lấy từ mẫu huấn luyện và được tính lại ở mỗi fold. Đặc điểm mới của mẫu sau này mà mẫu huấn luyện không có sẽ bị xóa.",
         "limit_outliers": "Spike và mẫu ngoại lai có thể chiếm hẳn một thành phần. Hãy loại spike trước."
       },
       "range_scale": {
         "summary": "Trừ trung bình rồi chia từng biến cho khoảng biến thiên của nó trong mẫu huấn luyện.",
-        "overview": "Trong mẫu huấn luyện, mọi biến khi đó có trung bình 0 và khoảng biến thiên đúng bằng 1. Nút làm việc trên từng biến; để đưa mỗi phổ về khoảng của chính nó, dùng “Chuẩn hóa”.",
+        "overview": "Trong các mẫu huấn luyện, mọi biến khi đó có trung bình 0 và khoảng giá trị đúng bằng 1. Nó xử lý từng biến; để co mỗi mẫu theo khoảng của chính nó, dùng “Chuẩn hóa”.",
         "popover_use": "Các biến có giá trị nhỏ nhất và lớn nhất đáng tin cậy, như trong tập hiệu chuẩn được thiết kế trước.",
         "sym": {
           "x_tilde": "giá trị đã chuẩn hóa theo khoảng của mẫu i tại biến j",
@@ -563,7 +563,7 @@
           "x_bar": "trung bình của biến j trên mẫu huấn luyện",
           "range": "giá trị lớn nhất trừ nhỏ nhất của biến j trong mẫu huấn luyện"
         },
-        "param_target_effect": "Thường là phổ (X). Chọn giá trị tham chiếu (Y) khi các cột Y có đơn vị hoặc độ lớn rất khác nhau.",
+        "param_target_effect": "Thường là đặc trưng (X). Chọn giá trị tham chiếu (Y) khi nhiều cột Y có đơn vị hoặc độ lớn rất khác nhau.",
         "limit_outliers": "Chỉ hai giá trị quyết định khoảng biến thiên, nên một giá trị ngoại lai có thể làm co mọi giá trị khác. Hãy loại giá trị ngoại lai trước.",
         "limit_new_data": "Mẫu huấn luyện nằm trong khoảng −1 đến 1. Mẫu mới nằm ngoài khoảng huấn luyện có thể vượt ra ngoài.",
         "limit_constant": "Biến có cùng giá trị ở mọi mẫu huấn luyện chỉ được trừ trung bình, kèm một cảnh báo."
@@ -592,37 +592,37 @@
         "limit_edges": "Điền số 0 hoặc nối tiếp từ đầu kia có thể tạo đỉnh giả ở hai đầu phổ."
       },
       "shift_scale": {
-        "summary": "Nhân mọi giá trị của phổ với một hệ số rồi cộng thêm độ dịch.",
-        "overview": "Áp dụng cùng hai số cho mọi điểm của mọi phổ: hệ số trước, độ dịch sau. Hình dạng phổ giữ nguyên.",
+        "summary": "Nhân mọi giá trị với một hệ số rồi cộng một độ dời.",
+        "overview": "Áp dụng cùng hai con số cho mọi giá trị của mọi mẫu: trước là hệ số, sau là độ dời. Hình dạng của các mẫu giữ nguyên.",
         "popover_use": "Đổi độ truyền qua hoặc độ phản xạ phần trăm sang phân số (hệ số 0.01) trước “Chuyển đổi tín hiệu”.",
         "sym": {
-          "z_ij": "cường độ đã biến đổi của mẫu i tại biến j",
-          "x_ij": "cường độ đầu vào của mẫu i tại biến j",
+          "z_ij": "giá trị đã biến đổi của mẫu i ở biến j",
+          "x_ij": "giá trị đầu vào của mẫu i ở biến j",
           "scale": "hệ số nhân không đổi",
           "offset": "độ dịch không đổi, cộng vào"
         },
-        "param_offset_effect": "Được cộng vào mọi giá trị sau khi nhân. Nó dịch toàn bộ phổ lên hoặc xuống.",
+        "param_offset_effect": "Được cộng vào mọi giá trị sau phép nhân. Nó dịch toàn bộ giá trị lên hoặc xuống.",
         "param_scale_effect": "Mọi giá trị được nhân với số này, ví dụ 0.01 để đổi phần trăm sang phân số.",
         "limit_unit": "Tên của tín hiệu không đổi theo các con số.",
-        "limit_zero_scale": "Hệ số 0 làm mọi phổ phẳng, và các nút sau như “SNV” sẽ dừng và báo lỗi.",
-        "limit_not_adaptive": "Mọi phổ được hiệu chỉnh như nhau. Để hiệu chỉnh riêng từng phổ, dùng “SNV”, “MSC” hoặc “Hiệu chỉnh đường nền”."
+        "limit_zero_scale": "Hệ số 0 làm mọi mẫu trở thành phẳng, và các nút sau như “SNV” sẽ dừng với lỗi.",
+        "limit_not_adaptive": "Mọi mẫu nhận cùng một phép hiệu chỉnh. Để hiệu chỉnh riêng từng mẫu, dùng “SNV”, “MSC” hoặc “Hiệu chỉnh đường nền”."
       },
       "smooth": {
         "summary": "Giảm nhiễu bằng cách lấy trung bình mỗi điểm với các điểm lân cận.",
-        "overview": "Thay mỗi điểm phổ bằng một giá trị lấy từ vùng lân cận: trung bình trong đó điểm gần có trọng số lớn hơn (Gauss), trung bình thường (trung bình trượt), hoặc trung vị. Mỗi phổ được xử lý riêng.",
-        "popover_use": "Phổ nhiễu có dải rộng. Với dải hẹp, “Savitzky–Golay” giữ hình dạng tốt hơn.",
+        "overview": "Thay mỗi giá trị của mẫu bằng một giá trị tính từ lân cận trên trục: trung bình mà điểm gần có trọng số lớn hơn (Gauss), trung bình thường (trung bình trượt), hoặc trung vị. Dùng cho biến có thứ tự như phổ hoặc chuỗi thời gian. Mỗi mẫu được xử lý riêng.",
+        "popover_use": "Dữ liệu có thứ tự, nhiễu, với các đặc điểm rộng. Với đỉnh hẹp, “Savitzky–Golay” giữ hình dạng tốt hơn.",
         "sym": {
-          "z_ij": "cường độ đã làm trơn của mẫu i tại biến j",
+          "z_ij": "giá trị đã làm trơn của mẫu i ở biến j",
           "g_k": "trọng số của điểm cách k bước (Gauss)",
           "sigma": "độ rộng của hàm Gauss, tính bằng điểm",
           "r": "số điểm được dùng ở mỗi bên"
         },
         "param_method_effect": "Gauss và trung bình trượt giảm nhiễu thông thường. Trung vị loại các điểm hỏng đơn lẻ và giữ được bậc dốc.",
-        "param_sigma_effect": "Giá trị lớn hơn làm trơn mạnh hơn nhưng làm phẳng dải hẹp.",
-        "param_window_effect": "Cửa sổ lớn hơn loại nhiều nhiễu hơn nhưng làm phẳng dải hẹp.",
-        "limit_broadening": "Gauss và trung bình trượt làm dải hẹp thấp và rộng ra nhiều hơn “Savitzky–Golay” với cửa sổ tương đương.",
+        "param_sigma_effect": "Giá trị lớn hơn làm trơn nhiều hơn nhưng làm bẹt các đỉnh hẹp.",
+        "param_window_effect": "Cửa sổ lớn hơn loại nhiều nhiễu hơn nhưng làm bẹt các đỉnh hẹp.",
+        "limit_broadening": "Gauss và trung bình trượt làm đỉnh hẹp thấp và rộng ra nhiều hơn “Savitzky–Golay” với cửa sổ tương tự.",
         "limit_points_not_units": "Độ rộng tính theo số điểm, không theo nm hay cm⁻¹. Hãy kiểm tra lại khi dùng dữ liệu có khoảng cách điểm khác.",
-        "limit_median_flat": "Cửa sổ trung vị rộng sẽ cắt phẳng đỉnh của các dải hẹp."
+        "limit_median_flat": "Cửa sổ trung vị rộng sẽ cắt phẳng các đỉnh hẹp."
       },
       "snv": {
         "summary": "Trừ trung bình của từng phổ và đưa độ lệch chuẩn về 1.",
@@ -643,12 +643,12 @@
         "limit_intensity": "Khác biệt về cường độ tổng thể sẽ mất. Tránh dùng khi chính độ cao của phổ mang thông tin."
       },
       "scale": {
-        "summary": "Trừ trung bình hoặc chuẩn hóa từng biến theo một trong năm phương pháp, cho phổ hoặc cho Y.",
+        "summary": "Trừ trung bình hoặc co giãn từng biến bằng một trong năm phương pháp, cho đặc trưng hoặc cho Y.",
         "overview": "Gộp trừ trung bình, chuẩn hóa thang đo, chuẩn hóa Pareto, chuẩn hóa theo khoảng, dịch và nhân vào một nút, để bạn so sánh chỉ bằng cách đổi một thiết lập. Bốn cách đầu lấy số từ mẫu huấn luyện; dịch và nhân dùng hai số bạn nhập. Kết quả giống như khi dùng các nút riêng.",
-        "popover_use": "Trừ trung bình cho phổ trước PCA hoặc PLS, hoặc chuẩn hóa thang đo cho các biến hay nhiều cột Y khác đơn vị.",
+        "popover_use": "Trừ trung bình trước PCA hoặc PLS, hoặc chuẩn hóa thang đo cho các biến hay nhiều cột Y khác đơn vị.",
         "sym": {
           "z_ij": "giá trị sau co giãn của mẫu i tại biến j",
-          "v_ij": "giá trị của mẫu i cho biến j (một điểm phổ hoặc một cột Y)",
+          "v_ij": "giá trị của mẫu i cho biến j (một đặc trưng hoặc một cột Y)",
           "v_bar": "trung bình của biến j trên mẫu huấn luyện",
           "d_j": "số chia của biến j, do phương pháp quyết định",
           "s_j": "độ lệch chuẩn của biến j trên mẫu huấn luyện (n − 1)",
@@ -656,142 +656,142 @@
           "scale": "hệ số cố định",
           "offset": "hằng số cộng vào sau khi nhân hệ số"
         },
-        "param_method_effect": "Trừ trung bình để dải mạnh vẫn chi phối. Chuẩn hóa thang đo và theo khoảng cho mọi biến trọng số gần như nhau, Pareto nằm ở giữa. Dịch và nhân dùng hệ số và độ dịch của bạn.",
-        "param_target_effect": "Thường là phổ (X). Chọn giá trị tham chiếu (Y) khi các cột Y có đơn vị hoặc độ lớn rất khác nhau.",
+        "param_method_effect": "Trừ trung bình giữ cho biến biến thiên lớn vẫn chi phối. Chuẩn hóa thang đo và co theo khoảng cho mọi biến trọng số xấp xỉ nhau, chuẩn hóa Pareto nằm giữa hai loại. Dịch và co giãn dùng hệ số và độ dời của bạn.",
+        "param_target_effect": "Thường là đặc trưng (X). Chọn giá trị tham chiếu (Y) khi nhiều cột Y có đơn vị hoặc độ lớn rất khác nhau.",
         "param_offset_effect": "Chỉ dùng cho dịch và nhân: được cộng sau khi nhân.",
         "param_scale_effect": "Chỉ dùng cho dịch và nhân: mọi giá trị được nhân với số này, ví dụ 0.01 để đổi phần trăm sang phân số. Với giá trị tham chiếu (Y), không được bằng 0.",
-        "limit_noise": "Chuẩn hóa thang đo và theo khoảng cho vùng phẳng chỉ có nhiễu trọng số như dải thật. Hãy cắt bỏ chúng trước.",
+        "limit_noise": "Chuẩn hóa thang đo và co theo khoảng cho biến phẳng, nhiễu trọng số ngang với biến chứa thông tin. Hãy loại chúng trước.",
         "limit_outliers": "Với chuẩn hóa theo khoảng, một mẫu ngoại lai có thể làm co mọi mẫu khác, vì chỉ hai giá trị quyết định khoảng biến thiên.",
         "limit_constant": "Biến có cùng giá trị ở mọi mẫu huấn luyện chỉ được trừ trung bình, kèm một cảnh báo.",
         "limit_fitted": "Các con số của nút lấy từ mẫu huấn luyện. Trong kiểm định chéo, chúng được tính lại ở mỗi fold nên mẫu kiểm tra không bao giờ ảnh hưởng đến chúng.",
-        "limit_rows": "Nút làm việc trên từng biến. Để hiệu chỉnh khác biệt giữa cả phổ này với phổ khác, ví dụ do tán xạ, dùng “SNV”, “MSC” hoặc “Chuẩn hóa”."
+        "limit_rows": "Nó xử lý theo biến. Để hiệu chỉnh khác biệt giữa toàn bộ các mẫu, dùng “SNV”, “MSC” hoặc “Chuẩn hóa”."
       }
     },
     "model": {
       "elastic_net": {
-        "summary": "Dự đoán giá trị tham chiếu từ các nhóm bước sóng / số sóng giống nhau và bỏ phần còn lại.",
-        "overview": "Elastic Net kết hợp hai kiểu phạt. Phần Lasso đưa các hệ số yếu về 0, phần Ridge giữ các bước sóng / số sóng lân cận giống nhau đi cùng nhau. Nhờ vậy mô hình chọn được cả dải thay vì các bước sóng / số sóng rời rạc.",
-        "popover_use": "Mô hình hiệu chuẩn có chọn dải, khi các bước sóng / số sóng do Lasso chọn thay đổi theo từng bộ mẫu.",
+        "summary": "Dự đoán giá trị tham chiếu từ các nhóm biến tương quan và bỏ phần còn lại.",
+        "overview": "Elastic Net kết hợp hai mức phạt. Phần Lasso đưa hệ số yếu về 0, phần Ridge giữ các biến tương quan lại cùng nhau. Kết quả là chọn được cả nhóm thay vì từng biến rời rạc.",
+        "popover_use": "Hiệu chuẩn chọn theo nhóm biến, khi Lasso chọn những biến thay đổi theo từng bộ mẫu mới.",
         "sym": {
           "b": "vector hệ số hồi quy cho một cột Y",
           "y0": "giá trị tham chiếu của một cột Y trừ đi trung bình huấn luyện",
-          "X0": "phổ trừ đi phổ huấn luyện trung bình",
+          "X0": "đặc trưng trừ đi trung bình huấn luyện",
           "n": "số mẫu huấn luyện",
           "alpha": "“Mức phạt”",
           "rho": "“Tỷ lệ Lasso”",
           "c": "giá trị trên đường chéo của X₀ᵀX₀ / n khi thiết kế trực giao",
           "I": "ma trận đơn vị p × p",
-          "j": "bước sóng / số sóng trên trục",
+          "j": "chỉ số biến",
           "z": "phần tử z_j của X₀ᵀy₀ / n",
-          "b_j": "hệ số của bước sóng / số sóng j trong trường hợp thiết kế trực giao",
+          "b_j": "hệ số của biến j trong công thức nghiệm cho thiết kế trực giao",
           "S": "toán tử ngưỡng mềm S(z, τ) = sign(z)·max(|z| − τ, 0)",
           "tau": "mức ngưỡng mềm τ",
           "yhat": "giá trị tham chiếu dự đoán",
           "ybar": "trung bình giá trị tham chiếu của mẫu huấn luyện",
-          "x": "phổ mới cần dự đoán",
-          "xbar": "phổ huấn luyện trung bình"
+          "x": "mẫu mới cần dự đoán",
+          "xbar": "vectơ trung bình của dữ liệu huấn luyện"
         },
         "param_alpha_effect": "Mạnh hơn: ít hệ số hơn và nhỏ hơn, nhưng giá trị dự đoán bị kéo về trung bình. Yếu hơn: khớp sát hơn nhưng dễ khớp cả nhiễu.",
-        "param_l1_ratio_effect": "Gần 1 thì giống Lasso, chỉ giữ vài bước sóng / số sóng đơn lẻ. Giá trị thấp hơn giữ cả nhóm bước sóng / số sóng giống nhau.",
+        "param_l1_ratio_effect": "Gần 1 thì giống Lasso và giữ vài biến đơn lẻ. Giá trị thấp hơn giữ cả nhóm các biến giống nhau.",
         "param_max_iter_effect": "Phép tính dừng sau bấy nhiêu bước. Hãy tăng lên nếu có cảnh báo mô hình chưa hội tụ.",
         "limit_fitted": "Hãy kết nối nút Kiểm định. Kết quả trên mẫu dùng để huấn luyện luôn trông tốt hơn trên mẫu mới.",
-        "limit_scaling": "Dải yếu bị phạt nặng hơn dải mạnh vì phổ không được chuẩn hóa thang đo ở đây. Hãy đặt nút Chuẩn hóa thang đo trước mô hình nếu dải yếu quan trọng.",
-        "limit_collinearity": "Các dải được chọn vẫn có thể thay đổi chút ít khi đổi mẫu. Hãy kiểm tra xem chúng có hợp lý về mặt hóa học không.",
+        "limit_scaling": "Biến biến thiên nhỏ bị phạt nặng hơn, vì ở đây đặc trưng không được co giãn. Nếu chúng quan trọng, đặt Chuẩn hóa thang đo trước mô hình.",
+        "limit_collinearity": "Các biến được chọn vẫn có thể thay đổi đôi chút khi đổi mẫu. Hãy kiểm tra xem chúng có hợp lý với bài toán của bạn không.",
         "limit_linear": "Mô hình giả định tín hiệu thay đổi tỷ lệ với Y. Hãy hiệu chỉnh tán xạ và trôi đường nền trước."
       },
       "knn": {
-        "summary": "Gán cho mỗi phổ lớp phổ biến nhất trong các phổ huấn luyện gần nó nhất.",
-        "overview": "k lân cận gần nhất (kNN) không lập phương trình. Nó giữ mọi phổ huấn luyện, tìm các phổ giống phổ mới nhất và cho chúng bỏ phiếu chọn lớp. Ranh giới có thể có hình dạng bất kỳ, nhưng không có đường cong nào cho biết dải nào quan trọng.",
+        "summary": "Gán cho mỗi mẫu lớp phổ biến nhất trong các mẫu huấn luyện gần nó nhất.",
+        "overview": "Phương pháp k lân cận gần nhất (kNN) không lập phương trình. Nó giữ mọi mẫu huấn luyện, tìm những mẫu giống mẫu mới nhất và để chúng bỏ phiếu cho lớp. Ranh giới có thể có hình dạng bất kỳ, nhưng không cho biết biến nào quan trọng.",
         "popover_use": "Phân loại mẫu khi ranh giới thẳng không tách được các lớp.",
         "sym": {
-          "d": "khoảng cách giữa phổ mới và phổ huấn luyện i, với ba loại khoảng cách",
-          "x": "phổ mới cần phân loại",
-          "x_i": "phổ huấn luyện i đã lưu",
+          "d": "khoảng cách giữa mẫu mới và mẫu huấn luyện i theo ba loại khoảng cách",
+          "x": "mẫu mới cần phân loại",
+          "x_i": "mẫu huấn luyện i được lưu",
           "p": "số biến",
-          "j": "bước sóng / số sóng trên trục",
-          "x_j": "giá trị tại bước sóng / số sóng j của phổ mới và phổ huấn luyện i",
+          "j": "chỉ số biến",
+          "x_j": "giá trị biến j của mẫu mới và mẫu huấn luyện i",
           "norm": "chuẩn Euclid",
           "phat_g": "điểm dự đoán (tỷ lệ phiếu) của lớp g",
-          "N_k": "tập k phổ huấn luyện gần phổ mới nhất",
+          "N_k": "tập k mẫu huấn luyện gần mẫu mới nhất",
           "w_i": "trọng số phiếu của lân cận i: 1/k khi bằng nhau, nếu không thì càng gần càng lớn",
           "indicator": "hàm chỉ thị bằng 1 khi mẫu huấn luyện i thuộc lớp g và 0 nếu ngược lại",
-          "y_i": "nhãn lớp của phổ huấn luyện i",
+          "y_i": "nhãn lớp của mẫu huấn luyện i",
           "g": "chỉ số nhãn lớp",
           "c_hat": "lớp dự đoán (điểm lớn nhất)"
         },
         "param_n_neighbors_effect": "Ít lân cận thì theo được chi tiết nhỏ nhưng cũng theo cả nhiễu. Nhiều lân cận cho ranh giới mượt hơn, nhưng lớp nhỏ dễ bị lấn át.",
-        "param_weights_effect": "“Ưu tiên phổ gần” có ích khi các phổ gần nhất rất giống còn các phổ khác ở xa. “Bằng nhau” ổn định hơn với phổ nhiễu.",
-        "param_metric_effect": "Euclid là lựa chọn thông dụng. Manhattan ít bị ảnh hưởng bởi một điểm cực đoan, còn cosin chỉ so hình dạng phổ chứ không so độ mạnh.",
+        "param_weights_effect": "“Càng gần càng nặng” có ích khi các mẫu gần nhất rất giống còn các mẫu khác ở xa. “Tất cả như nhau” ổn định hơn với dữ liệu nhiễu.",
+        "param_metric_effect": "Euclid là lựa chọn thường dùng. Manhattan ít bị ảnh hưởng bởi một giá trị cực đoan, còn cosin chỉ so sánh hình dạng của các mẫu, không so độ lớn.",
         "limit_fitted": "Hãy kết nối nút Kiểm định. Kết quả trên mẫu dùng để huấn luyện luôn trông tốt hơn trên mẫu mới.",
         "limit_preprocessing": "Tán xạ và lệch đường nền làm thay đổi khoảng cách. Hãy hiệu chỉnh trước nút này.",
-        "limit_dimensionality": "Vùng nhiễu làm mọi phổ trông xa nhau như nhau. Hãy cắt bỏ chúng trước.",
-        "limit_imbalance": "Lớp lớn dễ thắng phiếu chỉ vì có nhiều phổ hơn. Hãy xem kết quả của từng lớp chứ không chỉ độ chính xác."
+        "limit_dimensionality": "Biến nhiễu làm mọi mẫu trông cách xa nhau như nhau. Hãy loại chúng trước.",
+        "limit_imbalance": "Lớp lớn thắng phiếu chỉ vì có nhiều mẫu hơn. Hãy xem kết quả của từng lớp, không chỉ độ chính xác chung."
       },
       "lasso": {
-        "summary": "Dự đoán giá trị tham chiếu từ một vài bước sóng / số sóng và đặt mọi hệ số khác bằng 0.",
-        "overview": "Lasso là hồi quy tuyến tính có thêm phần phạt, đẩy các hệ số yếu về đúng 0. Phần còn lại là một danh sách ngắn các bước sóng / số sóng dự đoán được Y, dễ đọc và dễ chuyển sang thiết bị đơn giản hơn.",
-        "popover_use": "Tìm vài bước sóng / số sóng đủ để hiệu chuẩn.",
+        "summary": "Dự đoán giá trị tham chiếu từ một số ít biến và đặt mọi hệ số khác bằng 0.",
+        "overview": "Lasso là hồi quy tuyến tính có mức phạt đẩy các hệ số yếu về đúng 0. Còn lại là một danh sách ngắn các biến dự đoán Y, dễ đọc và dễ chuyển sang phép đo đơn giản hơn.",
+        "popover_use": "Tìm số ít biến đủ dùng cho một phép hiệu chuẩn.",
         "sym": {
           "b": "vector hệ số hồi quy cho một cột Y",
           "y0": "giá trị tham chiếu của một cột Y trừ đi trung bình huấn luyện",
-          "X0": "phổ trừ đi phổ huấn luyện trung bình",
+          "X0": "đặc trưng trừ đi trung bình huấn luyện",
           "n": "số mẫu huấn luyện",
           "alpha": "“Mức phạt”",
           "yhat": "giá trị tham chiếu dự đoán",
           "ybar": "trung bình giá trị tham chiếu của mẫu huấn luyện",
-          "x": "phổ mới cần dự đoán",
-          "xbar": "phổ huấn luyện trung bình",
+          "x": "mẫu mới cần dự đoán",
+          "xbar": "vectơ trung bình của dữ liệu huấn luyện",
           "c": "giá trị trên đường chéo của X₀ᵀX₀ / n khi thiết kế trực giao",
           "I": "ma trận đơn vị p × p",
-          "j": "bước sóng / số sóng trên trục",
+          "j": "chỉ số biến",
           "z": "phần tử z_j của X₀ᵀy₀ / n",
-          "b_j": "hệ số của bước sóng / số sóng j trong trường hợp thiết kế trực giao",
+          "b_j": "hệ số của biến j trong công thức nghiệm cho thiết kế trực giao",
           "S": "toán tử ngưỡng mềm S(z, τ) = sign(z)·max(|z| − τ, 0)",
           "tau": "mức ngưỡng mềm τ"
         },
-        "param_alpha_effect": "Mạnh hơn: ít bước sóng / số sóng ở lại hơn, nhưng giá trị dự đoán bị kéo về trung bình. Yếu hơn: nhiều bước sóng / số sóng ở lại hơn và dễ khớp cả nhiễu.",
+        "param_alpha_effect": "Mạnh hơn: ít biến còn lại trong mô hình hơn, nhưng dự đoán co về trung bình. Yếu hơn: nhiều biến còn lại hơn, dễ khớp theo nhiễu hơn.",
         "param_max_iter_effect": "Phép tính dừng sau bấy nhiêu bước. Hãy tăng lên nếu có cảnh báo mô hình chưa hội tụ.",
         "limit_fitted": "Hãy kết nối nút Kiểm định. Kết quả trên mẫu dùng để huấn luyện luôn trông tốt hơn trên mẫu mới.",
-        "limit_selection": "Trong một nhóm bước sóng / số sóng cạnh nhau giống nhau, Lasso giữ lại một bước sóng / số sóng gần như ngẫu nhiên, nên danh sách có thể đổi khi đổi mẫu. Số bước sóng / số sóng giữ lại không bao giờ nhiều hơn số mẫu.",
-        "limit_scaling": "Dải yếu bị phạt nặng hơn dải mạnh vì phổ không được chuẩn hóa thang đo ở đây. Hãy đặt nút Chuẩn hóa thang đo trước mô hình nếu dải yếu quan trọng.",
+        "limit_selection": "Trong một nhóm biến giống nhau, Lasso giữ một biến gần như ngẫu nhiên, nên danh sách có thể đổi theo mẫu. Nó không bao giờ giữ nhiều biến hơn số mẫu.",
+        "limit_scaling": "Biến biến thiên nhỏ bị phạt nặng hơn, vì ở đây đặc trưng không được co giãn. Nếu chúng quan trọng, đặt Chuẩn hóa thang đo trước mô hình.",
         "limit_linear": "Mô hình giả định tín hiệu thay đổi tỷ lệ với Y. Hãy hiệu chỉnh tán xạ và trôi đường nền trước."
       },
       "lda": {
         "summary": "Tách các lớp bằng ranh giới thẳng.",
-        "overview": "Phân tích phân biệt tuyến tính (LDA) mô tả mỗi lớp bằng trung bình của nó và giả định mọi lớp phân tán giống nhau quanh trung bình. Từ đó vẽ ranh giới thẳng giữa từng cặp lớp. LDA phù hợp nhất với ít biến, như diện tích dải.",
-        "popover_use": "Phân loại mẫu từ một vài biến như diện tích dải hoặc các bước sóng / số sóng đã chọn.",
+        "overview": "Phân tích phân biệt tuyến tính (LDA) mô tả mỗi lớp bằng trung bình của nó và giả định mọi lớp phân tán quanh trung bình theo cùng một cách. Từ đó nó vẽ ranh giới thẳng giữa từng cặp lớp. Hoạt động tốt nhất với ít biến, như các đặc trưng đã chọn hoặc diện tích dải.",
+        "popover_use": "Phân loại mẫu từ một số ít biến, như các đặc trưng đã chọn hoặc diện tích dải.",
         "sym": {
-          "delta_g": "điểm phân biệt tuyến tính của lớp g cho phổ x",
-          "x": "phổ mới cần phân loại",
+          "delta_g": "điểm phân biệt tuyến tính của lớp g đối với mẫu x",
+          "x": "mẫu mới cần phân loại",
           "Sigma": "ma trận hiệp phương sai gộp trong lớp",
-          "mu_g": "phổ trung bình của lớp g",
+          "mu_g": "vectơ trung bình của lớp g",
           "pi_g": "xác suất tiên nghiệm của lớp g (tần suất lớp trong tập huấn luyện)",
           "g": "chỉ số nhãn lớp",
           "c_hat": "lớp dự đoán (điểm lớn nhất)",
           "n": "số mẫu huấn luyện",
           "G": "số lớp",
-          "y_i": "nhãn lớp của phổ huấn luyện i",
-          "x_i": "phổ huấn luyện i"
+          "y_i": "nhãn lớp của mẫu huấn luyện i",
+          "x_i": "mẫu huấn luyện i"
         },
         "param_solver_effect": "Kết quả dự đoán gần như nhau. Chọn “Bình phương tối thiểu” hoặc “Trị riêng” nếu muốn dùng “Co ngót”.",
         "param_shrinkage_effect": "“Tự động” giúp ranh giới ổn định hơn khi số biến gần bằng hoặc nhiều hơn số mẫu. “Không” dùng độ phân tán của các lớp đúng như đo được.",
         "limit_fitted": "Hãy kết nối nút Kiểm định. Kết quả trên mẫu dùng để huấn luyện luôn trông tốt hơn trên mẫu mới.",
-        "limit_collinearity": "Với toàn phổ, ranh giới trở nên không ổn định. Hãy dùng PCA-LDA, chọn biến trước, hoặc đặt “Co ngót” là “Tự động”.",
+        "limit_collinearity": "Khi có nhiều biến tương quan, ranh giới trở nên không ổn định. Hãy dùng PCA-LDA, chọn biến trước, hoặc đặt “Co rút” thành “Tự động”.",
         "limit_linearity": "Nếu một lớp phân tán nhiều hơn hẳn lớp khác, ranh giới thẳng sẽ không phù hợp. Hãy thử phân tích phân biệt bậc hai.",
         "limit_imbalance": "Lớp lớn được ưu tiên vì xuất hiện nhiều hơn khi huấn luyện. Khi cỡ các lớp khác nhau, hãy xem kết quả của từng lớp chứ không chỉ độ chính xác."
       },
       "mlr": {
         "summary": "Dự đoán giá trị tham chiếu từ một vài biến, mỗi biến một hệ số.",
-        "overview": "Hồi quy tuyến tính bội (MLR) mở rộng đường chuẩn đơn giản cho nhiều biến: mỗi biến được nhân với một hệ số, rồi cộng tất cả với một hằng số để ra giá trị dự đoán. Không có gì phải tinh chỉnh. MLR dành cho vài bước sóng / số sóng hoặc diện tích dải đã chọn, không dành cho toàn phổ.",
-        "popover_use": "Hiệu chuẩn theo định luật Beer–Lambert từ vài bước sóng / số sóng hoặc diện tích dải đã chọn.",
+        "overview": "Hồi quy tuyến tính bội (MLR) mở rộng đường chuẩn đơn giản sang nhiều biến: mỗi biến nhân với một hệ số, tổng cộng thêm một hằng số cho ra dự đoán. Không có gì để điều chỉnh. Nó dành cho một ít biến được chọn hoặc diện tích dải, không dành cho nhiều biến tương quan.",
+        "popover_use": "Hiệu chuẩn từ một ít biến được chọn hoặc diện tích dải, ví dụ hiệu chuẩn Beer–Lambert.",
         "sym": {
-          "B": "ma trận hệ số hồi quy (p × k) áp dụng lên phổ đã trừ trung bình",
-          "X0": "phổ trừ đi phổ huấn luyện trung bình",
+          "B": "ma trận hệ số hồi quy (p × k) áp dụng cho đặc trưng đã trừ trung bình",
+          "X0": "đặc trưng trừ đi trung bình huấn luyện",
           "Y0": "giá trị tham chiếu trừ đi trung bình huấn luyện",
           "yhat": "các giá trị tham chiếu dự đoán",
           "ybar": "trung bình giá trị tham chiếu của mẫu huấn luyện",
-          "x": "phổ mới cần dự đoán",
-          "xbar": "phổ huấn luyện trung bình",
+          "x": "mẫu mới cần dự đoán",
+          "xbar": "vectơ trung bình của dữ liệu huấn luyện",
           "U": "vector kỳ dị trái của X₀",
           "S": "ma trận đường chéo các giá trị kỳ dị của X₀",
           "V": "vector kỳ dị phải của X₀",
@@ -799,17 +799,17 @@
           "r": "hạng số trị của X₀",
           "p": "số biến"
         },
-        "limit_underdetermined": "Cần nhiều mẫu huấn luyện hơn số biến, và không biến nào được là bản sao hay tổ hợp của các biến khác. Nếu không, nút sẽ dừng: hãy đặt nút “Chọn mẫu và vùng phổ” hoặc một nút chọn biến phía trước.",
+        "limit_underdetermined": "Cần nhiều mẫu huấn luyện hơn số biến, và không biến nào được là bản sao hay tổ hợp của các biến khác. Nếu không, nút sẽ dừng: hãy đặt nút “Chọn mẫu và khoảng biến” hoặc một nút chọn biến phía trước.",
         "limit_collinearity": "Khi hai biến cùng tăng cùng giảm, hệ số của chúng không đáng tin dù dự đoán trông tốt. Hãy chỉ giữ một trong hai.",
         "limit_fitted": "Hãy kết nối nút Kiểm định. Kết quả trên mẫu dùng để huấn luyện luôn trông tốt hơn trên mẫu mới.",
         "limit_linear": "Mô hình giả định mỗi biến thay đổi tỷ lệ với Y. Chỉ một mẫu sai cũng có thể làm mô hình lệch nhiều."
       },
       "pca_lda": {
-        "summary": "Nén phổ thành vài thành phần chính rồi tách các lớp bằng ranh giới thẳng.",
-        "overview": "Phân tích phân biệt tuyến tính (LDA) không dùng được khi số biến nhiều hơn số mẫu, điều thường gặp với phổ. PCA-LDA giải quyết bằng hai bước: PCA rút mỗi phổ thành vài điểm số (scores), sau đó LDA tìm ranh giới thẳng giữa các lớp trên các điểm số này.",
-        "popover_use": "Phân loại toàn phổ vào các lớp đã biết khi muốn nhìn các lớp trên biểu đồ điểm số.",
+        "summary": "Nén đặc trưng thành vài thành phần chính rồi tách lớp bằng ranh giới thẳng.",
+        "overview": "Phân tích phân biệt tuyến tính (LDA) thất bại khi số biến nhiều hơn số mẫu, điều thường gặp ở dữ liệu đo. PCA-LDA giải quyết qua hai bước: PCA rút mỗi mẫu còn vài điểm số, rồi LDA tìm ranh giới thẳng giữa các lớp trên các điểm số đó.",
+        "popover_use": "Phân loại mẫu có nhiều biến vào các lớp đã biết khi bạn muốn nhìn các lớp trên đồ thị điểm số.",
         "sym": {
-          "X0": "phổ trừ đi phổ huấn luyện trung bình",
+          "X0": "đặc trưng trừ đi trung bình huấn luyện",
           "U": "vector kỳ dị trái của X₀",
           "S": "ma trận đường chéo các giá trị kỳ dị của X₀",
           "V": "vector kỳ dị phải của X₀ (hệ số tải của các thành phần chính)",
@@ -818,7 +818,7 @@
           "c_hat_k": "lớp dự đoán khi dùng điểm số của k thành phần PCA đầu tiên",
           "delta_k_g": "điểm phân biệt tuyến tính của lớp g tính từ điểm số của k thành phần PCA đầu tiên",
           "g": "chỉ số nhãn lớp",
-          "t": "vector điểm số của một phổ trong k chiều PCA đầu tiên",
+          "t": "vectơ điểm số của một mẫu trong k chiều PCA đầu tiên",
           "Sigma_k": "hiệp phương sai gộp trong lớp của điểm số trên k thành phần",
           "mu_k_g": "vector điểm số trung bình của lớp g trong k chiều PCA đầu tiên",
           "pi_g": "xác suất tiên nghiệm của lớp g"
@@ -833,11 +833,11 @@
         "limit_imbalance": "Lớp lớn được ưu tiên vì xuất hiện nhiều hơn khi huấn luyện. Khi cỡ các lớp khác nhau, hãy xem kết quả của từng lớp chứ không chỉ độ chính xác."
       },
       "pcr": {
-        "summary": "Dự đoán giá trị tham chiếu từ các thành phần chính của phổ.",
-        "overview": "Hồi quy thành phần chính (PCR) gồm hai bước. Trước hết PCA tìm các hướng biến thiên chính của phổ mà không dùng Y; sau đó hồi quy tuyến tính dự đoán Y từ các điểm số (scores). PLS cũng làm như vậy nhưng chọn ngay các hướng đi theo Y.",
+        "summary": "Dự đoán giá trị tham chiếu từ các thành phần chính của đặc trưng.",
+        "overview": "Hồi quy thành phần chính (PCR) làm theo hai bước. Trước hết PCA tìm các hướng biến thiên chính của đặc trưng mà không nhìn Y; sau đó hồi quy tuyến tính dự đoán Y từ các điểm số. PLS làm tương tự với các hướng đã đi theo Y.",
         "popover_use": "Mô hình hiệu chuẩn dễ giải thích, dựa trên chính PCA bạn đã xem.",
         "sym": {
-          "X0": "phổ trừ đi phổ huấn luyện trung bình",
+          "X0": "đặc trưng trừ đi trung bình huấn luyện",
           "U": "vector kỳ dị trái của X₀",
           "S": "ma trận đường chéo các giá trị kỳ dị của X₀",
           "V": "vector kỳ dị phải của X₀ (hệ số tải của các thành phần chính)",
@@ -849,44 +849,44 @@
           "q_a": "vector hệ số tải Y của thành phần a (độ dài k)",
           "a": "chỉ số thành phần từ 1 đến A",
           "Q": "ma trận hệ số tải Y (k × A) với các cột q_a",
-          "B": "ma trận hệ số hồi quy (p × k) áp dụng lên phổ đã trừ trung bình",
+          "B": "ma trận hệ số hồi quy (p × k) áp dụng cho đặc trưng đã trừ trung bình",
           "Yhat": "các giá trị tham chiếu dự đoán",
           "ybar": "trung bình giá trị tham chiếu của mẫu huấn luyện",
-          "X": "phổ cần dự đoán",
-          "xbar": "phổ huấn luyện trung bình"
+          "X": "đặc trưng cần dự đoán",
+          "xbar": "vectơ trung bình của dữ liệu huấn luyện"
         },
         "param_n_components_effect": "Quá ít sẽ bỏ sót thông tin hóa học; quá nhiều sẽ khớp cả nhiễu và dự đoán mẫu mới kém hơn. Hãy chọn điểm mà sai số kiểm định ngừng giảm.",
         "param_n_components_mode_effect": "“Chọn theo kiểm định” giao cho nút Kiểm định chọn số tốt nhất, không vượt giới hạn của bạn. “Dùng đúng số này” giữ nguyên số của bạn và dừng nếu dữ liệu có quá ít mẫu.",
-        "limit_unsupervised": "Biến thiên lớn nhất của phổ có thể không liên quan đến Y. Khi đó PCR cần nhiều thành phần hơn PLS.",
+        "limit_unsupervised": "Biến thiên lớn nhất của đặc trưng có thể không liên quan gì đến Y. Khi đó PCR cần nhiều thành phần hơn PLS.",
         "limit_fitted": "Hãy kết nối nút Kiểm định. Kết quả trên mẫu dùng để huấn luyện luôn trông tốt hơn trên mẫu mới.",
-        "limit_scaling": "Phổ được trừ trung bình nhưng không chuẩn hóa thang đo, nên dải mạnh chi phối các thành phần đầu. Hãy chuẩn hóa trước nếu dải yếu quan trọng.",
+        "limit_scaling": "Đặc trưng được trừ trung bình nhưng không co giãn, nên biến biến thiên lớn chi phối các thành phần đầu. Nếu biến nhỏ cũng quan trọng, hãy co giãn trước.",
         "limit_rank": "Số thành phần phải nhỏ hơn số mẫu huấn luyện."
       },
       "pls": {
-        "summary": "Dự đoán một hoặc nhiều giá trị tham chiếu từ phổ qua một vài biến ẩn.",
-        "overview": "Hồi quy bình phương tối thiểu riêng phần (PLS) gom toàn bộ phổ thành vài biến ẩn. Mỗi biến ẩn là một dạng biến thiên trải dọc phổ, được chọn vì nó thay đổi cùng Y; mô hình dự đoán Y từ các biến ẩn đó. Vì vậy PLS xử lý được các dải chồng lấp và trường hợp số biến nhiều hơn hẳn số mẫu. Giá trị VIP cho biết bước sóng / số sóng nào quan trọng nhất.",
-        "popover_use": "Dự đoán nồng độ hoặc tính chất khác từ phổ NIR, IR hoặc Raman. Hãy thử mô hình này trước.",
+        "summary": "Dự đoán một hoặc nhiều giá trị tham chiếu từ nhiều biến thông qua vài biến ẩn.",
+        "overview": "Hồi quy bình phương tối thiểu riêng phần (PLS) gom tất cả các biến thành vài biến ẩn. Mỗi biến ẩn là một dạng biến thiên trải trên các biến, được chọn vì nó thay đổi cùng Y; mô hình dự đoán Y từ các biến ẩn đó. Vì vậy PLS xử lý được các biến tương quan và trường hợp số biến nhiều hơn hẳn số mẫu. Giá trị VIP cho biết biến nào quan trọng nhất.",
+        "popover_use": "Dự đoán nồng độ hoặc tính chất khác từ nhiều biến tương quan, như bảng cảm biến hoặc phổ NIR, IR và Raman. Hãy thử nó đầu tiên.",
         "sym": {
-          "X": "ma trận phổ (n × p), phổ đã trừ trung bình X₀ và trung bình các cột của tập huấn luyện",
+          "X": "ma trận đặc trưng (n × p), đặc trưng đã trừ trung bình X₀ và trung bình cột của tập huấn luyện",
           "Y": "giá trị tham chiếu (n × k), trung bình huấn luyện của chúng và giá trị dự đoán",
           "T": "ma trận điểm số (n × A) cho tọa độ mẫu trên A biến ẩn",
-          "R": "ma trận xoay (p × A) ánh xạ trực tiếp phổ đã trừ trung bình thành điểm số",
+          "R": "ma trận quay (p × A) ánh xạ trực tiếp đặc trưng đã trừ trung bình sang điểm số",
           "Q": "ma trận hệ số tải Y (k × A) nối điểm số với Y",
-          "B": "ma trận hệ số hồi quy (p × k) áp dụng lên phổ đã trừ trung bình",
+          "B": "ma trận hệ số hồi quy (p × k) áp dụng cho đặc trưng đã trừ trung bình",
           "a": "chỉ số biến ẩn từ 1 đến A (1 ≤ A ≤ min(n_train − 1, p))",
-          "Xa_Ya": "phần còn lại của phổ và Y trước thành phần a (NIPALS)",
+          "Xa_Ya": "phần còn lại của đặc trưng và Y trước thành phần a (NIPALS)",
           "W": "vector trọng số đơn vị w_a tối đa hóa hiệp phương sai với Y_a và ma trận trọng số W (p × A)",
           "t_a": "vector điểm số của thành phần a (độ dài n)",
           "P": "vector hệ số tải X p_a và ma trận hệ số tải P (p × A)",
           "q_a": "vector hệ số tải Y của thành phần a (độ dài k)",
-          "vip": "tầm quan trọng của biến trong phép chiếu (VIP) tại bước sóng / số sóng j (trung bình VIP² bằng 1)",
+          "vip": "tầm quan trọng của biến j trong phép chiếu, VIP (trung bình bình phương VIP bằng 1)",
           "ss_a": "phần biến thiên của Y (tổng bình phương) do thành phần a giải thích",
           "p_k": "số biến p và số cột Y k",
-          "w_q_elem": "trọng số của bước sóng / số sóng j và hệ số tải của cột Y m trong thành phần a"
+          "w_q_elem": "trọng số của biến j trong thành phần a và hệ số tải của cột Y m trong thành phần a"
         },
         "param_n_components_effect": "Quá ít sẽ bỏ sót thông tin hóa học; quá nhiều sẽ khớp cả nhiễu và dự đoán mẫu mới kém hơn. Hãy chọn điểm mà sai số kiểm định ngừng giảm.",
         "param_n_components_mode_effect": "“Chọn theo kiểm định” giao cho nút Kiểm định chọn số tốt nhất, không vượt giới hạn của bạn. “Dùng đúng số này” giữ nguyên số của bạn và dừng nếu dữ liệu có quá ít mẫu.",
-        "param_scale_effect": "Khi tắt, phổ và Y chỉ được trừ trung bình, đây là cách thường dùng cho phổ. Khi bật, mọi bước sóng / số sóng và mọi cột Y có trọng số như nhau, nên nhiễu ở vùng yếu cũng tăng.",
+        "param_scale_effect": "Tắt: đặc trưng và Y chỉ được trừ trung bình, lựa chọn thường dùng khi mọi biến cùng đơn vị. Bật: mọi biến và mọi cột Y có trọng số như nhau, đồng thời khuếch đại nhiễu ở các biến yếu.",
         "param_algorithm_effect": "Hai cách tính mô hình. Với một cột Y, kết quả dự đoán như nhau; với nhiều cột, có thể khác đôi chút.",
         "limit_fitted": "Hãy kết nối nút Kiểm định. Kết quả trên mẫu dùng để huấn luyện luôn trông tốt hơn trên mẫu mới.",
         "limit_overfit": "Sai số huấn luyện rất nhỏ với nhiều biến ẩn thường có nghĩa là mô hình khớp cả nhiễu. Hãy so với sai số kiểm định.",
@@ -895,7 +895,7 @@
       },
       "plsda": {
         "summary": "Xếp mẫu vào các lớp đã biết bằng mô hình PLS.",
-        "overview": "PLS-DA đổi các lớp thành số: mỗi lớp một cột, 1 cho mẫu thuộc lớp và 0 cho các mẫu khác. Mô hình PLS dự đoán các cột này từ phổ, và mẫu được xếp vào lớp có giá trị dự đoán cao nhất. Điểm số (scores) và VIP cho biết dải nào phân biệt các lớp.",
+        "overview": "PLS-DA biến các lớp thành số: mỗi lớp một cột, 1 cho mẫu thuộc lớp và 0 cho mẫu khác. Mô hình PLS dự đoán các cột này từ đặc trưng, và mẫu nhận lớp có giá trị dự đoán cao nhất. Điểm số và giá trị VIP cho thấy biến nào phân tách các lớp.",
         "popover_use": "Phân biệt các nhóm đã biết như cấp chất lượng, xuất xứ hoặc vật liệu. Hãy thử trước tiên khi phân loại.",
         "sym": {
           "y_ig": "1 nếu mẫu i thuộc lớp g, nếu không là 0; và giá trị dự đoán của nó",
@@ -904,8 +904,8 @@
           "g": "chỉ số nhãn lớp",
           "Yhat": "ma trận chỉ thị dự đoán (n × G)",
           "ybar": "trung bình tập huấn luyện của ma trận chỉ thị",
-          "X": "phổ cần dự đoán",
-          "xbar": "phổ huấn luyện trung bình",
+          "X": "đặc trưng cần dự đoán",
+          "xbar": "vectơ trung bình của dữ liệu huấn luyện",
           "B_PLS": "hệ số hồi quy PLS2 cho các cột 0/1 của lớp",
           "c_hat_i": "lớp dự đoán của mẫu i (giá trị dự đoán lớn nhất)",
           "yhat_ig": "giá trị dự đoán của lớp g cho mẫu i"
@@ -922,9 +922,9 @@
         "overview": "Phân tích phân biệt bậc hai (QDA) giống phân tích phân biệt tuyến tính nhưng đo độ phân tán riêng cho từng lớp. Lớp tập trung có vùng nhỏ, lớp phân tán có vùng lớn, nên ranh giới cong. Vì vậy mỗi lớp cần nhiều mẫu hơn hẳn.",
         "popover_use": "Phân loại từ một vài biến khi có lớp biến động nhiều hơn hẳn các lớp khác.",
         "sym": {
-          "delta_g": "điểm phân biệt bậc hai (log xác suất hậu nghiệm) của lớp g cho phổ x",
-          "x": "phổ mới cần phân loại",
-          "mu_g": "phổ trung bình của lớp g",
+          "delta_g": "điểm log hậu nghiệm phân biệt bậc hai của lớp g đối với mẫu x",
+          "x": "mẫu mới cần phân loại",
+          "mu_g": "vectơ trung bình của lớp g",
           "R_g": "ma trận xoay (các vector riêng) của hiệp phương sai đã điều chuẩn lớp g",
           "S_g": "ma trận đường chéo các trị riêng hiệp phương sai đã điều chuẩn và trị riêng thứ j S_{g,j}",
           "p": "số biến",
@@ -944,30 +944,30 @@
         "limit_imbalance": "Lớp lớn được ưu tiên vì xuất hiện nhiều hơn khi huấn luyện. Khi cỡ các lớp khác nhau, hãy xem kết quả của từng lớp chứ không chỉ độ chính xác."
       },
       "ridge": {
-        "summary": "Dự đoán giá trị tham chiếu từ toàn phổ với các hệ số nhỏ và ổn định.",
-        "overview": "Hồi quy tuyến tính thông thường không dùng được với phổ, vì các bước sóng / số sóng cạnh nhau mang tín hiệu gần như nhau và hệ số tăng vọt. Hồi quy Ridge phạt các hệ số lớn. Mọi bước sóng / số sóng đều ở lại trong mô hình, và các bước sóng / số sóng giống nhau chia sẻ vai trò.",
-        "popover_use": "Hiệu chuẩn trên toàn phổ mà không cần chọn số biến ẩn.",
+        "summary": "Dự đoán giá trị tham chiếu từ tất cả các biến với các hệ số nhỏ, ổn định.",
+        "overview": "Hồi quy tuyến tính thông thường sụp đổ khi các biến tương quan mạnh, vì chúng mang gần như cùng một tín hiệu và hệ số tăng vọt. Hồi quy Ridge thêm mức phạt cho hệ số lớn. Mọi biến vẫn nằm trong mô hình, và các biến giống nhau chia sẻ vai trò.",
+        "popover_use": "Hiệu chuẩn trên tất cả các biến mà không phải chọn số biến ẩn.",
         "sym": {
-          "B": "ma trận hệ số hồi quy (p × k) áp dụng lên phổ đã trừ trung bình",
+          "B": "ma trận hệ số hồi quy (p × k) áp dụng cho đặc trưng đã trừ trung bình",
           "Y0": "giá trị tham chiếu trừ đi trung bình huấn luyện",
-          "X0": "phổ trừ đi phổ huấn luyện trung bình",
+          "X0": "đặc trưng trừ đi trung bình huấn luyện",
           "normF": "chuẩn Frobenius (căn bậc hai của tổng bình phương các phần tử)",
           "alpha": "“Mức phạt”",
           "I": "ma trận đơn vị p × p",
           "Yhat": "các giá trị tham chiếu dự đoán",
           "ybar": "trung bình giá trị tham chiếu của mẫu huấn luyện",
-          "X": "phổ cần dự đoán",
-          "xbar": "phổ huấn luyện trung bình"
+          "X": "đặc trưng cần dự đoán",
+          "xbar": "vectơ trung bình của dữ liệu huấn luyện"
         },
         "param_alpha_effect": "Mạnh hơn: hệ số nhỏ và ổn định hơn, nhưng giá trị dự đoán bị kéo về trung bình. Yếu hơn: khớp mẫu huấn luyện sát hơn nhưng dễ khớp cả nhiễu.",
         "limit_fitted": "Hãy kết nối nút Kiểm định. Kết quả trên mẫu dùng để huấn luyện luôn trông tốt hơn trên mẫu mới.",
-        "limit_scaling": "Dải yếu bị phạt nặng hơn dải mạnh vì phổ không được chuẩn hóa thang đo ở đây. Hãy đặt nút Chuẩn hóa thang đo trước mô hình nếu dải yếu quan trọng.",
-        "limit_collinearity": "Ridge giữ mọi bước sóng / số sóng nên không cho biết chỉ cần những bước sóng / số sóng nào. Muốn biết, hãy dùng Lasso hoặc một nút chọn biến.",
+        "limit_scaling": "Biến biến thiên nhỏ bị phạt nặng hơn, vì ở đây đặc trưng không được co giãn. Nếu chúng quan trọng, đặt Chuẩn hóa thang đo trước mô hình.",
+        "limit_collinearity": "Ridge giữ mọi biến nên không cho biết số ít biến nào là đủ. Muốn vậy hãy dùng Lasso hoặc một nút chọn biến.",
         "limit_linear": "Mô hình giả định tín hiệu thay đổi tỷ lệ với Y. Hãy hiệu chỉnh tán xạ và trôi đường nền trước."
       },
       "simca": {
-        "summary": "Lập một mô hình cho mỗi lớp và kiểm tra xem phổ có khớp với mô hình đó không.",
-        "overview": "SIMCA mô tả mỗi lớp bằng một mô hình PCA riêng và vẽ giới hạn quanh nó. Phổ mới được so riêng với từng lớp, nên có thể khớp một lớp, nhiều lớp hoặc không lớp nào. Các mô hình phân loại khác luôn chọn một lớp, kể cả khi mẫu không thuộc lớp nào. Bảng kết quả vẫn ghi lớp gần nhất, nên hãy kiểm tra xem phổ có thật sự được lớp đó chấp nhận không.",
+        "summary": "Dựng một mô hình cho mỗi lớp và kiểm tra xem mẫu có khớp không.",
+        "overview": "SIMCA mô tả mỗi lớp bằng một mô hình PCA riêng và vẽ giới hạn quanh nó. Mẫu mới được so riêng với từng lớp, nên có thể khớp một lớp, nhiều lớp hoặc không lớp nào. Các mô hình phân loại khác luôn chọn một lớp, kể cả khi mẫu không thuộc lớp nào. Bảng kết quả vẫn ghi lớp gần nhất, nên hãy kiểm tra xem mẫu có thật sự được lớp đó chấp nhận không.",
         "popover_use": "Kiểm tra tính xác thực hoặc xuất xứ, khi “không thuộc lớp nào” là câu trả lời có thể có.",
         "sym": {
           "h_i_g": "khoảng cách điểm số (T² Hotelling) của mẫu i đến mô hình PCA lớp g",
@@ -976,7 +976,7 @@
           "t_ia": "điểm số của mẫu i trên thành phần a",
           "lambda_a": "phương sai (trị riêng) của thành phần a trong PCA lớp",
           "q_i_g": "khoảng cách trực giao Q (bình phương phần dư) của mẫu i đến lớp g",
-          "x0_i": "phổ i đã trừ trung bình của tập huấn luyện lớp",
+          "x0_i": "mẫu i đã trừ trung bình trong tập huấn luyện của lớp",
           "t_i": "vector điểm số của mẫu i",
           "P": "ma trận hệ số tải của mô hình PCA lớp",
           "g": "chỉ số nhãn lớp",
@@ -988,23 +988,23 @@
           "N_q_g": "bậc tự do khớp moment cho khoảng cách trực giao",
           "mean_var": "trung bình mẫu và phương sai mẫu (chia cho n − 1)",
           "clip_round": "kẹp vào [1, 250] và làm tròn đến số nguyên gần nhất (nếu nằm chính giữa thì về số chẵn)",
-          "f_g": "khoảng cách tổng hợp của phổ x đến lớp g",
-          "x": "phổ cần kiểm tra với các mô hình lớp",
-          "h_q_x": "khoảng cách điểm số và trực giao của phổ x đến lớp g",
+          "f_g": "khoảng cách tổng hợp đầy đủ từ mẫu x đến lớp g",
+          "x": "mẫu cần kiểm tra với các mô hình lớp",
+          "h_q_x": "khoảng cách điểm số và khoảng cách trực giao từ mẫu x đến lớp g",
           "f_crit_g": "giá trị tới hạn chi-square của lớp g ở tỷ lệ loại nhầm α",
           "chi2": "phân vị của phân phối chi-square với N_h + N_q bậc tự do ở độ tin cậy 1 − α",
           "alpha": "“Tỷ lệ loại nhầm” của từng mô hình lớp",
-          "d_g": "khoảng cách tương đối của phổ x đến lớp g (từ dữ liệu hoặc cổ điển)",
+          "d_g": "khoảng cách tương đối từ mẫu x đến lớp g (theo dữ liệu hoặc cổ điển)",
           "d_classic": "khoảng cách tương đối cổ điển dùng giới hạn T² và Q của PCA",
-          "T2_g": "T² Hotelling của phổ x đến lớp g",
+          "T2_g": "T² Hotelling của mẫu x đối với lớp g",
           "T2_lim": "giới hạn T² của lớp g cho mẫu mới ở độ tin cậy 1 − α",
-          "Q_g": "khoảng cách trực giao Q của phổ x đến lớp g",
+          "Q_g": "khoảng cách trực giao Q từ mẫu x đến lớp g",
           "Q_lim": "giới hạn Q của lớp g ở độ tin cậy 1 − α (Jackson–Mudholkar, hoặc Box khi không dùng được)",
-          "member": "phổ x được lớp g chấp nhận (d^g < 1)",
+          "member": "mẫu x được lớp g chấp nhận (d^g < 1)",
           "s_g": "điểm lớp 1 − d^g (càng lớn càng gần; thuộc lớp khi điểm > 0)"
         },
         "param_n_components_effect": "Quá ít: giới hạn lớp rộng và chấp nhận cả mẫu lạ. Quá nhiều: mô hình khớp cả nhiễu và loại các mẫu mới của chính lớp đó.",
-        "param_acceptance_effect": "“Từ dữ liệu” gộp cả hai khoảng cách từ phổ đến mô hình lớp vào một giới hạn. “Cổ điển” kiểm tra T² và Q riêng, nên loại nhầm mẫu của chính lớp đó nhiều gấp khoảng hai lần.",
+        "param_acceptance_effect": "“Theo dữ liệu” gộp cả hai khoảng cách từ mẫu đến mô hình lớp thành một giới hạn. “Cổ điển” kiểm tra T² và Q riêng rẽ nên loại nhầm mẫu của chính lớp đó nhiều gấp khoảng hai lần.",
         "param_alpha_effect": "Tỷ lệ mẫu của chính lớp có thể bị loại do ngẫu nhiên: 0.05 nghĩa là khoảng 5 trên 100. Giá trị thấp hơn loại nhầm ít hơn nhưng chấp nhận nhiều mẫu lạ hơn.",
         "limit_small_class": "Khi mỗi lớp có ít mẫu, số mẫu mới bị loại nhiều hơn hẳn mức đã đặt. Bạn nhận được cảnh báo khi một lớp loại quá nhiều mẫu của chính nó; hãy thu thập thêm mẫu cho lớp đó.",
         "limit_fitted": "Hãy kết nối nút Kiểm định. Kết quả trên mẫu dùng để huấn luyện luôn trông tốt hơn trên mẫu mới.",
@@ -1016,7 +1016,7 @@
       "cars": {
         "summary": "Thu hẹp dần tập biến và giữ tập có sai số kiểm định chéo thấp nhất.",
         "overview": "CARS (lấy mẫu có trọng số thích nghi cạnh tranh) bắt đầu với mọi biến. Ở mỗi bước, nút khớp mô hình PLS trên một phần mẫu ngẫu nhiên, bỏ các biến có hệ số nhỏ nhất và cho các biến còn lại bốc thăm, trong đó hệ số lớn dễ thắng hơn. Mọi tập biến thu được ở từng bước đều được kiểm định chéo và tập tốt nhất được giữ lại.",
-        "popover_use": "Một tập biến gọn cho hiệu chuẩn PLS khi nhiều dải phổ chồng lên nhau.",
+        "popover_use": "Một tập biến gọn cho hiệu chuẩn PLS khi nhiều biến tương quan với nhau.",
         "sym": {
           "r_i": "tỷ lệ biến được giữ ở bước i",
           "i": "bước, từ 1 đến N",
@@ -1031,14 +1031,14 @@
         "param_n_runs_effect": "Nhiều bước hơn thì thu hẹp chậm hơn và thử nhiều tập hơn, nhưng lâu hơn.",
         "param_sample_ratio_effect": "Mỗi bước rút ngẫu nhiên bao nhiêu phần mẫu huấn luyện. Tỷ lệ nhỏ hơn làm các bước khác nhau nhiều hơn; mẫu lặp của một nhóm mẫu luôn ở cùng nhau.",
         "param_seed_effect": "Cùng một số sẽ cho lại đúng các lần rút ngẫu nhiên đó. Hãy thử vài số khác để xem kết quả chọn có tương tự không.",
-        "limit_seed": "Kết quả phụ thuộc vào ngẫu nhiên. Hãy lặp lại với các số khởi tạo khác và kiểm tra xem các dải được chọn có hợp lý về mặt hóa học không.",
+        "limit_seed": "Kết quả phụ thuộc vào ngẫu nhiên. Hãy lặp lại với các seed ngẫu nhiên khác và kiểm tra xem các biến được chọn có hợp lý với bài toán không.",
         "limit_leakage": "Đừng bao giờ chọn biến trên toàn bộ mẫu rồi mới kiểm định: kết quả sẽ đẹp hơn thực tế. Hãy đặt nút này giữa dữ liệu và mô hình để việc chọn được lặp lại ở mỗi fold chỉ với mẫu huấn luyện.",
         "limit_single_target": "Nút chỉ làm việc với đúng một cột Y. Hãy chọn một cột khi nhập, hoặc bỏ các cột khác.",
-        "limit_empty_and_cost": "Luôn có vài biến được giữ, kể cả khi dữ liệu chỉ là nhiễu, nên hãy so sai số với khi dùng toàn phổ. Dữ liệu lớn chạy lâu vì mỗi bước đều được kiểm định chéo."
+        "limit_empty_and_cost": "Luôn có một số biến được giữ lại, kể cả từ nhiễu thuần túy, nên hãy so sai số với khi dùng tất cả các biến. Bộ dữ liệu lớn có thể chạy lâu vì mỗi bước đều kiểm định chéo."
       },
       "ipls": {
-        "summary": "Chia phổ thành các khoảng và giữ những khoảng cho mô hình PLS tốt nhất.",
-        "overview": "Phổ được cắt thành các khoảng rộng bằng nhau. Sau đó nút thêm dần từng khoảng, bắt đầu từ khoảng tốt nhất, hoặc bắt đầu với tất cả rồi bỏ dần từng khoảng. Việc này tiếp tục chừng nào sai số kiểm định chéo của mô hình PLS chưa xấu đi. Kết quả là các dải phổ trọn vẹn mà bạn có thể diễn giải.",
+        "summary": "Chia các biến thành các khoảng và giữ những khoảng cho mô hình PLS tốt nhất.",
+        "overview": "Các biến được cắt thành những khoảng rộng bằng nhau. Sau đó thuật toán thêm từng khoảng, bắt đầu từ khoảng đơn tốt nhất, hoặc bắt đầu với tất cả rồi bớt từng khoảng. Nó tiếp tục chừng nào sai số kiểm định chéo của mô hình PLS chưa xấu đi. Kết quả là một tập các vùng trọn vẹn mà bạn diễn giải được.",
         "popover_use": "Tìm các vùng quan trọng cho phép hiệu chuẩn, như độ ẩm hoặc protein trong NIR, khi bạn muốn giải thích chúng về mặt hóa học.",
         "sym": {
           "M": "số khoảng",
@@ -1050,11 +1050,11 @@
         "param_n_components_effect": "Số biến ẩn tối đa của mô hình PLS dùng để chọn biến. Quá ít sẽ bỏ sót thông tin, quá nhiều sẽ chạy theo nhiễu.",
         "param_n_components_mode_effect": "Cho kiểm định chéo tự tìm số tốt nhất trong giới hạn của bạn, hoặc dùng đúng số bạn đặt.",
         "param_n_segments_effect": "Các mẫu được chia thành bao nhiêu phần để đánh giá mỗi cách chọn. Nhiều fold hơn tận dụng mẫu tốt hơn nhưng lâu hơn; mẫu lặp của một nhóm mẫu luôn ở cùng nhau.",
-        "param_n_intervals_effect": "Nhiều khoảng hơn thì mỗi khoảng hẹp hơn: xác định dải chính xác hơn, nhưng tìm lâu hơn và dễ chạy theo ngẫu nhiên hơn.",
-        "param_direction_effect": "Thêm khoảng bắt đầu từ khoảng tốt nhất và thường giữ ít khoảng. Bỏ khoảng bắt đầu từ toàn phổ và thường giữ nhiều hơn.",
+        "param_n_intervals_effect": "Nhiều khoảng hơn thì mỗi khoảng hẹp hơn: định vị vùng chính xác hơn, nhưng tìm lâu hơn và dễ chạy theo ngẫu nhiên hơn.",
+        "param_direction_effect": "“Thêm” bắt đầu từ khoảng đơn tốt nhất và thường giữ ít. “Bớt” bắt đầu từ tất cả các biến và thường giữ nhiều hơn.",
         "limit_leakage": "Đừng bao giờ chọn biến trên toàn bộ mẫu rồi mới kiểm định: kết quả sẽ đẹp hơn thực tế. Hãy đặt nút này giữa dữ liệu và mô hình để việc chọn được lặp lại ở mỗi fold chỉ với mẫu huấn luyện.",
         "limit_greedy": "Phép tìm chỉ đổi từng khoảng một nên có thể bỏ lỡ tổ hợp tốt nhất. Hãy thử cả hai hướng rồi so sánh.",
-        "limit_bounds": "Các khoảng có độ rộng cố định. Một dải hẹp có thể nằm chung khoảng với nhiễu hoặc bị cắt đôi, vì vậy hãy thử số khoảng khác.",
+        "limit_bounds": "Các khoảng có độ rộng cố định. Một vùng hẹp có thể nằm chung khoảng với nhiễu hoặc bị cắt làm đôi, nên hãy thử số khoảng khác.",
         "limit_empty": "Luôn có ít nhất một khoảng được giữ, kể cả khi không vùng nào dự đoán được Y. Hãy xem sai số kiểm định chéo trước khi tin vào kết quả chọn."
       },
       "jackknife": {
@@ -1080,8 +1080,8 @@
       },
       "selectivity_ratio": {
         "summary": "Giữ các biến bám sát tính chất cần dự đoán và ít mang thông tin khác.",
-        "overview": "Từ mô hình PLS, nút lấy ra một hướng trong phổ dùng để dự đoán Y. Với mỗi biến, nút so biến thiên theo hướng này với phần còn lại. Tỷ số cao ở nơi dải phổ gần như chỉ thay đổi theo Y. Các biến vượt ngưỡng được giữ lại.",
-        "popover_use": "Tìm các dải thật sự thuộc về tính chất bạn dự đoán, ví dụ một chất trong hỗn hợp.",
+        "overview": "Từ một mô hình PLS, nút lấy ra một hướng trong đặc trưng dùng để dự đoán Y. Với mỗi biến, nó so biến thiên dọc hướng này với phần còn lại. Tỷ số cao ở nơi biến thay đổi gần như chỉ theo Y. Các biến trên ngưỡng được giữ lại.",
+        "popover_use": "Tìm các biến thật sự thuộc về tính chất bạn dự đoán, ví dụ một chất trong hỗn hợp.",
         "sym": {
           "SR_j": "tỷ số chọn lọc của biến j",
           "X_hat_ij": "phần của mẫu i tại biến j đi theo dự đoán Y",
@@ -1097,11 +1097,11 @@
         "limit_single_target": "Nút chỉ làm việc với đúng một cột Y. Hãy chọn một cột khi nhập, hoặc bỏ các cột khác.",
         "limit_leakage": "Đừng bao giờ chọn biến trên toàn bộ mẫu rồi mới kiểm định: kết quả sẽ đẹp hơn thực tế. Hãy đặt nút này giữa dữ liệu và mô hình để việc chọn được lặp lại ở mỗi fold chỉ với mẫu huấn luyện.",
         "limit_f_test": "Kiểm định F cần ít nhất bốn mẫu huấn luyện. Nó kiểm định từng biến riêng, nên khi có nhiều biến, một vài biến lọt qua do ngẫu nhiên.",
-        "limit_score_interpretation": "Tỷ số cao cho thấy dải phổ thay đổi cùng Y, chưa chắc là nguyên nhân của Y. Tỷ số cũng phụ thuộc số LV."
+        "limit_score_interpretation": "Tỷ số cao cho thấy biến đi cùng Y, không có nghĩa là nó gây ra Y. Tỷ số còn phụ thuộc vào số biến ẩn."
       },
       "spa": {
         "summary": "Chọn vài biến ít trùng lặp nhau nhất và dự đoán Y tốt nhất.",
-        "overview": "Các điểm cạnh nhau trên phổ mang gần như cùng thông tin. SPA bắt đầu từ một biến và luôn thêm biến khác biệt nhất so với các biến đã chọn. Nút làm như vậy từ mọi biến bắt đầu, đánh giá tất cả các bộ bằng mô hình MLR kiểm định chéo và giữ bộ có sai số thấp nhất.",
+        "overview": "Các biến tương quan mang gần như cùng thông tin. SPA bắt đầu từ một biến và luôn thêm biến khác nhất so với những biến đã chọn. Nó làm vậy từ mọi biến khởi đầu, kiểm tra mọi tập bằng mô hình MLR có kiểm định chéo, rồi giữ tập có sai số thấp nhất.",
         "popover_use": "Hiệu chuẩn chỉ với vài biến, ví dụ cho MLR hoặc để chọn kính lọc cho một máy đo đơn giản.",
         "sym": {
           "v_j_t": "phần còn lại của biến j ở bước t sau khi bỏ phần mà các biến đã chọn giải thích được",
@@ -1112,14 +1112,14 @@
         "param_n_segments_effect": "Các mẫu được chia thành bao nhiêu phần để đánh giá mỗi cách chọn. Nhiều fold hơn tận dụng mẫu tốt hơn nhưng lâu hơn; mẫu lặp của một nhóm mẫu luôn ở cùng nhau.",
         "param_max_variables_effect": "Số biến nhiều nhất mà kết quả có thể chứa. Nhiều hơn thì tìm lâu hơn, và MLR với nhiều biến dễ bị quá khớp.",
         "limit_single_target": "Nút chỉ làm việc với đúng một cột Y. Hãy chọn một cột khi nhập, hoặc bỏ các cột khác.",
-        "limit_collinearity_not_relevance": "Các biến khác nhau chưa chắc là các biến dự đoán được Y. Hãy so sai số với mô hình PLS trên toàn phổ.",
-        "limit_cost_and_constant": "Với hàng nghìn biến, việc tìm rất lâu, nên hãy cắt hoặc chọn vùng trước. Nếu Y giống nhau ở mọi mẫu, hoặc mọi phổ đều giống hệt nhau, nút dừng và báo lỗi.",
+        "limit_collinearity_not_relevance": "Các biến khác nhau không phải lúc nào cũng là biến dự đoán được Y. Hãy so sai số với mô hình PLS dùng tất cả các biến.",
+        "limit_cost_and_constant": "Với hàng nghìn biến, việc tìm sẽ lâu, nên hãy cắt hoặc chọn khoảng trước. Nếu Y giống nhau ở mọi mẫu, hoặc mọi mẫu giống hệt nhau, nút sẽ dừng với lỗi.",
         "limit_leakage": "Đừng bao giờ chọn biến trên toàn bộ mẫu rồi mới kiểm định: kết quả sẽ đẹp hơn thực tế. Hãy đặt nút này giữa dữ liệu và mô hình để việc chọn được lặp lại ở mỗi fold chỉ với mẫu huấn luyện."
       },
       "vip": {
         "summary": "Giữ các biến có điểm VIP trong mô hình PLS cao hơn ngưỡng.",
         "overview": "VIP (tầm quan trọng của biến trong phép chiếu) cho biết mỗi biến đóng góp bao nhiêu vào mô hình PLS. Nút khớp mô hình này trên mẫu huấn luyện và loại mọi biến có điểm không vượt ngưỡng. Mẫu mới được rút về đúng các biến đó.",
-        "popover_use": "Xem nhanh phần nào của phổ mang thông tin, trước khi khớp lại hoặc diễn giải mô hình PLS.",
+        "popover_use": "Xem nhanh biến nào mang thông tin, trước khi bạn dựng lại hoặc diễn giải mô hình PLS.",
         "sym": {
           "VIP_j": "điểm VIP của biến j",
           "p": "số biến",
@@ -1136,7 +1136,7 @@
         "limit_leakage": "Đừng bao giờ chọn biến trên toàn bộ mẫu rồi mới kiểm định: kết quả sẽ đẹp hơn thực tế. Hãy đặt nút này giữa dữ liệu và mô hình để việc chọn được lặp lại ở mỗi fold chỉ với mẫu huấn luyện.",
         "limit_threshold": "Ngưỡng chỉ là quy tắc kinh nghiệm, không phải kiểm định ý nghĩa thống kê. Hãy thử một giá trị thấp hơn và một giá trị cao hơn rồi so sánh kết quả kiểm định.",
         "limit_collinearity_pls2": "Các biến cạnh nhau thường cùng có điểm cao vì mang cùng thông tin. Khi có nhiều cột Y, điểm còn phụ thuộc cách chuẩn hóa Y.",
-        "limit_empty": "Nếu không biến nào vượt ngưỡng, nút dừng và báo lỗi. Hãy hạ ngưỡng và kiểm tra xem phổ có dự đoán được Y hay không."
+        "limit_empty": "Nếu không biến nào trên ngưỡng, nút dừng với lỗi. Hãy hạ ngưỡng và kiểm tra xem đặc trưng có dự đoán được Y hay không."
       }
     },
     "split": {
@@ -1180,7 +1180,7 @@
         "limit_imbalance": "Các nhóm có cỡ khác nhau có thể làm một tập thiếu hẳn một lớp hoặc một khoảng Y. Hãy xem cả hai tập trước khi lập mô hình."
       },
       "duplex": {
-        "summary": "Chia sao cho tập huấn luyện và tập kiểm tra bao phủ phổ gần như nhau.",
+        "summary": "Cho tập huấn luyện và tập kiểm tra độ phủ đặc trưng xấp xỉ nhau.",
         "overview": "Hai mẫu khác nhau nhất vào tập huấn luyện, hai mẫu khác nhau nhất tiếp theo vào tập kiểm tra. Sau đó hai tập thay phiên: mỗi tập thêm mẫu khác biệt nhất so với các mẫu của chính nó. Nhờ vậy cả hai đều có mẫu cực trị và mẫu trung bình.",
         "popover_use": "Bộ dữ liệu nhỏ phải dùng cho cả huấn luyện lẫn một phép kiểm tra công bằng.",
         "sym": {
@@ -1191,30 +1191,30 @@
         "param_size_by_effect": "Đặt cỡ tập kiểm tra theo tỷ lệ trên tổng số mẫu hoặc theo số lượng.",
         "param_test_fraction_effect": "Nhiều mẫu kiểm tra hơn cho đánh giá đáng tin hơn nhưng còn ít mẫu để huấn luyện. Thường dùng khoảng một phần tư.",
         "param_n_test_effect": "Số mẫu được giữ lại để kiểm tra; phần còn lại dùng để huấn luyện. Khi bật “Giữ nguyên nhóm”, cả một nhóm mẫu được tính là một.",
-        "param_group_aware_effect": "Giữ mọi mẫu lặp của một nhóm mẫu ở cùng một phía. Nếu tắt, các phổ gần như giống hệt nhau nằm ở cả hai phía và kết quả kiểm tra đẹp hơn thực tế.",
-        "param_space_effect": "Khác biệt giữa các mẫu được đo trên toàn phổ hoặc trên vài điểm số PCA. Điểm số PCA bỏ qua phần lớn nhiễu.",
-        "param_variance_effect": "Các điểm số PCA phải bao quát bao nhiêu biến thiên của phổ. Giá trị thấp hơn dùng ít thành phần hơn và bỏ qua nhiều chi tiết hơn.",
+        "param_group_aware_effect": "Giữ mọi mẫu lặp của một nhóm mẫu ở cùng một phía. Nếu không, các mẫu gần như giống hệt rơi vào cả hai phía và kết quả kiểm tra trông tốt hơn thực tế.",
+        "param_space_effect": "Khác biệt giữa các mẫu được đo trên toàn bộ đặc trưng hoặc trên vài điểm số PCA. Điểm số PCA bỏ qua phần lớn nhiễu.",
+        "param_variance_effect": "PCA phải giải thích bao nhiêu phần biến thiên của đặc trưng. Giá trị thấp hơn dùng ít thành phần hơn và bỏ qua nhiều chi tiết hơn.",
         "limit_edge_sizes": "Cần vài mẫu ở mỗi phía để chia tốt. Nếu chỉ có một mẫu kiểm tra, đó sẽ là một mẫu cực trị.",
         "limit_design_only": "Mẫu ngoại lai được chọn trước tiên vì chúng khác biệt nhất. Hãy loại chúng trước khi chia.",
         "limit_groups": "Các nhóm mẫu được chuyển nguyên vẹn, nên tập kiểm tra có thể lớn hoặc nhỏ hơn một chút so với yêu cầu."
       },
       "kennard_stone": {
-        "summary": "Chọn mẫu huấn luyện phủ đều toàn bộ phạm vi phổ.",
+        "summary": "Chọn mẫu huấn luyện phủ đều toàn bộ phạm vi của đặc trưng.",
         "overview": "Bắt đầu với hai mẫu khác nhau nhất hoặc mẫu trung bình nhất. Sau đó nút liên tục thêm mẫu khác biệt nhất so với mọi mẫu đã chọn, cho đến khi đủ tập huấn luyện. Các mẫu còn lại tạo thành tập kiểm tra. Không có yếu tố ngẫu nhiên nên cách chia luôn giống nhau.",
         "popover_use": "Chọn tập hiệu chuẩn bao quát mọi thứ bạn đã đo, ví dụ vài mẫu cần gửi đi phân tích tham chiếu.",
         "sym": {
           "d_ij": "mức khác nhau giữa mẫu i và j (khoảng cách Euclid)",
-          "z_i": "phổ hoặc điểm số PCA của mẫu i",
+          "z_i": "đặc trưng hoặc điểm số PCA của mẫu i",
           "S": "các mẫu đã chọn",
           "k_next": "mẫu tiếp theo được thêm vào"
         },
         "param_size_by_effect": "Đặt cỡ tập kiểm tra theo tỷ lệ trên tổng số mẫu hoặc theo số lượng.",
         "param_test_fraction_effect": "Nhiều mẫu kiểm tra hơn cho đánh giá đáng tin hơn nhưng còn ít mẫu để huấn luyện. Thường dùng khoảng một phần tư.",
         "param_n_test_effect": "Số mẫu được giữ lại để kiểm tra; phần còn lại dùng để huấn luyện. Khi bật “Giữ nguyên nhóm”, cả một nhóm mẫu được tính là một.",
-        "param_group_aware_effect": "Giữ mọi mẫu lặp của một nhóm mẫu ở cùng một phía. Nếu tắt, các phổ gần như giống hệt nhau nằm ở cả hai phía và kết quả kiểm tra đẹp hơn thực tế.",
+        "param_group_aware_effect": "Giữ mọi mẫu lặp của một nhóm mẫu ở cùng một phía. Nếu không, các mẫu gần như giống hệt rơi vào cả hai phía và kết quả kiểm tra trông tốt hơn thực tế.",
         "param_start_effect": "Các mẫu huấn luyện đầu tiên: hai mẫu khác nhau nhất, hoặc mẫu trung bình nhất.",
-        "param_space_effect": "Khác biệt giữa các mẫu được đo trên toàn phổ hoặc trên vài điểm số PCA. Điểm số PCA bỏ qua phần lớn nhiễu.",
-        "param_variance_effect": "Các điểm số PCA phải bao quát bao nhiêu biến thiên của phổ. Giá trị thấp hơn dùng ít thành phần hơn và bỏ qua nhiều chi tiết hơn.",
+        "param_space_effect": "Khác biệt giữa các mẫu được đo trên toàn bộ đặc trưng hoặc trên vài điểm số PCA. Điểm số PCA bỏ qua phần lớn nhiễu.",
+        "param_variance_effect": "PCA phải giải thích bao nhiêu phần biến thiên của đặc trưng. Giá trị thấp hơn dùng ít thành phần hơn và bỏ qua nhiều chi tiết hơn.",
         "limit_optimistic": "Mọi mẫu cực trị đều vào tập huấn luyện, nên tập kiểm tra dễ hơn mẫu mới thật. Trong thực tế, sai số có thể lớn hơn một chút.",
         "limit_groups": "Nếu bạn đo mẫu nhiều lần, hãy để bật “Giữ nguyên nhóm”. Nếu không, mẫu lặp của một mẫu có thể nằm ở cả hai phía.",
         "limit_design_only": "Mẫu ngoại lai được chọn trước tiên vì chúng khác biệt nhất. Hãy loại chúng trước khi chia."
@@ -1232,7 +1232,7 @@
         "param_size_by_effect": "Đặt cỡ tập kiểm tra theo tỷ lệ trên tổng số mẫu hoặc theo số lượng.",
         "param_test_fraction_effect": "Nhiều mẫu kiểm tra hơn cho đánh giá đáng tin hơn nhưng còn ít mẫu để huấn luyện. Thường dùng khoảng một phần tư.",
         "param_n_test_effect": "Số mẫu được giữ lại để kiểm tra; phần còn lại dùng để huấn luyện. Khi bật “Giữ nguyên nhóm”, cả một nhóm mẫu được tính là một.",
-        "param_group_aware_effect": "Giữ mọi mẫu lặp của một nhóm mẫu ở cùng một phía. Nếu tắt, các phổ gần như giống hệt nhau nằm ở cả hai phía và kết quả kiểm tra đẹp hơn thực tế.",
+        "param_group_aware_effect": "Giữ mọi mẫu lặp của một nhóm mẫu ở cùng một phía. Nếu không, các mẫu gần như giống hệt rơi vào cả hai phía và kết quả kiểm tra trông tốt hơn thực tế.",
         "param_stratify_effect": "“Lớp” cho hai tập cùng tỷ lệ các lớp. “Khoảng giá trị Y” cho cả hai tập có giá trị tham chiếu thấp, trung bình và cao.",
         "param_n_bins_effect": "Y được chia thành bấy nhiêu khoảng, mỗi khoảng có số mẫu gần bằng nhau. Nhiều khoảng hơn làm hai tập giống nhau hơn nhưng cần nhiều mẫu hơn.",
         "param_seed_effect": "Cùng một số sẽ cho lại đúng cách chia đó. Số khác sẽ rút các mẫu kiểm tra khác.",
@@ -1241,24 +1241,24 @@
         "limit_seed": "Với ít mẫu, một số khởi tạo khác có thể cho kết quả khác hẳn. Đừng chọn số cho kết quả đẹp nhất."
       },
       "spxy": {
-        "summary": "Chọn mẫu huấn luyện phủ phạm vi của cả phổ lẫn giá trị tham chiếu.",
-        "overview": "Hoạt động như Kennard–Stone, nhưng hai mẫu được coi là khác nhau khi phổ khác nhau, giá trị tham chiếu khác nhau, hoặc cả hai. Phổ và giá trị tham chiếu có trọng số ngang nhau. Nhờ vậy tập huấn luyện trải từ giá trị thấp nhất đến cao nhất.",
+        "summary": "Chọn mẫu huấn luyện phủ được cả phạm vi đặc trưng lẫn giá trị tham chiếu.",
+        "overview": "Hoạt động như Kennard–Stone, nhưng hai mẫu được coi là khác nhau khi đặc trưng khác, giá trị tham chiếu khác, hoặc cả hai. Đặc trưng và giá trị tham chiếu có trọng số như nhau. Nhờ đó tập huấn luyện trải từ giá trị thấp nhất đến cao nhất.",
         "popover_use": "Chia dữ liệu để hiệu chuẩn độ ẩm, chất béo, protein hoặc một giá trị đo khác.",
         "sym": {
-          "d_xy": "mức khác nhau giữa mẫu i và j, tính cả phổ lẫn giá trị tham chiếu",
-          "d_x": "khác biệt giữa phổ của mẫu i và j",
+          "d_xy": "mức khác nhau giữa mẫu i và j xét cả đặc trưng và giá trị tham chiếu",
+          "d_x": "khác biệt giữa đặc trưng của mẫu i và j",
           "d_y": "khác biệt giữa giá trị tham chiếu của chúng",
           "max_dx_dy": "khác biệt lớn nhất giữa hai mẫu bất kỳ, giúp hai phần có trọng số ngang nhau"
         },
         "param_size_by_effect": "Đặt cỡ tập kiểm tra theo tỷ lệ trên tổng số mẫu hoặc theo số lượng.",
         "param_test_fraction_effect": "Nhiều mẫu kiểm tra hơn cho đánh giá đáng tin hơn nhưng còn ít mẫu để huấn luyện. Thường dùng khoảng một phần tư.",
         "param_n_test_effect": "Số mẫu được giữ lại để kiểm tra; phần còn lại dùng để huấn luyện. Khi bật “Giữ nguyên nhóm”, cả một nhóm mẫu được tính là một.",
-        "param_group_aware_effect": "Giữ mọi mẫu lặp của một nhóm mẫu ở cùng một phía. Nếu tắt, các phổ gần như giống hệt nhau nằm ở cả hai phía và kết quả kiểm tra đẹp hơn thực tế.",
+        "param_group_aware_effect": "Giữ mọi mẫu lặp của một nhóm mẫu ở cùng một phía. Nếu không, các mẫu gần như giống hệt rơi vào cả hai phía và kết quả kiểm tra trông tốt hơn thực tế.",
         "param_start_effect": "Các mẫu huấn luyện đầu tiên: hai mẫu khác nhau nhất, hoặc mẫu trung bình nhất.",
-        "param_space_effect": "Khác biệt giữa các mẫu được đo trên toàn phổ hoặc trên vài điểm số PCA. Điểm số PCA bỏ qua phần lớn nhiễu.",
-        "param_variance_effect": "Các điểm số PCA phải bao quát bao nhiêu biến thiên của phổ. Giá trị thấp hơn dùng ít thành phần hơn và bỏ qua nhiều chi tiết hơn.",
+        "param_space_effect": "Khác biệt giữa các mẫu được đo trên toàn bộ đặc trưng hoặc trên vài điểm số PCA. Điểm số PCA bỏ qua phần lớn nhiễu.",
+        "param_variance_effect": "PCA phải giải thích bao nhiêu phần biến thiên của đặc trưng. Giá trị thấp hơn dùng ít thành phần hơn và bỏ qua nhiều chi tiết hơn.",
         "limit_constant_y": "Giá trị tham chiếu phải khác nhau giữa các mẫu. Nếu tất cả giống nhau, nút dừng và báo lỗi; khi đó hãy dùng “Chia Kennard–Stone”.",
-        "limit_outliers": "Một giá trị tham chiếu cực đoan làm mọi khác biệt khác của Y trông rất nhỏ, nên chỉ còn phổ quyết định. Hãy kiểm tra lỗi gõ trong Y trước.",
+        "limit_outliers": "Một giá trị tham chiếu cực đoan làm mọi khác biệt khác của Y trông nhỏ đi, nên chỉ còn đặc trưng quyết định. Hãy kiểm tra lỗi nhập liệu của Y trước.",
         "limit_optimistic_groups": "Mọi mẫu cực trị đều vào tập huấn luyện, nên tập kiểm tra dễ hơn mẫu mới thật. Trong thực tế, sai số có thể lớn hơn một chút."
       }
     },
@@ -1282,7 +1282,7 @@
         "param_seed_effect": "Cùng một số sẽ cho cùng các lần rút ngẫu nhiên, nên có thể lặp lại chính xác kết quả.",
         "limit_pairs": "Thêm mỗi mô hình là thêm nhiều cặp, và khi có nhiều cặp sẽ có cặp trông khác nhau do ngẫu nhiên. Hãy dùng giá trị p đã hiệu chỉnh trong bảng.",
         "limit_common_samples": "Chỉ so các mẫu mà mọi mô hình đều đã dự đoán, và phải có ít nhất 3 mẫu. Các mẫu khác bị loại ra kèm cảnh báo.",
-        "limit_repeats": "Các mẫu lặp được tính là một mẫu nếu mọi mô hình ghi cùng các mẫu lặp. Nếu không, bạn nhận được cảnh báo và mỗi phổ được tính riêng, khiến khác biệt nhỏ trông quá chắc chắn."
+        "limit_repeats": "Các mẫu lặp được tính là một mẫu nếu mọi mô hình khai báo cùng các mẫu lặp. Nếu không, bạn nhận cảnh báo và mọi dòng đều được tính, khiến khác biệt nhỏ trông chắc chắn quá mức."
       },
       "contiguous_blocks": {
         "summary": "Cắt các mẫu thành những đoạn liền nhau, theo thứ tự trong bảng.",
@@ -1324,7 +1324,7 @@
         "limit_selection_bias": "Số biến ẩn được chọn trên chính các fold cho ra sai số, nên sai số trông hơi tốt hơn thực tế. Hãy báo cáo kiểm định chéo lồng nhau hoặc tập kiểm tra.",
         "limit_folds": "Các fold phải để riêng mỗi mẫu đúng một lần trong mỗi vòng. Chỉ cách chia Monte-Carlo là ngoại lệ.",
         "limit_groups": "Nếu mẫu lặp của một mẫu nằm ở cả huấn luyện lẫn kiểm định, bạn nhận được cảnh báo và sai số trông quá tốt. Hãy dùng k-fold theo nhóm.",
-        "limit_plsda_pls2": "Khi phân loại, phổ nào cũng cần có lớp. Lớp vắng mặt trong phần huấn luyện của một fold sẽ không được nhận ra ở đó, kèm cảnh báo."
+        "limit_plsda_pls2": "Để phân loại, mọi mẫu đều cần có lớp. Lớp vắng mặt trong phần huấn luyện của một fold sẽ không nhận ra được ở đó, và bạn nhận cảnh báo."
       },
       "grid_search": {
         "summary": "Thử mọi tổ hợp của các bước tiền xử lý bạn liệt kê và xếp hạng chúng.",
@@ -1355,8 +1355,8 @@
         "limit_failed_candidate": "Một tổ hợp không chạy được sẽ dừng cả lượt tìm. Hãy thử từng lựa chọn trước."
       },
       "group_kfold": {
-        "summary": "Giữ mọi phổ của một nhóm trong cùng một fold.",
-        "overview": "Hai phổ của cùng một mẫu gần như giống hệt nhau. Nếu một phổ dùng để huấn luyện và phổ kia để kiểm tra, mô hình chỉ cần nhận ra nó. Phép kiểm tra này chuyển cả nhóm, nên mọi dự đoán đều dành cho nhóm mà mô hình chưa từng thấy.",
+        "summary": "Giữ mọi dòng của một nhóm trong cùng một fold.",
+        "overview": "Hai mẫu lặp của cùng một mẫu gần như giống hệt nhau. Nếu một cái dùng để huấn luyện và cái kia để kiểm tra, mô hình chỉ cần nhận lại nó. Phép kiểm này chuyển cả nhóm, nên mọi dự đoán đều dành cho nhóm mà mô hình chưa từng thấy.",
         "popover_use": "Dữ liệu có mẫu lặp, lô, địa điểm hoặc bệnh nhân.",
         "sym": {
           "G": "tập các nhãn nhóm khác nhau",
@@ -1366,9 +1366,9 @@
           "g_i": "nhóm của mẫu i"
         },
         "param_k_effect": "Nhiều fold hơn thì mỗi lượt có nhiều mẫu để huấn luyện hơn, nhưng lâu hơn. Khi ít mẫu, hãy dùng nhiều fold hơn.",
-        "param_shuffle_effect": "Khi bật, các nhóm được chia ngẫu nhiên sao cho mỗi fold có số nhóm gần bằng nhau. Khi tắt, chúng được xếp sao cho mỗi fold có số phổ gần bằng nhau.",
+        "param_shuffle_effect": "Bật: các nhóm được chia ngẫu nhiên vào các fold có số nhóm xấp xỉ nhau. Tắt: các nhóm được xếp sao cho các fold có số dòng xấp xỉ nhau.",
         "param_seed_effect": "Cùng một số sẽ cho lại cùng các fold. Đổi số để xem kết quả phụ thuộc vào cách chia đến đâu.",
-        "limit_missing_groups": "Phổ nào cũng cần có tên nhóm; ô trống sẽ làm nút dừng. Hãy điền vào bảng của bạn rồi nhập lại.",
+        "limit_missing_groups": "Mọi dòng đều cần tên nhóm; ô trống làm nút dừng. Hãy điền vào bảng rồi nhập lại.",
         "limit_k_bound": "Số nhóm phải ít nhất bằng số fold.",
         "limit_shuffle_false": "Một nhóm rất lớn có thể chiếm trọn một fold, và kết quả của nó sẽ chi phối sai số."
       },
@@ -1391,7 +1391,7 @@
         "param_y_column_effect": "Chọn tính chất cần kiểm tra nếu dữ liệu có nhiều cột Y. Để trống thì dùng cột đầu tiên.",
         "param_alpha_effect": "Với 0.05, một mô hình đúng vẫn bị báo lệch do ngẫu nhiên trong khoảng 5 trên 100 lần kiểm tra. Giá trị thấp hơn chỉ báo các sai lệch lớn hơn.",
         "limit_samples": "Cần ít nhất 3 mẫu. ISO 12099 yêu cầu 10 mẫu cho độ chệch và 20 mẫu cho sai số chuẩn (SEP); ít hơn sẽ có cảnh báo.",
-        "limit_repeats": "Các mẫu lặp được lấy trung bình cho hai kiểm định. RMSEP và SEP vẫn mô tả sai số của một phổ đơn lẻ.",
+        "limit_repeats": "Các mẫu lặp được lấy trung bình cho hai phép kiểm định. RMSEP và SEP vẫn mô tả sai số của một lần đo đơn lẻ.",
         "limit_zero_variance": "Các kiểm định cần các giá trị dự đoán khác nhau. Nếu mô hình dự đoán cùng một giá trị cho mọi mẫu, nút sẽ dừng.",
         "limit_interpretation": "Độ chệch không có ý nghĩa thống kê chưa chứng tỏ mô hình chính xác. Hãy xem cả RMSEP và biểu đồ giá trị dự đoán theo giá trị đo."
       },
@@ -1477,7 +1477,7 @@
       },
       "permutation": {
         "summary": "Xáo trộn giá trị tham chiếu nhiều lần để xem mô hình có tốt hơn ngẫu nhiên không.",
-        "overview": "Với nhiều biến và ít mẫu, mô hình có thể tìm thấy quy luật ngay cả trong các số ngẫu nhiên. Phép kiểm định này gán cho các phổ giá trị tham chiếu hoặc lớp bị đảo lộn, lập lại mô hình và ghi nhận nó trông tốt đến đâu, lặp lại nhiều lần. Nếu mô hình thật tốt hơn rõ rệt so với hầu hết các mô hình xáo trộn thì mối quan hệ là thật. Giá trị p là tỷ lệ mô hình xáo trộn tốt ít nhất bằng mô hình thật.",
+        "overview": "Khi nhiều biến mà ít mẫu, mô hình có thể tìm thấy quy luật ngay cả trong số ngẫu nhiên. Phép kiểm này gán cho mỗi mẫu một giá trị tham chiếu hoặc lớp sai, dựng lại mô hình và ghi nhận nó tốt đến đâu, lặp nhiều lần. Nếu mô hình thật tốt hơn rõ rệt gần như mọi mô hình đã xáo trộn thì mối quan hệ là thật. Giá trị p là tỷ lệ mô hình xáo trộn tốt ít nhất bằng nó.",
         "popover_use": "Bộ dữ liệu nhỏ hoặc nhiễu, khi bạn nghi ngờ mô hình có học được điều gì thật không.",
         "sym": {
           "p": "giá trị p chính xác của kiểm định hoán vị Monte-Carlo",
@@ -1560,7 +1560,7 @@
         "param_tests_effect": "Phép kiểm định đầu tiên cho các con số hiện trên nút và thiết lập của mô hình cuối. Thêm phép thứ hai để kiểm chứng theo cách khác.",
         "limit_selection_bias": "Nếu cùng các fold vừa chọn thiết lập vừa đo sai số, sai số sẽ trông quá tốt. Hãy thêm một phép kiểm định bên trong để chọn, hoặc báo cáo sai số từ tập kiểm tra.",
         "limit_folds": "Mỗi mẫu được để riêng đúng một lần trong một vòng các fold. Chỉ cách chia Monte-Carlo mới có thể để riêng một mẫu nhiều lần hoặc không lần nào.",
-        "limit_groups": "Các mẫu lặp của một mẫu luôn được giữ cùng nhau, nên hãy cho biết phổ nào là mẫu lặp khi nhập dữ liệu.",
+        "limit_groups": "Các mẫu lặp của một mẫu luôn đi cùng nhau, nên hãy cho cửa sổ nhập biết những dòng nào là mẫu lặp.",
         "limit_combinations": "Tối đa 1000 tổ hợp tiền xử lý và thiết lập được thử. Nếu nhiều hơn, hãy bỏ bớt lựa chọn.",
         "limit_validation_required": "Các nhóm như “Tốt nhất trong” cần nút này sau mô hình; nếu không, không có gì quyết định lựa chọn nào tốt nhất.",
         "param_aggregation_effect": "“Tính từ tất cả các mẫu” tính sai số trên mọi mẫu được dự đoán cùng lúc. “Trung bình của các fold” tính sai số từng fold trước; hai cách khác nhau chủ yếu khi các fold có cỡ khác nhau.",
@@ -1578,8 +1578,8 @@
     "stats": {
       "correlation": {
         "summary": "Kiểm định hai tính chất của mẫu có cùng tăng giảm không.",
-        "overview": "Nút này so sánh hai giá trị của từng mẫu, ví dụ tín hiệu tại một bước sóng / số sóng và hàm lượng protein. Hệ số tương quan r đi từ −1 (giá trị này tăng thì giá trị kia giảm) qua 0 (không liên quan) đến +1 (cùng tăng). Giá trị p cho biết r như vậy dễ xuất hiện do ngẫu nhiên đến mức nào.",
-        "popover_use": "Kiểm tra một dải phổ mà bạn cho là đi theo một tính chất, hoặc hai giá trị tham chiếu có phụ thuộc nhau không.",
+        "overview": "Nút so sánh hai giá trị của mỗi mẫu, ví dụ một biến và hàm lượng protein. Hệ số tương quan r đi từ −1 (cái này giảm khi cái kia tăng) qua 0 (không liên hệ) đến +1 (cùng tăng). Giá trị p cho biết một r như vậy dễ xuất hiện do ngẫu nhiên đến mức nào.",
+        "popover_use": "Kiểm tra một biến mà bạn cho là đi theo một tính chất, hoặc xem hai giá trị tham chiếu có phụ thuộc nhau không.",
         "sym": {
           "r": "hệ số tương quan Pearson",
           "x_i": "giá trị thứ nhất của mẫu i",
@@ -1594,18 +1594,18 @@
           "x_y": "các giá trị thứ nhất và thứ hai"
         },
         "param_method_effect": "Pearson đo mức độ các điểm bám theo một đường thẳng. Spearman chỉ dùng thứ hạng của giá trị nên ít bị ảnh hưởng bởi giá trị ngoại lai và đường cong.",
-        "param_x_target_effect": "Nơi lấy giá trị: một cột Y, một cột thông tin mẫu, hoặc tín hiệu tại một bước sóng / số sóng trên phổ.",
+        "param_x_target_effect": "Nguồn của các giá trị: một cột Y, một cột thông tin mẫu, hoặc một biến.",
         "param_x_column_effect": "Cột chứa giá trị; phải là cột số. Nếu không chọn, cột Y đầu tiên được dùng.",
-        "param_x_wavelength_effect": "Dùng tín hiệu tại điểm đo gần bước sóng / số sóng này nhất.",
-        "param_y_target_effect": "Nơi lấy giá trị: một cột Y, một cột thông tin mẫu, hoặc tín hiệu tại một bước sóng / số sóng trên phổ.",
+        "param_x_wavelength_effect": "Biến gần vị trí này trên trục nhất được dùng.",
+        "param_y_target_effect": "Nguồn của các giá trị: một cột Y, một cột thông tin mẫu, hoặc một biến.",
         "param_y_column_effect": "Cột chứa giá trị; phải là cột số. Nếu không chọn, cột Y đầu tiên được dùng.",
-        "param_y_wavelength_effect": "Dùng tín hiệu tại điểm đo gần bước sóng / số sóng này nhất.",
+        "param_y_wavelength_effect": "Biến gần vị trí này trên trục nhất được dùng.",
         "param_alternative_effect": "“Tương quan bất kỳ” là lựa chọn thông thường. Chọn một hướng sẽ dễ tìm ra tương quan đó hơn nhưng bỏ qua hướng ngược lại.",
         "param_confidence_effect": "Quyết định khoảng tin cậy của r (chỉ với Pearson). Mức càng cao thì khoảng càng rộng.",
         "param_alpha_effect": "Kết quả có giá trị p nhỏ hơn mức này được coi là có ý nghĩa. Ở mức 0.05, khoảng 1 trong 20 phép kiểm định tìm ra khác biệt không có thật.",
         "limit_linear": "Pearson chỉ nhận ra đường thẳng: r có thể gần 0 dù các điểm đi theo một đường cong rõ ràng. Hãy xem thêm biểu đồ phân tán.",
         "limit_small_n": "Khi có ít mẫu, r cao có thể chỉ do ngẫu nhiên. Phép kiểm định cần ít nhất 3 mẫu, khoảng tin cậy cần 4 mẫu.",
-        "limit_independence": "Các phổ đo lặp của cùng một mẫu làm giá trị p quá nhỏ, vì vậy hãy lấy trung bình trước. Nếu kiểm định nhiều bước sóng / số sóng, một số sẽ tương quan do ngẫu nhiên.",
+        "limit_independence": "Các mẫu lặp của một mẫu làm giá trị p quá nhỏ, nên hãy lấy trung bình trước. Nếu kiểm định nhiều biến, một số sẽ tương quan do ngẫu nhiên.",
         "limit_causality": "Tương quan không cho biết nguyên nhân. Cả hai giá trị có thể cùng đi theo một yếu tố thứ ba, ví dụ độ ẩm của mẫu."
       },
       "describe": {
@@ -1627,9 +1627,9 @@
           "g1": "độ xiên",
           "g2": "độ nhọn (bằng 0 với phân phối chuẩn)"
         },
-        "param_target_effect": "Nơi lấy giá trị: một cột Y, một cột thông tin mẫu, hoặc tín hiệu tại một bước sóng / số sóng trên phổ.",
+        "param_target_effect": "Nguồn của các giá trị: một cột Y, một cột thông tin mẫu, hoặc một biến.",
         "param_column_effect": "Cột chứa giá trị; phải là cột số. Nếu không chọn, cột Y đầu tiên được dùng.",
-        "param_wavelength_effect": "Dùng tín hiệu tại điểm đo gần bước sóng / số sóng này nhất.",
+        "param_wavelength_effect": "Biến gần vị trí này trên trục nhất được dùng.",
         "param_group_by_effect": "Quyết định những mẫu nào tạo thành một nhóm. “Nhóm mẫu” gộp các lần đo lặp của cùng một mẫu.",
         "param_group_column_effect": "Cột chứa tên nhóm. Nếu chọn nhiều cột, mỗi tổ hợp giá trị là một nhóm.",
         "param_confidence_effect": "Quyết định mức chắc chắn rằng khoảng chứa trung bình thật. Mức càng cao thì khoảng càng rộng.",
@@ -1677,9 +1677,9 @@
           "b": "số mức của yếu tố B"
         },
         "param_test_effect": "Quyết định so sánh gì: một nhóm với giá trị cố định, hai nhóm, các cặp, hoặc nhiều nhóm theo một hay hai yếu tố. Các cặp được ghép theo tên mẫu lặp khi hai nhóm có cùng tên, nếu không thì theo thứ tự trong bảng.",
-        "param_target_effect": "Nơi lấy giá trị: một cột Y, một cột thông tin mẫu, hoặc tín hiệu tại một bước sóng / số sóng trên phổ.",
+        "param_target_effect": "Nguồn của các giá trị: một cột Y, một cột thông tin mẫu, hoặc một biến.",
         "param_column_effect": "Cột chứa giá trị; phải là cột số. Nếu không chọn, cột Y đầu tiên được dùng.",
-        "param_wavelength_effect": "Dùng tín hiệu tại điểm đo gần bước sóng / số sóng này nhất.",
+        "param_wavelength_effect": "Biến gần vị trí này trên trục nhất được dùng.",
         "param_group_by_effect": "Quyết định những mẫu nào tạo thành một nhóm. “Nhóm mẫu” gộp các lần đo lặp của cùng một mẫu. Kiểm định t một mẫu gộp tất cả các mẫu thành một nhóm.",
         "param_group_column_effect": "Cột chứa tên nhóm. Nếu chọn nhiều cột, mỗi tổ hợp giá trị là một nhóm.",
         "param_factor_b_by_effect": "Tính chất thứ hai dùng để chia các mẫu, ví dụ năm thu hoạch bên cạnh giống.",
@@ -1691,7 +1691,7 @@
         "param_tukey_hsd_effect": "Thêm một bảng so sánh mọi cặp nhóm sau ANOVA để thấy những nhóm nào khác nhau.",
         "param_alpha_effect": "Kết quả có giá trị p nhỏ hơn mức này được coi là có ý nghĩa. Ở mức 0.05, khoảng 1 trong 20 phép kiểm định tìm ra khác biệt không có thật.",
         "limit_multiple_comparisons": "Làm nhiều phép kiểm định t liên tiếp sẽ tìm ra khác biệt do ngẫu nhiên. Với hơn hai nhóm, hãy dùng ANOVA và so sánh mọi cặp bằng Tukey.",
-        "limit_assumptions": "Các giá trị trong mỗi nhóm cần độc lập và gần với phân phối chuẩn. Hãy lấy trung bình các phổ đo lặp của cùng một mẫu trước, và dùng kiểm định thứ hạng khi giá trị rõ ràng không theo phân phối chuẩn.",
+        "limit_assumptions": "Các giá trị trong mỗi nhóm cần độc lập và phân bố gần chuẩn. Hãy lấy trung bình các mẫu lặp của một mẫu trước, và dùng kiểm định hạng khi giá trị rõ ràng không chuẩn.",
         "limit_two_way_unbalanced": "ANOVA hai yếu tố cần có mẫu ở mọi tổ hợp của hai yếu tố. Nếu số mẫu khác nhau, các loại tổng bình phương cho kết quả khác nhau, vì vậy hãy chọn loại trước khi xem kết quả.",
         "limit_small_groups": "Mỗi nhóm cần ít nhất 2 mẫu. Với quá ít mẫu, khác biệt thật rất dễ bị bỏ sót."
       },
@@ -1717,15 +1717,15 @@
           "c_g": "tâm của nhóm g: trung vị, trung bình, hoặc trung bình bỏ các cực trị"
         },
         "param_test_effect": "Chọn điều kiện cần kiểm tra: phân phối chuẩn trong từng nhóm, hoặc phương sai bằng nhau của ít nhất hai nhóm.",
-        "param_target_effect": "Nơi lấy giá trị: một cột Y, một cột thông tin mẫu, hoặc tín hiệu tại một bước sóng / số sóng trên phổ.",
+        "param_target_effect": "Nguồn của các giá trị: một cột Y, một cột thông tin mẫu, hoặc một biến.",
         "param_column_effect": "Cột chứa giá trị; phải là cột số. Nếu không chọn, cột Y đầu tiên được dùng.",
-        "param_wavelength_effect": "Dùng tín hiệu tại điểm đo gần bước sóng / số sóng này nhất.",
+        "param_wavelength_effect": "Biến gần vị trí này trên trục nhất được dùng.",
         "param_group_by_effect": "Quyết định những mẫu nào tạo thành một nhóm. “Nhóm mẫu” gộp các lần đo lặp của cùng một mẫu.",
         "param_group_column_effect": "Cột chứa tên nhóm. Nếu chọn nhiều cột, mỗi tổ hợp giá trị là một nhóm.",
         "param_center_effect": "Độ phân tán được đo từ tâm này. Trung vị phù hợp nhất với giá trị phân bố lệch; trung bình cho phép kiểm định Levene cổ điển.",
         "param_alpha_effect": "Khi giá trị p nhỏ hơn mức này, điều kiện được coi là không đáp ứng.",
         "limit_normality_power": "Khi có ít mẫu, phép kiểm định hiếm khi phát hiện sai lệch; khi có rất nhiều mẫu, nó báo cả những sai lệch không quan trọng. Hãy xem thêm biểu đồ tần số.",
-        "limit_independence": "Các phổ đo lặp của cùng một mẫu làm giá trị p quá nhỏ. Hãy lấy trung bình trước.",
+        "limit_independence": "Các mẫu lặp của một mẫu làm giá trị p quá nhỏ. Hãy lấy trung bình trước.",
         "limit_variance_centering": "Khi giá trị phân bố lệch, đo từ trung bình sẽ báo phương sai khác nhau quá thường xuyên. Hãy giữ trung vị, trừ khi bạn cần phép kiểm định cổ điển.",
         "limit_interpretation": "Giá trị p lớn không chứng minh điều kiện được đáp ứng. Nó chỉ có nghĩa là chưa tìm thấy sai lệch."
       },
@@ -1755,17 +1755,17 @@
           "j": "chỉ số nhóm đồng hạng"
         },
         "param_test_effect": "Quyết định so sánh gì: hai nhóm, các cặp, hoặc từ hai nhóm trở lên. Các cặp được ghép theo tên mẫu lặp khi hai nhóm có cùng tên, nếu không thì theo thứ tự trong bảng.",
-        "param_target_effect": "Nơi lấy giá trị: một cột Y, một cột thông tin mẫu, hoặc tín hiệu tại một bước sóng / số sóng trên phổ.",
+        "param_target_effect": "Nguồn của các giá trị: một cột Y, một cột thông tin mẫu, hoặc một biến.",
         "param_column_effect": "Cột chứa giá trị; phải là cột số. Nếu không chọn, cột Y đầu tiên được dùng.",
-        "param_wavelength_effect": "Dùng tín hiệu tại điểm đo gần bước sóng / số sóng này nhất.",
+        "param_wavelength_effect": "Biến gần vị trí này trên trục nhất được dùng.",
         "param_group_by_effect": "Quyết định những mẫu nào tạo thành một nhóm. “Nhóm mẫu” gộp các lần đo lặp của cùng một mẫu.",
         "param_group_column_effect": "Cột chứa tên nhóm. Nếu chọn nhiều cột, mỗi tổ hợp giá trị là một nhóm.",
         "param_alternative_effect": "“Khác biệt bất kỳ” là lựa chọn thông thường. Chọn một hướng sẽ dễ tìm ra khác biệt theo hướng đó hơn nhưng bỏ qua hướng ngược lại. “Giá trị nhỏ hơn” nói về nhóm xuất hiện trước trong dữ liệu.",
         "param_alpha_effect": "Kết quả có giá trị p nhỏ hơn mức này được coi là có ý nghĩa. Ở mức 0.05, khoảng 1 trong 20 phép kiểm định tìm ra khác biệt không có thật.",
-        "limit_independence": "Các phổ đo lặp của cùng một mẫu làm giá trị p quá nhỏ. Hãy lấy trung bình trước.",
+        "limit_independence": "Các mẫu lặp của một mẫu làm giá trị p quá nhỏ. Hãy lấy trung bình trước.",
         "limit_distribution_shape": "Kết quả có ý nghĩa có thể do độ phân tán khác nhau, không phải lúc nào cũng do trung vị khác nhau. Hãy xem thêm biểu đồ hộp.",
         "limit_small_groups_ties": "Mỗi nhóm cần ít nhất 2 mẫu, và Wilcoxon cần số mẫu bằng nhau ở hai nhóm. Nhiều giá trị trùng nhau làm phép kiểm định yếu đi.",
-        "limit_multiple_testing": "Nếu kiểm định nhiều tính chất hoặc bước sóng / số sóng, một số sẽ khác nhau do ngẫu nhiên. Hãy quyết định trước những so sánh nào là quan trọng."
+        "limit_multiple_testing": "Nếu kiểm định nhiều tính chất hoặc biến, một số sẽ khác nhau do ngẫu nhiên. Hãy quyết định trước khi bắt đầu những so sánh nào là quan trọng."
       }
     },
     "plot": {
@@ -1813,7 +1813,7 @@
       },
       "line": {
         "summary": "Nối các điểm của một cột bằng đường.",
-        "overview": "Các điểm được xếp theo trục ngang rồi nối lại. Khi có nhóm, bạn có thể vẽ trung bình kèm dải sai số. Nút này cũng vẽ hệ số tải của mô hình, hoặc RMSECV theo số biến ẩn với số đã chọn được đánh dấu.",
+        "overview": "Các điểm được xếp theo thứ tự trên trục ngang và nối lại. Khi có nhóm, bạn có thể vẽ trung bình kèm dải sai số. Nút cũng vẽ hệ số tải của mô hình, hoặc RMSECV theo từng số biến ẩn với số đã chọn được đánh dấu.",
         "popover_use": "Đọc hệ số tải, chọn số biến ẩn, hoặc theo dõi một giá trị theo thời gian.",
         "limit_x": "Nếu nhiều mẫu có cùng giá trị trên trục ngang, đường sẽ nhảy lên xuống ở đó. Hãy vẽ trung bình của mỗi nhóm.",
         "limit_error_curve": "Dải sai số của RMSECV cần sai số của từng fold. Không vẽ được nếu kết quả không có các giá trị này."
@@ -1891,8 +1891,8 @@
         "step5": "Nếu thiết bị bị trôi, sai số này cho thấy điều đó rõ hơn chia ngẫu nhiên."
       },
       "group_kfold": {
-        "step1": "15 phổ của 5 nhóm mẫu (A–E), xen kẽ trong bảng.",
-        "step2": "Mọi phổ của một nhóm vào cùng một fold.",
+        "step1": "15 dòng thuộc 5 nhóm mẫu (A–E), nằm lẫn trong bảng.",
+        "step2": "Mọi dòng của một nhóm chuyển vào cùng một fold.",
         "step3": "Nhóm A được để riêng toàn bộ, nên mô hình chưa thấy mẫu lặp nào của nó.",
         "step4": "Mỗi nhóm được để riêng một lần.",
         "step5": "Sai số lúc này cho biết mô hình dự đoán mẫu mới tốt đến đâu."
@@ -1923,7 +1923,7 @@
     },
     "preprocess": {
       "title": "Tiền xử lý theo từng bước",
-      "aria_label": "Hoạt ảnh: {{mode}} làm phổ thay đổi ra sao",
+      "aria_label": "Hoạt ảnh: {{mode}} làm dữ liệu thay đổi thế nào",
       "modes": {
         "snv": "SNV",
         "savgol": "Savitzky–Golay",
@@ -1966,9 +1966,9 @@
         "cars": "CARS"
       },
       "ipls": {
-        "step1": "Chia phổ thành 8 khoảng rộng bằng nhau.",
+        "step1": "Chia các biến thành 8 khoảng rộng bằng nhau.",
         "step2": "Khớp mô hình PLS chỉ với khoảng đầu tiên và ghi lại sai số kiểm định chéo.",
-        "step3": "Làm tương tự với các khoảng tiếp theo. Nơi dải phổ mang thông tin, sai số giảm.",
+        "step3": "Làm tương tự với các khoảng tiếp theo. Vùng nào mang thông tin thì sai số giảm.",
         "step4": "Tiếp tục cho đến khi mọi khoảng đều được thử.",
         "step5": "Giữ các khoảng có sai số thấp nhất và bỏ phần còn lại."
       },
@@ -1977,12 +1977,12 @@
         "step2": "Bỏ các biến có hệ số nhỏ nhất; còn lại 26.",
         "step3": "Các biến còn lại cạnh tranh: hệ số lớn thắng thường xuyên hơn. Còn lại 15, chủ yếu ở các đỉnh mạnh.",
         "step4": "Thêm một vòng nữa, còn lại 9 biến.",
-        "step5": "8 biến cuối cùng cho thấy các dải phổ dự đoán được Y."
+        "step5": "8 biến cuối cùng đánh dấu các vùng dự đoán được Y."
       },
       "cars_count": "Giữ {{count}} trong 40 biến",
       "ipls_selected": "Giữ 2 trong 8 khoảng",
       "ipls_count": "8 khoảng",
-      "x_axis": "Số sóng (cm⁻¹)"
+      "x_axis": "Biến"
     }
   }
 }

@@ -74,7 +74,7 @@ describe("units", () => {
   it("names the y quantity from the signal unit (C15)", () => {
     const t = i18next.t.bind(i18next);
     expect(signalLabel("absorbance", t)).toBe("Absorbance");
-    expect(signalLabel("", t)).toBe("Intensity (a.u.)");
+    expect(signalLabel("", t)).toBe("Value (a.u.)");
   });
 
   it("summarises what a lines or density preview shows", () => {

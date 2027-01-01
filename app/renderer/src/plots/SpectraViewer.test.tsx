@@ -181,7 +181,7 @@ describe("SpectraViewer", () => {
     fireEvent.keyDown(screen.getByRole("img"), { key: "Escape" });
     expect(chart.clearCursor).toHaveBeenCalled();
     // Nothing selected: the line says how to select instead.
-    expect(screen.getByText(/^Click a spectrum to select it/)).toBeDefined();
+    expect(screen.getByText(/^Click a line to select its sample/)).toBeDefined();
     expect(screen.queryByRole("button", { name: "Clear selection" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "s1" }));
     fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));

@@ -230,7 +230,7 @@ describe("PlotsTab diagnostic views (T6.10b)", () => {
     expect(spec(0)["summary"]).toContain("p = 0.09");
     fireEvent.click(screen.getByRole("button", { name: "Selected variables" }));
     expect(spec(1)["kind"]).toBe("selection_stability");
-    expect(spec(1)["xLabel"]).toBe("Point number");
+    expect(spec(1)["xLabel"]).toBe("Index");
     expect(mockRequestArrow).not.toHaveBeenCalled();
   });
 

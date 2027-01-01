@@ -115,7 +115,7 @@ const CAPTIONS: Record<CvMethod, readonly string[]> = {
     "Unlock once and report the final unbiased test error.",
   ],
   permutation: [
-    "The real model pairs each spectrum with its true response.",
+    "The real model pairs each sample with its true response.",
     "Randomly shuffle the response labels to break the link.",
     "Refit many times to build a null score distribution.",
     "Place the real model score beside the null distribution.",

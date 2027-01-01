@@ -192,7 +192,7 @@ export function schemaFacts(param: UiParam, t: TFunction): SchemaFact[] {
     "unit",
     t("inspector.help_unit", { defaultValue: "Unit" }),
     param.unit === "axis units"
-      ? t("inspector.help_axis_unit", { defaultValue: "as the spectral axis" })
+      ? t("inspector.help_axis_unit", { defaultValue: "as the feature axis" })
       : unitText(param, {}, t),
   );
   const rules = [

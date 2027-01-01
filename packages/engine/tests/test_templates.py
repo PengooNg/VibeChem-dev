@@ -182,6 +182,7 @@ def test_non_json_file_is_rejected(tmp_path: Path) -> None:
 def test_builtin_templates_validate_and_match_the_registry(tmp_path: Path) -> None:
     templates = builtin_templates()
     assert tuple(t.template_id for t in templates) == (
+        "tpl_general_pls",
         "tpl_nir_pls",
         "tpl_explore_pca",
         "tpl_classification_plsda",
