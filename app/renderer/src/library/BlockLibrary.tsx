@@ -195,7 +195,7 @@ const Entry = memo(function Entry({
           className="shrink-0 text-(--block-groups)"
         />
       )}
-      <span className="min-w-0 break-words">
+      <span className="min-w-0 text-balance break-words">
         <Marked text={item.title} query={query} />
         {byShortTitle && (
           <span className="text-muted-foreground">
@@ -306,7 +306,7 @@ const PrefSection = memo(function PrefSection({
         <span aria-hidden className={ICON_BOX}>
           <Icon size={16} />
         </span>
-        <span className="min-w-0 break-words">{label}</span>
+        <span className="min-w-0 text-balance break-words">{label}</span>
       </h2>
       <EntryList {...list} />
     </section>
@@ -552,7 +552,7 @@ export const BlockLibrary = memo(function BlockLibrary({
   return (
     <aside
       aria-label={t("library.title")}
-      className="bg-chrome-bg flex min-h-0 w-60 shrink-0 flex-col border-r border-(--chrome-divider)"
+      className="bg-chrome-bg flex min-h-0 w-[clamp(13rem,24vw,15.75rem)] shrink-0 flex-col border-r border-(--chrome-divider)"
     >
       <span
         data-testid="library-announce"

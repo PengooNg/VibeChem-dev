@@ -295,7 +295,9 @@ describe("BlockLibrary", () => {
       "Groups3",
     ]);
     expect(screen.queryByText("Drag a node onto the canvas, or click it.")).toBeNull();
-    expect(screen.getByRole("complementary", { name: "Nodes" }).classList).toContain("w-60");
+    expect(screen.getByRole("complementary", { name: "Nodes" }).classList).toContain(
+      "w-[clamp(13rem,24vw,15.75rem)]", // most names on one line (menu-width, 2027-01-02)
+    );
   });
 
   it("heads each section in the colour of its class, with an icon and an item count", async () => {
