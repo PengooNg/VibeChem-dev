@@ -5,6 +5,8 @@ import type uPlot from "uplot";
 
 import { useAppPrefs } from "@/settings/appSettings";
 
+type Rgb = readonly [number, number, number];
+
 const CATEGORICAL = [
   "#0072B2",
   "#E69F00",
@@ -16,8 +18,16 @@ const CATEGORICAL = [
   "#6E675C",
 ] as const;
 
-/** The palettes of the plot blocks (`StyleParams.palette`); `okabe_ito` is the app's own. */
-export const PALETTES = ["okabe_ito", "tableau10", "viridis", "greys"] as const;
+/** The 7 colour-blind-safe scientific palettes (`FigureSpec.palette`, `StyleParams.palette`). */
+export const PALETTES = [
+  "okabe_ito",
+  "tableau10",
+  "viridis",
+  "plasma",
+  "cividis",
+  "rdbu",
+  "greys",
+] as const;
 export type PaletteName = (typeof PALETTES)[number];
 
 const TABLEAU10 = [
@@ -33,7 +43,7 @@ const TABLEAU10 = [
   "#BAB0AC",
 ] as const;
 
-const VIRIDIS = [
+const VIRIDIS: readonly Rgb[] = [
   [68, 1, 84],
   [72, 40, 120],
   [62, 74, 137],
@@ -44,46 +54,184 @@ const VIRIDIS = [
   [109, 205, 89],
   [180, 222, 44],
   [253, 231, 37],
-] as const;
+];
 
-export function categoricalColour(index: number): string {
-  const at = ((Math.round(index) % CATEGORICAL.length) + CATEGORICAL.length) % CATEGORICAL.length;
-  return CATEGORICAL[at] ?? CATEGORICAL[0];
+/** Perceptually uniform sequential plasma ramp (Smith & van der Walt / matplotlib). */
+const PLASMA: readonly Rgb[] = [
+  [13, 8, 135],
+  [46, 5, 149],
+  [83, 2, 163],
+  [126, 3, 168],
+  [168, 34, 150],
+  [204, 71, 120],
+  [229, 107, 93],
+  [248, 149, 64],
+  [252, 206, 37],
+  [240, 249, 33],
+];
+
+/** Colour-vision-deficiency-safe sequential cividis ramp (Nuñez et al. / matplotlib). */
+const CIVIDIS: readonly Rgb[] = [
+  [0, 32, 76],
+  [18, 53, 112],
+  [59, 73, 108],
+  [87, 93, 109],
+  [112, 113, 115],
+  [138, 134, 120],
+  [165, 156, 116],
+  [195, 179, 105],
+  [225, 204, 85],
+  [253, 234, 69],
+];
+
+/** Diverging blue → white → red ramp (ColorBrewer RdBu reversed for cold-to-hot ordering). */
+const RDBU: readonly Rgb[] = [
+  [5, 48, 97],
+  [33, 102, 172],
+  [67, 147, 195],
+  [146, 197, 222],
+  [209, 229, 240],
+  [247, 247, 247],
+  [253, 219, 199],
+  [244, 165, 130],
+  [214, 96, 77],
+  [178, 24, 43],
+  [103, 0, 31],
+];
+
+const GREYS: readonly Rgb[] = [
+  [60, 60, 60],
+  [100, 100, 100],
+  [140, 140, 140],
+  [180, 180, 180],
+  [220, 220, 220],
+];
+
+type RampPalette = Exclude<PaletteName, "okabe_ito" | "tableau10">;
+
+const RAMPS: Record<RampPalette, readonly Rgb[]> = {
+  viridis: VIRIDIS,
+  plasma: PLASMA,
+  cividis: CIVIDIS,
+  rdbu: RDBU,
+  greys: GREYS,
+};
+
+/** Safe sub-range of each continuous ramp when sampling discrete series colours. */
+const RAMP_BOUNDS: Record<RampPalette, readonly [number, number]> = {
+  viridis: [0.15, 0.85],
+  plasma: [0.12, 0.88],
+  cividis: [0.12, 0.88],
+  rdbu: [0.1, 0.9],
+  greys: [0.22, 0.81],
+};
+
+function hexToRgb(hex: string): Rgb {
+  const n = Number.parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+const CATEGORICAL_RGB: readonly Rgb[] = CATEGORICAL.map(hexToRgb);
+const TABLEAU10_RGB: readonly Rgb[] = TABLEAU10.map(hexToRgb);
+
+function interpolateRamp(stops: readonly Rgb[], value: number, alpha = 1): string {
+  const t = Math.min(1, Math.max(0, Number.isFinite(value) ? value : 0));
+  const at = t * (stops.length - 1);
+  const lower = Math.floor(at);
+  const upper = Math.min(stops.length - 1, lower + 1);
+  const fraction = at - lower;
+  const a = stops[lower] ?? stops[0] ?? [0, 0, 0];
+  const b = stops[upper] ?? stops[0] ?? [0, 0, 0];
+  const r = Math.round(a[0] + (b[0] - a[0]) * fraction);
+  const g = Math.round(a[1] + (b[1] - a[1]) * fraction);
+  const bl = Math.round(a[2] + (b[2] - a[2]) * fraction);
+  return `rgba(${String(r)}, ${String(g)}, ${String(bl)}, ${String(alpha)})`;
+}
+
+function isRampPalette(palette: PaletteName): palette is RampPalette {
+  return palette !== "okabe_ito" && palette !== "tableau10";
+}
+
+/** Palettes in interactive-viewer order: sequential/diverging ramps first, then categorical. */
+export const SPECTRA_PALETTES: readonly PaletteName[] = [
+  "viridis",
+  "plasma",
+  "cividis",
+  "rdbu",
+  "okabe_ito",
+  "tableau10",
+  "greys",
+];
+
+/** Smart default palette for a variable kind: viridis for continuous, okabe_ito for categorical. */
+export function defaultPaletteForKind(kind: "categorical" | "continuous"): PaletteName {
+  return kind === "continuous" ? "viridis" : "okabe_ito";
+}
+
+/** Resolve the effective interactive-plot palette for a variable kind given an optional override. */
+export function resolveSpectraPalette(
+  kind: "categorical" | "continuous" | undefined,
+  override?: PaletteName,
+): PaletteName {
+  return override ?? defaultPaletteForKind(kind ?? "categorical");
+}
+
+/** Colour stops for CSS gradient legend bars or swatch strips. */
+export function paletteStops(palette: PaletteName, count = 10): string[] {
+  if (palette === "okabe_ito") return [...CATEGORICAL];
+  if (palette === "tableau10") return [...TABLEAU10];
+  const steps = Math.max(2, Math.round(count));
+  const ramp = RAMPS[palette];
+  return Array.from({ length: steps }, (_, i) => interpolateRamp(ramp, i / (steps - 1)));
+}
+
+export function categoricalColour(
+  index: number,
+  palette: PaletteName = "okabe_ito",
+  count?: number,
+): string {
+  const rounded = Math.round(index);
+  if (palette === "okabe_ito") {
+    const at = ((rounded % CATEGORICAL.length) + CATEGORICAL.length) % CATEGORICAL.length;
+    return CATEGORICAL[at] ?? CATEGORICAL[0];
+  }
+  if (palette === "tableau10") {
+    const at = ((rounded % TABLEAU10.length) + TABLEAU10.length) % TABLEAU10.length;
+    return TABLEAU10[at] ?? TABLEAU10[0];
+  }
+  const total = Math.max(1, Math.round(count ?? 8));
+  const mod = ((rounded % total) + total) % total;
+  const at = total > 1 ? mod / (total - 1) : 0;
+  const [lo, hi] = RAMP_BOUNDS[palette];
+  return interpolateRamp(RAMPS[palette], lo + (hi - lo) * at);
 }
 
 export function viridis(value: number, alpha = 1): string {
-  const t = Math.min(1, Math.max(0, Number.isFinite(value) ? value : 0));
-  const at = t * (VIRIDIS.length - 1);
-  const lower = Math.floor(at);
-  const upper = Math.min(VIRIDIS.length - 1, lower + 1);
-  const fraction = at - lower;
-  const a = VIRIDIS[lower] ?? VIRIDIS[0];
-  const b = VIRIDIS[upper] ?? VIRIDIS[0];
-  const rgb = a.map((channel, index) =>
-    Math.round(channel + ((b[index] ?? channel) - channel) * fraction),
-  );
-  return `rgba(${String(rgb[0])}, ${String(rgb[1])}, ${String(rgb[2])}, ${String(alpha)})`;
+  return interpolateRamp(VIRIDIS, value, alpha);
 }
 
-export function continuousColour(value: number, min: number, max: number): string {
-  return viridis(max > min ? (value - min) / (max - min) : 0.5);
+export function continuousColour(
+  value: number,
+  min: number,
+  max: number,
+  palette: PaletteName = "viridis",
+  alpha = 1,
+): string {
+  const t = max > min ? (value - min) / (max - min) : 0.5;
+  if (isRampPalette(palette)) return interpolateRamp(RAMPS[palette], t, alpha);
+  const stops = palette === "tableau10" ? TABLEAU10_RGB : CATEGORICAL_RGB;
+  return interpolateRamp(stops, t, alpha);
 }
-
-const grey = (level: number): string => `rgb(${Array(3).fill(Math.round(level)).join(", ")})`;
 
 /** Colour `index` of `count` groups. Ramps stop short of the ends that vanish on a day or night surface. */
 export function paletteColour(palette: PaletteName, index: number, count: number): string {
-  if (palette === "okabe_ito") return categoricalColour(index);
-  if (palette === "tableau10") return TABLEAU10[index % TABLEAU10.length] ?? TABLEAU10[0];
-  const at = count > 1 ? (index % count) / (count - 1) : 0;
-  return palette === "viridis" ? viridis(0.15 + 0.7 * at) : grey(95 + 95 * at);
+  return categoricalColour(index, palette, count);
 }
 
 /** The colour of a value on a scale; only the ramps are scales, the others use viridis. */
 export function scaleColour(palette: PaletteName, value: number, min: number, max: number): string {
-  if (palette !== "greys") return continuousColour(value, min, max);
-  const at = max > min ? (value - min) / (max - min) : 0.5;
-  return grey(60 + 160 * Math.min(1, Math.max(0, Number.isFinite(at) ? at : 0)));
+  const chosen: PaletteName = isRampPalette(palette) ? palette : "viridis";
+  return continuousColour(value, min, max, chosen);
 }
 
 const themeRedraws = new Set<() => void>();

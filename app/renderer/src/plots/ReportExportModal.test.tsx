@@ -125,6 +125,8 @@ describe("the preview", () => {
           include_plots: true,
           include_versions: true,
           include_seed: true,
+          include_bibliography: true,
+          bib_format: "bibtex",
         },
       },
     ]);
@@ -192,9 +194,9 @@ describe("the preview", () => {
       decimal_sign: ",",
     });
     choose("Number format", "decimals");
-    fireEvent.change(screen.getByRole("spinbutton", { name: "Precision" }), {
-      target: { value: "2" },
-    });
+    const precision = screen.getByRole<HTMLInputElement>("spinbutton", { name: "Precision" });
+    fireEvent.change(precision, { target: { value: "2" } });
+    fireEvent.blur(precision);
     fireEvent.click(screen.getByRole("checkbox", { name: "Canvas snapshot" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Versions" }));
     await waitFor(() => {
@@ -205,6 +207,76 @@ describe("the preview", () => {
         include_canvas_image: true,
         include_versions: false,
       });
+    });
+  });
+
+  it("lets the user clear and edit precision safely and reverts on Escape or invalid input", async () => {
+    await open();
+    const precision = screen.getByRole<HTMLInputElement>("spinbutton", { name: "Precision" });
+    expect(precision.value).toBe("4");
+    // Clearing mid-edit does not immediately force a fallback value.
+    fireEvent.change(precision, { target: { value: "" } });
+    expect(precision.value).toBe("");
+    // Blurring while empty reverts cleanly to the previous valid value.
+    fireEvent.blur(precision);
+    expect(precision.value).toBe("4");
+    // Pressing Escape reverts an uncommitted edit without closing the dialog.
+    fireEvent.change(precision, { target: { value: "9" } });
+    fireEvent.keyDown(precision, { key: "Escape" });
+    expect(precision.value).toBe("4");
+    // Pressing Enter commits a valid edit cleanly.
+    fireEvent.change(precision, { target: { value: "6" } });
+    fireEvent.keyDown(precision, { key: "Enter" });
+    expect(precision.value).toBe("6");
+    await waitFor(() => {
+      expect(lastPreview().options).toMatchObject({ precision: 6 });
+    });
+  });
+
+  it("controls citations & bibliography, switches BibTeX/RIS, and copies citations", async () => {
+    const bibHtml = `<section id="bibliography"><pre>@article{ref1, year={2024}}</pre></section>`;
+    const risHtml = `<section id="bibliography"><pre>TY  - JOUR\nPY  - 2024\nER  -</pre></section>`;
+    request.mockImplementation(((_c: unknown, _m: string, route: string, options: unknown) => {
+      if (route === PREVIEW) {
+        const bib = (options as { body: { options: { bib_format?: string } } }).body.options
+          .bib_format;
+        return Promise.resolve({ html: bib === "ris" ? risHtml : bibHtml });
+      }
+      return Promise.resolve({});
+    }) as never);
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+
+    await open();
+    expect(
+      screen.getByRole<HTMLInputElement>("checkbox", { name: "Citations & bibliography" }).checked,
+    ).toBe(true);
+    expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Citation format" }).value).toBe(
+      "bibtex",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Copy citations" }));
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith("@article{ref1, year={2024}}");
+    });
+    expect(screen.getByRole("button", { name: "Copied" })).toBeDefined();
+
+    choose("Citation format", "ris");
+    await waitFor(() => {
+      expect(lastPreview().options).toMatchObject({
+        include_bibliography: true,
+        bib_format: "ris",
+      });
+    });
+
+    // Disabling citations hides both the format selector and Copy citations button.
+    fireEvent.click(screen.getByRole("checkbox", { name: "Citations & bibliography" }));
+    expect(screen.queryByRole("combobox", { name: "Citation format" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Copy citations|Copied/ })).toBeNull();
+    await waitFor(() => {
+      expect(lastPreview().options).toMatchObject({ include_bibliography: false });
     });
   });
 
@@ -228,9 +300,7 @@ describe("the preview", () => {
     await waitFor(() => {
       expect(lastPreview().options).toMatchObject({ scope: "project" });
     });
-    expect(screen.getByRole("button", { name: /^Save report as/ }).hasAttribute("disabled")).toBe(
-      false,
-    );
+    expect(screen.getByRole("button", { name: "Export" }).hasAttribute("disabled")).toBe(false);
   });
 
   it("offers only the contents that the kind of report and the file can hold", async () => {
@@ -245,12 +315,13 @@ describe("the preview", () => {
       "Settings",
       "Versions",
       "Random seed",
+      "Citations & bibliography",
     ]);
     choose("File type", "txt");
     expect(shown()).toEqual(["Tables", "Warnings", "Settings", "Versions", "Random seed"]);
     choose("File type", "pdf");
     choose("Contents", "methods_text");
-    expect(shown()).toEqual(["Warnings", "Versions", "Random seed"]);
+    expect(shown()).toEqual(["Warnings", "Versions", "Random seed", "Citations & bibliography"]);
   });
 
   it("writes in the chosen language, with the names of that language", async () => {
@@ -288,9 +359,7 @@ describe("the preview", () => {
     expect(await screen.findByText(/needs at least one finished node/)).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(bodies(PREVIEW)).toEqual([]);
-    expect(screen.getByRole("button", { name: /^Save report as/ }).hasAttribute("disabled")).toBe(
-      true,
-    );
+    expect(screen.getByRole("button", { name: "Export" }).hasAttribute("disabled")).toBe(true);
   });
 
   it("never shows a late answer to earlier choices", async () => {
@@ -402,7 +471,7 @@ describe("saving", () => {
   const save = async (type: string) => {
     await open();
     choose("File type", type);
-    fireEvent.click(screen.getByRole("button", { name: /^Save report as/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Export" }));
   };
 
   it("writes HTML where the dialog says", async () => {
@@ -413,7 +482,7 @@ describe("saving", () => {
     ]);
   });
 
-  it("shows Saving… and blocks closing while the report is being written", async () => {
+  it("shows Exporting… and blocks closing while the report is being written", async () => {
     let release: (value: string) => void = () => undefined;
     bridge.saveFile.mockReturnValueOnce(
       new Promise<string>((resolve) => {
@@ -423,8 +492,8 @@ describe("saving", () => {
     const onClose = vi.fn();
     render(<ReportExportModal open onClose={onClose} text={TEXT} />);
     await screen.findByTitle("Preview of the report");
-    fireEvent.click(screen.getByRole("button", { name: /^Save report as/ }));
-    const busy = screen.getByRole<HTMLButtonElement>("button", { name: "Saving…" });
+    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    const busy = screen.getByRole<HTMLButtonElement>("button", { name: "Exporting…" });
     expect(busy.disabled).toBe(true);
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Close" }).disabled).toBe(true);
     release("C:/out/NIR_one-report.html");
@@ -448,7 +517,7 @@ describe("saving", () => {
     expect(bridge.printReportPdf).toHaveBeenCalledWith("C:/out/NIR_one-report.pdf");
     expect(bridge.discardReport).not.toHaveBeenCalled();
     bridge.printReportPdf.mockRejectedValueOnce(new Error("printer"));
-    fireEvent.click(screen.getByRole("button", { name: /^Save report as/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Export" }));
     expect(await screen.findByRole("alert")).toBeDefined();
     expect(bridge.discardReport).toHaveBeenCalledOnce();
   });
@@ -478,9 +547,7 @@ describe("saving", () => {
     bridge.saveFile.mockResolvedValueOnce(null as never);
     await save("html");
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: /^Save report as/ }).hasAttribute("disabled")).toBe(
-        false,
-      );
+      expect(screen.getByRole("button", { name: "Export" }).hasAttribute("disabled")).toBe(false);
     });
     expect(bodies(EXPORT)).toEqual([]);
   });
