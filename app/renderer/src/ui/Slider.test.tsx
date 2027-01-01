@@ -41,6 +41,8 @@ describe("Slider", () => {
     const thumb = () => container.querySelector("[data-variant]");
     expect(thumb()?.getAttribute("data-variant")).toBe("capsule");
     expect(thumb()?.className).toContain("h-4 w-1.5"); // 6 × 16 px
+    expect(thumb()?.className).toContain("shadow-(--thumb-shadow)");
+    expect(thumb()?.className).not.toContain("shadow-[0_0_0_2px_var(--surface)]");
     expect(screen.queryByTestId("slider-scale")).toBeNull();
     rerender(slider(50, { variant: "ruler" }));
     expect(thumb()?.getAttribute("data-variant")).toBe("ruler");
@@ -172,6 +174,33 @@ describe("StepperRow", () => {
     expect(right?.getAttribute("aria-disabled")).toBe("true");
     fireEvent.click(left as HTMLElement);
     expect(onStep.mock.calls).toEqual([[1]]);
+  });
+
+  it("repeats continuously while held, stops at bounds, and calls onStepEnd once", () => {
+    vi.useFakeTimers();
+    try {
+      const onStepEnd = vi.fn();
+      const { rerender } = render(row({ onStepEnd }));
+      const [, more] = screen.getAllByRole("button");
+
+      fireEvent.pointerDown(more as HTMLElement, { button: 0 });
+      expect(onStep.mock.calls).toEqual([[1]]);
+      act(() => {
+        vi.advanceTimersByTime(380 + 110);
+      });
+      expect(onStep).toHaveBeenCalledTimes(3);
+      expect(onStepEnd).not.toHaveBeenCalled();
+
+      // Reaching max stops the hold immediately and commits once.
+      rerender(row({ atMax: true, onStepEnd }));
+      expect(onStepEnd).toHaveBeenCalledTimes(1);
+      act(() => {
+        vi.advanceTimersByTime(500);
+      });
+      expect(onStep).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

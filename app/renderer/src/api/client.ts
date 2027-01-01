@@ -122,6 +122,10 @@ declare global {
       pickDataFolder?(title: string): Promise<string[] | null>;
       /** The table on the clipboard as a file to import: its path, or null when there is none. */
       pasteTable?(): Promise<string | null>;
+      /** Returns only the existing project folders from `paths` that contain `project.json`. */
+      pathsExist?(paths: readonly string[]): Promise<string[]>;
+      /** Writes a validated PNG data URL to the system clipboard. */
+      writeClipboardImage?(dataUrl: string): Promise<void>;
       /** Path of a file the user dropped on the window; "" when it is not a file on disk. */
       pathForFile?(file: File): string;
       /** File dialog for a saved model package (.vcm): its path, or null when cancelled. */

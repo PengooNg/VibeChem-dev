@@ -552,7 +552,7 @@ export const BlockLibrary = memo(function BlockLibrary({
   return (
     <aside
       aria-label={t("library.title")}
-      className="bg-surface-2 flex min-h-0 w-60 shrink-0 flex-col border-r border-(--chrome-divider)"
+      className="bg-chrome-bg flex min-h-0 w-60 shrink-0 flex-col border-r border-(--chrome-divider)"
     >
       <span
         data-testid="library-announce"
@@ -615,9 +615,9 @@ export const BlockLibrary = memo(function BlockLibrary({
               aria-label={toggleLabel}
               title={toggleLabel}
               disabled={searching || visibleSectionIds.length === 0}
-              onClick={() => {
+              onClick={(event) => {
                 setRecentOpen(false);
-                setGlide(false);
+                setGlide(event.detail > 0);
                 // Hidden sections (for example Favourites while empty) keep their own fold state.
                 const collapsed = useLibraryPrefs.getState().collapsedSections;
                 const hidden = collapsed.filter((id) => !visibleSectionIds.includes(id));

@@ -25,6 +25,7 @@ import {
 import { useTranslation } from "react-i18next";
 
 import { useGlide } from "./useGlide";
+import { useHoldRepeat } from "./useHoldRepeat";
 import { cn } from "./utils";
 
 const RING = "focus-visible:outline-focus focus-visible:outline-2 focus-visible:outline-offset-2";
@@ -54,11 +55,11 @@ export function SliderThumb({
       aria-hidden
       data-variant={variant}
       className={cn(
-        "bg-primary pointer-events-none block shrink-0 shadow-[0_0_0_2px_var(--surface)]",
+        "bg-primary pointer-events-none block shrink-0 shadow-(--thumb-shadow)",
         `transition-[scale,box-shadow] duration-(--dur-1) ease-(--ease-out) ${STILL}`,
         "group-hover/thumb:scale-110",
-        "group-active/thumb:scale-115 group-active/thumb:shadow-[0_0_0_2px_var(--surface),0_2px_6px_2px_rgb(24_24_27/0.28)]",
-        "group-data-dragging/thumb:scale-115 group-data-dragging/thumb:shadow-[0_0_0_2px_var(--surface),0_2px_6px_2px_rgb(24_24_27/0.28)]",
+        "group-active/thumb:scale-115 group-active/thumb:shadow-[var(--thumb-shadow),0_2px_6px_rgb(15_23_42/0.25)]",
+        "group-data-dragging/thumb:scale-115 group-data-dragging/thumb:shadow-[var(--thumb-shadow),0_2px_6px_rgb(15_23_42/0.25)]",
         variant === "capsule" ? "h-4 w-1.5 rounded-full" : "size-2.5 rotate-45",
         className,
       )}
@@ -207,6 +208,41 @@ export function Slider({
 
 // ---- − and + ----
 
+function StepButton({
+  direction,
+  name,
+  ended,
+  onStep,
+  onStepEnd,
+}: {
+  direction: -1 | 1;
+  name: string;
+  ended: boolean;
+  onStep: (direction: -1 | 1) => void;
+  onStepEnd?: () => void;
+}) {
+  const Icon = direction === -1 ? Minus : Plus;
+  const hold = useHoldRepeat({
+    onStep: () => {
+      onStep(direction);
+    },
+    onEnd: onStepEnd,
+    disabled: ended,
+  });
+  return (
+    <button
+      type="button"
+      aria-label={name}
+      title={name}
+      aria-disabled={ended}
+      {...hold}
+      className={STEP_BUTTON}
+    >
+      <Icon aria-hidden size={14} />
+    </button>
+  );
+}
+
 /**
  * A slider between its − and + buttons, with its two ends below the track. A button that can go no
  * further stays focusable, so a keyboard user who reaches the end is not thrown out of the panel.
@@ -217,6 +253,7 @@ export function StepperRow({
   atMin,
   atMax,
   onStep,
+  onStepEnd,
   descending = false,
   children,
 }: {
@@ -228,6 +265,8 @@ export function StepperRow({
   atMax: boolean;
   /** −1 lowers the value and 1 raises it, however the slider is drawn. */
   onStep: (direction: -1 | 1) => void;
+  /** Called once when a hold or keyboard step ends (e.g. to commit one undo step). */
+  onStepEnd?: () => void;
   /** As on the slider: each button stands at the end its values lie, so + is on the left. */
   descending?: boolean;
   /** The slider. */
@@ -236,7 +275,6 @@ export function StepperRow({
   const { t } = useTranslation();
   const button = (direction: -1 | 1) => {
     const ended = direction === -1 ? atMin : atMax;
-    const Icon = direction === -1 ? Minus : Plus;
     const name =
       direction === -1
         ? label === undefined
@@ -246,18 +284,13 @@ export function StepperRow({
           ? t("inspector.increase", { defaultValue: "Increase" })
           : t("import.ranges.increase", { label, defaultValue: "Increase {{label}}" });
     return (
-      <button
-        type="button"
-        aria-label={name}
-        title={name}
-        aria-disabled={ended}
-        onClick={() => {
-          if (!ended) onStep(direction);
-        }}
-        className={STEP_BUTTON}
-      >
-        <Icon aria-hidden size={14} />
-      </button>
+      <StepButton
+        direction={direction}
+        name={name}
+        ended={ended}
+        onStep={onStep}
+        onStepEnd={onStepEnd}
+      />
     );
   };
   const [first, last] = descending ? [ends[1], ends[0]] : ends;

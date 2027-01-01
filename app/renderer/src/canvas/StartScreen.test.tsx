@@ -2,7 +2,7 @@
 // app/renderer/src/canvas/StartScreen.test.tsx — the way in when the canvas is empty
 // (plan_phase7.md §3.4, F-11, U07).
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "@/i18n";
@@ -181,19 +181,40 @@ describe("StartScreen without a project", () => {
 
 describe("recent projects", () => {
   afterEach(() => {
+    delete window.vibechem;
     useRecents.setState({ projects: [] });
   });
 
-  it("are listed by name and folder while no project is open", () => {
+  it("are listed by name and folder while no project is open, and can be removed", () => {
     useRecents.setState({ projects: ["C:/lab/Honey NIR", "C:/lab/Oil"] });
     show({ projectId: undefined });
     const list = screen.getByRole("list", { name: "Recent projects" });
-    const rows = within(list).getAllByRole("button");
-    expect(rows.map((row) => row.textContent)).toEqual(["Honey NIRC:/lab", "OilC:/lab"]);
-    expect(rows[0]?.title).toBe("C:/lab/Honey NIR");
+    const openButtons = within(list)
+      .getAllByRole("listitem")
+      .map((item) => within(item).getAllByRole("button")[0]);
+    expect(openButtons.map((row) => row?.textContent)).toEqual(["Honey NIRC:/lab", "OilC:/lab"]);
+    expect(openButtons[0]?.title).toBe("C:/lab/Honey NIR");
+
+    fireEvent.click(
+      within(list).getByRole("button", { name: "Remove Honey NIR from recent projects" }),
+    );
+    expect(useRecents.getState().projects).toEqual(["C:/lab/Oil"]);
+
     cleanup();
     show();
     expect(screen.queryByRole("list", { name: "Recent projects" })).toBeNull();
+  });
+
+  it("prunes deleted project folders on mount via window.vibechem.pathsExist", async () => {
+    useRecents.setState({ projects: ["C:/lab/Honey NIR", "C:/lab/Deleted"] });
+    const pathsExist = vi.fn().mockResolvedValue(["C:/lab/Honey NIR"]);
+    window.vibechem = { pathsExist } as unknown as NonNullable<Window["vibechem"]>;
+
+    show({ projectId: undefined });
+    await waitFor(() => {
+      expect(useRecents.getState().projects).toEqual(["C:/lab/Honey NIR"]);
+    });
+    expect(pathsExist).toHaveBeenCalledWith(["C:/lab/Honey NIR", "C:/lab/Deleted"]);
   });
 });
 

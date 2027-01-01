@@ -50,8 +50,10 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-chrome-bg: var(--chrome-bg);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
+  --color-stripe: var(--stripe);
   --color-hover: var(--hover);
   --color-selected: var(--selected);
   --color-titlebar: var(--titlebar);

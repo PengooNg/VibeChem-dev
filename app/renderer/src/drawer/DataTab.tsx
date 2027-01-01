@@ -42,7 +42,7 @@ const SORT_LABEL = { name: "Name", type: "Type", size: "Size", missing: "Missing
 type SortKey = keyof typeof SORT_LABEL;
 const SORTS = Object.keys(SORT_LABEL) as SortKey[];
 /** The ledger's stripe. Hover and the open line are on the button, which lies over it. */
-const STRIPE = "even:bg-surface-2/60 dark:even:bg-[#1d1d21]";
+const STRIPE = "even:bg-stripe";
 
 type NamedPort = Parameters<typeof portLabel>[0];
 
