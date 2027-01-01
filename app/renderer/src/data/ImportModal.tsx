@@ -28,7 +28,10 @@ import {
   addRange,
   applyToSheets,
   autoNameRange,
+  AXIS_UNITS,
   axisLabel,
+  type AxisUnit,
+  axisUnitOf,
   cancelRead,
   closeImport,
   type ColumnRole,
@@ -49,6 +52,7 @@ import {
   removeRange,
   renameImport,
   renameRange,
+  setAxisUnit,
   setReadOptions,
   setRoles,
   settingsOf,
@@ -853,7 +857,7 @@ function Ranges({ draft }: { draft: Draft }) {
   const { columns, ranges, preview } = draft;
   const problem = rangeProblem(draft);
   const several = ranges.length > 1;
-  const unit = unitSymbol(preview.suggested_roles.spectral_columns?.axis_unit ?? "");
+  const unit = unitSymbol(axisUnitOf(draft));
   // The name is that of the output on the block: one unnamed range needs none.
   const named = several || ranges[0]?.named === true;
   const nameAt = (index: number) => axisLabel(columns[index]?.name ?? "");
@@ -966,7 +970,12 @@ function Ranges({ draft }: { draft: Draft }) {
           })}
         </ul>
       )}
-      {ranges.length > 0 && <AddRange />}
+      {ranges.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <AddRange />
+          <AxisUnitSelect draft={draft} />
+        </div>
+      )}
       {problem !== null && (
         <p role="alert" className="text-state-error flex min-h-8 items-center text-xs">
           {t(
@@ -977,6 +986,36 @@ function Ranges({ draft }: { draft: Draft }) {
         </p>
       )}
     </Strip>
+  );
+}
+
+/** What the numbers of the axis are; `index` for a table that is no spectrum. */
+function AxisUnitSelect({ draft }: { draft: Draft }) {
+  const { t } = useTranslation();
+  const names: Readonly<Record<AxisUnit, string>> = {
+    index: t("import.axis_unit.index", { defaultValue: "Index (general)" }),
+    nm: t("import.axis_unit.nm", { defaultValue: "nm" }),
+    "cm-1": t("import.axis_unit.cm_1", { defaultValue: "cm⁻¹" }),
+    um: t("import.axis_unit.um", { defaultValue: "µm" }),
+  };
+  return (
+    <label className="inline-flex items-center gap-1.5 text-xs">
+      {t("import.axis_unit.label", { defaultValue: "Axis unit" })}
+      <select
+        className={cn(FIELD, "cursor-pointer")}
+        value={axisUnitOf(draft)}
+        onChange={(event) => {
+          const unit = event.target.value as AxisUnit;
+          editDraft((d) => setAxisUnit(d, unit));
+        }}
+      >
+        {AXIS_UNITS.map((unit) => (
+          <option key={unit} value={unit}>
+            {names[unit]}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 

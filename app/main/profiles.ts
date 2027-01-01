@@ -21,6 +21,7 @@ export interface ProfileSettings {
       {
         roles: Record<string, string>;
         types?: Record<string, string>;
+        axisUnit?: string;
         ranges: { name: string | null; from: string; to: string }[];
       }
     >;
@@ -111,11 +112,18 @@ const COLUMN_SETUP = {
   ranges: listOf(shape({ name: either(text, oneOf(null)), from: text, to: text })),
 };
 
+const AXIS_UNIT = oneOf("index", "nm", "cm-1", "um");
+
 const FIELDS: Record<keyof ProfileSettings, Check> = {
   importSetups: shape({
-    // `types` is there only when the user changed one.
+    // `types` and `axisUnit` are there only when the user changed one.
     columnPresets: mapOf(
-      either(shape(COLUMN_SETUP), shape({ ...COLUMN_SETUP, types: mapOf(text) })),
+      either(
+        shape(COLUMN_SETUP),
+        shape({ ...COLUMN_SETUP, types: mapOf(text) }),
+        shape({ ...COLUMN_SETUP, axisUnit: AXIS_UNIT }),
+        shape({ ...COLUMN_SETUP, types: mapOf(text), axisUnit: AXIS_UNIT }),
+      ),
     ),
     missingValueWords: listOf(text),
     decimal: oneOf(".", ",", null),

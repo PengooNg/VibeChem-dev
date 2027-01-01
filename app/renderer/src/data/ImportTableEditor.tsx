@@ -246,6 +246,20 @@ const Sparkline = memo(function Sparkline({
   );
 });
 
+/*
+ * Every column heading has the same four rows, so that they line up across the table: its name (28 px),
+ * its data type and its role (32 px each), then what it holds. The heading keeps the normal spacing
+ * unit in Compact density too: a control keeps it anyway, and a row without one would come out lower.
+ */
+const HEAD_CELL =
+  "min-w-40 border-t-2 border-b border-l px-2 py-1 text-left align-top [--space-unit:4px]";
+const NAME_ROW = "flex h-7 items-center gap-2";
+/** A data type or a role that cannot be changed here: the box of a list, without its arrow. */
+const FIXED_TEXT = cn(
+  MARK_TEXT,
+  "text-muted-foreground flex items-center rounded-md border pr-7 whitespace-nowrap",
+);
+
 /** A value as short as it is still useful: `2.61001` → `2.61`, `12345.6` → `12346`. */
 const short = (value: number) =>
   String(Math.abs(value) >= 1000 ? Math.round(value) : Number(value.toPrecision(4)));
@@ -300,7 +314,12 @@ export function ImportTableEditor({
     const indices = span(cell.from, cell.to);
     return indices.map((i) => effectiveRole(draft, i)).find((r) => r !== "skip") ?? "skip";
   };
-  const primary = ranges.length > 1 ? ranges[0] : undefined;
+  const [primary] = ranges;
+  /** One range that the user did not name is what several would call the first. */
+  const primaryName =
+    primary === undefined || (ranges.length === 1 && !primary.named) || primary.name.trim() === ""
+      ? "Feature 1" // the name is data, the same in every language (`nameRanges`)
+      : primary.name;
 
   /** Select a column, or with Shift everything from the last one clicked to it. */
   const select = (cell: Cell, shift: boolean) => {
@@ -451,6 +470,16 @@ export function ImportTableEditor({
     );
   };
 
+  /** The ends of a range and how many columns it has, then what is wrong in them. */
+  const rangeFacts = ({ from, to }: Span) => (
+    <>
+      <span className="text-muted-foreground block font-normal whitespace-nowrap tabular-nums">
+        {label({ from, to })}
+      </span>
+      {facts({ from, to, folded: true })}
+    </>
+  );
+
   const button =
     "bg-surface text-foreground hover:bg-hover hover:border-node-border focus-visible:outline-focus min-h-8 w-fit cursor-pointer rounded-md border px-2 text-xs font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2";
 
@@ -509,11 +538,15 @@ export function ImportTableEditor({
                 const role = roleOf(cell);
                 const skipped = role === "skip";
                 const auto = dataTypeOf(draft, cell.from) === autoDataType(preview, cell.from);
-                const showsPrimary =
+                // The first range has no column of its own: the one it lies in speaks for it.
+                const own =
                   primary !== undefined &&
                   role === "features" &&
                   cell.from <= primary.from &&
-                  cell.to >= primary.from;
+                  cell.to >= primary.from
+                    ? primary
+                    : undefined;
+                const range = cell.folded ? own : undefined;
                 return (
                   <th
                     key={cell.from}
@@ -522,7 +555,7 @@ export function ImportTableEditor({
                     data-skipped={skipped || undefined}
                     style={{ borderTopColor: ROLE_LINE[role] }}
                     className={cn(
-                      "min-w-40 border-t-2 border-b border-l px-2 py-1 text-left align-top",
+                      HEAD_CELL,
                       selected.has(cell.from)
                         ? "bg-[color-mix(in_oklab,var(--focus)_15%,var(--surface))]"
                         : "bg-surface-2",
@@ -531,7 +564,7 @@ export function ImportTableEditor({
                       if (event.shiftKey) select(cell, true);
                     }}
                   >
-                    <label className="flex min-h-8 cursor-pointer items-center gap-2">
+                    <label className={cn(NAME_ROW, "cursor-pointer")}>
                       <input
                         type="checkbox"
                         aria-label={t("import.table.select_column", { name })}
@@ -546,13 +579,14 @@ export function ImportTableEditor({
                         }}
                       />
                       <span
+                        data-primary-range={range === undefined ? undefined : true}
                         className={cn(
                           "max-w-40 truncate font-semibold",
                           isAxisValue(columns[cell.from]?.name ?? "") && "tabular-nums",
                           skipped && DIMMED,
                         )}
                       >
-                        {name}
+                        {range === undefined ? name : primaryName}
                       </span>
                       {auto && (
                         <span
@@ -567,18 +601,21 @@ export function ImportTableEditor({
                         </span>
                       )}
                     </label>
-                    {showsPrimary && (
-                      <span data-primary-range className="block pb-1 font-medium">
-                        {primary.name}
-                      </span>
-                    )}
                     <div className="flex flex-col gap-1">
                       {typeSelect(cell, role)}
                       {roleSelect(cell, role)}
                     </div>
                     <div className={cn("mt-1", skipped && cn(DIMMED, "[&_*]:text-foreground"))}>
-                      {facts(cell)}
+                      {range === undefined
+                        ? facts(cell)
+                        : rangeFacts({ from: range.from, to: Math.min(range.to, cell.to) })}
                     </div>
+                    {/* Unfolded, its column keeps its own name: the range is named down here. */}
+                    {!cell.folded && ranges.length > 1 && own !== undefined && (
+                      <span data-primary-range className="mt-0.5 block font-medium">
+                        {own.name}
+                      </span>
+                    )}
                     {cell.run !== undefined && (
                       <button
                         type="button"
@@ -625,15 +662,16 @@ export function ImportTableEditor({
                   scope="col"
                   data-range-preview={range.id}
                   style={{ borderTopColor: ROLE_LINE.features }}
-                  className="bg-surface-2 min-w-40 border-t-2 border-b border-l px-2 py-1 text-left align-top"
+                  className={cn(HEAD_CELL, "bg-surface-2")}
                 >
-                  <div className="flex min-h-8 items-center gap-2">
+                  <div className={NAME_ROW}>
                     <span className="max-w-28 truncate font-semibold">{range.name}</span>
                     <button
                       type="button"
                       aria-label={t("import.ranges.remove", { name: range.name })}
                       title={t("import.ranges.remove", { name: range.name })}
-                      className="text-muted-foreground hover:text-foreground hover:bg-hover focus-visible:outline-focus inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
+                      // 28 px to fit the name row, 32 px to hit.
+                      className="text-muted-foreground hover:text-foreground hover:bg-hover focus-visible:outline-focus relative ml-auto inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md after:absolute after:-inset-0.5 focus-visible:outline-2 focus-visible:outline-offset-2"
                       onClick={() => {
                         onChange((d) => removeRange(d, range.id));
                       }}
@@ -653,18 +691,11 @@ export function ImportTableEditor({
                       ] as const
                     ).map(([mark, words]) => (
                       <MarkRow key={mark.key} mark={mark}>
-                        <span
-                          className={cn(MARK_TEXT, "flex items-center border border-transparent")}
-                        >
-                          {words}
-                        </span>
+                        <span className={FIXED_TEXT}>{words}</span>
                       </MarkRow>
                     ))}
                   </div>
-                  {/* The count is beside the range's slider. */}
-                  <span className="text-muted-foreground font-normal tabular-nums">
-                    {nameAt(range.from)} … {nameAt(range.to)}
-                  </span>
+                  <div className="mt-1">{rangeFacts(range)}</div>
                 </th>
               ))}
             </tr>

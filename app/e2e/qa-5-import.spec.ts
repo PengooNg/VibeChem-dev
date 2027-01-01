@@ -26,13 +26,17 @@ test("the reference CSV gets the right suggested roles and runs in the app", asy
       "sample_id",
     );
     await expect(panel.getByRole("combobox", { name: "octane", exact: true })).toHaveValue("y");
+    // The file names no unit: the axis is an index until the user says what it is.
+    const unit = panel.getByRole("combobox", { name: "Axis unit" });
+    await expect(unit).toHaveValue("index");
+    await unit.selectOption("nm");
     await expect(panel.getByTestId("import-summary")).toHaveText(
       "60 samples, 401 variables from 900 to 1700 nm. Target (Y): octane. 0 missing",
     );
     await panel.getByRole("button", { name: "Import 60 samples" }).click();
 
     await expect(panel).toBeHidden({ timeout: 30_000 });
-    // The window does not ask for the axis unit: the reader's guess goes in with the data.
+    // The chosen axis unit goes in with the data.
     expect(await projectDatasets(window, folder)).toMatchObject([
       { n_samples: 60, n_variables: 401, axis: { unit: "nm", min: 900, max: 1700 } },
     ]);

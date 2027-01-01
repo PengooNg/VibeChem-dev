@@ -745,3 +745,52 @@ describe("reading options", () => {
     expect(box("Text encoding")).toBeTruthy();
   });
 });
+
+describe("axis unit", () => {
+  const unit = () => screen.getByRole<HTMLSelectElement>("combobox", { name: "Axis unit" });
+  const committed = () => calls.findLast(isCommit)?.body.roles?.["axis_unit"];
+  const general = () => {
+    const table = preview();
+    return preview({
+      suggested_roles: {
+        ...table.suggested_roles,
+        spectral_columns: { from: "900", to: "1700", count: 401, axis_unit: "index" },
+      },
+    });
+  };
+
+  it("starts from the reader's, and the one chosen is shown and imported", async () => {
+    engine = (c) => (isCommit(c) ? { dataset_id: "ds_1" } : general());
+    await open();
+    expect(unit().value).toBe("index");
+    expect([...unit().options].map((o) => o.textContent)).toEqual([
+      "Index (general)",
+      "nm",
+      "cm⁻¹",
+      "µm",
+    ]);
+    const summary = () => screen.getByTestId("import-summary").textContent;
+    expect(summary()).toContain("from 900 to 1700.");
+    fireEvent.change(unit(), { target: { value: "cm-1" } });
+    expect(summary()).toContain("from 900 to 1700 cm⁻¹.");
+    fireEvent.click(submit());
+    await waitFor(() => {
+      expect(committed()).toBe("cm-1");
+    });
+  });
+
+  it("is remembered for the same columns, until the setup is dropped", async () => {
+    engine = (c) => (isCommit(c) ? { dataset_id: "ds_1" } : general());
+    await open();
+    fireEvent.change(unit(), { target: { value: "um" } });
+    fireEvent.click(submit());
+    await waitFor(() => {
+      expect(useImport.getState().pending).toBeNull();
+    });
+    cleanup();
+    await open();
+    expect(unit().value).toBe("um");
+    fireEvent.click(button(/Use the suggested/));
+    expect(unit().value).toBe("index");
+  });
+});

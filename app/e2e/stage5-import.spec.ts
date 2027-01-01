@@ -205,22 +205,20 @@ test("the table edits the roles, and its spectral columns fold into sparklines",
     await newProject(window);
     const panel = await openImport(app, window, GASOLINE_CSV);
 
-    // The window asks nothing about units (plan_phase7.md §7.3).
-    for (const name of [/axis unit/i, /signal unit/i]) {
-      await expect(panel.getByRole("combobox", { name })).toHaveCount(0);
-      await expect(panel.getByText(name)).toHaveCount(0);
-    }
+    // Nothing about the signal type (plan_phase7.md §7.3); the file names no axis unit.
+    await expect(panel.getByRole("combobox", { name: /signal unit/i })).toHaveCount(0);
+    await expect(panel.getByText(/signal unit/i)).toHaveCount(0);
+    await expect(panel.getByRole("combobox", { name: "Axis unit" })).toHaveValue("index");
 
     const summary = panel.getByTestId("import-summary");
-    const withOctane =
-      "60 samples, 401 variables from 900 to 1700 nm. Target (Y): octane. 0 missing";
+    const withOctane = "60 samples, 401 variables from 900 to 1700. Target (Y): octane. 0 missing";
     await expect(summary).toHaveText(withOctane);
     await expect(submit(panel)).toHaveText("Import 60 samples");
     const octane = panel.getByRole("combobox", { name: "octane", exact: true });
     await expect(octane).toHaveValue("y");
     await octane.selectOption({ label: "Metadata" });
     await expect(octane).toHaveValue("info");
-    await expect(summary).toHaveText("60 samples, 401 variables from 900 to 1700 nm. 0 missing");
+    await expect(summary).toHaveText("60 samples, 401 variables from 900 to 1700. 0 missing");
     await octane.selectOption({ label: "Target" });
     await expect(summary).toHaveText(withOctane);
     await octane.selectOption({ label: "Metadata" });
@@ -266,7 +264,7 @@ test("the reading rules show what was found and read the file again", async () =
     const panel = await openImport(app, window, path);
     const summary = panel.getByTestId("import-summary");
     const whole =
-      "24 samples, 31 variables from 900 to 1200 nm. Target (Y): protein. Class: Cultivar. 0 missing";
+      "24 samples, 31 variables from 900 to 1200. Target (Y): protein. Class: Cultivar. 0 missing";
     await expect(summary).toHaveText(whole);
 
     const rules = panel.getByRole("region", { name: "Reading options" });
@@ -369,6 +367,7 @@ test("two overlapping named ranges become two ports that feed a cross-validated 
     await expect(first).toHaveAttribute("aria-valuetext", "1100");
     await expect(ranges.getByText("11 variables")).toBeVisible();
     await expect(ranges.getByText("31 variables")).toBeVisible();
+    await panel.getByRole("combobox", { name: "Axis unit" }).selectOption("nm");
     await submit(panel).click();
     await expect(panel).toHaveCount(0, { timeout: 30_000 });
 
