@@ -20,12 +20,15 @@ from vibechem_engine.api.routes import Settings
 from vibechem_engine.figures import FigureSpec, render_figure
 from vibechem_engine.report import (
     ReportDataset,
+    ReportNodeSummary,
     ReportOptions,
     ReportRun,
     ReportSource,
     ReportStep,
     reference_keys,
+    render_markdown,
     render_report,
+    render_text,
 )
 from vibechem_engine.report_text import TEXT
 
@@ -149,6 +152,7 @@ def test_text_languages_have_identical_keys_and_real_translations() -> None:
 def test_metrics_outer_table_and_predictions_render_stored_values() -> None:
     html = render_report(_source(), KEYS, _options())
     source = _source()
+    assert source.results is not None
     titles = {"rmsecv": "RMSECV", "r2": "r2", "press": "PRESS"}
     for name, value in source.results.metrics.items():
         match = re.search(
@@ -172,6 +176,7 @@ def test_metrics_outer_table_and_predictions_render_stored_values() -> None:
 def test_html_escapes_user_strings_everywhere() -> None:
     attack = "<script>alert(1)</script>"
     base = _source()
+    assert base.results is not None
     predictions = dict(base.results.predictions or {})
     sample_ids = predictions["sample_id"].astype(str)
     sample_ids[0] = attack
@@ -369,6 +374,7 @@ def test_reference_keys_without_nested_cv_does_not_add_stone() -> None:
 
 def test_plot_skips_nonfinite_points_and_renders_when_none_finite() -> None:
     base = _source()
+    assert base.results is not None
     nan_pred = np.array([1.1, np.nan, 3.2, 3.8, 5.1, 5.9])
     predictions = dict(base.results.predictions or {})
     predictions["y_pred_a"] = nan_pred
@@ -386,6 +392,7 @@ def test_plot_skips_nonfinite_points_and_renders_when_none_finite() -> None:
 
 def test_predictions_table_caps_rows_at_200() -> None:
     base = _source()
+    assert base.results is not None
     n_rows = 205
     predictions = {
         "sample_id": np.array([f"s{i}" for i in range(n_rows)]),
@@ -416,6 +423,7 @@ def test_language_literal_options_accepted() -> None:
 
 def test_a_large_plot_is_embedded_as_png_not_svg() -> None:
     base = _source()
+    assert base.results is not None
     n_rows = 6000
     values = np.linspace(0.0, 1.0, n_rows)
     predictions = {"y_true_a": values, "y_pred_a": values + 0.01}
@@ -427,8 +435,70 @@ def test_a_large_plot_is_embedded_as_png_not_svg() -> None:
 
 def test_a_result_that_is_not_leakage_safe_shows_a_warning_in_every_language() -> None:
     base = _source()
+    assert base.results is not None
     leaky = replace(base, results=replace(base.results, leakage_safe=False))
     for lang in LANGUAGES:
         options = _options(language=lang, include_bibliography=False)
         assert TEXT[lang]["leakage_warning"] in render_report(leaky, [], options)
         assert TEXT[lang]["leakage_warning"] not in render_report(base, [], options)
+
+
+def test_empty_bibliography_does_not_crash_in_any_format_or_language() -> None:
+    node_source = ReportSource(
+        project_name="Demo project",
+        pipeline_id="pl_1",
+        pipeline_name="Cut only",
+        revision=1,
+        node_id="nd_cut",
+        node_label="Cut",
+        results=None,
+        steps=(ReportStep("nd_cut", "Cut", "preprocess.cut", "1.0.0", {}),),
+        datasets=(ReportDataset("nd_src", "ds_1", "Gasoline NIR", 60, "res_abc123"),),
+        run=ReportRun("run_1", 7, "2026-01-01T00:00:00Z", "2026-01-01T00:01:00Z", 2),
+        versions={"vibechem-engine": "0.1.0", "python": "3.12.0"},
+        generated_at="2026-01-01T00:02:00Z",
+        node_summary=ReportNodeSummary(
+            block_id="preprocess.cut",
+            ports=(("spectra", "Spectra"),),
+            n_samples=60,
+            n_variables=200,
+            axis_unit="nm",
+            axis_min=900.0,
+            axis_max=1700.0,
+            signal_unit="absorbance",
+        ),
+    )
+    for lang in LANGUAGES:
+        for bib_format in ("bibtex", "ris"):
+            opts = _options(language=lang, include_bibliography=True, bib_format=bib_format)
+            html = render_report(node_source, [], opts)
+            md, _ = render_markdown(node_source, [], opts, "assets")
+            txt = render_text(node_source, [], opts)
+            assert TEXT[lang]["section_results"] in html
+            assert TEXT[lang]["section_bibliography"] not in html
+            assert TEXT[lang]["section_results"] in md
+            assert TEXT[lang]["section_results"] in txt
+
+
+def test_reference_keys_collect_across_all_block_classes() -> None:
+    registry = default_registry()
+    doc = {
+        "nodes": [
+            _node("nd_src", "data.dataset", {"dataset_id": "ds"}),
+            _node("nd_base", "preprocess.baseline", {"method": "als"}),
+            _node("nd_ks", "split.kennard_stone"),
+            _node("nd_vip", "select.vip"),
+            _node("nd_pca", "explore.pca"),
+        ],
+        "edges": [
+            _edge("nd_src", "spectra", "nd_base", "spectra"),
+            _edge("nd_base", "spectra", "nd_ks", "spectra"),
+            _edge("nd_ks", "train", "nd_vip", "spectra"),
+            _edge("nd_vip", "spectra", "nd_pca", "spectra"),
+        ],
+    }
+    keys = reference_keys(doc, "nd_pca", registry)
+    for block_id in ("preprocess.baseline", "split.kennard_stone", "select.vip", "explore.pca"):
+        for ref in registry.meta(block_id).references:
+            assert ref in keys
+    assert len(keys) == len(set(keys))

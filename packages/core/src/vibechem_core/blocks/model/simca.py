@@ -69,7 +69,7 @@ class SIMCAParams:
     acceptance: str = Param(
         "dd_simca", choices=("dd_simca", "classic"), essential=True, control="segmented"
     )
-    alpha: float = Param(0.05, min=0.0001, max=0.5, control="slider")
+    alpha: float = Param(0.05, min=0.0001, max=0.5, essential=True, control="slider")
 
 
 class SIMCA(Block):

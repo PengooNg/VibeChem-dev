@@ -26,6 +26,7 @@ multiplies the count. Equal combinations are only found when they are listed, so
 
 from __future__ import annotations
 
+import dataclasses
 import itertools
 import json
 import math
@@ -34,7 +35,7 @@ from typing import Annotated, Any, Literal, NamedTuple, cast
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
-from vibechem_core.block import BLOCK_PARAM_INVALID, BlockMeta, parse_params
+from vibechem_core.block import BLOCK_PARAM_INVALID, BlockMeta, ParamSpec, parse_params
 from vibechem_core.errors import ErrorParam, ParamError
 from vibechem_core.registry import Registry
 from vibechem_engine.graph.issues import GraphIssue
@@ -72,6 +73,7 @@ PIPELINE_TOO_MANY_COMBINATIONS = "PIPELINE_TOO_MANY_COMBINATIONS"
 MAX_COMBINATIONS = 1000
 MAX_GROUP_DEPTH = 2
 MAX_TRY_VALUES = 1000  # of one parameter; more could never pass MAX_COMBINATIONS
+WHEN_KEY = "when"  # reserved key inside node.try for per-method/per-parent scoped sweeps
 
 VALIDATION_BLOCK = "validate.validation"
 # Blocks whose output rows are not their input rows (as in ``vibechem_engine.compiler``)
@@ -344,29 +346,144 @@ class SearchGraph:
         return _values(name, tried[name]) if name is not None and name in tried else None
 
     def try_values(self, node_id: str) -> dict[str, list[Any]]:
-        """The ``try`` values that need a fit each, by parameter; ``ParamError`` when bad."""
+        """The flat ``try`` values that need a fit each, by parameter; ``ParamError`` when bad."""
         swept = self.tuning_param(node_id)
         tried = self.nodes[node_id].try_params
-        return {name: _values(name, raw) for name, raw in tried.items() if name != swept}
+        return {
+            name: _values(name, raw) for name, raw in tried.items() if name not in (swept, WHEN_KEY)
+        }
+
+    def _when_values(
+        self, node_id: str, spec_by_name: Mapping[str, ParamSpec]
+    ) -> dict[str, dict[str, dict[str, list[Any]]]]:
+        """Parse and validate ``try["when"]`` per-parent scoped parameter sweeps."""
+        raw = self.nodes[node_id].try_params.get(WHEN_KEY)
+        if raw is None:
+            return {}
+        return _parse_when(raw, spec_by_name, self.tuning_param(node_id))
+
+    def _node_branches(
+        self, node_id: str
+    ) -> tuple[
+        dict[str, Any],
+        list[tuple[dict[str, Any], dict[str, list[Any]]]],
+        dict[str, ParamSpec],
+    ]:
+        """Partition a node's ``try`` space by controlling parameters (``visible_if`` and ``when``).
+
+        Returns ``(base, branches, spec_by_name)`` where each branch is
+        ``(controller_overrides, active_leaf_sweeps)``. Parameters whose ``visible_if``
+        condition is not satisfied in a branch are pruned rather than multiplied.
+        """
+        node = self.nodes[node_id]
+        meta = self.metas.get(node_id)
+        spec_by_name = dict(meta.params) if meta is not None else {}
+        defaults = {name: spec.default for name, spec in spec_by_name.items()}
+        base: dict[str, Any] = {}
+        if tuning := self.tuning_values(node_id):
+            name = cast(str, self.tuning_param(node_id))
+            base[name] = max(tuning)
+            if "n_components_mode" in spec_by_name:
+                base["n_components_mode"] = "search_max"
+
+        flat = self.try_values(node_id)
+        when = self._when_values(node_id, spec_by_name)
+        if not spec_by_name and not when:
+            return base, [({}, flat)], spec_by_name
+
+        # Parameters that control visibility of others or own scoped ``when`` branches.
+        controllers = {
+            spec.visible_if[0] for spec in spec_by_name.values() if spec.visible_if is not None
+        } | set(when)
+        ordered_controllers = _order_controllers(controllers, spec_by_name)
+
+        initial_values: dict[str, Any] = {**defaults, **node.values, **base}
+        branches: list[tuple[dict[str, Any], dict[str, list[Any]]]] = []
+
+        def recurse(
+            index: int,
+            ctrl_overrides: dict[str, Any],
+            current: dict[str, Any],
+        ) -> None:
+            if index == len(ordered_controllers):
+                leaf_sweeps: dict[str, list[Any]] = {
+                    k: v
+                    for k, v in flat.items()
+                    if k not in controllers and _is_visible(k, current, spec_by_name)
+                }
+                for ctrl_name, ctrl_branches in when.items():
+                    if not _is_visible(ctrl_name, current, spec_by_name):
+                        continue
+                    branch_map = ctrl_branches.get(_when_key(current.get(ctrl_name)))
+                    if not branch_map:
+                        continue
+                    for sub_name, sub_vals in branch_map.items():
+                        if sub_name not in controllers and _is_visible(
+                            sub_name, current, spec_by_name
+                        ):
+                            leaf_sweeps[sub_name] = sub_vals
+                branches.append((ctrl_overrides, leaf_sweeps))
+                return
+
+            ctrl = ordered_controllers[index]
+            if not _is_visible(ctrl, current, spec_by_name):
+                recurse(index + 1, ctrl_overrides, {**current, ctrl: defaults.get(ctrl)})
+                return
+
+            # Check if an ancestor controller's ``when`` branch sweeps this controller.
+            swept_vals: list[Any] | None = None
+            for prev_ctrl in ordered_controllers[:index]:
+                branch_map = when.get(prev_ctrl, {}).get(_when_key(current.get(prev_ctrl)))
+                if branch_map and ctrl in branch_map:
+                    swept_vals = branch_map[ctrl]
+            if swept_vals is None and ctrl in flat:
+                swept_vals = flat[ctrl]
+
+            if swept_vals is None:
+                recurse(index + 1, ctrl_overrides, current)
+            else:
+                for val in swept_vals:
+                    recurse(
+                        index + 1,
+                        {**ctrl_overrides, ctrl: val},
+                        {**current, ctrl: val},
+                    )
+
+        recurse(0, {}, initial_values)
+        return base, branches, spec_by_name
 
     def settings(self, node_id: str) -> Iterator[dict[str, Any]]:
         """The parameters of each setting of a node, checked against its block; values of
-        :meth:`tuning_param` stay together as the largest one."""
+        :meth:`tuning_param` stay together as the largest one, and parameters whose
+        ``visible_if`` condition is not met are omitted (reverted to default) and
+        identical effective settings are yielded once."""
         node = self.nodes[node_id]
         params_type: type[object] = self.registry.get(node.block_id).params_type
-        base: dict[str, Any] = {}
         if tuning := self.tuning_values(node_id):
             name = cast(str, self.tuning_param(node_id))
             for value in tuning:
                 parse_params(params_type, {**node.values, name: value})
-            base[name] = max(tuning)
-            if any(p == "n_components_mode" for p, _ in self.metas[node_id].params):
-                base["n_components_mode"] = "search_max"
-        tried = self.try_values(node_id)
-        for values in itertools.product(*tried.values()):
-            params = {**node.values, **base, **dict(zip(tried, values, strict=True))}
-            parse_params(params_type, params)
-            yield params
+        base, branches, spec_by_name = self._node_branches(node_id)
+        defaults = {name: spec.default for name, spec in spec_by_name.items()}
+        seen: set[str] = set()
+        for ctrl_overrides, leaf_sweeps in branches:
+            for values in itertools.product(*leaf_sweeps.values()):
+                merged = {
+                    **node.values,
+                    **base,
+                    **ctrl_overrides,
+                    **dict(zip(leaf_sweeps, values, strict=True)),
+                }
+                if spec_by_name:
+                    full = {**defaults, **merged}
+                    params = {k: v for k, v in merged.items() if _is_visible(k, full, spec_by_name)}
+                else:
+                    params = merged
+                parsed = parse_params(params_type, params)
+                key = json.dumps(dataclasses.asdict(cast(Any, parsed)), sort_keys=True)
+                if key not in seen:
+                    seen.add(key)
+                    yield params
 
     # ---- Counts ---------------------------------------------------------------------
 
@@ -374,7 +491,8 @@ class SearchGraph:
         """The combinations of ``unit``; ``ParamError`` for a bad ``try``."""
         group = self.groups.get(unit)
         if group is None:
-            n = math.prod(len(v) for v in self.try_values(unit).values())
+            _, branches, _ = self._node_branches(unit)
+            n = sum(math.prod(len(v) for v in leaf.values()) for _, leaf in branches)
             return Size(0, n, 0) if self.nodes[unit].block_id in SCALING_BLOCKS else Size(n, 0, 0)
         if group.kind == "one_of":
             sizes = [self.size(m, tie) for m in group.members]
@@ -514,6 +632,86 @@ def _values(name: str, raw: object) -> list[Any]:
     return unique
 
 
+def _when_key(value: Any) -> str:
+    """Canonical JSON object key for a controlling parameter value inside ``try['when']``."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return str(value)
+
+
+def _is_visible(
+    name: str, values: Mapping[str, Any], spec_by_name: Mapping[str, ParamSpec]
+) -> bool:
+    """Whether ``name`` is active under ``values`` according to ``visible_if`` chains."""
+    seen: set[str] = set()
+    curr = name
+    while (spec := spec_by_name.get(curr)) is not None and spec.visible_if is not None:
+        parent, allowed = spec.visible_if
+        if parent in seen:
+            break
+        seen.add(parent)
+        if values.get(parent) not in allowed:
+            return False
+        curr = parent
+    return True
+
+
+def _order_controllers(controllers: set[str], spec_by_name: Mapping[str, ParamSpec]) -> list[str]:
+    """Order controlling parameters so parents precede children, preserving block param order."""
+    ordered = [name for name in spec_by_name if name in controllers]
+    ordered += sorted(controllers - set(ordered))
+    result: list[str] = []
+    visiting: set[str] = set()
+
+    def visit(name: str) -> None:
+        if name in result or name in visiting:
+            return
+        visiting.add(name)
+        spec = spec_by_name.get(name)
+        if spec is not None and spec.visible_if is not None and spec.visible_if[0] in controllers:
+            visit(spec.visible_if[0])
+        visiting.discard(name)
+        result.append(name)
+
+    for name in ordered:
+        visit(name)
+    return result
+
+
+def _parse_when(
+    raw: object, spec_by_name: Mapping[str, ParamSpec], swept: str | None
+) -> dict[str, dict[str, dict[str, list[Any]]]]:
+    """Validate and parse ``try['when']`` -> ``{ctrl: {branch_key: {sub_param: values}}}``."""
+    if not isinstance(raw, Mapping):
+        raise ParamError(BLOCK_PARAM_INVALID, {"param_id": WHEN_KEY, "reason": "type"})
+    parsed: dict[str, dict[str, dict[str, list[Any]]]] = {}
+    for ctrl, raw_branches in cast(Mapping[Any, Any], raw).items():
+        if not isinstance(ctrl, str):
+            raise ParamError(BLOCK_PARAM_INVALID, {"param_id": WHEN_KEY, "reason": "type"})
+        if spec_by_name and ctrl not in spec_by_name:
+            raise ParamError(BLOCK_PARAM_INVALID, {"param_id": ctrl, "reason": "unknown"})
+        if not isinstance(raw_branches, Mapping):
+            raise ParamError(BLOCK_PARAM_INVALID, {"param_id": ctrl, "reason": "type"})
+        branches: dict[str, dict[str, list[Any]]] = {}
+        for branch_key, raw_sub in cast(Mapping[Any, Any], raw_branches).items():
+            if not isinstance(branch_key, str) or not isinstance(raw_sub, Mapping):
+                raise ParamError(BLOCK_PARAM_INVALID, {"param_id": ctrl, "reason": "type"})
+            sub_parsed: dict[str, list[Any]] = {}
+            for sub_name, sub_raw in cast(Mapping[Any, Any], raw_sub).items():
+                if not isinstance(sub_name, str):
+                    raise ParamError(BLOCK_PARAM_INVALID, {"param_id": ctrl, "reason": "type"})
+                if sub_name == WHEN_KEY or (spec_by_name and sub_name not in spec_by_name):
+                    raise ParamError(
+                        BLOCK_PARAM_INVALID, {"param_id": sub_name, "reason": "unknown"}
+                    )
+                if sub_name == swept:
+                    continue
+                sub_parsed[sub_name] = _values(sub_name, sub_raw)
+            branches[branch_key] = sub_parsed
+        parsed[ctrl] = branches
+    return parsed
+
+
 # ---- Rules --------------------------------------------------------------------------
 
 
@@ -603,6 +801,15 @@ def _removes_rows(node: GraphNode) -> bool:
     tried = node.try_params.get("action")
     if isinstance(tried, list):
         actions += cast(list[Any], tried)
+    raw_when = node.try_params.get(WHEN_KEY)
+    if isinstance(raw_when, Mapping):
+        for branches in cast(Mapping[Any, Any], raw_when).values():
+            if isinstance(branches, Mapping):
+                for sub in cast(Mapping[Any, Any], branches).values():
+                    if isinstance(sub, Mapping):
+                        sub_action = cast(Mapping[Any, Any], sub).get("action")
+                        if isinstance(sub_action, list):
+                            actions += cast(list[Any], sub_action)
     return "remove_rows" in actions
 
 
