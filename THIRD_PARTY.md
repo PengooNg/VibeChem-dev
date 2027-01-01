@@ -53,12 +53,11 @@ Quasar is the first port source for spectroscopy algorithms and readers (ARCHITE
 
 | Component | Source | Version / commit | Licence | Location |
 |---|---|---|---|---|
-| IBM Plex Sans | npm `@fontsource/ibm-plex-sans` (font by IBM, https://github.com/IBM/plex) | 5.3.1 | SIL Open Font License 1.1 | installed in `app/node_modules`, copied into the renderer build by Vite; OFL text shipped in `licenses/npm/` |
+| Inter (variable) | npm `@fontsource-variable/inter` (font by Rasmus Andersson, https://github.com/rsms/inter) | 6.0.2 | SIL Open Font License 1.1 | installed in `app/node_modules`, copied into the renderer build by Vite; OFL text shipped in `licenses/npm/` |
 | IBM Plex Sans JP | npm `@fontsource/ibm-plex-sans-jp` (font by IBM, https://github.com/IBM/plex) | 5.3.2 | SIL Open Font License 1.1 | as above |
 | IBM Plex Mono | npm `@fontsource/ibm-plex-mono` (font by IBM, https://github.com/IBM/plex) | 5.3.2 | SIL Open Font License 1.1 | as above |
 | Source Serif 4 (variable) | npm `@fontsource-variable/source-serif-4` (font by Adobe, https://github.com/adobe-fonts/source-serif) | 5.3.1 | SIL Open Font License 1.1 | as above |
 | Noto Serif JP | npm `@fontsource/noto-serif-jp` (font by Google and Adobe, https://github.com/notofonts/noto-cjk) | 5.3.2 | SIL Open Font License 1.1 | as above |
-| Space Grotesk (variable) | npm `@fontsource-variable/space-grotesk` (font by Florian Karsten, https://github.com/floriankarsten/space-grotesk) | 6.0.1 | SIL Open Font License 1.1 | as above |
 | nanobind (statically linked into `vibechem_native._core`) | https://github.com/wjakob/nanobind, build requirement in `packages/native/pyproject.toml` | 3.1.0 | BSD-3-Clause, Copyright (c) 2022 Wenzel Jakob | licence text kept in `packages/native/third_party/nanobind/LICENSE` (the build environment is isolated), shipped as `licenses/native/nanobind/LICENSE` |
 | Gasoline NIR spectra and octane numbers (`gasoline_nir`) | Kalivas JH (1997) Chemometr Intell Lab Syst 37:255–259, doi:10.1016/S0169-7439(97)00038-5; values taken from the R package `pls` (CRAN), `data/gasoline.RData` | pls 2.9-0 | Factual measurement data, credited to the author and paper; the `pls` package itself is GPL-2 and none of its code is used (licence treatment open for Quan to confirm) | `testdata/datasets/gasoline_nir.csv` (tests and development; details in `PROVENANCE.md` there) |
 | Bruker DPT sample `peach_juice.dpt` (test data only, not shipped) | https://github.com/quasars/orange-spectroscopy `orangecontrib/spectroscopy/datasets/peach_juice.dpt` | commit `df9246d7d6d7537b18ef5852e30c6ce212ebc92c` | GPL-3.0-or-later (repository licence; TECH_STACK.md §11.1 rule 4) | `packages/core/tests/io/data/peach_juice.dpt` (details in `PROVENANCE.md` there) |

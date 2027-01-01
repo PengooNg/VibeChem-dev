@@ -36,7 +36,7 @@ const TITLES: Record<SplitDataMode, string> = {
   average: "Replicate averaging",
   impute: "Missing-value imputation",
   interpolate: "Interpolation to a uniform grid",
-  select: "Sample and band selection",
+  select: "Sample and variable selection",
   transform_columns: "Column transform",
 };
 
@@ -56,7 +56,7 @@ const CAPTIONS: Record<SplitDataMode, readonly string[]> = {
     "Alternate selections into balanced calibration and test sets.",
   ],
   spxy: [
-    "Samples live in both X spectral space and Y response space.",
+    "Samples live in both X feature space and Y response space.",
     "Pick a starting sample at one extreme.",
     "Measure joint distance combining X and Y separations.",
     "Choose the farthest sample in the joint X–Y space.",
@@ -84,37 +84,37 @@ const CAPTIONS: Record<SplitDataMode, readonly string[]> = {
     "Every row with a held-out label goes to the test set.",
   ],
   dataset: [
-    "Start with a measured table of spectra and responses.",
-    "Separate spectral columns into the X block.",
+    "Start with a measured table of features and responses.",
+    "Separate the feature columns into the X block.",
     "Separate the target response into the Y vector.",
     "Keep sample metadata in its own side table.",
     "Deliver aligned X, Y, and metadata outputs.",
   ],
   average: [
-    "Replicates of each sample appear as separate spectra.",
+    "Replicates of each sample appear as separate rows.",
     "Group replicate measurements by sample identifier.",
-    "Compute the mean spectrum inside each group.",
+    "Compute the mean inside each group.",
     "Collapse replicate noise into one averaged curve.",
-    "Averaged spectra are cleaner and ready for modelling.",
+    "Averaged samples are cleaner and ready for modelling.",
   ],
   impute: [
-    "One spectrum has a missing stretch of detector channels.",
+    "One sample has a missing stretch of values.",
     "Mark the gap where values are absent.",
     "Interpolate smoothly between the neighbouring good points.",
     "Fill the gap with the estimated segment.",
-    "The completed spectrum is continuous again.",
+    "The completed sample is continuous again.",
   ],
   interpolate: [
-    "Spectra arrive on an irregular wavelength axis.",
+    "Samples arrive on an irregular axis.",
     "Irregular sample positions leave uneven spacing.",
-    "Define a uniform target wavelength grid.",
-    "Interpolate each spectrum onto the grid points.",
-    "All spectra share one aligned uniform axis.",
+    "Define a uniform target grid.",
+    "Interpolate each sample onto the grid points.",
+    "All samples share one aligned uniform axis.",
   ],
   select: [
-    "Start from the full sample × channel matrix.",
+    "Start from the full sample × variable matrix.",
     "Remove outlier samples outside the valid row range.",
-    "Keep only the informative wavelength band columns.",
+    "Keep only the informative variable columns.",
     "The selected submatrix shrinks along both axes.",
     "Continue with a cleaner, smaller data table.",
   ],
@@ -991,7 +991,7 @@ const scenes: Record<SplitDataMode, AnimationScene> = {
               fontWeight={600}
               fill="var(--block-model)"
             >
-              {label("x_block", "X — spectral matrix")}
+              {label("x_block", "X — feature matrix")}
             </text>
           </g>
         )}
@@ -1162,14 +1162,14 @@ const scenes: Record<SplitDataMode, AnimationScene> = {
           opacity={finalT > 0 ? 1 : 0.9}
         >
           {step === 0
-            ? label("reps", "Replicate spectra")
+            ? label("reps", "Replicate samples")
             : step === 1
               ? label("grouped", "Grouped by sample")
               : step === 2
-                ? label("mean", "Mean spectrum inside each group")
+                ? label("mean", "Mean inside each group")
                 : step === 3
                   ? label("collapse", "Noise averages down")
-                  : label("averaged", "Clean averaged spectra")}
+                  : label("averaged", "Clean averaged samples")}
         </text>
       </g>
     );
@@ -1283,14 +1283,14 @@ const scenes: Record<SplitDataMode, AnimationScene> = {
           fill={step === 4 ? "var(--state-done)" : "var(--text-muted)"}
         >
           {step === 0
-            ? label("gap", "Gap in the spectrum")
+            ? label("gap", "Gap in the sample")
             : step === 1
               ? label("flagged", "Gap marked")
               : step === 2
                 ? label("interp", "Interpolate across neighbours")
                 : step === 3
                   ? label("filled", "Gap filled smoothly")
-                  : label("complete", "Continuous spectrum restored")}
+                  : label("complete", "Continuous sample restored")}
         </text>
       </g>
     );
@@ -1386,12 +1386,12 @@ const scenes: Record<SplitDataMode, AnimationScene> = {
           {step === 0
             ? label("irregular", "Irregular sample positions")
             : step === 1
-              ? label("uneven", "Uneven wavelength spacing")
+              ? label("uneven", "Uneven axis spacing")
               : step === 2
                 ? label("grid", "Uniform target grid")
                 : step === 3
                   ? label("snapped", "Samples snapped to grid")
-                  : label("resampled", "Uniformly resampled spectra")}
+                  : label("resampled", "Uniformly resampled samples")}
         </text>
       </g>
     );
@@ -1462,7 +1462,7 @@ const scenes: Record<SplitDataMode, AnimationScene> = {
               fontWeight={600}
               fill="var(--state-done)"
             >
-              {label("kept", "6 samples × 6 channels kept")}
+              {label("kept", "6 samples × 6 variables kept")}
             </text>
           </g>
         )}
@@ -1475,7 +1475,7 @@ const scenes: Record<SplitDataMode, AnimationScene> = {
           >
             {step === 1
               ? label("rows", "Outlier samples removed")
-              : label("bands", "Informative band selected")}
+              : label("bands", "Informative variables selected")}
           </text>
         )}
       </g>

@@ -34,8 +34,8 @@ test("a Spectra plot block draws its figure, and the Docs tab searches and goes 
 
     // Added from the Block Menu beside the selected Dataset, the block is wired to it.
     const source = nodeOnCanvas(window, "nd_src");
-    await source.focus();
-    await window.keyboard.press("Space");
+    await expect(source).toBeVisible({ timeout: 15_000 });
+    await source.getByText("Gasoline NIR").click();
     await expect(source).toHaveClass(/selected/);
     const library = window.getByRole("complementary", { name: "Nodes" });
     await library.getByRole("searchbox").fill("Spectra plot");

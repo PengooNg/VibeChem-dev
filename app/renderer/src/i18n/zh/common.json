@@ -33,7 +33,10 @@
     },
     "stopped_notice": "已停止。自动运行现已关闭。",
     "turn_back_on": "重新开启",
-    "stopped_pill": "已停止 · 自动运行已关"
+    "stopped_pill": "已停止 · 自动运行已关",
+    "auto_short": "自动",
+    "auto_on_label": "自动运行已开启——快速节点会在每次更改后运行。点击关闭。",
+    "auto_off_label": "自动运行已关闭——点击“运行”之前不会运行任何节点。点击开启。"
   },
   "hud": {
     "pipeline": "流程",
@@ -69,15 +72,15 @@
     "waits_for_run": "点击以运行 {{name}}。",
     "port_picker": "选择连接内容",
     "carries": {
-      "spectra": "光谱和 Y",
+      "spectra": "特征与目标",
       "table": "表格",
       "model": "模型",
       "transform": "预处理",
       "folds": "分折",
       "results": "结果",
       "image_cube": "图像立方体",
-      "reference": "参比光谱",
-      "target_axis": "提供目标坐标轴的光谱",
+      "reference": "参比",
+      "target_axis": "带目标轴的特征",
       "train": "训练样品",
       "test": "测试样品",
       "selected": "所选样品",
@@ -186,19 +189,19 @@
     "data": {
       "dataset": {
         "title": "数据集",
-        "tip": "将光谱及其参考值带入流程。每个流程都从此节点开始。",
-        "search": "数据, 光谱, 导入, 表格, 样品, data, spectra, import, table, samples",
+        "tip": "将特征及其参考值带入流程。每个流程都从此节点开始。",
+        "search": "数据, 特征, 光谱, 导入, 表格, 样品",
         "params": {
           "dataset_id": "数据集",
-          "output_ports": "光谱区间",
-          "output_ports.tip": "用于包含多个光谱区间的数据集：所选的每个区间都有各自的输出。若不选择，则使用第一个区间。"
+          "output_ports": "变量区间",
+          "output_ports.tip": "用于含多个变量区间的数据集：选中的每个区间都有自己的输出。若未选择，则使用第一个区间。"
         }
       },
       "select": {
         "title": "选择样品和区间",
         "short_title": "选择数据",
-        "tip": "保留或去除样品和光谱区间。用于排除已确认的异常样品或没有信息的区域。",
-        "search": "选择, 排除, 行, 列, 样品 ID, 筛选, 波长区间, select, exclude, rows, columns, sample IDs, filter, wavelength range",
+        "tip": "保留或去除样品和变量区间。用于排除已确认的异常样品或不含信息的区域。",
+        "search": "选择, 排除, 行, 列, 样品 ID, 筛选, 变量区间, 波长范围",
         "params": {
           "row_mode": "符合条件的样品",
           "row_mode.tip": "决定保留还是去除符合条件的样品。同时指定样品 ID 和因子取值时，只有两个条件都保留的样品才会留下。",
@@ -212,39 +215,39 @@
           "filter_values.tip": "具有其中任一取值的样品即为符合条件。保留还是去除由“符合条件的样品”决定。",
           "drop_missing_y": "去除缺少 Y 的样品",
           "drop_missing_y.tip": "去除任一 Y 列有缺失值的样品，使模型可以使用其余样品。",
-          "column_mode": "光谱区间",
-          "column_mode.tip": "保留整条光谱、只保留您标出的区间，或保留区间以外的部分。",
-          "column_mode.options.all": "保留整条光谱",
+          "column_mode": "变量区间",
+          "column_mode.tip": "保留全部变量、仅保留标记的区间，或保留区间之外的部分。",
+          "column_mode.options.all": "保留全部变量",
           "column_mode.options.include": "只保留所选区间",
           "column_mode.options.exclude": "去除所选区间",
           "column_ranges": "区间",
-          "column_ranges.tip": "要保留或去除的光谱区间，以坐标轴的单位表示。区间包含两端。",
+          "column_ranges.tip": "要保留或去除的变量，以轴的单位表示。区间包含两个端点。",
           "reason": "原因",
           "reason.tip": "关于为何去除的备注，会保存在数据集的历史中。"
         }
       },
       "interpolate": {
         "title": "插值",
-        "tip": "将所有光谱放到新的坐标轴上：所连接数据集的坐标轴，或等间距的波长 / 波数。当光谱的测量波长 / 波数不同时使用。",
+        "tip": "将所有样品换到新轴上：所连接数据集的轴，或等间距的数值。当各样品在不同的轴位置（例如不同波长）测量时使用。",
         "search": "插值, 重采样, 坐标轴, 网格, 等间距, 公共轴, interpolate, resample, axis, grid, linspace, common axis",
         "params": {
           "target": "新坐标轴",
-          "target.tip": "采用连接到第二个输入的数据集的波长 / 波数，或在您设定的两个波长 / 波数之间等间距取点。",
+          "target.tip": "从连接到第二个输入的数据集中取轴值，或在您设定的两个值之间等间距排列。",
           "target.options.second_input": "所连接数据集的坐标轴",
           "target.options.linspace": "等间距",
-          "start": "起始波长 / 波数",
+          "start": "轴起始值",
           "start.tip": "等间距坐标轴的起点。",
-          "stop": "终止波长 / 波数",
+          "stop": "轴终止值",
           "stop.tip": "等间距坐标轴的终点。",
           "n_points": "点数",
-          "n_points.tip": "点数越多，保留的细节越多，但不会超过实际测量的信息。点数过少可能丢失窄谱带。",
+          "n_points.tip": "点数越多保留的细节越细，但不会超过实测信息。点数过少可能丢失窄峰。",
           "kind": "两点之间",
-          "kind.tip": "两个测量点之间取值的方法。平滑曲线更贴合谱峰，但在陡峭台阶旁可能过冲；直线则不会。",
+          "kind.tip": "两个测量点之间取值的方法。平滑曲线更贴合峰值，但在陡峭台阶旁可能过冲；直线则不会。",
           "kind.options.linear": "直线",
           "kind.options.nearest": "最近的点",
           "kind.options.cubic": "平滑曲线（三次）",
           "fill_mode": "数据范围外或空缺处",
-          "fill_mode.tip": "新波长 / 波数周围没有测量值时的处理方式：留空、延长曲线，或使用最近的测量值。",
+          "fill_mode.tip": "当新的轴点周围没有测量值时取什么：无值、延续的曲线，或最近的测量值。",
           "fill_mode.options.extrapolate": "延长曲线",
           "fill_mode.options.nan": "留空",
           "fill_mode.options.edge": "使用最近的值"
@@ -252,7 +255,7 @@
       },
       "average": {
         "title": "重复测定平均",
-        "tip": "将每个样品的重复光谱合并为一条均值或中位数光谱。在划分或建模之前使用，以免把重复测定当作独立样品。",
+        "tip": "将每个样品的重复行合并为一行均值或中位数。请在划分或建模之前使用，以免重复测定被当作独立样品。",
         "search": "平均, 重复测定, 重复样, 平行样, 分组, 均值, 中位数, 合并, average, replicates, group, mean, median, collapse",
         "params": {
           "method": "方法",
@@ -260,16 +263,16 @@
           "method.options.mean": "均值",
           "method.options.median": "中位数",
           "group_by": "分组依据",
-          "group_by.tip": "决定哪些光谱归在一起并合并为一条。",
+          "group_by.tip": "决定哪些行归为一组并合并为一行。",
           "group_by.options.group_ids": "样品组",
           "group_by.options.classes": "类别",
           "group_by.options.metadata": "元数据列",
           "group_by.options.sample_id": "样品 ID",
           "group_by.options.all": "全部样品合为一组",
           "group_column": "元数据列",
-          "group_column.tip": "此列取值相同的光谱会合并。选择多列时按其组合分组，例如品种和农场。",
+          "group_column.tip": "该列取值相同的行会被合并。选择多列时按其组合分组，例如品种和农场。",
           "class_conflict": "一组中有多个类别时",
-          "class_conflict.tip": "同一组光谱的类别不同时如何处理。“去掉所有类别”会去掉整个结果的类别，而不仅是这一组的。",
+          "class_conflict.tip": "当同一组的行属于不同类别时如何处理。“删除所有类别”会从整个结果中去掉类别，而不只是该组。",
           "class_conflict.options.drop": "去掉所有类别",
           "class_conflict.options.majority": "采用最多的类别",
           "class_conflict.options.first": "采用第一个类别",
@@ -278,11 +281,11 @@
       },
       "impute": {
         "title": "缺失值处理",
-        "tip": "填补光谱中的缺失值，或去除含缺失值的样品或变量。填补值只由训练样品计算。",
+        "tip": "填补特征中的缺失值，或去除含缺失值的样品或变量。填补值只从训练样品中学得。",
         "search": "缺失值, NaN, 填补, 填充, 空缺, 删除行, 删除列, 检测, missing, impute, fill, gap, drop rows, drop columns, detect",
         "params": {
           "action": "操作",
-          "action.tip": "填补可保留所有样品和变量。去除样品会使数据集变小；去除变量会在光谱中留下空缺。",
+          "action.tip": "填补会保留所有样品和变量。去除样品会使数据集变小；去除变量会在轴上留下空缺。",
           "action.options.impute": "填补",
           "action.options.remove_rows": "去除样品",
           "action.options.remove_columns": "去除变量",
@@ -299,7 +302,7 @@
       },
       "transform_columns": {
         "title": "列变换",
-        "tip": "当参考值分布偏斜或呈曲线关系时，对 Y 或数值型元数据取对数、平方根、幂或 1/x。光谱保持不变。",
+        "tip": "当参考值偏斜或呈曲线关系时，对 Y 或数值型元数据取对数、平方根、幂或 1/x。特征保持不变。",
         "search": "变换, 列, Y, 参考值, 元数据, 对数, 自然对数, 平方根, 幂, 指数, 倒数, 偏斜, transform, columns, reference values, metadata, log, log10, ln, logarithm, square root, sqrt, power, exponent, inverse, reciprocal, skew",
         "params": {
           "target": "作用对象",
@@ -400,21 +403,21 @@
       },
       "cut": {
         "title": "区间截取",
-        "tip": "只保留您在光谱上标出的区间。用于去除噪声大的两端或没有信息的区域。",
-        "search": "区间, 截取, 裁剪, 波长, 区域, 选择区间, range, crop, trim, wavelength, region, select range",
+        "tip": "只保留您标记的变量区间。用于去掉噪声大的两端或不含信息的区域。",
+        "search": "区间, 裁剪, 修剪, 变量, 波长, 区域, 选择范围",
         "params": {
           "ranges": "要保留的区间",
-          "ranges.tip": "要保留的光谱区间。在光谱上拖动即可标出，区间包含两端。"
+          "ranges.tip": "要保留的变量。在图上拖动进行标记；区间包含两个端点。"
         }
       },
       "mean_centre": {
         "title": "均值中心化",
-        "tip": "从每条光谱中减去训练样品的平均光谱。这是 PCA 或 PLS 之前的常规步骤。",
+        "tip": "从每个样品中减去各变量的训练样品均值。这是 PCA 或 PLS 之前的常用步骤。",
         "search": "均值中心化, 中心化, mean centre, mean center, centering, centring, MC",
         "params": {
           "target": "作用对象",
-          "target.tip": "通常为光谱 (X)。参考值 (Y) 很少需要，因为模型会自行对其中心化。",
-          "target.options.X": "光谱 (X)",
+          "target.tip": "通常为特征 (X)。参考值 (Y) 很少需要，因为模型会自行中心化。",
+          "target.options.X": "特征 (X)",
           "target.options.y": "参考值 (Y)"
         }
       },
@@ -424,8 +427,8 @@
         "search": "自标度化, 标准化, 单位方差, z 分数, standardise, standardize, unit variance, z-score, UV scaling",
         "params": {
           "target": "作用对象",
-          "target.tip": "通常为光谱 (X)。当多个 Y 列的单位或大小相差很大时，选择参考值 (Y)。",
-          "target.options.X": "光谱 (X)",
+          "target.tip": "通常为特征 (X)。当多个 Y 列的单位或量级相差很大时，选择参考值 (Y)。",
+          "target.options.X": "特征 (X)",
           "target.options.y": "参考值 (Y)"
         }
       },
@@ -435,14 +438,14 @@
         "search": "Pareto, 标度化, 平方根, 标准差, scaling, square root, standard deviation",
         "params": {
           "target": "作用对象",
-          "target.tip": "通常为光谱 (X)。当多个 Y 列的单位或大小相差很大时，选择参考值 (Y)。",
-          "target.options.X": "光谱 (X)",
+          "target.tip": "通常为特征 (X)。当多个 Y 列的单位或量级相差很大时，选择参考值 (Y)。",
+          "target.options.X": "特征 (X)",
           "target.options.y": "参考值 (Y)"
         }
       },
       "smooth": {
         "title": "平滑",
-        "tip": "将每个点与邻近点取平均以降低噪声。窄谱带会变低变宽，因此够用即可。",
+        "tip": "将每个点与相邻点取平均以降低噪声。它会使窄峰变低变宽，因此请尽量少用。",
         "search": "平滑, 高斯, 移动平均, 均值滤波, 中值滤波, 噪声, 去噪, smoothing, smooth, Gaussian, moving average, mean filter, median filter, noise, denoise",
         "params": {
           "method": "方法",
@@ -451,9 +454,9 @@
           "method.options.moving_average": "移动平均",
           "method.options.median": "中位数",
           "sigma": "平滑宽度 (σ)",
-          "sigma.tip": "值越大，平滑越强，但窄谱带会被压平。",
+          "sigma.tip": "数值越大越平滑，但会压平窄峰。",
           "window": "平滑窗口",
-          "window.tip": "窗口越大，去除的噪声越多，但窄谱带会被压平。"
+          "window.tip": "窗口越大去噪越多，但会压平窄峰。"
         }
       },
       "convert": {
@@ -475,7 +478,7 @@
         "search": "平移, 缩放, 偏移, 乘, 系数, 百分数, 单位, shift, scale, offset, multiply, factor, percent, units",
         "params": {
           "offset": "偏移量",
-          "offset.tip": "在相乘之后加到每个值上，使整条光谱上移或下移。",
+          "offset.tip": "在乘法之后加到每个数值上，使全部数值整体上移或下移。",
           "scale": "系数",
           "scale.tip": "每个值都乘以此数，例如用 0.01 将百分数换算为小数。"
         }
@@ -486,30 +489,30 @@
         "search": "极差标度化, 极差, 标度化, 最大值, 最小值, range scaling, range, scaling, max-min, span",
         "params": {
           "target": "作用对象",
-          "target.tip": "通常为光谱 (X)。当多个 Y 列的单位或大小相差很大时，选择参考值 (Y)。",
-          "target.options.X": "光谱 (X)",
+          "target.tip": "通常为特征 (X)。当多个 Y 列的单位或量级相差很大时，选择参考值 (Y)。",
+          "target.options.X": "特征 (X)",
           "target.options.y": "参考值 (Y)"
         }
       },
       "normalise": {
         "title": "归一化",
-        "tip": "将每条光谱除以一个数，如其矢量长度、极差或面积。当样品之间总体强度的差异并不重要时使用。",
+        "tip": "将每个样品除以一个数值，例如其向量长度、极差或面积。当样品间整体大小的差异无关紧要时使用。",
         "search": "归一化, 面积, 总和, 最大值, 最小值, 元数据, 缩放, normalise, normalize, area, sum, maximum, minimum, metadata, scale",
         "params": {
           "method": "除以",
-          "method.tip": "矢量长度和面积可消除总体强度差异，极差使每条光谱处于 0 到 1 之间。元数据列则除以您记录的值，例如曝光时间。",
+          "method.tip": "向量长度和面积会消除整体大小，极差法使每个样品位于 0 到 1 之间。元数据列则除以您记录的数值，例如曝光时间。",
           "method.options.vector": "矢量长度",
           "method.options.min_max": "极差（0 到 1）",
           "method.options.area": "面积",
           "method.options.attribute": "元数据列",
           "attribute": "元数据列",
-          "attribute.tip": "用来除每条光谱的数值列，例如样品质量或曝光时间。其中所有值都必须大于 0。"
+          "attribute.tip": "每个样品所除的数值列，例如样品重量或曝光时间。其所有值必须大于 0。"
         }
       },
       "normalise_reference": {
         "title": "参比归一化",
         "short_title": "参比归一化",
-        "tip": "将每条光谱逐点除以您连接的参比光谱。用于去除光源、背景或白板参比的轮廓。",
+        "tip": "用所连接的参比逐变量去除每个样品。对于光谱，可用于去除光源、背景或白板参比的轮廓。",
         "search": "参比归一化, 归一化, 逐点, 比值, 背景, 白板, normalise by reference, normalize, pointwise, ratio, background, white reference"
       },
       "emsc": {
@@ -547,7 +550,7 @@
       },
       "pca_denoise": {
         "title": "PCA 去噪",
-        "tip": "用前几个主成分重建每条光谱，舍弃其余主要为噪声的部分。相似光谱越多，效果越好。",
+        "tip": "用前几个主成分重构每个样品，丢弃其余主要是噪声的部分。相似样品越多，效果越好。",
         "search": "PCA, 去噪, 主成分, 噪声, 重构, 降维, denoise, principal component, noise, reconstruction, dimensionality reduction",
         "params": {
           "n_components": "保留的主成分数",
@@ -556,7 +559,7 @@
       },
       "scale": {
         "title": "标度化",
-        "tip": "对每个变量进行中心化或标度化。光谱通常选均值中心化；自标度化适合单位不同的变量。",
+        "tip": "对每个变量做中心化或标度化。各变量单位相同时通常用均值中心化；单位不同时适合自标度化。",
         "search": "标度化, 缩放, 均值中心化, 中心化, 自标度化, 标准化, 单位方差, z 分数, Pareto, 极差标度化, 最大最小, 平移与缩放, 偏移, 系数, 单位, scale, scaling, mean centre, mean center, mean centring, mean centering, MC, autoscale, autoscaling, standardise, standardize, unit variance, UV scaling, z-score, range scaling, max-min, shift and scale, offset, factor, units",
         "params": {
           "method": "方法",
@@ -567,8 +570,8 @@
           "method.options.range_scale": "极差标度化",
           "method.options.shift_scale": "平移与缩放",
           "target": "作用对象",
-          "target.tip": "通常为光谱 (X)。当多个 Y 列的单位或大小相差很大时，选择参考值 (Y)。",
-          "target.options.X": "光谱 (X)",
+          "target.tip": "通常为特征 (X)。当多个 Y 列的单位或量级相差很大时，选择参考值 (Y)。",
+          "target.options.X": "特征 (X)",
           "target.options.y": "参考值 (Y)",
           "offset": "偏移量",
           "offset.tip": "在每个值乘以系数之后再加上的数。",
@@ -580,7 +583,7 @@
     "explore": {
       "pca": {
         "title": "PCA",
-        "tip": "找出光谱差异最大的几个方向。用来查看样品的分组、趋势和异常样品。",
+        "tip": "找出样品差异最大的几个方向。用来查看样品的分组、趋势和异常样品。",
         "search": "PCA, 主成分分析, 得分, 载荷, Q 残差, 异常值, 离群值, principal component analysis, scores, loadings, T², Hotelling, Q residuals, outliers",
         "params": {
           "n_components": "主成分数 (PC)",
@@ -592,7 +595,7 @@
       "hierarchical": {
         "title": "层次聚类",
         "short_title": "聚类",
-        "tip": "把相似的光谱逐步合并成树状图，再切分成簇。用来查看哪些样品彼此相似。",
+        "tip": "将相似样品逐步合并成树，再把树切分为簇。用于查看哪些样品属于一类。",
         "search": "层次聚类, 系统聚类, 聚类, 树状图, 连接, 树, hierarchical, HCA, clustering, dendrogram, ward, linkage, tree",
         "params": {
           "linkage": "簇间距离",
@@ -602,8 +605,8 @@
           "linkage.options.complete": "最远的样品对",
           "linkage.options.single": "最近的样品对",
           "linkage.options.weighted": "加权平均",
-          "metric": "光谱间距离",
-          "metric.tip": "欧氏距离逐个波长 / 波数比较信号，因此强度有影响。相关和余弦只比较光谱形状，忽略强弱。",
+          "metric": "样品间距离",
+          "metric.tip": "欧氏距离比较每个变量的值，因此大小有影响。相关距离和余弦距离比较曲线形状，忽略其大小。",
           "metric.options.euclidean": "欧氏距离",
           "metric.options.correlation": "相关距离",
           "metric.options.cosine": "余弦距离",
@@ -616,21 +619,21 @@
           "n_clusters.tip": "簇越多，每组越小、越相似。",
           "height": "切分高度",
           "height.tip": "在此距离处切分树状图。切得越低，簇越多、越小。",
-          "optimal_ordering": "将相似光谱排在一起",
-          "optimal_ordering.tip": "重新排列树状图，使相邻光谱相似，更易阅读。光谱较多时会变慢；簇不会改变。"
+          "optimal_ordering": "将相似样品排在一起",
+          "optimal_ordering.tip": "排列树形图使相邻项相似，便于阅读。样品多时会更慢；聚类结果不变。"
         }
       },
       "kmeans": {
         "title": "k 均值聚类",
-        "tip": "按您指定的数目把光谱分成簇，每条光谱归入中心最近的簇。适合大数据集，也可把新光谱归入已有的簇。",
+        "tip": "将样品分成您指定数目的簇；每个样品归到最近的簇中心。适用于大型数据集，或将新样品分配到已找到的簇。",
         "search": "k 均值, 聚类, 质心, 划分, 无监督, k-means, kmeans, clustering, centroids, partition, unsupervised",
         "params": {
           "n_clusters": "簇数",
           "n_clusters.tip": "簇越多，每组越小、越相似。可以试几个数值并比较簇中心。",
           "init": "初始中心",
-          "init.tip": "“分散选取”让初始中心彼此远离，通常结果更好；“随机光谱”从随机挑选的光谱开始。",
+          "init.tip": "“分散”从彼此远离的中心开始，通常结果更好。“随机样品”从随机挑选的样品开始。",
           "init.options.k-means++": "分散选取 (k-means++)",
-          "init.options.random": "随机光谱",
+          "init.options.random": "随机样品",
           "n_init": "重复搜索次数",
           "n_init.tip": "从不同起点搜索这么多次，保留最好的一次。次数越多越不容易得到较差的结果，但耗时更长。",
           "max_iter": "最大迭代次数",
@@ -641,14 +644,14 @@
       },
       "correlation": {
         "title": "相关性",
-        "tip": "显示每个波长 / 波数的信号随 Y 升降的程度。也可以比较样品之间或波长 / 波数之间的相关性。",
+        "tip": "显示每个变量随 Y 起伏的强弱。也可以比较样品之间或变量之间的相关性。",
         "search": "相关性, 相关系数, 相关光谱, 热图, 矩阵, correlation, pearson, spearman, correlation spectrum, heatmap, matrix, r",
         "params": {
           "mode": "比较对象",
-          "mode.tip": "与 Y 比较，可找出光谱中随参考值变化的波长 / 波数。比较样品可发现近乎重复或异常的样品，比较波长 / 波数可发现一起变化的谱带。",
-          "mode.options.spectrum": "每个波长 / 波数与 Y",
+          "mode.tip": "与 Y 比较可找出跟随参考值的变量。比较样品可发现近似重复和异常样品，比较变量可发现一起变化的变量。",
+          "mode.options.spectrum": "各变量与 Y",
           "mode.options.samples": "样品之间",
-          "mode.options.variables": "波长 / 波数之间",
+          "mode.options.variables": "变量之间",
           "method": "相关类型",
           "method.tip": "Pearson 衡量与直线的吻合程度。Spearman 只使用数值的秩次，因此也能发现弯曲的趋势，且较少受单个极端样品影响。",
           "method.options.pearson": "Pearson（直线关系）",
@@ -657,7 +660,7 @@
       },
       "snr": {
         "title": "分组信噪比",
-        "tip": "逐个波长 / 波数比较重复测定，显示哪里信号清晰、哪里以噪声为主。需要有重复测定。",
+        "tip": "逐变量比较重复测量，显示哪里信号清晰、哪里主要是噪声。需要重复测定。",
         "search": "信噪比, 噪声, 重复测定, 重复样, 平行样, 标准差, 质量, SNR, signal to noise, noise, replicates, standard deviation, quality",
         "params": {
           "output": "计算内容",
@@ -666,7 +669,7 @@
           "output.options.mean": "均值",
           "output.options.std": "标准差",
           "group_by": "分组依据",
-          "group_by.tip": "指定哪些光谱是对同一对象的重复测定。",
+          "group_by.tip": "告知节点哪些行是同一对象的重复测量。",
           "group_by.options.group_ids": "样品组",
           "group_by.options.classes": "类别",
           "group_by.options.metadata": "元数据列",
@@ -705,7 +708,7 @@
     "model": {
       "pls": {
         "title": "PLS 回归",
-        "tip": "通过少数几个潜变量由光谱预测参考值。预测浓度等性质时通常首选此模型。",
+        "tip": "通过少数潜变量由大量变量预测参考值。预测浓度及其他性质时通常首选此方法。",
         "search": "PLS, 偏最小二乘, 回归, 校正, 定量, PLSR, partial least squares, regression, calibration",
         "params": {
           "n_components": "潜变量数 (LV)",
@@ -714,8 +717,8 @@
           "n_components_mode.tip": "“由验证选择”由验证节点在您的上限内选出最佳数目。“固定为此数”始终采用您给出的数目，样品太少而无法达到时会停止。",
           "n_components_mode.options.search_max": "由验证选择，不超过此数",
           "n_components_mode.options.fixed": "固定为此数",
-          "scale": "将光谱和 Y 标度化为单位方差",
-          "scale.tip": "关闭时，光谱和 Y 只做均值中心化，这是光谱的常用做法。开启时，每个波长 / 波数和每个 Y 列的权重相同，弱信号区域的噪声也会被放大。",
+          "scale": "将特征和 Y 缩放为单位方差",
+          "scale.tip": "关闭时特征和 Y 仅做中心化，适用于各变量单位相同的常见情况。开启时每个变量和每个 Y 列权重相同，但也会放大弱变量的噪声。",
           "algorithm": "算法",
           "algorithm.tip": "两种计算模型的方法。只有一个 Y 列时预测相同；有多个 Y 列时可能略有差别。",
           "algorithm.options.nipals": "NIPALS",
@@ -739,7 +742,7 @@
       },
       "pcr": {
         "title": "主成分回归",
-        "tip": "先找出光谱变化的主要方向，再由此预测参考值。这是 PLS 的简单替代方法，但往往需要更多主成分。",
+        "tip": "找出特征的主要变化方向，再据此预测参考值。是 PLS 的简单替代方法，通常需要更多成分。",
         "search": "PCR, 主成分回归, 回归, 校正, principal component regression, PCA regression, regression, calibration",
         "params": {
           "n_components": "主成分数 (PC)",
@@ -754,13 +757,13 @@
       "mlr": {
         "title": "多元线性回归",
         "short_title": "MLR",
-        "tip": "由少数选定的波长 / 波数或谱带面积预测参考值，每个变量一个系数。样品数必须多于变量数，因此请先选择或截取变量。",
+        "tip": "用少数选定的变量或谱带面积预测参考值，每个一个系数。样品数需多于变量数，因此请先选择或裁剪变量。",
         "search": "MLR, 多元线性回归, 普通最小二乘, 回归, multiple linear regression, ordinary least squares, OLS, regression",
         "params": {}
       },
       "ridge": {
         "title": "岭回归",
-        "tip": "用整条光谱预测参考值，并让所有系数保持较小，因此谱带重叠也不碍事。惩罚强度请由验证来选择。",
+        "tip": "用全部变量预测参考值，并使所有系数保持较小，因此相关变量不会造成问题。惩罚强度请交给验证来选择。",
         "search": "岭回归, L2, 正则化回归, 回归, 校正, Ridge, ridge regression, regularised regression, regression, calibration",
         "params": {
           "alpha": "惩罚强度",
@@ -769,11 +772,11 @@
       },
       "lasso": {
         "title": "Lasso 回归",
-        "tip": "只用少数波长 / 波数预测参考值：较弱的系数会变为零。惩罚强度请由验证来选择。",
+        "tip": "用少数变量预测参考值：弱系数会精确变为零。惩罚强度请交给验证来选择。",
         "search": "Lasso, L1, 稀疏回归, 变量选择, 变量筛选, 回归, 校正, sparse regression, variable selection, regression, calibration",
         "params": {
           "alpha": "惩罚强度",
-          "alpha.tip": "越强，留在模型中的波长 / 波数越少，但预测值会偏向平均值。越弱，保留的波长 / 波数越多，也更容易拟合噪声。",
+          "alpha.tip": "越强：模型中保留的变量越少，但预测值向均值靠拢。越弱：保留的变量越多，拟合噪声的风险越高。",
           "max_iter": "最大迭代次数",
           "max_iter.tip": "计算在这么多步后停止。如果出现模型未收敛的警告，请增大此值。"
         }
@@ -781,13 +784,13 @@
       "elastic_net": {
         "title": "弹性网络回归",
         "short_title": "弹性网络",
-        "tip": "Lasso 与 Ridge 的结合：去掉较弱的波长 / 波数，但把相似的相邻波长 / 波数一起保留。惩罚强度和 Lasso 比例请由验证来选择。",
+        "tip": "Lasso 与 Ridge 的混合：舍弃弱变量，但把相关的相似变量一起保留。惩罚强度和 Lasso 占比请交给验证来选择。",
         "search": "弹性网络, L1, L2, 正则化回归, 稀疏, 回归, 校正, Elastic Net, elastic net, regularised regression, sparse, regression, calibration",
         "params": {
           "alpha": "惩罚强度",
           "alpha.tip": "越强，系数越少、越小，但预测值会偏向平均值。越弱，拟合越贴近数据，但更容易拟合噪声。",
           "l1_ratio": "Lasso 比例",
-          "l1_ratio.tip": "接近 1 时类似 Lasso，只保留少数单个波长 / 波数。数值较低时会保留整组相似的波长 / 波数。",
+          "l1_ratio.tip": "接近 1 时类似 Lasso，只保留少数单个变量。较低的值会成组保留相似变量。",
           "max_iter": "最大迭代次数",
           "max_iter.tip": "计算在这么多步后停止。如果出现模型未收敛的警告，请增大此值。"
         }
@@ -795,7 +798,7 @@
       "lda": {
         "title": "线性判别分析",
         "short_title": "LDA",
-        "tip": "用直线边界区分类别。变量数应少于样品数；处理整条光谱请用 PCA-LDA 或 PLS-DA。",
+        "tip": "用直线边界区分类别。变量数须少于样品数；变量很多时请用 PCA-LDA 或 PLS-DA。",
         "search": "LDA, 线性判别分析, 分类, 判别, linear discriminant analysis, classification, discriminant",
         "params": {
           "solver": "计算方法",
@@ -821,7 +824,7 @@
       },
       "pca_lda": {
         "title": "PCA-LDA",
-        "tip": "先把光谱压缩为少数几个主成分，再用直线边界区分类别。主成分数请由验证来选择。",
+        "tip": "将特征压缩为少数主成分，再用直线边界区分类别。成分数请交给验证来选择。",
         "search": "PCA-LDA, 主成分判别分析, 分类, 降维, principal component discriminant analysis, classification, dimensionality reduction",
         "params": {
           "n_components": "主成分数 (PC)",
@@ -844,17 +847,17 @@
       "knn": {
         "title": "k 近邻",
         "short_title": "kNN",
-        "tip": "把每条光谱归为与它最近的训练光谱中最常见的类别。方法简单，也能适应弯曲的边界；请先对光谱做标度化。",
+        "tip": "把距每个样品最近的训练样品中最常见的类别赋给它。方法简单，能适应弯曲的类别边界；请先对特征做标度化。",
         "search": "kNN, k 近邻, 分类, 距离, k-nearest neighbours, classification, distance",
         "params": {
           "n_neighbors": "近邻数",
           "n_neighbors.tip": "近邻少能反映细节，但也容易受噪声影响。近邻多则边界更平滑，但小类别容易在投票中落败。",
           "weights": "近邻的权重",
-          "weights.tip": "“越近权重越大”适合最近的几条光谱非常相似、其余较远的情况。光谱噪声大时，“全部相同”更稳定。",
+          "weights.tip": "当最近的样品非常相似、其他样品相距很远时，“越近权重越大”更有用。数据噪声大时“权重相同”更稳定。",
           "weights.options.uniform": "全部相同",
           "weights.options.distance": "越近权重越大",
-          "metric": "光谱间距离",
-          "metric.tip": "通常选欧氏距离。曼哈顿距离受单个极端点的影响较小，余弦距离只比较光谱形状，不看强弱。",
+          "metric": "样品间距离",
+          "metric.tip": "通常选欧氏距离。曼哈顿距离对单个极端值不太敏感，余弦距离只比较曲线形状而不比较大小。",
           "metric.options.euclidean": "欧氏距离",
           "metric.options.manhattan": "曼哈顿距离",
           "metric.options.cosine": "余弦距离"
@@ -862,13 +865,13 @@
       },
       "simca": {
         "title": "SIMCA",
-        "tip": "为每个类别建立一个模型，检验光谱是否符合。一条光谱可以不符合任何类别，也可以符合多个，适合做真伪鉴别。",
+        "tip": "为每个类别建立一个模型，并检验样品是否符合。样品可能不符合任何类别或符合多个类别，因此适合用于真实性检验。",
         "search": "SIMCA, DD-SIMCA, 簇类独立软模式, 类建模, 真伪鉴别, 分类, soft independent modelling of class analogy, class modelling, authentication, classification",
         "params": {
           "n_components": "每个类别的主成分数",
           "n_components.tip": "太少：类别界限过宽，会接受外来样品。太多：模型拟合噪声，会拒绝本类别的新样品。",
           "acceptance": "接受准则",
-          "acceptance.tip": "“数据驱动”把光谱到类别模型的两种距离合并为一个界限。“经典”分别检查 T² 和 Q，因此误拒的本类样品约多一倍。",
+          "acceptance.tip": "“数据驱动”将样品到类模型的两个距离合并为一个界限。“经典”分别检查 T² 和 Q，因此拒绝本类样品的数量约为两倍。",
           "acceptance.options.dd_simca": "数据驱动 (DD-SIMCA)",
           "acceptance.options.classic": "经典 T² 与 Q 控制限",
           "alpha": "误拒率",
@@ -964,13 +967,13 @@
       },
       "group_kfold": {
         "title": "分组 k 折交叉验证",
-        "tip": "让同一组的所有光谱留在同一折。适用于同一样品的重复测定、同一批次或同一采样点不能同时出现在训练和验证中的情况。",
+        "tip": "将同一组的所有行放在同一折中。当重复测定、批次或地点不能同时出现在训练和验证中时使用。",
         "search": "CV, 分组, k 折, 重复测定, 重复样, 平行样, 交叉验证, group, k-fold, replicates, cross-validation",
         "params": {
           "k": "折数",
           "k.tip": "折数越多，每轮用于训练的样品越多，但耗时更长。样品少时请用更多折。",
           "shuffle": "划分前打乱顺序",
-          "shuffle.tip": "开启时，各组随机分配，使每折的组数大致相同。关闭时，按使每折光谱数大致相同的方式分配。",
+          "shuffle.tip": "开启时，各组随机分入组数相近的折中。关闭时，按使各折行数相近的方式放置。",
           "seed": "随机种子",
           "seed.tip": "相同的数字会得到相同的分折。换一个数字可以看出结果受分折影响的程度。",
           "group_by": "分组依据",
@@ -1196,7 +1199,7 @@
       "kennard_stone": {
         "title": "Kennard–Stone 划分",
         "short_title": "Kennard–Stone",
-        "tip": "选取均匀覆盖整个光谱范围的训练样品，其余作为测试集。因此这样的测试比面对新样品时更容易。",
+        "tip": "挑选能均匀覆盖整个特征范围的训练样品，其余作为测试集。这样的测试比用全新样品容易。",
         "search": "KS, 训练测试划分, 校正集, Kennard-Stone, train test split, calibration set",
         "params": {
           "size_by": "测试集大小的设定方式",
@@ -1208,22 +1211,22 @@
           "n_test": "测试集大小",
           "n_test.tip": "留作测试的样品数，其余用于训练。开启“保持各组完整”时，一整个样品组算作一个。",
           "group_aware": "保持各组完整",
-          "group_aware.tip": "使同一样品组的所有重复测定都在同一侧。若关闭，几乎相同的光谱会出现在两侧，测试结果会显得比实际更好。",
+          "group_aware.tip": "将同一样品组的所有重复放在同一侧。否则几乎相同的样品会分到两侧，使测试结果看起来比实际更好。",
           "start": "起始方式",
           "start.tip": "最先选入的训练样品：差异最大的两个，或最接近平均的一个。",
           "start.options.most_distant": "差异最大的两个样品",
           "start.options.nearest_mean": "最接近平均值的样品",
           "space": "样品比较依据",
-          "space.tip": "用完整光谱或少数几个 PCA 得分衡量样品之间的差异。PCA 得分会忽略大部分噪声。",
-          "space.options.x": "光谱 (X)",
+          "space.tip": "样品间差异按全部特征或少数 PCA 得分来度量。PCA 得分会忽略大部分噪声。",
+          "space.options.x": "特征 (X)",
           "space.options.pca": "PCA 得分",
           "variance": "PCA 保留的方差",
-          "variance.tip": "PCA 得分需涵盖光谱变异的多少。值越低，所用主成分越少，忽略的细节越多。"
+          "variance.tip": "PCA 得分须覆盖特征变化的多大比例。数值越低，成分越少，忽略的细节越多。"
         }
       },
       "spxy": {
         "title": "SPXY 划分",
-        "tip": "与 Kennard–Stone 类似，但训练样品同时覆盖参考值和光谱的范围。用于校正。",
+        "tip": "类似 Kennard–Stone，但训练样品同时覆盖参考值和特征的范围。用于校正建模。",
         "search": "SPXY, 训练测试划分, x-y 距离, 校正集, train test split, x-y distance, calibration set",
         "params": {
           "size_by": "测试集大小的设定方式",
@@ -1235,17 +1238,17 @@
           "n_test": "测试集大小",
           "n_test.tip": "留作测试的样品数，其余用于训练。开启“保持各组完整”时，一整个样品组算作一个。",
           "group_aware": "保持各组完整",
-          "group_aware.tip": "使同一样品组的所有重复测定都在同一侧。若关闭，几乎相同的光谱会出现在两侧，测试结果会显得比实际更好。",
+          "group_aware.tip": "将同一样品组的所有重复放在同一侧。否则几乎相同的样品会分到两侧，使测试结果看起来比实际更好。",
           "start": "起始方式",
           "start.tip": "最先选入的训练样品：差异最大的两个，或最接近平均的一个。",
           "start.options.most_distant": "差异最大的两个样品",
           "start.options.nearest_mean": "最接近平均值的样品",
           "space": "样品比较依据",
-          "space.tip": "用完整光谱或少数几个 PCA 得分衡量样品之间的差异。PCA 得分会忽略大部分噪声。",
-          "space.options.x": "光谱 (X)",
+          "space.tip": "样品间差异按全部特征或少数 PCA 得分来度量。PCA 得分会忽略大部分噪声。",
+          "space.options.x": "特征 (X)",
           "space.options.pca": "PCA 得分",
           "variance": "PCA 保留的方差",
-          "variance.tip": "PCA 得分需涵盖光谱变异的多少。值越低，所用主成分越少，忽略的细节越多。"
+          "variance.tip": "PCA 得分须覆盖特征变化的多大比例。数值越低，成分越少，忽略的细节越多。"
         }
       },
       "random": {
@@ -1262,7 +1265,7 @@
           "n_test": "测试集大小",
           "n_test.tip": "留作测试的样品数，其余用于训练。开启“保持各组完整”时，一整个样品组算作一个。",
           "group_aware": "保持各组完整",
-          "group_aware.tip": "使同一样品组的所有重复测定都在同一侧。若关闭，几乎相同的光谱会出现在两侧，测试结果会显得比实际更好。",
+          "group_aware.tip": "将同一样品组的所有重复放在同一侧。否则几乎相同的样品会分到两侧，使测试结果看起来比实际更好。",
           "stratify": "均衡依据",
           "stratify.tip": "“类别”使两个集合的类别比例相同。“Y 的区间”使两个集合都含有低、中、高的参考值。",
           "stratify.options.none": "无",
@@ -1276,7 +1279,7 @@
       },
       "duplex": {
         "title": "Duplex 划分",
-        "tip": "使训练集和测试集对光谱范围的覆盖大致相同。当两个集合需要同样多样时使用。",
+        "tip": "使训练集和测试集对特征的覆盖大致相同。当两个集合需要同样多样时使用。",
         "search": "Duplex, Snee, 训练测试划分, 校正, 验证, train test split, calibration, validation",
         "params": {
           "size_by": "测试集大小的设定方式",
@@ -1288,13 +1291,13 @@
           "n_test": "测试集大小",
           "n_test.tip": "留作测试的样品数，其余用于训练。开启“保持各组完整”时，一整个样品组算作一个。",
           "group_aware": "保持各组完整",
-          "group_aware.tip": "使同一样品组的所有重复测定都在同一侧。若关闭，几乎相同的光谱会出现在两侧，测试结果会显得比实际更好。",
+          "group_aware.tip": "将同一样品组的所有重复放在同一侧。否则几乎相同的样品会分到两侧，使测试结果看起来比实际更好。",
           "space": "样品比较依据",
-          "space.tip": "用完整光谱或少数几个 PCA 得分衡量样品之间的差异。PCA 得分会忽略大部分噪声。",
-          "space.options.x": "光谱 (X)",
+          "space.tip": "样品间差异按全部特征或少数 PCA 得分来度量。PCA 得分会忽略大部分噪声。",
+          "space.options.x": "特征 (X)",
           "space.options.pca": "PCA 得分",
           "variance": "PCA 保留的方差",
-          "variance.tip": "PCA 得分需涵盖光谱变异的多少。值越低，所用主成分越少，忽略的细节越多。"
+          "variance.tip": "PCA 得分须覆盖特征变化的多大比例。数值越低，成分越少，忽略的细节越多。"
         }
       },
       "by_group": {
@@ -1366,7 +1369,7 @@
       "selectivity_ratio": {
         "title": "按选择性比率选择变量",
         "short_title": "选择性比率",
-        "tip": "保留与待预测性质密切相关、其他变异很少的变量。适合寻找属于某一物质的谱带。",
+        "tip": "保留紧密跟随待预测性质且几乎不含其他信息的变量。适合寻找属于某一物质或原因的变量。",
         "search": "选择性比率, 目标投影, F 检验, 变量选择, 变量筛选, 波长选择, selectivity ratio, target projection, SR, F-test, variable selection, wavelength selection",
         "params": {
           "n_components": "潜变量数 (LV)",
@@ -1410,7 +1413,7 @@
       "ipls": {
         "title": "PLS 区间选择",
         "short_title": "iPLS",
-        "tip": "将光谱分成若干区间，保留能得到最佳 PLS 模型的区间。适用于希望选取整段谱带而非单个点的情况。",
+        "tip": "将变量分成若干区间，保留能得到最佳 PLS 模型的区间。当您需要整段区域而非单个变量时使用。",
         "search": "iPLS, 区间 PLS, 区间选择, 前向, 后向, 波长选择, interval PLS, interval selection, forward, backward, wavelength selection, PLS",
         "params": {
           "n_components": "潜变量数 (LV)",
@@ -1422,9 +1425,9 @@
           "n_segments": "交叉验证折数",
           "n_segments.tip": "为评估每种选择而将样品分成多少份。折数越多，样品利用越充分，但耗时更长；同一样品组的重复测定始终在一起。",
           "n_intervals": "区间数",
-          "n_intervals.tip": "区间越多，每个区间越窄：定位谱带更精确，但搜索更久，也更容易受偶然因素影响。",
+          "n_intervals.tip": "区间越多越窄：区域定位更精确，但搜索更耗时，也更容易受偶然影响。",
           "direction": "搜索方向",
-          "direction.tip": "加入法从最好的一个区间开始，通常保留较少；去除法从整条光谱开始，通常保留较多。",
+          "direction.tip": "“添加”从最佳单一区间开始，通常保留较少。“删除”从全部变量开始，通常保留较多。",
           "direction.options.forward": "前向（加入区间）",
           "direction.options.backward": "后向（去除区间）"
         }
@@ -1468,15 +1471,15 @@
       "describe": {
         "title": "描述性统计",
         "short_title": "描述统计",
-        "tip": "按组列出某个 Y 列、元数据列或光谱上某一波长 / 波数的均值、离散程度、中位数和范围。用于在划分或建模之前了解数据。",
+        "tip": "按组列出某个 Y 列、元数据列或某一变量的均值、离散度、中位数和范围。用于在划分或建模之前了解数据。",
         "search": "描述, 汇总, 统计, 均值, 标准差, 中位数, 四分位数, 置信区间, 偏度, 峰度, describe, summary, statistics, mean, standard deviation, median, quartiles, confidence interval, skewness, kurtosis",
         "params": {
           "target": "数值",
           "target.options.y": "参考值 (Y)",
           "target.options.metadata": "元数据列",
-          "target.options.wavelength": "光谱上的一个波长 / 波数",
+          "target.options.wavelength": "单个变量",
           "column": "列",
-          "wavelength": "坐标轴波长 / 波数",
+          "wavelength": "变量（轴上位置）",
           "group_by": "分组依据",
           "group_by.options.all": "全部样品合为一组",
           "group_by.options.classes": "类别",
@@ -1498,9 +1501,9 @@
           "target": "数值",
           "target.options.y": "参考值 (Y)",
           "target.options.metadata": "元数据列",
-          "target.options.wavelength": "光谱上的一个波长 / 波数",
+          "target.options.wavelength": "单个变量",
           "column": "列",
-          "wavelength": "坐标轴波长 / 波数",
+          "wavelength": "变量（轴上位置）",
           "group_by": "分组依据",
           "group_by.options.classes": "类别",
           "group_by.options.group_ids": "样品组",
@@ -1532,9 +1535,9 @@
           "target": "数值",
           "target.options.y": "参考值 (Y)",
           "target.options.metadata": "元数据列",
-          "target.options.wavelength": "光谱上的一个波长 / 波数",
+          "target.options.wavelength": "单个变量",
           "column": "列",
-          "wavelength": "坐标轴波长 / 波数",
+          "wavelength": "变量（轴上位置）",
           "group_by": "分组依据",
           "group_by.options.classes": "类别",
           "group_by.options.group_ids": "样品组",
@@ -1575,9 +1578,9 @@
           "target": "数值",
           "target.options.y": "参考值 (Y)",
           "target.options.metadata": "元数据列",
-          "target.options.wavelength": "光谱上的一个波长 / 波数",
+          "target.options.wavelength": "单个变量",
           "column": "列",
-          "wavelength": "坐标轴波长 / 波数",
+          "wavelength": "变量（轴上位置）",
           "group_by": "分组依据",
           "group_by.options.classes": "类别",
           "group_by.options.group_ids": "样品组",
@@ -1596,7 +1599,7 @@
       },
       "correlation": {
         "title": "相关性检验",
-        "tip": "检验样品的两个性质是否同升同降，例如某一波长 / 波数的信号与蛋白质含量。如需分析整条光谱，请使用“$t(blocks.explore.correlation.title)”。",
+        "tip": "检验样品的两个性质是否一起起伏，例如某一变量与蛋白质含量。若要分析全部变量，请用“$t(blocks.explore.correlation.title)”。",
         "search": "相关性, 关联, 显著性, p 值, correlation, Pearson, Spearman, association, significance, p-value",
         "params": {
           "method.tip": "Pearson 寻找直线关系，对异常值敏感。Spearman 只使用数值的秩次，因此也能识别持续上升或下降的曲线关系。",
@@ -1607,15 +1610,15 @@
           "x_target": "第一组数值",
           "x_target.options.y": "参考值 (Y)",
           "x_target.options.metadata": "元数据列",
-          "x_target.options.wavelength": "光谱上的一个波长 / 波数",
+          "x_target.options.wavelength": "单个变量",
           "x_column": "第一组数值的列",
-          "x_wavelength": "第一组数值的波长 / 波数",
+          "x_wavelength": "第一组数值的变量",
           "y_target": "第二组数值",
           "y_target.options.y": "参考值 (Y)",
           "y_target.options.metadata": "元数据列",
-          "y_target.options.wavelength": "光谱上的一个波长 / 波数",
+          "y_target.options.wavelength": "单个变量",
           "y_column": "第二组数值的列",
-          "y_wavelength": "第二组数值的波长 / 波数",
+          "y_wavelength": "第二组数值的变量",
           "alternative": "备择假设",
           "alternative.options.two-sided": "双侧",
           "alternative.options.less": "小于",
@@ -2085,7 +2088,7 @@
     "axis_nm": "波长 (nm)",
     "axis_cm1": "波数 (cm⁻¹)",
     "axis_um": "波长 (µm)",
-    "axis_index": "数据点序号",
+    "axis_index": "序号",
     "axis_reversed": "{{axis}}（反向）",
     "viewer": {
       "mode": "显示模式",
@@ -2094,10 +2097,10 @@
       "reset_zoom": "重置缩放",
       "hover_hint": "在图上移动指针可读取数值。拖动可缩放，双击可重置。",
       "row": "行 {{row}}",
-      "loading": "正在加载光谱…",
-      "failed": "无法加载光谱预览。",
-      "label": "光谱图：{{y}} 对 {{x}}",
-      "summary": "{{count}} 条光谱，{{x}} {{from}} 至 {{to}}；{{y}} {{min}} 至 {{max}}。",
+      "loading": "正在加载数据…",
+      "failed": "无法加载数据预览。",
+      "label": "折线图：{{y}} 对 {{x}}",
+      "summary": "{{count}} 个样品，{{x}} {{from}} 至 {{to}}；{{y}} {{min}} 至 {{max}}。",
       "zoom_in": "放大",
       "zoom_out": "缩小",
       "invert_x": "反转 X 轴",
@@ -2168,7 +2171,7 @@
         "box_violin": "箱线图与小提琴图",
         "histogram_kde": "直方图与核密度估计",
         "bar": "柱状图",
-        "correlation_spectrum": "相关光谱",
+        "correlation_spectrum": "各变量的相关性",
         "correlation_matrix": "相关矩阵",
         "pca_scores": "PCA 得分",
         "pca_loadings": "PCA 载荷",
@@ -2286,7 +2289,7 @@
     "signal_reflectance": "反射率",
     "signal_transmittance": "透射率",
     "signal_counts": "强度（计数）",
-    "signal_arbitrary": "强度 (a.u.)",
+    "signal_arbitrary": "数值 (a.u.)",
     "diagnostics": {
       "summary_cv_curve": "{{title}}：{{count}} 个潜变量数据点；{{chosen}}。RMSECV 范围 {{yMin}} 至 {{yMax}}。",
       "chosen_lv_value": "已选 {{nLv}} 个潜变量（RMSECV {{value}}）",
@@ -2339,8 +2342,8 @@
       "range_window": "移动可见范围：{{axis}}",
       "brush_hint": "在图上按住 Shift 拖动可框选。",
       "click_hint": "点击数据点可选中，按住 Shift 拖动可选中多个。",
-      "click_spectra_hint": "点击光谱可选中，按住 Shift 拖动可选中多条。",
-      "list_hint": "从列表中选择样品即可在此查看其光谱。"
+      "click_spectra_hint": "单击曲线选择其样品，或按住 Shift 拖过多条。",
+      "list_hint": "从列表中选择样品，即可在此查看其数值。"
     },
     "options": {
       "data": "数据",
@@ -2366,7 +2369,7 @@
       "standard_error": "标准误",
       "confidence": "置信区间",
       "samples": "样品数",
-      "spectra_here": "此处光谱数",
+      "spectra_here": "此处的样品",
       "median": "中位数",
       "quartiles": "四分位数",
       "whiskers": "须线",
@@ -2397,8 +2400,8 @@
         "p": "测试"
       },
       "port": {
-        "spectra": "光谱",
-        "target_axis": "提供目标坐标轴的光谱",
+        "spectra": "特征",
+        "target_axis": "带目标轴的特征",
         "y": "Y 值",
         "y_transform": "Y 标度化步骤",
         "transform": "预处理步骤",
@@ -2406,14 +2409,14 @@
         "results": "结果",
         "model": "模型",
         "figures": "图",
-        "reference": "参比光谱",
+        "reference": "参比数据",
         "folds": "分折",
         "image_cube": "图像立方体"
       },
       "rule": {
         "samples": "至少需要 {{count}} 个样品。请连接样品更多的数据。",
-        "variables": "光谱至少需要 {{count}} 个点。请保留更宽的光谱范围。",
-        "samples_or_flat": "样品或光谱点过少，或所有光谱都相同。请检查数据。",
+        "variables": "数据至少需要 {{count}} 个变量。请保留更宽的变量区间。",
+        "samples_or_flat": "样品或变量太少，或所有样品都相同。请检查数据。",
         "too_few": "样品过少，无法划分。请连接样品更多的数据。",
         "test_size": "测试集可包含 {{min}} 至 {{max}} 个样品或样品组。请更改其比例。",
         "between": "请输入 {{min}} 至 {{max}} 之间的值。",
@@ -2442,8 +2445,8 @@
         "needs_groups": "此检验用于比较各组。请选择分组依据。",
         "one_test_set": "只能使用一个测试集。请移除另一个。",
         "choose_first": "测试集只用于评价最终模型。请先添加交叉验证来选出最佳组合。",
-        "baseline_count": "请为每个光谱区间指定一个基线区间（共 {{count}} 个）。",
-        "range_empty": "某个区间内的光谱点过少。请移动或加宽该区间。",
+        "baseline_count": "请为每个变量区间给出一个基线范围（共 {{count}} 个）。",
+        "range_empty": "某个区间内的变量太少。请移动或加宽该区间。",
         "preset": "所连接的数据没有您选择绘制的内容。请在此选择其他选项，或连接其他数据。",
         "error_groups": "误差棒需要分组。请在“$t(blocks.plot.bar.params.group_by)”中选择一列，或去掉误差棒。",
         "shared_axis": "各图在此坐标轴上的单位不同，或不是数值。请关闭此设置。",
@@ -2451,15 +2454,15 @@
         "too_large": "最多支持 {{max}} 行或变量。请先减少数据。",
         "constant_variable": "有一个变量在所有样品中的值都相同，无法聚类。请先移除该变量。",
         "axis_unit": "这些数据的坐标轴无法转换为该单位。请选择数据自身的单位。",
-        "positions": "图像中的每个位置需要恰好一条光谱。请检查两个位置列。",
+        "positions": "图像中的每个位置必须恰好有一行数据。请检查两个位置列。",
         "unknown_row": "所选样品中有的已不在数据中。请重新选择样品。",
         "column": "该列不存在、有空单元格或不适用于此处。请选择其他列。",
         "numeric_column": "此处需要数值列。请选择其他列，或连接其他数据。",
         "not_in_data": "数据中没有“{{value}}”。请检查拼写。",
         "none_left": "不会剩下任何样品。请更改选择。",
         "no_y_left": "没有样品具备全部 Y 值，因此不会剩下任何样品。请检查 Y 列。",
-        "all_missing": "每条光谱或每个点都有缺失，因此不会剩下任何数据。请选择其他处理缺失值的方式。",
-        "class_conflict": "同一样品的光谱属于不同类别。请修正数据，或在此选择其他选项。",
+        "all_missing": "每个样品或每个变量都有缺失，处理后将什么都不剩。请选择其他缺失处理方式。",
+        "class_conflict": "同一样品的行属于不同类别。请更正数据，或在此选择其他选项。",
         "overwrite": "已有使用新名称的列。如要替换这些列，请开启此设置。"
       },
       "stats": {
@@ -2482,7 +2485,7 @@
       },
       "member": {
         "model": "模型只能放在“$t(canvas.exec_group.one_of)”组中。请将其移出此组。",
-        "not_a_step": "组中只能放模型和会改变光谱的步骤。请将此节点移出该组。",
+        "not_a_step": "只有模型和改变特征的步骤才能放入组中。请将此节点移出组。",
         "rows_change": "此节点会改变样品数，不能放在组中。请将其连接到该组之前。",
         "mixed": "一个组只能全是模型或全是处理步骤。请将此节点移出该组。"
       },
@@ -2540,39 +2543,39 @@
         "unknown": "此版本的 VibeChem 没有该设置。请删除节点后重新添加。",
         "unknown_block": "此版本的 VibeChem 没有该节点。请选择其他节点。",
         "not_a_fold_block": "该节点不生成交叉验证折。请选择能生成折的节点。",
-        "not_a_spectra_step": "该节点不改变光谱。请选择预处理或变量选择节点。",
+        "not_a_spectra_step": "此节点不改变特征。请选择预处理或变量选择节点。",
         "too_many_candidates": "待尝试的组合过多。请减少步骤或取值。",
         "too_many_lv": "待尝试的潜变量过多。请输入较小的最大值。",
         "search_too_large": "此搜索过大。请减少待尝试的值、折数或重复次数。"
       },
-      "constant_spectra": "部分光谱或参比光谱为平直线，因此无法计算此步骤。请移除这些样品，或检查导入设置。",
+      "constant_spectra": "部分样品或参比在所有变量上取值相同，无法计算此步骤。请去除这些样品，或检查导入。",
       "msc_slope_invalid": "部分光谱的变化方向与参比光谱相反，无法据此校正。请检查这些样品，或改用 $t(blocks.preprocess.snv.title)。",
-      "values_not_positive": "部分光谱含有小于或等于 0 的值，无法转换。请检查这些样品，或先用“$t(blocks.preprocess.cut.title)”去掉该部分光谱。",
-      "missing_values": "部分光谱或 Y 值缺失，而此节点需要完整的数据。如缺少 Y，请在此节点之前添加“$t(blocks.data.select.title)”并开启“$t(blocks.data.select.params.drop_missing_y)”；如光谱有缺失，请添加“$t(blocks.data.impute.title)”。",
+      "values_not_positive": "部分样品含有小于等于 0 的值，无法转换。请检查这些样品，或先用“$t(blocks.preprocess.cut.title)”去除相应变量。",
+      "missing_values": "部分特征值或 Y 值缺失，而此节点需要完整数据。Y 缺失时，请在此节点前添加“$t(blocks.data.select.title)”并开启“$t(blocks.data.select.params.drop_missing_y)”；特征缺失时，请添加“$t(blocks.data.impute.title)”。",
       "constant_response": "所有样品的参考值 (Y) 或类别都相同，没有可学习的内容。请检查该列，或连接其他数据。",
       "input_requirement_missing": "所连接的数据缺少此节点所需的内容。请检查输入，或连接其他数据。",
       "input_rows_mismatch": "各输入的样品或其参考值不一致。请连接来自同一数据集的输入，并检查样品 ID 是否重复。",
-      "input_axis_mismatch": "光谱的坐标轴与此节点所需的不一致：实际为 {{found}}，应为 {{expected}}。请在此节点之前添加“$t(blocks.data.interpolate.title)”，或连接坐标轴相同的光谱。",
+      "input_axis_mismatch": "数据所在的轴与此节点所需不同：应为 {{expected}}，实为 {{found}}。请在此节点前添加“$t(blocks.data.interpolate.title)”，或连接同一轴的数据。",
       "selection_empty": "没有变量通过筛选，因此不会剩下任何变量。请降低阈值。",
       "class_too_small": "类别过少，或某个类别的样品过少。请增加样品，或先减少变量。",
       "requirement": {
         "y_named": "这些数据的 Y 列与训练所用数据的 Y 列（{{expected}}）不一致。请连接包含这些列的数据。",
         "y": "此节点需要参考值 (Y)，但数据中没有。请导入带 Y 列的数据，或连接其他数据。",
         "classes": "此节点需要每个样品的类别，但数据中没有。请导入带类别列的数据，或连接其他数据。",
-        "groups": "此节点需要知道哪些光谱属于同一样品。请导入带重复测定列且该列没有空单元格的数据。",
+        "groups": "此节点需要知道哪些行属于同一样品。请导入带重复测定列且该列没有空单元格的数据。",
         "spatial": "此节点需要每个像素的位置。请连接高光谱图像，或选择两个位置列。",
         "predictive_model": "此节点需要能预测 Y 或类别的模型。请连接此类模型，例如 $t(blocks.model.pls.title)。",
         "data": "没有可显示的内容：尚未连接数据，或数据为空。请连接有数据的节点。",
         "single_input": "此图每次只绘制一个输入。请只保留一个连接。",
-        "spectral_model": "此图需要由光谱建立的模型。请连接此类模型，例如 $t(blocks.model.pls.title)。",
+        "spectral_model": "此图需要由特征建立的模型。请连接一个，例如 $t(blocks.model.pls.title)。",
         "predictions": "此节点需要预测值，但这些结果中没有。请连接验证的结果。",
         "regression_predictions": "此节点需要预测的 Y 值。请连接回归模型的结果，例如 $t(blocks.model.pls.title)。",
         "validated_n_components": "尚未选定该模型的大小（潜变量数或主成分数）。请添加交叉验证，或在模型中设定固定的数目。",
         "y_column": "此节点只能使用一个 Y 列。请选择该列，或连接只有一个 Y 列的数据。",
         "y_scaling_transform": "此输入只能连接对 Y 进行标度化的步骤。请连接作用于 Y 的标度化节点。",
-        "y_scaled_by_transform": "Y 值不是来自所连接的 Y 标度化步骤。请从同一个标度化节点连接光谱。"
+        "y_scaled_by_transform": "Y 值并非来自所连接的 Y 缩放步骤。请从同一缩放节点连接特征。"
       },
-      "divisor_invalid": "部分光谱会被零、负值或缺失值除。请移除这些样品，或选择其他归一化方法。",
+      "divisor_invalid": "部分样品将被零、负数或缺失值除。请去除这些样品，或选择其他归一化方法。",
       "mlr_underdetermined": "有 {{n_variables, number}} 个变量和 {{n_train, number}} 个训练样品时无法计算 MLR：变量过多，或部分变量信息重复。请先减少变量，或使用 $t(blocks.model.pls.title)。",
       "not_found": "此版本的 VibeChem 没有该节点。请更新 VibeChem，或移除该节点。",
       "stats_insufficient_samples": "此检验的样品或组过少，或所有值都相同。请检查数据和所选分组。"
@@ -2588,15 +2591,15 @@
       "folds_invalid": "分折没有使每个样品恰好检验一次。请更改折的设置，或选择其他验证方法。"
     },
     "import": {
-      "file_invalid": "无法将此文件作为光谱表格读取。请检查该文件，或选择其他文件。",
+      "file_invalid": "无法将此文件作为数据表读取。请检查该文件，或选择其他文件。",
       "file_invalid_reason": {
-        "unsupported": "VibeChem 尚无法读取此文件格式的这一变体。请从仪器软件将光谱导出为 CSV，然后导入该文件。",
+        "unsupported": "VibeChem 暂不能读取该文件格式的这种变体。请用仪器软件将数据导出为 CSV，再导入该文件。",
         "encoding": "无法读取此文件中的文字。请在 Excel 中选择“文件 → 另存为 → CSV UTF-8”，然后导入该文件。",
         "empty": "此文件中没有数据。请选择其他文件。",
-        "no_spectra": "文件中有坐标轴但没有光谱。请检查每条光谱是否各占一行或一列，或选择其他文件。",
+        "no_spectra": "此文件有轴但没有样品。请确认每个样品有独立的行或列，或选择其他文件。",
         "row_length": "第 {{row}} 行有 {{found}} 个值，应为 {{expected}} 个。请修正该行后重新导入。",
         "duplicate_column": "有两列同名为 {{column}}。请重命名其中一列。",
-        "axis": "波长或波数必须依次递增或递减，但有些值顺序不对。请检查其所在的行或列，然后重新导入文件。",
+        "axis": "轴值（如波长）必须单调递增或单调递减，而部分值不符合。请检查存放轴值的行或列，然后重新导入。",
         "corrupt": "文件已损坏，无法读取。请使用其他副本，或从仪器软件重新导出。",
         "no_id_match": "没有在所有文件中都相同的样品 ID，因此无法合并。请检查 ID 列，或开启“$t(import.combine.normalize)”。"
       },
@@ -2610,11 +2613,11 @@
         "no_match": "表格与数据集中没有相同的样品 ID。请选择其他 ID 列，或检查 ID 的写法。",
         "id_column": "有的文件中没有该 ID 列。请选择包含样品 ID 的列。",
         "y": "某个 Y 列含有文本，但需要数字。请修正单元格，或为该列指定其他角色。",
-        "spectral_columns": "光谱的首列和末列与此文件不符。请选择两个数值列，左侧的列在前。",
-        "roles": "所选角色与此文件不符。请检查是否有重复的样品 ID、顺序错乱的波长，或具有两个角色的列。",
+        "spectral_columns": "首末变量列与此文件不符。请选择两个含数值的列，先选左侧的列。",
+        "roles": "所选角色与此文件不符。请检查是否有重复的样品 ID、顺序错乱的轴值，或一列担任两个角色。",
         "paths": "无法打开文件。它可能正在其他程序中打开，或已被移动或删除：请在该程序中关闭它，或重新选择文件。",
         "body": "按这些设置无法读取文件。请更改文件的读取方式，然后重试。",
-        "ranges": "有光谱区间与此文件不符。请为每个区间选择两个数值列，左侧的列在前。",
+        "ranges": "某个变量区间与此文件不符。请为每个区间选择两个含数值的列，先选左侧的列。",
         "roles_duplicate_ids": "存在重复的样本 ID。请修正重复项或选择其他样本 ID 列。",
         "roles_axis_order": "变量轴数值必须严格递增或递减且无重复。请检查列顺序或列标题。",
         "roles_overlap": "同一列被分配了多个角色。请为每列仅指定一个角色。",
@@ -2628,8 +2631,8 @@
       "in_use": "仍有流程在使用此数据集。请先从流程中移除相应的数据集节点，再删除数据集。"
     },
     "model": {
-      "axis_mismatch": "光谱的坐标轴与模型所需的不一致：实际为 {{found}}，应为 {{expected}}。请使用坐标轴相同的数据，或先添加“$t(blocks.data.interpolate.title)”。",
-      "signal_unit_mismatch": "模型需要的光谱为{{expected}}，但这些数据为{{found}}。请先用“$t(blocks.preprocess.convert.title)”转换。",
+      "axis_mismatch": "数据所在的轴与模型所需不同：应为 {{expected}}，实为 {{found}}。请使用同一轴的数据，或先添加“$t(blocks.data.interpolate.title)”。",
+      "signal_unit_mismatch": "模型需要以 {{expected}} 表示的数值，而当前为 {{found}}。请先用“$t(blocks.preprocess.convert.title)”转换。",
       "package_invalid": "此文件不是 VibeChem 可用的模型，或已损坏。请选择其他 .vcm 文件，或重新导出模型。"
     },
     "auth": {
@@ -2833,6 +2836,11 @@
       "reset_undo": "撤销",
       "reset_button": "重置",
       "cancel": "取消"
+    },
+    "low_memory_mode": {
+      "label": "低内存模式",
+      "help": "关闭 GPU 加速可节省约 75–100 MB 内存。画布平移可能不够流畅。重启 VibeChem 后生效。",
+      "restart_note": "重启 VibeChem 以应用此更改。"
     }
   },
   "shortcuts": {
@@ -2934,6 +2942,10 @@
   "templates": {
     "new": "从模板新建",
     "heading": "从模板开始",
+    "general_pls": {
+      "title": "校正：带嵌套交叉验证的 PLS",
+      "description": "先自标度化，再做 PLS；嵌套交叉验证给出无偏的误差估计。"
+    },
     "nir_pls": {
       "title": "近红外校正：PLS 加嵌套交叉验证",
       "description": "SNV、一阶导数 Savitzky-Golay、PLS；用嵌套交叉验证无偏地估计误差。"
@@ -3002,7 +3014,7 @@
       "cancel": "取消"
     },
     "help_about": "关于 {{name}}",
-    "help_axis_unit": "与光谱轴相同",
+    "help_axis_unit": "与特征轴相同",
     "help_odd": "仅限奇数。",
     "help_range": "允许范围",
     "help_default": "默认值",
@@ -3141,12 +3153,12 @@
     "title": "导入数据",
     "name": "数据集名称",
     "columns": "各列",
-    "no_spectra": "未找到光谱。光谱列的标题必须是按顺序排列的数字，例如 1100、1102、1104。如果每个样品占一列，请在下方选择“样品按列排列”。",
+    "no_spectra": "未找到变量列。其列标题须为按顺序排列的数字，如 1100、1102、1104。如果每个样品是一列，请在下方选择“样品按列排列”。",
     "warnings": {
       "IMPORT_DUPLICATE_SAMPLE_IDS": "重复的样品 ID：{{count}} 个。如果它们是对同一样品的重复测定，请将此列用作重复测定。",
-      "IMPORT_NON_NUMERIC_VALUES": "有 {{count}} 个光谱单元格不是数值，首个位于列 {{column}}。请修正文件，或在导入后添加“缺失值处理”节点。",
-      "IMPORT_AXIS_MISMATCH": "这些光谱的测量波长 / 波数不同（{{axes}} 组），因此表中有空缺。导入后请添加“插值”节点。",
-      "IMPORT_FILE_INVALID": "列标题中的数字在 {{column}} 处顺序错乱。如果该列不属于光谱，请不要导入它。"
+      "IMPORT_NON_NUMERIC_VALUES": "没有数值的变量单元格：{{count}} 个，首个位于列 {{column}}。请更正文件，或在导入后添加“缺失值处理”节点。",
+      "IMPORT_AXIS_MISMATCH": "各样品在不同的轴上测量（{{axes}} 组），因此表格有空缺。导入后请添加“插值”节点。",
+      "IMPORT_FILE_INVALID": "列标题中的数字在 {{column}} 处顺序错乱。如果该列不是变量，请将其排除。"
     },
     "cancel": "取消",
     "submit": "导入",
@@ -3197,7 +3209,7 @@
       "header_index": "标题行号"
     },
     "orientation_reason": {
-      "strictly_monotonic_first_column": "第一列看起来是光谱的坐标轴。"
+      "strictly_monotonic_first_column": "第一列看起来是变量轴。"
     },
     "title_rows_one": "已跳过表格上方的 {{count, number}} 行标题。",
     "title_rows_other": "已跳过表格上方的 {{count, number}} 行标题。",
@@ -3271,8 +3283,8 @@
       "skip": "跳过"
     },
     "role_tip": {
-      "features": "用作 X 的测量变量（波长、波数或特征）。",
-      "y": "要由光谱预测的数值，例如蛋白质含量。",
+      "features": "用作 X 的测量变量，例如传感器读数或各波长处的数值。",
+      "y": "要由特征预测的数值，例如蛋白质含量。",
       "sample_id": "每个样品的名称。",
       "group_id": "多行内容相同，表示对同一样品的重复测定。验证时它们始终放在一起。",
       "factor": "每个样品所属的组，例如品种、农场或年份。第一个这样的列也是分类节点要预测的类别。",
@@ -3294,7 +3306,7 @@
       "expand": "显示各列",
       "fold": "隐藏各列",
       "show_more": "显示更多（已隐藏 {{count, number}} 项）",
-      "spectrum": "第 {{row}} 行的光谱，{{range}}",
+      "spectrum": "第 {{row}} 行样品，{{range}}",
       "missing_pct": "{{pct}}% 缺失",
       "auto": "自动",
       "auto_tip": "VibeChem 从文件中识别出此数据类型。您可以更改。",
@@ -3311,7 +3323,7 @@
     "drop_here": "将文件拖放到此处以导入",
     "from_folder": "导入文件夹…",
     "from_paste": "粘贴表格",
-    "pick_folder": "选择存放光谱的文件夹",
+    "pick_folder": "选择含数据文件的文件夹",
     "recent_files": "最近的文件",
     "folder_empty": "此文件夹中没有 VibeChem 可以读取的数据文件。请选择直接存放这些文件的文件夹。",
     "paste_empty": "没有可粘贴的表格。请先在 Excel 中复制单元格，并包含列名所在的行。",
@@ -3321,6 +3333,13 @@
       "categorical": "没有顺序的少数名称，例如品种、农场或是/否。",
       "text": "自由文本，例如样品名称或备注。",
       "datetime": "日期或时间。"
+    },
+    "axis_unit": {
+      "label": "轴单位",
+      "index": "序号（通用）",
+      "nm": "nm",
+      "cm_1": "cm⁻¹",
+      "um": "µm"
     }
   },
   "metrics": {
@@ -3406,7 +3425,7 @@
   "predict": {
     "title": "预测",
     "close": "关闭预测面板",
-    "setup_label": "模型与光谱",
+    "setup_label": "模型与数据",
     "results_label": "预测结果",
     "save_model": "保存模型",
     "saving_model": "正在保存模型…",
@@ -3417,7 +3436,7 @@
     "no_model": "请先选中一个模型节点",
     "pick_model_title": "选择模型文件",
     "pick_model_filter": "VibeChem 模型 (.vcm)",
-    "dataset_label": "要预测的光谱",
+    "dataset_label": "待预测数据",
     "datasets_loading": "正在加载数据集…",
     "no_datasets": "此项目中还没有数据",
     "dataset_option_one": "{{name}}（{{count, number}} 个样品）",
@@ -3426,17 +3445,17 @@
     "run": "预测",
     "running": "正在预测…",
     "empty_hint": "还没有模型文件？请在已运行完成的流程中选中模型节点，然后点击“保存模型”。",
-    "all_alike_one": "全部 {{count}} 条光谱都在模型的适用域内。",
-    "all_alike_other": "全部 {{count}} 条光谱都在模型的适用域内。",
-    "unlike_one": "{{total}} 条光谱中有 {{count}} 条超出 T² 或 Q 限值，预测值为外推。",
-    "unlike_other": "{{total}} 条光谱中有 {{count}} 条超出 T² 或 Q 限值，预测值为外推。",
+    "all_alike_one": "{{count}} 个样品处于模型的适用域内。",
+    "all_alike_other": "全部 {{count}} 个样品均处于模型的适用域内。",
+    "unlike_one": "{{total}} 个样品中有 {{count}} 个超出 T² 或 Q 限值；该预测属于外推。",
+    "unlike_other": "{{total}} 个样品中有 {{count}} 个超出 T² 或 Q 限值；这些预测属于外推。",
     "beyond_y_one": "{{count, number}} 个预测值超出模型的训练范围。",
     "beyond_y_other": "{{count, number}} 个预测值超出模型的训练范围。",
     "above_limit": "超出模型的控制限。",
-    "t2_tip": "光谱离训练数据中心有多远。",
-    "q_tip": "光谱中模型无法描述的部分有多大。",
+    "t2_tip": "样品距训练数据中心的远近。",
+    "q_tip": "样品中模型无法描述的部分有多大。",
     "block_changed": "保存此模型后，“{{block}}”的计算方式已改变，预测结果可能与以前不同。请重新训练并保存模型。",
-    "unit_unknown": "请确认这些光谱与训练数据的测量方式相同，例如都是吸光度。VibeChem 无法核对这一点。",
+    "unit_unknown": "请确认这些数据与训练数据的测量方式一致，例如单位相同。VibeChem 无法核实。",
     "flagged_only": "仅看标记样品",
     "export_csv": "导出预测值 (CSV)",
     "table_label": "预测值",
@@ -3445,7 +3464,7 @@
     "col_q": "Q",
     "col_status": "适用性",
     "flag_y_range": "预测值超出训练范围",
-    "not_exportable": "无法保存此模型：它没有可用于检查新光谱的控制限。",
+    "not_exportable": "此模型没有用于检验新样品的限值，因此无法保存。",
     "flag_q": "超出 Q",
     "flag_t2": "超出 T²",
     "flagged_counts": "超出 T²：{{t2, number}} · 超出 Q：{{q, number}}",
@@ -3456,9 +3475,9 @@
     "block": {
       "values_not_drawn": "因缺少数值而未绘制的行：{{count}} 行。",
       "selection_insignificant_kept": "保留的变量中有 {{count}} 个单独来看并不显著。因为去掉它们并未降低交叉验证误差，所以予以保留。",
-      "axis_not_uniform": "这些光谱的点间距不均匀，因此该滤波按点计算。如需等间距，请在此节点之前添加“$t(blocks.data.interpolate.title)”。",
+      "axis_not_uniform": "这些数据的变量在轴上间距不均，因此该滤波器按点数计算。如需等间距，请在此节点前添加“$t(blocks.data.interpolate.title)”。",
       "constant_columns": "部分变量在所有样品中的值都相同，不能反映样品的差异。如不需要，请将其移除。",
-      "constant_spectra": "部分光谱为平直线，无法与其他光谱比较。请检查或移除这些样品。",
+      "constant_spectra": "部分样品在所有变量上取值相同，无法与其他样品比较。请检查或去除这些样品。",
       "input_requirement_missing": "该模型的大小（潜变量数或主成分数）尚未选定，此测试可能无法反映其真实性能。请添加“$t(blocks.validate.validation.title)”，或在模型中设定固定的数目。",
       "input_rows_mismatch": "只有 {{n_common, number}} 个样品同时出现在所有输入中，其余 {{n_dropped, number}} 个已被排除。如非预期，请检查样品 ID。",
       "pca_components_capped": "这些数据最多允许 {{to}} 个主成分，因此使用了 {{to}} 个而不是 {{from}} 个。请输入较小的数目。",
@@ -3475,7 +3494,7 @@
       "pca_q_limit_approximated": "无法为这些数据计算常规的 Q 控制限，因此显示近似值。请自行检查接近该控制限的样品。"
     },
     "data": {
-      "missing_values_removed": "因缺失值而排除的光谱：{{count}} 条。如需保留，请在此节点之前添加“$t(blocks.data.impute.title)”。"
+      "missing_values_removed": "因缺失值被排除的样品：{{count}}。若要保留，请在此节点前添加“$t(blocks.data.impute.title)”。"
     },
     "metric": {
       "classes_severely_unbalanced": "某个类别的样品数是另一类别的 {{ratio}} 倍（{{set}}），总体准确率可能产生误导。请检查每个类别的结果。",
@@ -3490,7 +3509,7 @@
     },
     "validation": {
       "class_missing_in_fold": "有一折的训练样品中没有类别“{{class}}”，因此该折无法预测它。请减少折数，或增加该类别的样品。",
-      "groups_ignored": "同一样品组的光谱同时出现在训练数据和测试数据中，结果可能显得比实际更好。如果节点有“$t(blocks.split.random.params.group_aware)”，请开启它，否则请使用“$t(blocks.validate.group_kfold.title)”。",
+      "groups_ignored": "同一样品组的行同时出现在训练和测试数据中，结果可能看起来比实际更好。请在有该选项的节点上开启“$t(blocks.split.random.params.group_aware)”，或使用“$t(blocks.validate.group_kfold.title)”。",
       "replicates_mismatch": "各模型的重复测定信息不一致，因此 {{n_samples}} 个样品各自单独计数，p 值可能偏小。请在所有数据集中设置相同的重复测定列。",
       "search_parallel_only": "此搜索需要 {{n_iterations, number}} 次计算，可能耗时较长。如果太慢，请减少待尝试的值。",
       "y_scales_differ": "各 Y 列的取值范围差异很大，因此潜变量数由范围最大的列决定。请在模型中开启“$t(blocks.model.pls.params.scale)”，或为每个 Y 列使用一个模型。"
@@ -3554,9 +3573,9 @@
       "descending": "降序",
       "datasets": "数据集",
       "outputs": "节点结果",
-      "type_spectra": "光谱",
+      "type_spectra": "特征",
       "type_table": "表格",
-      "spectra_line": "{{n}} 条光谱，{{p}} 个变量",
+      "spectra_line": "{{n}} 个样品，{{p}} 个变量",
       "table_line": "{{n}} 行，{{p}} 列",
       "range_line": "{{from}} 至 {{to}}",
       "missing_line": "缺失值：{{n}}",
@@ -3663,11 +3682,11 @@
       "values": "{{n}} 个数值"
     },
     "spectra": {
-      "empty": "没有可绘制的光谱。",
+      "empty": "没有可绘制的数据。",
       "before": "处理前",
       "after": "处理后",
-      "mean_sd": "{{n}} 条光谱的均值 ± 标准差",
-      "count": "光谱数：{{n}}",
+      "mean_sd": "{{n}} 个样品的均值 ± SD",
+      "count": "样品数：{{n}}",
       "updating": "正在更新…",
       "separate_scales": "处理前与处理后各用一套纵轴刻度。坐标轴显示处理后。"
     },
@@ -3824,7 +3843,7 @@
       "not_found_one": "数据中不存在：{{names}}",
       "not_found_other": "数据中不存在 {{count, number}} 个名称，例如 {{names}}",
       "comma": "名称中含逗号的项无法在此使用。",
-      "outside": "超出光谱范围（{{from}} 至 {{to}}）。",
+      "outside": "超出轴范围（{{from}} 至 {{to}}）。",
       "typed_one": "列名"
     },
     "docs": "此节点的帮助",
@@ -3875,7 +3894,7 @@
       "loading": "正在计算预览…",
       "not_connected": "请先连接数据，预览将显示在此处。",
       "invalid": "请更正标记的设置以查看预览。",
-      "lines": "已绘制 {{shown, number}} / {{total, number}} 条光谱",
+      "lines": "已绘制 {{total, number}} 个样品中的 {{shown, number}} 个",
       "train": "训练",
       "test": "测试",
       "samples": "{{n, number}} 个样品",
@@ -3890,9 +3909,9 @@
       "high": "区间 {{n}}：上限",
       "from_start": "起点",
       "to_end": "终点",
-      "whole": "整条光谱",
+      "whole": "全部范围",
       "add": "添加区间",
-      "draw": "也可以在光谱上拖动选取",
+      "draw": "也可以在图上拖动",
       "remove": "移除区间 {{n}}",
       "overlap": "区间 {{a}} 与 {{b}} 重叠，重叠部分只计一次。",
       "move": "移动区间 {{n}}"
@@ -3907,7 +3926,7 @@
       "joined": "分组：{{names}}",
       "sample": "样品",
       "replicate": "重复测定",
-      "position": "坐标轴波长 / 波数",
+      "position": "特征轴上的位置",
       "kind": {
         "y": "参考值 (Y)",
         "class": "类别",
@@ -4005,7 +4024,7 @@
   },
   "plot": {
     "axis": {
-      "spectral": "光谱轴",
+      "spectral": "特征轴",
       "signal": "信号",
       "count": "计数",
       "density": "密度",
@@ -4130,6 +4149,10 @@
   },
   "examples": {
     "illustrative": "示意数据",
+    "general_table": {
+      "title": "通用数据表",
+      "hint": "含数值特征、分组因子和目标值的合成样品。无需光谱即可尝试回归或分类。"
+    },
     "olive_oil_ftir": {
       "title": "橄榄油 FTIR",
       "hint": "来自 4 个国家的 60 种油，每种扫描两次。判断油的产地。"

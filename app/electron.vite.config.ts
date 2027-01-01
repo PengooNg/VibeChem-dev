@@ -7,9 +7,10 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "electron-vite";
 import type { Plugin } from "vite";
 
-// Fontsource and KaTeX CSS list `.woff` after `.woff2` for old browsers; Chromium reads only
-// `.woff2`, and the `.woff` copies add ~14 MB to the installer (plan_phase7.md §12.5).
-const WOFF_FALLBACK = /,\s*url\([^)]*\.woff(?:\?[^)]*)?["']?\)\s*format\((["'])woff\1\)/g;
+// Fontsource and KaTeX CSS list `.woff`, and KaTeX `.ttf`, after `.woff2` for old browsers; Chromium
+// reads only `.woff2`, and the `.woff` copies add ~14 MB to the installer (plan_phase7.md §12.5).
+const OLD_FORMATS =
+  /,\s*url\([^)]*\.(?:woff|ttf)(?:\?[^)]*)?["']?\)\s*format\((["'])(?:woff|truetype)\1\)/g;
 // Noto Serif JP is dropped from the installer (~8 MB); Japanese reading text uses the bundled
 // IBM Plex Sans JP, so map its serif stack references to that face.
 const NOTO_IMPORT = /^@import\s+["']@fontsource\/noto-serif-jp\/[^"']+["'];?[ \t]*\r?\n/gm;
@@ -28,7 +29,7 @@ function trimFonts(): Plugin {
       order: "post",
       handler(_options, bundle) {
         for (const [fileName, output] of Object.entries(bundle)) {
-          if (fileName.endsWith(".woff")) {
+          if (fileName.endsWith(".woff") || fileName.endsWith(".ttf")) {
             Reflect.deleteProperty(bundle, fileName);
             continue;
           }
@@ -37,7 +38,7 @@ function trimFonts(): Plugin {
             typeof output.source === "string"
               ? output.source
               : new TextDecoder().decode(output.source);
-          const trimmed = source.replace(WOFF_FALLBACK, "").replace(NOTO_STACK, "IBM Plex Sans JP");
+          const trimmed = source.replace(OLD_FORMATS, "").replace(NOTO_STACK, "IBM Plex Sans JP");
           if (trimmed !== source) output.source = trimmed;
         }
       },
@@ -48,6 +49,7 @@ function trimFonts(): Plugin {
 export default defineConfig({
   main: {
     build: {
+      minify: true,
       rollupOptions: {
         input: { index: resolve(import.meta.dirname, "main/index.ts") },
       },
@@ -55,6 +57,7 @@ export default defineConfig({
   },
   preload: {
     build: {
+      minify: true,
       rollupOptions: {
         input: { index: resolve(import.meta.dirname, "main/preload.ts") },
         // A sandboxed preload cannot be an ES module: bundle it as CommonJS (out/preload/index.cjs).
@@ -69,6 +72,7 @@ export default defineConfig({
     },
     plugins: [trimFonts(), react(), tailwindcss()],
     build: {
+      minify: true,
       // Ship every asset (fonts included) as a file: the CSP allows `font-src 'self'`, not data: URIs.
       assetsInlineLimit: 0,
       rollupOptions: {

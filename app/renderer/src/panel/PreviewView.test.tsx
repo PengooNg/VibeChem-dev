@@ -37,7 +37,7 @@ describe("spectra", () => {
     view({});
     expect(across("before")).toEqual([0, 500, 1000]);
     expect(across("after")).toEqual([0, 500, 1000]);
-    expect(screen.queryByText(/spectra drawn/)).toBeNull();
+    expect(screen.queryByText(/samples drawn/)).toBeNull();
   });
 
   it("puts a cut spectrum where it was on the full axis", () => {
@@ -60,7 +60,7 @@ describe("spectra", () => {
     const rows = Array.from({ length: 200 }, () => [1, 2, 3]);
     view({ before: rows, after: rows, n_shown_rows: 200, n_total_rows: 2000 });
     expect(path("after").match(/M/g)).toHaveLength(60);
-    expect(screen.getByText("60 of 2,000 spectra drawn")).toBeTruthy();
+    expect(screen.getByText("60 of 2,000 samples drawn")).toBeTruthy();
   });
 
   it("compares a spectrum with itself only while the samples are the same ones", () => {

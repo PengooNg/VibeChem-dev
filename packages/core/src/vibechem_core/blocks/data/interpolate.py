@@ -32,7 +32,6 @@ from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.interpolate import interp1d  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 
 from vibechem_core.block import BLOCK_INPUT_AXIS_MISMATCH, BLOCK_PARAM_INVALID, Block, Param, port
 from vibechem_core.data import Axis, SpectralDataset
@@ -109,6 +108,8 @@ def _interp_row(
     fill_mode: str,
 ) -> NDArray[np.float64]:
     """Interpolate one spectrum at ``x_new`` (both axes sorted ascending)."""
+    from scipy.interpolate import interp1d  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+
     segments = _segments(x, y)
     result = np.full(x_new.shape, np.nan)
     if not segments:
@@ -177,6 +178,8 @@ class Interpolate(Block):
         target_axis: SpectralDataset | None = None,
     ) -> SpectralDataset:
         # Step 1: the target axis — from the second input, or a linspace
+        from scipy.interpolate import interp1d  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+
         if params.target == "second_input":
             if target_axis is None:
                 raise ParamError(

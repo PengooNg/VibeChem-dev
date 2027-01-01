@@ -49,7 +49,7 @@ test("a missing wire is named, then metrics show without scrolling and the valid
 
     await window.getByRole("button", { name: "Run", exact: true }).click();
     await expect(window.getByRole("alert")).toContainText(
-      "Cannot run. PLS regression: This node needs spectra, but nothing is connected there. Connect a node that gives it.",
+      "Cannot run. PLS regression: This node needs features, but nothing is connected there. Connect a node that gives it.",
     );
 
     await window.getByRole("alert").getByRole("button", { name: "Dismiss" }).click();

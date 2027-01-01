@@ -87,6 +87,15 @@ def test_nir_pls_template_runs_nested_cv_on_gasoline() -> None:
     assert metrics["r2cv"] > 0.9
 
 
+def test_general_pls_template_runs_nested_cv_on_gasoline() -> None:
+    # autoscaling in place of SNV and Savitzky-Golay; loose floor only
+    run, results = _run("tpl_general_pls", _gasoline())
+    assert run.errors == {}
+    metrics = results["nd_cv"].metrics
+    assert math.isfinite(metrics["rmsecv"])
+    assert metrics["r2cv"] > 0.9
+
+
 def test_classification_plsda_template_runs_on_olive_oil() -> None:
     # reference run: accuracy_cv 0.9333, n_lv 6; loose floor only
     run, results = _run("tpl_classification_plsda", _olive_oil())

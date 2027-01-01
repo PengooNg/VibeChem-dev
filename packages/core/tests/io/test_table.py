@@ -67,7 +67,7 @@ def test_gasoline_csv_roles_and_values_match_reference_loader() -> None:
         "from": "900",
         "to": "1700",
         "count": 401,
-        "axis_unit": "nm",
+        "axis_unit": "index",  # plain numbers: the file does not say its unit
     }
     assert table.warnings == ()
     X = np.column_stack([table.columns[str(w)] for w in range(900, 1701, 2)])
@@ -76,7 +76,7 @@ def test_gasoline_csv_roles_and_values_match_reference_loader() -> None:
     assert table.columns["sample"].tolist() == [str(i) for i in range(1, 61)]
 
 
-def test_olive_oil_csv_text_metadata_and_wavenumber_axis() -> None:
+def test_olive_oil_csv_text_metadata_and_numeric_axis() -> None:
     table = read_table(TESTDATA / "olive_oil_ftir.csv")
     roles = table.suggested_roles
     assert table.n_rows == 120
@@ -85,7 +85,7 @@ def test_olive_oil_csv_text_metadata_and_wavenumber_axis() -> None:
     assert roles["y"] == ["oil"]  # a numeric column; the user re-assigns it as groups
     spectral = spectral_of(table)
     assert (spectral["from"], spectral["to"], spectral["count"]) == ("798.892", "1896.8085", 570)
-    assert spectral["axis_unit"] == "nm"  # increasing and below 2600: ambiguous, user confirms
+    assert spectral["axis_unit"] == "index"  # no unit in the file: the user chooses it
     assert table.columns["country"].dtype.kind == "U"
     assert set(table.columns["country"].tolist()) == {"Greece", "Italy", "Portugal", "Spain"}
 
@@ -324,7 +324,7 @@ def test_xlsx_first_sheet_numbers_text_and_roles(tmp_path: Path) -> None:
     assert roles["sample_id"] == "Sample"
     assert roles["group_id"] == "Group"
     assert roles["y"] == ["Fat"]
-    assert spectral_of(table) == {"from": "1100", "to": "1105", "count": 3, "axis_unit": "nm"}
+    assert spectral_of(table) == {"from": "1100", "to": "1105", "count": 3, "axis_unit": "index"}
     assert table.columns["1105"].tolist() == [1 / 3, 0.6]  # float64 round-trip, exact
     np.testing.assert_array_equal(table.columns["Fat"], [1.5, np.nan])
     assert table.columns["Sample"].tolist() == ["007", "008"]
@@ -501,6 +501,73 @@ def test_xlsx_with_wrong_stored_dimension_is_read_in_full(tmp_path: Path) -> Non
     np.testing.assert_array_equal(table.columns["3"], [6.0, np.nan])
 
 
+# --- axis unit ------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("header", ["1,2,3,4", "4,3,2,1", "3000,3002,3004,3006"])
+def test_plain_numeric_headers_are_an_index(tmp_path: Path, header: str) -> None:
+    table = read_table(write(tmp_path, "a.csv", f"id,{header}\na,5,6,7,8\nb,5,6,7,8\n"))
+    assert spectral_of(table)["axis_unit"] == "index"
+
+
+@pytest.mark.parametrize(
+    ("cell", "unit"),
+    [
+        ("wavelength (nm)", "nm"),
+        ("WAVELENGTH", "nm"),
+        ("Wavelength (µm)", "um"),
+        ("um", "um"),
+        ("cm-1", "cm-1"),
+        ("cm⁻¹", "cm-1"),
+        ("1/cm", "cm-1"),
+        ("Wavenumber", "cm-1"),
+        ("Raman shift", "cm-1"),
+        ("wn", "cm-1"),
+        ("nm", "nm"),
+        ("Particle size (nm)", "index"),
+        ("Glucose (nM)", "index"),
+        ("Shift", "index"),
+        ("variable", "index"),
+    ],
+)
+def test_axis_unit_from_a_header_cell_over_samples_in_rows(
+    tmp_path: Path, cell: str, unit: str
+) -> None:
+    text = f"{cell},1000,1002,1004\nS1,5,6,7\nS2,5,6,7\n"
+    table = read_table(write(tmp_path, "a.csv", text))
+    assert spectral_of(table)["axis_unit"] == unit
+
+
+@pytest.mark.parametrize(
+    ("corner", "unit"),
+    [
+        ("Wavelength (nm)", "nm"),
+        ("cm-1", "cm-1"),
+        ("shift", "cm-1"),
+        ("feature", "index"),
+        ("Variables", "index"),
+        ("index", "index"),
+        ("row", "index"),
+        ("time", "index"),
+        ("", "index"),
+    ],
+)
+def test_axis_unit_from_the_axis_cell_over_samples_in_columns(
+    tmp_path: Path, corner: str, unit: str
+) -> None:
+    text = f"{corner},a,b\n10,1,2\n20,3,4\n30,5,6\n"
+    table = read_table(write(tmp_path, "a.csv", text))
+    assert table.orientation == "columns"
+    assert spectral_of(table)["axis_unit"] == unit
+
+
+def test_dpt_without_a_header_is_a_spectrum(tmp_path: Path) -> None:
+    table = read_table(write(tmp_path, "a.dpt", "1000,5\n1002,6\n1004,7\n"))
+    assert spectral_of(table)["axis_unit"] == "nm"
+    table = read_table(write(tmp_path, "a.csv", "1000,5\n1002,6\n1004,7\n"))
+    assert spectral_of(table)["axis_unit"] == "index"
+
+
 # --- spectra_import (shared by the JCAMP-DX and SPC readers, T1.06) ---
 
 
@@ -607,3 +674,25 @@ def test_comment_with_as_many_cells_as_the_table_is_still_a_comment(
     text = f"x{sep}y\n1000{sep}0.1\n# by A{sep} B\n#{sep}B\n1002{sep}0.2\n"
     table = read_table(write(tmp_path, "xy.txt", text))
     assert table.columns["x"].tolist() == [1000.0, 1002.0]
+
+
+def test_named_feature_columns_auto_detect_as_index_features(tmp_path: Path) -> None:
+    text = (
+        "sample_id,Class,Target,Feature 1,Feature 2,Feature 3\n"
+        "S01,A,10.5,1.1,2.2,3.3\n"
+        "S02,B,12.0,1.4,2.5,3.6\n"
+    )
+    table = read_table(write(tmp_path, "general.csv", text))
+    assert table.suggested_roles == {
+        "sample_id": "sample_id",
+        "group_id": None,
+        "y": ["Target"],
+        "class_label": "Class",
+        "metadata": [],
+        "spectral_columns": {
+            "from": "Feature 1",
+            "to": "Feature 3",
+            "count": 3,
+            "axis_unit": "index",
+        },
+    }

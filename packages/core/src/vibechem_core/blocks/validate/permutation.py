@@ -38,7 +38,6 @@ from typing import cast
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.stats import rankdata  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 
 from vibechem_core.block import BLOCK_INPUT_REQUIREMENT_MISSING, Block, Param, State, port
 from vibechem_core.blocks.model.pls import original_y, predict_sweep
@@ -159,6 +158,8 @@ def permute_target(
 
 
 def _spearman_abs(a: NDArray[np.float64], b: NDArray[np.float64]) -> float:
+    from scipy.stats import rankdata  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+
     ra = np.asarray(rankdata(a), dtype=np.float64)
     rb = np.asarray(rankdata(b), dtype=np.float64)
     da = ra - ra.mean()

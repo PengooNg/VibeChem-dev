@@ -292,6 +292,59 @@ function Computing() {
   );
 }
 
+/** The switch of low memory mode. Hidden where there is no main process to keep it. */
+function LowMemoryMode() {
+  const { t } = useTranslation();
+  const queries = useQueryClient();
+  const bridge = window.vibechem;
+  const { data } = useQuery({
+    queryKey: ["low-memory-mode"],
+    enabled: bridge?.getLowMemoryMode !== undefined,
+    queryFn: async () => (await bridge?.getLowMemoryMode?.()) ?? null,
+  });
+  const update = useMutation({
+    mutationFn: async (enabled: boolean) => bridge?.setLowMemoryMode?.(enabled),
+    onSuccess: (now) => {
+      if (now !== undefined) queries.setQueryData(["low-memory-mode"], now);
+    },
+  });
+  if (data == null) return null;
+  return (
+    <>
+      <SettingRow
+        label={t("settings.low_memory_mode.label", { defaultValue: "Low memory mode" })}
+        help={t("settings.low_memory_mode.help", {
+          defaultValue:
+            "Turn off GPU acceleration to save roughly 75–100 MB of memory. Canvas panning may be less smooth. Restart VibeChem to apply.",
+        })}
+      >
+        {(id) => (
+          <Switch
+            id={id}
+            checked={data.enabled}
+            disabled={update.isPending}
+            onCheckedChange={(enabled) => {
+              update.mutate(enabled);
+            }}
+          />
+        )}
+      </SettingRow>
+      {data.enabled !== data.active && (
+        <p role="status" className="text-muted-foreground">
+          {t("settings.low_memory_mode.restart_note", {
+            defaultValue: "Restart VibeChem to apply this change.",
+          })}
+        </p>
+      )}
+      {update.isError && (
+        <p role="alert" className="text-state-error">
+          {t("settings.update_not_saved")}
+        </p>
+      )}
+    </>
+  );
+}
+
 /** `120 MB` or `1.4 GB`: whole megabytes below a gigabyte, never "0 GB". */
 const sizeText = (bytes: number): string =>
   bytes < GIB ? `${String(Math.ceil(bytes / 1024 ** 2))} MB` : `${formatGb(bytes)} GB`;
@@ -827,6 +880,7 @@ function CategorySettings({ category }: { category: Category }) {
       return (
         <>
           <Computing />
+          <LowMemoryMode />
           <Select<Prefs["autosave_interval_s"]>
             label={t("settings.all.autosave_interval", { defaultValue: "Autosave" })}
             value={prefs.autosave_interval_s}

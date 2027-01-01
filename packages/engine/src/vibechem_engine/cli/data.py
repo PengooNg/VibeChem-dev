@@ -3,7 +3,7 @@
 """A table file as a ``SpectralDataset`` for ``vibechem run --data`` (T2.11).
 
 Columns take the roles ``read_table`` suggests (DATA_MODEL.md §2.5): sample ID, group,
-class, Y, metadata and the run of spectral columns. The user confirms roles in the app;
+class, Y, metadata and the run of variable (X) columns, whose headers are numbers. The user confirms roles in the app;
 the CLI takes the suggestion as is.
 """
 
@@ -40,19 +40,19 @@ def _labels(table: TableImport, col: str, role: str) -> list[str]:
 def dataset_from_table(table: TableImport, dataset_id: str) -> SpectralDataset:
     """The suggested roles of ``table`` as a dataset.
 
-    Raises ``ValueError`` when the table has no spectral columns, non-finite spectral cells,
+    Raises ``ValueError`` when the table has no variable columns, non-finite variable cells,
     or infinite Y cells. Empty Y, group and class cells are kept and logged.
     """
     roles = table.suggested_roles
     spectral = roles["spectral_columns"]
     if spectral is None:
-        raise ValueError("the file has no spectral columns")
+        raise ValueError("the file has no variable columns with numbers as headers")
     names = list(table.columns)
     first = names.index(spectral["from"])
     axis_names = names[first : first + spectral["count"]]
     X = np.column_stack([np.asarray(table.columns[n], dtype=np.float64) for n in axis_names])
     if not np.isfinite(X).all():
-        raise ValueError("the spectral columns have empty or non-numeric cells")
+        raise ValueError("the variable columns have empty or non-numeric cells")
     unit = spectral["axis_unit"]
     if unit not in AXIS_UNITS:
         _log.warning("unknown axis unit %r; falling back to 'index'", unit)
@@ -79,9 +79,13 @@ def dataset_from_table(table: TableImport, dataset_id: str) -> SpectralDataset:
             raise ValueError("the Y columns have infinite cells")
         if empty := int(np.isnan(y).any(axis=1).sum()):  # as the import window does (N1)
             _log.warning("%d of %d rows have an empty Y cell", empty, n)
+    try:
+        axis_values = [float(name) for name in axis_names]
+    except ValueError:
+        axis_values = [float(i + 1) for i in range(len(axis_names))]
     return SpectralDataset(
         X,
-        Axis([float(name) for name in axis_names], axis_unit),  # pyright: ignore[reportArgumentType]
+        Axis(axis_values, axis_unit),  # pyright: ignore[reportArgumentType]
         signal_unit="arbitrary",
         sample_ids=sample_ids,
         row_index=np.arange(n),

@@ -33,7 +33,10 @@
     },
     "stopped_notice": "Stopped. Auto-run is now off.",
     "turn_back_on": "Turn back on",
-    "stopped_pill": "Stopped · Auto-run off"
+    "stopped_pill": "Stopped · Auto-run off",
+    "auto_short": "Auto",
+    "auto_on_label": "Auto-run is on — quick nodes run after every change. Click to turn off.",
+    "auto_off_label": "Auto-run is off — nothing runs until you click Run. Click to turn on."
   },
   "hud": {
     "pipeline": "Pipeline",
@@ -69,15 +72,15 @@
     "waits_for_run": "Click to run {{name}}.",
     "port_picker": "Choose what to connect",
     "carries": {
-      "spectra": "Spectra and Y",
+      "spectra": "Features and target",
       "table": "Table",
       "model": "Model",
       "transform": "Preprocessing",
       "folds": "Folds",
       "results": "Results",
       "image_cube": "Image cube",
-      "reference": "Reference spectrum",
-      "target_axis": "Spectra with the wanted axis",
+      "reference": "Reference",
+      "target_axis": "Features with the target axis",
       "train": "Training samples",
       "test": "Test samples",
       "selected": "Selected samples",
@@ -186,19 +189,19 @@
     "data": {
       "dataset": {
         "title": "Dataset",
-        "tip": "Brings spectra and their reference values into the pipeline. Every pipeline starts with it.",
-        "search": "data, spectra, import, table, samples",
+        "tip": "Brings features and their reference values into the pipeline. Every pipeline starts with it.",
+        "search": "data, features, spectra, import, table, samples",
         "params": {
           "dataset_id": "Dataset",
-          "output_ports": "Spectral ranges",
-          "output_ports.tip": "For a dataset with several spectral ranges: each range you choose gets its own output. If you choose none, the first range is used."
+          "output_ports": "Variable ranges",
+          "output_ports.tip": "For a dataset with several variable ranges: each range you choose gets its own output. If you choose none, the first range is used."
         }
       },
       "select": {
         "title": "Select samples and ranges",
         "short_title": "Select data",
-        "tip": "Keeps or removes samples and spectral ranges. Use it to leave out confirmed outliers or regions without information.",
-        "search": "select, exclude, rows, columns, sample IDs, filter, wavelength range",
+        "tip": "Keeps or removes samples and variable ranges. Use it to leave out confirmed outliers or regions without information.",
+        "search": "select, exclude, rows, columns, sample IDs, filter, variable range, wavelength range",
         "params": {
           "row_mode": "Matching samples",
           "row_mode.tip": "Decides whether the matching samples are kept or removed. With both sample IDs and factor values, a sample stays only if both of them keep it.",
@@ -212,39 +215,39 @@
           "filter_values.tip": "Samples with one of these values match. “Matching samples” decides whether they are kept or removed.",
           "drop_missing_y": "Remove samples without Y",
           "drop_missing_y.tip": "Leaves out every sample with a missing value in any Y column, so a model can use the others.",
-          "column_mode": "Spectral ranges",
-          "column_mode.tip": "Keeps the whole spectrum, only the ranges you mark, or everything outside them.",
-          "column_mode.options.all": "Keep the whole spectrum",
+          "column_mode": "Variable ranges",
+          "column_mode.tip": "Keeps all variables, only the ranges you mark, or everything outside them.",
+          "column_mode.options.all": "Keep all variables",
           "column_mode.options.include": "Keep only the ranges",
           "column_mode.options.exclude": "Remove the ranges",
           "column_ranges": "Ranges",
-          "column_ranges.tip": "The parts of the spectrum to keep or remove, in the unit of the axis. Both ends belong to the range.",
+          "column_ranges.tip": "The variables to keep or remove, in the unit of the axis. Both ends belong to the range.",
           "reason": "Reason",
           "reason.tip": "Your note on why something was removed. It is saved in the history of the dataset."
         }
       },
       "interpolate": {
         "title": "Interpolate",
-        "tip": "Puts all spectra on a new axis: the one of a connected dataset, or evenly spaced wavelengths / wavenumbers. Use it when spectra were measured at different wavelengths / wavenumbers.",
+        "tip": "Puts all samples on a new axis: the one of a connected dataset, or evenly spaced values. Use it when samples were measured at different axis positions, such as different wavelengths.",
         "search": "interpolate, resample, axis, grid, linspace, common axis",
         "params": {
           "target": "New axis",
-          "target.tip": "Takes the wavelengths / wavenumbers from the dataset you connect to the second input, or spaces them evenly between two wavelengths / wavenumbers you set.",
+          "target.tip": "Takes the axis values from the dataset you connect to the second input, or spaces them evenly between two values you set.",
           "target.options.second_input": "Axis of the connected dataset",
           "target.options.linspace": "Evenly spaced",
-          "start": "First wavelength / wavenumber",
+          "start": "First axis value",
           "start.tip": "Where the evenly spaced axis begins.",
-          "stop": "Last wavelength / wavenumber",
+          "stop": "Last axis value",
           "stop.tip": "Where the evenly spaced axis ends.",
           "n_points": "Number of points",
-          "n_points.tip": "More points keep finer detail, but not more than was measured. Fewer points can lose narrow bands.",
+          "n_points.tip": "More points keep finer detail, but not more than was measured. Fewer points can lose narrow peaks.",
           "kind": "Between two points",
           "kind.tip": "How values between two measured points are found. The smooth curve follows peaks better but can overshoot next to sharp steps; a straight line never does.",
           "kind.options.linear": "Straight line",
           "kind.options.nearest": "Nearest point",
           "kind.options.cubic": "Smooth curve (cubic)",
           "fill_mode": "Outside the data or in a gap",
-          "fill_mode.tip": "What a new wavelength / wavenumber gets when nothing was measured around it: no value, the continued curve, or the nearest measured value.",
+          "fill_mode.tip": "What a new axis point gets when nothing was measured around it: no value, the continued curve, or the nearest measured value.",
           "fill_mode.options.extrapolate": "Continue the curve",
           "fill_mode.options.nan": "Leave empty",
           "fill_mode.options.edge": "Repeat the nearest value"
@@ -252,7 +255,7 @@
       },
       "average": {
         "title": "Average replicates",
-        "tip": "Combines the replicate spectra of each sample into one mean or median spectrum. Use it before a split or a model, so replicates do not count as separate samples.",
+        "tip": "Combines the replicate rows of each sample into one mean or median row. Use it before a split or a model, so replicates do not count as separate samples.",
         "search": "average, replicates, group, mean, median, collapse",
         "params": {
           "method": "Method",
@@ -260,16 +263,16 @@
           "method.options.mean": "Mean",
           "method.options.median": "Median",
           "group_by": "Group by",
-          "group_by.tip": "Decides which spectra belong together and become one.",
+          "group_by.tip": "Decides which rows belong together and become one.",
           "group_by.options.group_ids": "Sample groups",
           "group_by.options.classes": "Classes",
           "group_by.options.metadata": "Metadata column",
           "group_by.options.sample_id": "Sample ID",
           "group_by.options.all": "All samples together",
           "group_column": "Metadata column",
-          "group_column.tip": "Spectra with the same value in this column are combined. Choose several columns to group by their combination, for example cultivar and farm.",
+          "group_column.tip": "Rows with the same value in this column are combined. Choose several columns to group by their combination, for example cultivar and farm.",
           "class_conflict": "If a group has several classes",
-          "class_conflict.tip": "What happens when the spectra of one group have different classes. “Remove all classes” takes the classes away from the whole result, not only from this group.",
+          "class_conflict.tip": "What happens when the rows of one group have different classes. “Remove all classes” takes the classes away from the whole result, not only from this group.",
           "class_conflict.options.drop": "Remove all classes",
           "class_conflict.options.majority": "Use the most common class",
           "class_conflict.options.first": "Use the first class",
@@ -278,11 +281,11 @@
       },
       "impute": {
         "title": "Missing values",
-        "tip": "Fills missing values in the spectra, or removes the samples or variables that have them. Fill values are learned from the training samples only.",
+        "tip": "Fills missing values in the features, or removes the samples or variables that have them. Fill values are learned from the training samples only.",
         "search": "missing, NaN, impute, fill, gap, drop rows, drop columns, detect",
         "params": {
           "action": "Action",
-          "action.tip": "Filling keeps all samples and variables. Removing samples makes the dataset smaller; removing variables leaves holes in the spectra.",
+          "action.tip": "Filling keeps all samples and variables. Removing samples makes the dataset smaller; removing variables leaves holes in the axis.",
           "action.options.impute": "Fill in",
           "action.options.remove_rows": "Remove samples",
           "action.options.remove_columns": "Remove variables",
@@ -299,7 +302,7 @@
       },
       "transform_columns": {
         "title": "Transform columns",
-        "tip": "Applies a logarithm, square root, power or 1/x to Y or numeric metadata when reference values are skewed or follow a curve. The spectra stay the same.",
+        "tip": "Applies a logarithm, square root, power or 1/x to Y or numeric metadata when reference values are skewed or follow a curve. The features stay the same.",
         "search": "transform, columns, Y, reference values, metadata, log, log10, ln, logarithm, square root, sqrt, power, exponent, inverse, reciprocal, skew",
         "params": {
           "target": "Apply to",
@@ -400,21 +403,21 @@
       },
       "cut": {
         "title": "Range cut",
-        "tip": "Keeps only the ranges you mark on the spectrum. Use it to drop noisy ends or regions without information.",
-        "search": "range, crop, trim, wavelength, region, select range",
+        "tip": "Keeps only the variable ranges you mark. Use it to drop noisy ends or regions without information.",
+        "search": "range, crop, trim, variable, wavelength, region, select range",
         "params": {
           "ranges": "Ranges to keep",
-          "ranges.tip": "The parts of the spectrum that stay. Drag on the spectrum to mark them; both ends belong to the range."
+          "ranges.tip": "The variables that stay. Drag on the plot to mark them; both ends belong to the range."
         }
       },
       "mean_centre": {
         "title": "Mean centring",
-        "tip": "Subtracts the mean spectrum of the training samples from every spectrum. It is the usual step before PCA or PLS.",
+        "tip": "Subtracts the training-sample mean of each variable from every sample. It is the usual step before PCA or PLS.",
         "search": "mean centre, mean center, centering, centring, MC",
         "params": {
           "target": "Apply to",
-          "target.tip": "Usually the spectra (X). The reference values (Y) rarely need it, because the models centre them themselves.",
-          "target.options.X": "Spectra (X)",
+          "target.tip": "Usually the features (X). The reference values (Y) rarely need it, because the models centre them themselves.",
+          "target.options.X": "Features (X)",
           "target.options.y": "Reference values (Y)"
         }
       },
@@ -424,8 +427,8 @@
         "search": "standardise, standardize, unit variance, z-score, UV scaling",
         "params": {
           "target": "Apply to",
-          "target.tip": "Usually the spectra (X). Choose the reference values (Y) when several Y columns have very different units or sizes.",
-          "target.options.X": "Spectra (X)",
+          "target.tip": "Usually the features (X). Choose the reference values (Y) when several Y columns have very different units or sizes.",
+          "target.options.X": "Features (X)",
           "target.options.y": "Reference values (Y)"
         }
       },
@@ -435,14 +438,14 @@
         "search": "Pareto, scaling, square root, standard deviation",
         "params": {
           "target": "Apply to",
-          "target.tip": "Usually the spectra (X). Choose the reference values (Y) when several Y columns have very different units or sizes.",
-          "target.options.X": "Spectra (X)",
+          "target.tip": "Usually the features (X). Choose the reference values (Y) when several Y columns have very different units or sizes.",
+          "target.options.X": "Features (X)",
           "target.options.y": "Reference values (Y)"
         }
       },
       "smooth": {
         "title": "Smoothing",
-        "tip": "Reduces noise by averaging each point with its neighbours. It makes narrow bands lower and wider, so use as little as you need.",
+        "tip": "Reduces noise by averaging each point with its neighbours. It makes narrow peaks lower and wider, so use as little as you need.",
         "search": "smoothing, smooth, Gaussian, moving average, mean filter, median filter, noise, denoise",
         "params": {
           "method": "Method",
@@ -451,9 +454,9 @@
           "method.options.moving_average": "Moving average",
           "method.options.median": "Median",
           "sigma": "Smoothing width (σ)",
-          "sigma.tip": "Larger values smooth more but flatten narrow bands.",
+          "sigma.tip": "Larger values smooth more but flatten narrow peaks.",
           "window": "Smoothing window",
-          "window.tip": "Larger windows remove more noise but flatten narrow bands."
+          "window.tip": "Larger windows remove more noise but flatten narrow peaks."
         }
       },
       "convert": {
@@ -475,7 +478,7 @@
         "search": "shift, scale, offset, multiply, factor, percent, units",
         "params": {
           "offset": "Offset",
-          "offset.tip": "Added to every value after the multiplication. It moves the whole spectrum up or down.",
+          "offset.tip": "Added to every value after the multiplication. It moves all values up or down.",
           "scale": "Factor",
           "scale.tip": "Every value is multiplied by this number, for example 0.01 to turn percent into a fraction."
         }
@@ -486,30 +489,30 @@
         "search": "range scaling, range, scaling, max-min, span",
         "params": {
           "target": "Apply to",
-          "target.tip": "Usually the spectra (X). Choose the reference values (Y) when several Y columns have very different units or sizes.",
-          "target.options.X": "Spectra (X)",
+          "target.tip": "Usually the features (X). Choose the reference values (Y) when several Y columns have very different units or sizes.",
+          "target.options.X": "Features (X)",
           "target.options.y": "Reference values (Y)"
         }
       },
       "normalise": {
         "title": "Normalise",
-        "tip": "Divides each spectrum by one number, such as its length, range or area. Use it when differences in overall intensity between samples do not matter.",
+        "tip": "Divides each sample by one number, such as its length, range or area. Use it when differences in overall magnitude between samples do not matter.",
         "search": "normalise, normalize, area, sum, maximum, minimum, metadata, scale",
         "params": {
           "method": "Divide by",
-          "method.tip": "Vector length and area remove overall intensity, the range puts each spectrum between 0 and 1. A metadata column divides by a value you recorded, such as the exposure time.",
+          "method.tip": "Vector length and area remove overall magnitude, the range puts each sample between 0 and 1. A metadata column divides by a value you recorded, such as the exposure time.",
           "method.options.vector": "Vector length",
           "method.options.min_max": "Range (0 to 1)",
           "method.options.area": "Area",
           "method.options.attribute": "Metadata column",
           "attribute": "Metadata column",
-          "attribute.tip": "The numeric column each spectrum is divided by, for example sample weight or exposure time. All its values must be above 0."
+          "attribute.tip": "The numeric column each sample is divided by, for example sample weight or exposure time. All its values must be above 0."
         }
       },
       "normalise_reference": {
         "title": "Normalise by reference",
         "short_title": "Ref. normalise",
-        "tip": "Divides every spectrum, point by point, by a reference spectrum you connect. Use it to remove the profile of the lamp, the background or a white reference.",
+        "tip": "Divides every sample, variable by variable, by a reference you connect. With spectra, use it to remove the profile of the lamp, the background or a white reference.",
         "search": "normalise by reference, normalize, pointwise, ratio, background, white reference"
       },
       "emsc": {
@@ -547,7 +550,7 @@
       },
       "pca_denoise": {
         "title": "PCA denoise",
-        "tip": "Rebuilds each spectrum from the first principal components and drops the rest, which is mostly noise. It works best with many similar spectra.",
+        "tip": "Rebuilds each sample from the first principal components and drops the rest, which is mostly noise. It works best with many similar samples.",
         "search": "PCA, denoise, principal component, noise, reconstruction, dimensionality reduction",
         "params": {
           "n_components": "Principal components to keep",
@@ -556,7 +559,7 @@
       },
       "scale": {
         "title": "Scale",
-        "tip": "Centres or scales each variable. Mean centring is the usual choice for spectra; autoscaling suits variables with different units.",
+        "tip": "Centres or scales each variable. Mean centring is the usual choice when all variables share one unit; autoscaling suits variables with different units.",
         "search": "scale, scaling, mean centre, mean center, mean centring, mean centering, MC, autoscale, autoscaling, standardise, standardize, unit variance, UV scaling, z-score, Pareto, range scaling, max-min, shift and scale, offset, factor, units",
         "params": {
           "method": "Method",
@@ -567,8 +570,8 @@
           "method.options.range_scale": "Range scaling",
           "method.options.shift_scale": "Shift and scale",
           "target": "Apply to",
-          "target.tip": "Usually the spectra (X). Choose the reference values (Y) when several Y columns have very different units or sizes.",
-          "target.options.X": "Spectra (X)",
+          "target.tip": "Usually the features (X). Choose the reference values (Y) when several Y columns have very different units or sizes.",
+          "target.options.X": "Features (X)",
           "target.options.y": "Reference values (Y)",
           "offset": "Offset",
           "offset.tip": "Added to every value after it is multiplied by the factor.",
@@ -580,7 +583,7 @@
     "explore": {
       "pca": {
         "title": "PCA",
-        "tip": "Finds the few directions in which the spectra differ most. Use it to see groups, trends and unusual samples.",
+        "tip": "Finds the few directions in which the samples differ most. Use it to see groups, trends and unusual samples.",
         "search": "PCA, principal component analysis, scores, loadings, T², Hotelling, Q residuals, outliers",
         "params": {
           "n_components": "Principal components (PCs)",
@@ -592,7 +595,7 @@
       "hierarchical": {
         "title": "Hierarchical clustering",
         "short_title": "Clustering",
-        "tip": "Joins similar spectra step by step into a tree, then cuts the tree into clusters. Use it to see which samples belong together.",
+        "tip": "Joins similar samples step by step into a tree, then cuts the tree into clusters. Use it to see which samples belong together.",
         "search": "hierarchical, HCA, clustering, dendrogram, ward, linkage, tree",
         "params": {
           "linkage": "Distance between clusters",
@@ -602,8 +605,8 @@
           "linkage.options.complete": "Farthest pair",
           "linkage.options.single": "Nearest pair",
           "linkage.options.weighted": "Weighted average",
-          "metric": "Distance between spectra",
-          "metric.tip": "Euclidean compares the signal at every wavelength / wavenumber, so intensity counts. Correlation and cosine compare the shape of the spectra and ignore how strong they are.",
+          "metric": "Distance between samples",
+          "metric.tip": "Euclidean compares the value of every variable, so magnitude counts. Correlation and cosine compare the shape of the profiles and ignore how large they are.",
           "metric.options.euclidean": "Euclidean",
           "metric.options.correlation": "Correlation",
           "metric.options.cosine": "Cosine",
@@ -616,21 +619,21 @@
           "n_clusters.tip": "More clusters give smaller, more similar groups.",
           "height": "Height of the cut",
           "height.tip": "The tree is cut at this distance. A lower cut gives more, smaller clusters.",
-          "optimal_ordering": "Place similar spectra side by side",
-          "optimal_ordering.tip": "Orders the tree so that neighbours look alike, which makes it easier to read. It is slower with many spectra; the clusters stay the same."
+          "optimal_ordering": "Place similar samples side by side",
+          "optimal_ordering.tip": "Orders the tree so that neighbours look alike, which makes it easier to read. It is slower with many samples; the clusters stay the same."
         }
       },
       "kmeans": {
         "title": "k-Means clustering",
-        "tip": "Sorts spectra into a number of clusters that you choose; each spectrum goes to the nearest cluster centre. Use it for large data sets, or to assign new spectra to clusters found before.",
+        "tip": "Sorts samples into a number of clusters that you choose; each sample goes to the nearest cluster centre. Use it for large data sets, or to assign new samples to clusters found before.",
         "search": "k-means, kmeans, clustering, centroids, partition, unsupervised",
         "params": {
           "n_clusters": "Number of clusters",
           "n_clusters.tip": "More clusters give smaller, more similar groups. Try a few values and compare the cluster centres.",
           "init": "Start centres",
-          "init.tip": "“Spread out” starts with centres far from each other and usually gives the better result. “Random spectra” starts from spectra picked by chance.",
+          "init.tip": "“Spread out” starts with centres far from each other and usually gives the better result. “Random samples” starts from samples picked by chance.",
           "init.options.k-means++": "Spread out (k-means++)",
-          "init.options.random": "Random spectra",
+          "init.options.random": "Random samples",
           "n_init": "Number of restarts",
           "n_init.tip": "The search runs this many times from different starts, and the best run is kept. More restarts make a poor result less likely but may take a long time.",
           "max_iter": "Maximum iterations",
@@ -641,14 +644,14 @@
       },
       "correlation": {
         "title": "Correlation",
-        "tip": "Shows how strongly the signal at each wavelength / wavenumber rises and falls with Y. It can also compare samples, or wavelengths / wavenumbers, with each other.",
+        "tip": "Shows how strongly each variable rises and falls with Y. It can also compare samples, or variables, with each other.",
         "search": "correlation, pearson, spearman, correlation spectrum, heatmap, matrix, r",
         "params": {
           "mode": "Compare",
-          "mode.tip": "Compare with Y to find where the spectrum follows the reference value. Compare samples to find near-duplicates and odd samples, or wavelengths / wavenumbers to find bands that change together.",
-          "mode.options.spectrum": "Each wavelength / wavenumber with Y",
+          "mode.tip": "Compare with Y to find which variables follow the reference value. Compare samples to find near-duplicates and odd samples, or variables to find those that change together.",
+          "mode.options.spectrum": "Each variable with Y",
           "mode.options.samples": "Samples with each other",
-          "mode.options.variables": "Wavelengths / wavenumbers with each other",
+          "mode.options.variables": "Variables with each other",
           "method": "Type of correlation",
           "method.tip": "Pearson measures how well a straight line fits. Spearman uses only the rank order, so it also finds curved trends and is less affected by one extreme sample.",
           "method.options.pearson": "Pearson (straight line)",
@@ -657,7 +660,7 @@
       },
       "snr": {
         "title": "SNR per group",
-        "tip": "Compares repeated measurements at every wavelength / wavenumber and shows where the signal is clear and where it is mostly noise. It needs replicates.",
+        "tip": "Compares repeated measurements at every variable and shows where the signal is clear and where it is mostly noise. It needs replicates.",
         "search": "SNR, signal to noise, noise, replicates, standard deviation, quality",
         "params": {
           "output": "Calculate",
@@ -666,7 +669,7 @@
           "output.options.mean": "Mean",
           "output.options.std": "Standard deviation",
           "group_by": "Group by",
-          "group_by.tip": "Tells the node which spectra are repeated measurements of the same thing.",
+          "group_by.tip": "Tells the node which rows are repeated measurements of the same thing.",
           "group_by.options.group_ids": "Sample groups",
           "group_by.options.classes": "Classes",
           "group_by.options.metadata": "Metadata column",
@@ -705,7 +708,7 @@
     "model": {
       "pls": {
         "title": "PLS regression",
-        "tip": "Predicts reference values from spectra through a few latent variables. It is the usual first choice for concentrations and other properties.",
+        "tip": "Predicts reference values from many variables through a few latent variables. It is the usual first choice for concentrations and other properties.",
         "search": "PLS, PLSR, partial least squares, regression, calibration",
         "params": {
           "n_components": "Latent variables (LVs)",
@@ -714,8 +717,8 @@
           "n_components_mode.tip": "“Choose by validation” lets the Validation node pick the best number up to your limit. “Use exactly this number” keeps your number, and stops if the data have too few samples for it.",
           "n_components_mode.options.search_max": "Choose by validation, up to this number",
           "n_components_mode.options.fixed": "Use exactly this number",
-          "scale": "Scale spectra and Y to unit variance",
-          "scale.tip": "Off, spectra and Y are only centred, the usual choice for spectra. On, every wavelength / wavenumber and every Y column counts equally, which also lifts the noise of weak regions.",
+          "scale": "Scale features and Y to unit variance",
+          "scale.tip": "Off, features and Y are only centred, the usual choice when all variables share one unit. On, every variable and every Y column counts equally, which also lifts the noise of weak variables.",
           "algorithm": "Algorithm",
           "algorithm.tip": "Two ways to calculate the model. With one Y column the predictions are the same; with several they can differ slightly.",
           "algorithm.options.nipals": "NIPALS",
@@ -739,7 +742,7 @@
       },
       "pcr": {
         "title": "Principal component regression",
-        "tip": "Finds the main directions of variation in the spectra, then predicts the reference values from them. A simple alternative to PLS; it often needs more components.",
+        "tip": "Finds the main directions of variation in the features, then predicts the reference values from them. A simple alternative to PLS; it often needs more components.",
         "search": "PCR, principal component regression, PCA regression, regression, calibration",
         "params": {
           "n_components": "Principal components (PCs)",
@@ -754,13 +757,13 @@
       "mlr": {
         "title": "Multiple linear regression",
         "short_title": "MLR",
-        "tip": "Predicts reference values from a few selected wavelengths / wavenumbers or band areas, one coefficient each. It needs more samples than variables, so select or cut the variables first.",
+        "tip": "Predicts reference values from a few selected variables or band areas, one coefficient each. It needs more samples than variables, so select or cut the variables first.",
         "search": "MLR, multiple linear regression, ordinary least squares, OLS, regression",
         "params": {}
       },
       "ridge": {
         "title": "Ridge regression",
-        "tip": "Predicts reference values from the whole spectrum and keeps all coefficients small, so overlapping bands do no harm. Let validation choose the penalty strength.",
+        "tip": "Predicts reference values from all variables and keeps all coefficients small, so correlated variables do no harm. Let validation choose the penalty strength.",
         "search": "Ridge, ridge regression, L2, regularised regression, regression, calibration",
         "params": {
           "alpha": "Penalty strength",
@@ -769,11 +772,11 @@
       },
       "lasso": {
         "title": "Lasso regression",
-        "tip": "Predicts reference values from a few wavelengths / wavenumbers: weak coefficients become exactly zero. Let validation choose the penalty strength.",
+        "tip": "Predicts reference values from a few variables: weak coefficients become exactly zero. Let validation choose the penalty strength.",
         "search": "Lasso, L1, sparse regression, variable selection, regression, calibration",
         "params": {
           "alpha": "Penalty strength",
-          "alpha.tip": "Stronger: fewer wavelengths / wavenumbers stay in the model, but the predictions move towards the mean. Weaker: more wavelengths / wavenumbers stay, with more risk of fitting noise.",
+          "alpha.tip": "Stronger: fewer variables stay in the model, but the predictions move towards the mean. Weaker: more variables stay, with more risk of fitting noise.",
           "max_iter": "Maximum iterations",
           "max_iter.tip": "The calculation stops after this many steps. Raise it if you get a warning that the model did not converge."
         }
@@ -781,13 +784,13 @@
       "elastic_net": {
         "title": "Elastic Net regression",
         "short_title": "Elastic Net",
-        "tip": "A mix of Lasso and Ridge: drops weak wavelengths / wavenumbers but keeps neighbouring, similar ones together. Let validation choose the penalty strength and the Lasso share.",
+        "tip": "A mix of Lasso and Ridge: drops weak variables but keeps correlated, similar ones together. Let validation choose the penalty strength and the Lasso share.",
         "search": "Elastic Net, elastic net, L1, L2, regularised regression, sparse, regression, calibration",
         "params": {
           "alpha": "Penalty strength",
           "alpha.tip": "Stronger: fewer and smaller coefficients, but the predictions move towards the mean. Weaker: a closer fit, with more risk of fitting noise.",
           "l1_ratio": "Lasso share",
-          "l1_ratio.tip": "Near 1 it behaves like Lasso and keeps few single wavelengths / wavenumbers. Lower values keep whole groups of similar wavelengths / wavenumbers.",
+          "l1_ratio.tip": "Near 1 it behaves like Lasso and keeps few single variables. Lower values keep whole groups of similar variables.",
           "max_iter": "Maximum iterations",
           "max_iter.tip": "The calculation stops after this many steps. Raise it if you get a warning that the model did not converge."
         }
@@ -795,7 +798,7 @@
       "lda": {
         "title": "Linear discriminant analysis",
         "short_title": "LDA",
-        "tip": "Separates classes with straight boundaries. It needs fewer variables than samples; for whole spectra use PCA-LDA or PLS-DA.",
+        "tip": "Separates classes with straight boundaries. It needs fewer variables than samples; with many variables use PCA-LDA or PLS-DA.",
         "search": "LDA, linear discriminant analysis, classification, discriminant",
         "params": {
           "solver": "Calculation method",
@@ -821,7 +824,7 @@
       },
       "pca_lda": {
         "title": "PCA-LDA",
-        "tip": "Compresses the spectra to a few principal components, then separates the classes with straight boundaries. Let validation choose the number of components.",
+        "tip": "Compresses the features to a few principal components, then separates the classes with straight boundaries. Let validation choose the number of components.",
         "search": "PCA-LDA, principal component discriminant analysis, classification, dimensionality reduction",
         "params": {
           "n_components": "Principal components (PCs)",
@@ -844,17 +847,17 @@
       "knn": {
         "title": "k-nearest neighbours",
         "short_title": "kNN",
-        "tip": "Gives each spectrum the class that is most common among the training spectra nearest to it. Simple, and it follows curved class borders; scale the spectra first.",
+        "tip": "Gives each sample the class that is most common among the training samples nearest to it. Simple, and it follows curved class borders; scale the features first.",
         "search": "kNN, k-nearest neighbours, classification, distance",
         "params": {
           "n_neighbors": "Number of neighbours",
           "n_neighbors.tip": "Few neighbours follow small details but also noise. Many neighbours give smoother boundaries, but small classes get outvoted.",
           "weights": "Weight of the neighbours",
-          "weights.tip": "“Closer counts more” helps when the nearest spectra are very similar and the others are far away. “All equal” is steadier with noisy spectra.",
+          "weights.tip": "“Closer counts more” helps when the nearest samples are very similar and the others are far away. “All equal” is steadier with noisy data.",
           "weights.options.uniform": "All equal",
           "weights.options.distance": "Closer counts more",
-          "metric": "Distance between spectra",
-          "metric.tip": "Euclidean is the usual choice. Manhattan reacts less to a single extreme point, and cosine compares only the shape of the spectra, not how strong they are.",
+          "metric": "Distance between samples",
+          "metric.tip": "Euclidean is the usual choice. Manhattan reacts less to a single extreme value, and cosine compares only the shape of the profiles, not how large they are.",
           "metric.options.euclidean": "Euclidean",
           "metric.options.manhattan": "Manhattan",
           "metric.options.cosine": "Cosine"
@@ -862,13 +865,13 @@
       },
       "simca": {
         "title": "SIMCA",
-        "tip": "Builds one model per class and tests whether a spectrum fits it. A spectrum can fit no class or several, so use it to check authenticity.",
+        "tip": "Builds one model per class and tests whether a sample fits it. A sample can fit no class or several, so use it to check authenticity.",
         "search": "SIMCA, DD-SIMCA, soft independent modelling of class analogy, class modelling, authentication, classification",
         "params": {
           "n_components": "Principal components per class",
           "n_components.tip": "Too few: the class limit is wide and foreign samples are accepted. Too many: the model fits noise and rejects new samples of its own class.",
           "acceptance": "Acceptance rule",
-          "acceptance.tip": "“Data-driven” combines both distances of a spectrum to the class model into one limit. “Classic” checks T² and Q one by one, so it rejects about twice as many of the class's own samples.",
+          "acceptance.tip": "“Data-driven” combines both distances of a sample to the class model into one limit. “Classic” checks T² and Q one by one, so it rejects about twice as many of the class's own samples.",
           "acceptance.options.dd_simca": "Data-driven (DD-SIMCA)",
           "acceptance.options.classic": "Classic T² and Q limits",
           "alpha": "False rejection rate",
@@ -964,13 +967,13 @@
       },
       "group_kfold": {
         "title": "Group k-fold CV",
-        "tip": "Keeps all spectra of a group in the same fold. Use it when replicates, batches or sites must not appear in both training and validation.",
+        "tip": "Keeps all rows of a group in the same fold. Use it when replicates, batches or sites must not appear in both training and validation.",
         "search": "CV, group, k-fold, replicates, cross-validation",
         "params": {
           "k": "Number of folds",
           "k.tip": "More folds leave more samples for training in every round, but may take a long time. With few samples use more folds.",
           "shuffle": "Shuffle before splitting",
-          "shuffle.tip": "On, the groups are divided at random into folds with about the same number of groups. Off, they are placed so that the folds get about the same number of spectra.",
+          "shuffle.tip": "On, the groups are divided at random into folds with about the same number of groups. Off, they are placed so that the folds get about the same number of rows.",
           "seed": "Random seed",
           "seed.tip": "The same number gives the same folds again. Change it to see how much the result depends on the folds.",
           "group_by": "Group by",
@@ -1196,7 +1199,7 @@
       "kennard_stone": {
         "title": "Kennard–Stone split",
         "short_title": "Kennard–Stone",
-        "tip": "Picks training samples that cover the whole range of spectra evenly; the rest becomes the test set. The test is then easier than with new samples.",
+        "tip": "Picks training samples that cover the whole range of the features evenly; the rest becomes the test set. The test is then easier than with new samples.",
         "search": "KS, Kennard-Stone, train test split, calibration set",
         "params": {
           "size_by": "Set the test size as",
@@ -1208,22 +1211,22 @@
           "n_test": "Size of the test set",
           "n_test.tip": "How many samples are kept for the test; the rest is used for training. With “Keep groups together” on, a whole sample group counts as one.",
           "group_aware": "Keep groups together",
-          "group_aware.tip": "Keeps all replicates of a sample group on the same side. Without it, nearly identical spectra land on both sides and the test looks better than it is.",
+          "group_aware.tip": "Keeps all replicates of a sample group on the same side. Without it, nearly identical samples land on both sides and the test looks better than it is.",
           "start": "Start from",
           "start.tip": "The first training samples: the two that differ most, or the most average one.",
           "start.options.most_distant": "Two most different samples",
           "start.options.nearest_mean": "Sample closest to the average",
           "space": "Compare samples by",
-          "space.tip": "Differences between samples are measured on the full spectra or on a few PCA scores. PCA scores ignore most of the noise.",
-          "space.options.x": "Spectra (X)",
+          "space.tip": "Differences between samples are measured on all features or on a few PCA scores. PCA scores ignore most of the noise.",
+          "space.options.x": "Features (X)",
           "space.options.pca": "PCA scores",
           "variance": "Variance kept by the PCA",
-          "variance.tip": "How much of the variation in the spectra the PCA scores must cover. Lower values use fewer components and ignore more detail."
+          "variance.tip": "How much of the variation in the features the PCA scores must cover. Lower values use fewer components and ignore more detail."
         }
       },
       "spxy": {
         "title": "SPXY split",
-        "tip": "Like Kennard–Stone, but the training samples cover the range of the reference values as well as the spectra. Use it for calibrations.",
+        "tip": "Like Kennard–Stone, but the training samples cover the range of the reference values as well as the features. Use it for calibrations.",
         "search": "SPXY, train test split, x-y distance, calibration set",
         "params": {
           "size_by": "Set the test size as",
@@ -1235,17 +1238,17 @@
           "n_test": "Size of the test set",
           "n_test.tip": "How many samples are kept for the test; the rest is used for training. With “Keep groups together” on, a whole sample group counts as one.",
           "group_aware": "Keep groups together",
-          "group_aware.tip": "Keeps all replicates of a sample group on the same side. Without it, nearly identical spectra land on both sides and the test looks better than it is.",
+          "group_aware.tip": "Keeps all replicates of a sample group on the same side. Without it, nearly identical samples land on both sides and the test looks better than it is.",
           "start": "Start from",
           "start.tip": "The first training samples: the two that differ most, or the most average one.",
           "start.options.most_distant": "Two most different samples",
           "start.options.nearest_mean": "Sample closest to the average",
           "space": "Compare samples by",
-          "space.tip": "Differences between samples are measured on the full spectra or on a few PCA scores. PCA scores ignore most of the noise.",
-          "space.options.x": "Spectra (X)",
+          "space.tip": "Differences between samples are measured on all features or on a few PCA scores. PCA scores ignore most of the noise.",
+          "space.options.x": "Features (X)",
           "space.options.pca": "PCA scores",
           "variance": "Variance kept by the PCA",
-          "variance.tip": "How much of the variation in the spectra the PCA scores must cover. Lower values use fewer components and ignore more detail."
+          "variance.tip": "How much of the variation in the features the PCA scores must cover. Lower values use fewer components and ignore more detail."
         }
       },
       "random": {
@@ -1262,7 +1265,7 @@
           "n_test": "Size of the test set",
           "n_test.tip": "How many samples are kept for the test; the rest is used for training. With “Keep groups together” on, a whole sample group counts as one.",
           "group_aware": "Keep groups together",
-          "group_aware.tip": "Keeps all replicates of a sample group on the same side. Without it, nearly identical spectra land on both sides and the test looks better than it is.",
+          "group_aware.tip": "Keeps all replicates of a sample group on the same side. Without it, nearly identical samples land on both sides and the test looks better than it is.",
           "stratify": "Balance both sets by",
           "stratify.tip": "Classes gives both sets the same mix of classes. Y ranges gives both sets low, medium and high reference values.",
           "stratify.options.none": "Nothing",
@@ -1276,7 +1279,7 @@
       },
       "duplex": {
         "title": "Duplex split",
-        "tip": "Gives the training set and the test set about the same coverage of the spectra. Use it when both sets should be equally varied.",
+        "tip": "Gives the training set and the test set about the same coverage of the features. Use it when both sets should be equally varied.",
         "search": "Duplex, Snee, train test split, calibration, validation",
         "params": {
           "size_by": "Set the test size as",
@@ -1288,13 +1291,13 @@
           "n_test": "Size of the test set",
           "n_test.tip": "How many samples are kept for the test; the rest is used for training. With “Keep groups together” on, a whole sample group counts as one.",
           "group_aware": "Keep groups together",
-          "group_aware.tip": "Keeps all replicates of a sample group on the same side. Without it, nearly identical spectra land on both sides and the test looks better than it is.",
+          "group_aware.tip": "Keeps all replicates of a sample group on the same side. Without it, nearly identical samples land on both sides and the test looks better than it is.",
           "space": "Compare samples by",
-          "space.tip": "Differences between samples are measured on the full spectra or on a few PCA scores. PCA scores ignore most of the noise.",
-          "space.options.x": "Spectra (X)",
+          "space.tip": "Differences between samples are measured on all features or on a few PCA scores. PCA scores ignore most of the noise.",
+          "space.options.x": "Features (X)",
           "space.options.pca": "PCA scores",
           "variance": "Variance kept by the PCA",
-          "variance.tip": "How much of the variation in the spectra the PCA scores must cover. Lower values use fewer components and ignore more detail."
+          "variance.tip": "How much of the variation in the features the PCA scores must cover. Lower values use fewer components and ignore more detail."
         }
       },
       "by_group": {
@@ -1366,7 +1369,7 @@
       "selectivity_ratio": {
         "title": "Selection by selectivity ratio",
         "short_title": "Selectivity ratio",
-        "tip": "Keeps the variables that follow the predicted property closely and carry little else. Good for finding bands that belong to one substance.",
+        "tip": "Keeps the variables that follow the predicted property closely and carry little else. Good for finding variables that belong to one substance or cause.",
         "search": "selectivity ratio, target projection, SR, F-test, variable selection, wavelength selection",
         "params": {
           "n_components": "Latent variables (LVs)",
@@ -1410,7 +1413,7 @@
       "ipls": {
         "title": "Interval selection for PLS",
         "short_title": "iPLS",
-        "tip": "Divides the spectrum into intervals and keeps those that give the best PLS model. Use it when you want whole bands instead of single points.",
+        "tip": "Divides the variables into intervals and keeps those that give the best PLS model. Use it when you want whole regions instead of single variables.",
         "search": "iPLS, interval PLS, interval selection, forward, backward, wavelength selection, PLS",
         "params": {
           "n_components": "Latent variables (LVs)",
@@ -1422,9 +1425,9 @@
           "n_segments": "Cross-validation folds",
           "n_segments.tip": "Into how many parts the samples are divided to test each selection. More folds use the samples better but may take a long time; replicates of a sample group stay together.",
           "n_intervals": "Number of intervals",
-          "n_intervals.tip": "More intervals are narrower: they locate bands more precisely, but the search takes longer and follows chance more easily.",
+          "n_intervals.tip": "More intervals are narrower: they locate regions more precisely, but the search takes longer and follows chance more easily.",
           "direction": "Search direction",
-          "direction.tip": "Adding starts from the best single interval and tends to keep few. Removing starts from the full spectrum and tends to keep more.",
+          "direction.tip": "Adding starts from the best single interval and tends to keep few. Removing starts from all variables and tends to keep more.",
           "direction.options.forward": "Forward (add intervals)",
           "direction.options.backward": "Backward (remove intervals)"
         }
@@ -1468,15 +1471,15 @@
       "describe": {
         "title": "Descriptive statistics",
         "short_title": "Describe",
-        "tip": "Lists the mean, spread, median and range of a Y column, a metadata column or one wavelength / wavenumber in the spectra, for each group. Use it to know your data before you split or model them.",
+        "tip": "Lists the mean, spread, median and range of a Y column, a metadata column or one variable, for each group. Use it to know your data before you split or model them.",
         "search": "describe, summary, statistics, mean, standard deviation, median, quartiles, confidence interval, skewness, kurtosis",
         "params": {
           "target": "Values",
           "target.options.y": "Reference values (Y)",
           "target.options.metadata": "Metadata column",
-          "target.options.wavelength": "One wavelength / wavenumber in the spectra",
+          "target.options.wavelength": "One variable",
           "column": "Column",
-          "wavelength": "Wavelength / wavenumber on the axis",
+          "wavelength": "Variable (position on the axis)",
           "group_by": "Group by",
           "group_by.options.all": "All samples together",
           "group_by.options.classes": "Classes",
@@ -1498,9 +1501,9 @@
           "target": "Values",
           "target.options.y": "Reference values (Y)",
           "target.options.metadata": "Metadata column",
-          "target.options.wavelength": "One wavelength / wavenumber in the spectra",
+          "target.options.wavelength": "One variable",
           "column": "Column",
-          "wavelength": "Wavelength / wavenumber on the axis",
+          "wavelength": "Variable (position on the axis)",
           "group_by": "Group by",
           "group_by.options.classes": "Classes",
           "group_by.options.group_ids": "Sample groups",
@@ -1532,9 +1535,9 @@
           "target": "Values",
           "target.options.y": "Reference values (Y)",
           "target.options.metadata": "Metadata column",
-          "target.options.wavelength": "One wavelength / wavenumber in the spectra",
+          "target.options.wavelength": "One variable",
           "column": "Column",
-          "wavelength": "Wavelength / wavenumber on the axis",
+          "wavelength": "Variable (position on the axis)",
           "group_by": "Group by",
           "group_by.options.classes": "Classes",
           "group_by.options.group_ids": "Sample groups",
@@ -1575,9 +1578,9 @@
           "target": "Values",
           "target.options.y": "Reference values (Y)",
           "target.options.metadata": "Metadata column",
-          "target.options.wavelength": "One wavelength / wavenumber in the spectra",
+          "target.options.wavelength": "One variable",
           "column": "Column",
-          "wavelength": "Wavelength / wavenumber on the axis",
+          "wavelength": "Variable (position on the axis)",
           "group_by": "Group by",
           "group_by.options.classes": "Classes",
           "group_by.options.group_ids": "Sample groups",
@@ -1596,7 +1599,7 @@
       },
       "correlation": {
         "title": "Correlation test",
-        "tip": "Tests whether two sample properties rise and fall together, such as one wavelength's signal and the protein content. For the whole spectrum, use “$t(blocks.explore.correlation.title)”.",
+        "tip": "Tests whether two sample properties rise and fall together, such as one variable and the protein content. For all variables, use “$t(blocks.explore.correlation.title)”.",
         "search": "correlation, Pearson, Spearman, association, significance, p-value",
         "params": {
           "method.tip": "Pearson looks for a straight line and is sensitive to outliers. Spearman uses only the order of the values, so a curve that keeps rising or falling counts too.",
@@ -1607,15 +1610,15 @@
           "x_target": "First values",
           "x_target.options.y": "Reference values (Y)",
           "x_target.options.metadata": "Metadata column",
-          "x_target.options.wavelength": "One wavelength / wavenumber in the spectra",
+          "x_target.options.wavelength": "One variable",
           "x_column": "Column of the first values",
-          "x_wavelength": "Wavelength / wavenumber of the first values",
+          "x_wavelength": "Variable of the first values",
           "y_target": "Second values",
           "y_target.options.y": "Reference values (Y)",
           "y_target.options.metadata": "Metadata column",
-          "y_target.options.wavelength": "One wavelength / wavenumber in the spectra",
+          "y_target.options.wavelength": "One variable",
           "y_column": "Column of the second values",
-          "y_wavelength": "Wavelength / wavenumber of the second values",
+          "y_wavelength": "Variable of the second values",
           "alternative": "Alternative hypothesis",
           "alternative.options.two-sided": "Two-sided",
           "alternative.options.less": "Less",
@@ -2085,7 +2088,7 @@
     "axis_nm": "Wavelength (nm)",
     "axis_cm1": "Wavenumber (cm⁻¹)",
     "axis_um": "Wavelength (µm)",
-    "axis_index": "Point number",
+    "axis_index": "Index",
     "axis_reversed": "{{axis}} (reversed)",
     "viewer": {
       "mode": "Display mode",
@@ -2094,10 +2097,10 @@
       "reset_zoom": "Reset zoom",
       "hover_hint": "Move over the plot to read values. Drag to zoom, double-click to reset.",
       "row": "Row {{row}}",
-      "loading": "Loading spectra…",
-      "failed": "Could not load the spectra preview.",
-      "label": "Spectra plot: {{y}} against {{x}}",
-      "summary": "{{count}} spectra, {{x}} {{from}} to {{to}}; {{y}} {{min}} to {{max}}.",
+      "loading": "Loading data…",
+      "failed": "Could not load the data preview.",
+      "label": "Line plot: {{y}} against {{x}}",
+      "summary": "{{count}} samples, {{x}} {{from}} to {{to}}; {{y}} {{min}} to {{max}}.",
       "zoom_in": "Zoom in",
       "zoom_out": "Zoom out",
       "invert_x": "Reverse X axis",
@@ -2168,7 +2171,7 @@
         "box_violin": "Box & violin",
         "histogram_kde": "Histogram & KDE",
         "bar": "Bar",
-        "correlation_spectrum": "Correlation spectrum",
+        "correlation_spectrum": "Correlation by variable",
         "correlation_matrix": "Correlation matrix",
         "pca_scores": "PCA scores",
         "pca_loadings": "PCA loadings",
@@ -2286,7 +2289,7 @@
     "signal_reflectance": "Reflectance",
     "signal_transmittance": "Transmittance",
     "signal_counts": "Intensity (counts)",
-    "signal_arbitrary": "Intensity (a.u.)",
+    "signal_arbitrary": "Value (a.u.)",
     "diagnostics": {
       "summary_cv_curve": "{{title}}: {{count}} latent-variable points; {{chosen}}. RMSECV ranges from {{yMin}} to {{yMax}}.",
       "chosen_lv_value": "chosen {{nLv}} latent variables (RMSECV {{value}})",
@@ -2339,8 +2342,8 @@
       "range_window": "Move the visible range: {{axis}}",
       "brush_hint": "Shift+drag on the plot to select.",
       "click_hint": "Click a point to select it, or Shift+drag over several.",
-      "click_spectra_hint": "Click a spectrum to select it, or Shift+drag over several.",
-      "list_hint": "Choose samples from the list to see their spectra here."
+      "click_spectra_hint": "Click a line to select its sample, or Shift+drag over several.",
+      "list_hint": "Choose samples from the list to see their values here."
     },
     "options": {
       "data": "Data",
@@ -2366,7 +2369,7 @@
       "standard_error": "Standard error",
       "confidence": "Confidence interval",
       "samples": "Samples",
-      "spectra_here": "Spectra here",
+      "spectra_here": "Samples here",
       "median": "Median",
       "quartiles": "Quartiles",
       "whiskers": "Whiskers",
@@ -2397,8 +2400,8 @@
         "p": "test"
       },
       "port": {
-        "spectra": "spectra",
-        "target_axis": "spectra with the target axis",
+        "spectra": "features",
+        "target_axis": "features with the target axis",
         "y": "Y values",
         "y_transform": "a Y scaling step",
         "transform": "a preprocessing step",
@@ -2406,14 +2409,14 @@
         "results": "results",
         "model": "a model",
         "figures": "plots",
-        "reference": "a reference spectrum",
+        "reference": "a reference",
         "folds": "folds",
         "image_cube": "an image cube"
       },
       "rule": {
         "samples": "At least {{count}} samples are needed. Connect data with more samples.",
-        "variables": "The spectra need at least {{count}} points. Keep a wider part of the spectra.",
-        "samples_or_flat": "There are too few samples or spectral points, or all spectra are the same. Check the data.",
+        "variables": "The data need at least {{count}} variables. Keep a wider range of variables.",
+        "samples_or_flat": "There are too few samples or variables, or all samples are the same. Check the data.",
         "too_few": "There are too few samples to split. Connect data with more samples.",
         "test_size": "The test set can hold {{min}} to {{max}} samples or sample groups. Change its share.",
         "between": "Enter a value from {{min}} to {{max}}.",
@@ -2442,8 +2445,8 @@
         "needs_groups": "This test compares groups. Choose what forms the groups.",
         "one_test_set": "Only one test set is possible. Remove the other one.",
         "choose_first": "A test set only judges the final model. Add a cross-validation that chooses the best combination first.",
-        "baseline_count": "Give one baseline range for each spectral range ({{count}} in all).",
-        "range_empty": "Too few points of the spectra are in one of the ranges. Move or widen it.",
+        "baseline_count": "Give one baseline range for each variable range ({{count}} in all).",
+        "range_empty": "Too few variables are in one of the ranges. Move or widen it.",
         "preset": "The connected data do not hold what you chose to draw. Choose another option here, or connect other data.",
         "error_groups": "Error bars need groups. Choose a column in “$t(blocks.plot.bar.params.group_by)”, or remove the error bars.",
         "shared_axis": "The plots have different units, or no numbers, on this axis. Turn this setting off.",
@@ -2451,15 +2454,15 @@
         "too_large": "This works for at most {{max}} rows or variables. Reduce the data first.",
         "constant_variable": "One variable has the same value in every sample, so it cannot be clustered. Remove it first.",
         "axis_unit": "The axis of these data cannot be converted to this unit. Choose the unit of the data.",
-        "positions": "Each place in the image needs exactly one spectrum. Check the two position columns.",
+        "positions": "Each place in the image needs exactly one row of data. Check the two position columns.",
         "unknown_row": "One of the selected samples is no longer in the data. Select the samples again.",
         "column": "This column is missing, has empty cells, or does not fit here. Choose another column.",
         "numeric_column": "A column with numbers is needed here. Choose another column, or connect other data.",
         "not_in_data": "“{{value}}” is not in the data. Check the spelling.",
         "none_left": "No sample would be left. Change the selection.",
         "no_y_left": "No sample has all its Y values, so none would be left. Check the Y columns.",
-        "all_missing": "Every spectrum or every point has a gap, so nothing would be left. Choose another way to handle the gaps.",
-        "class_conflict": "The spectra of one sample have different classes. Correct the data, or choose another option here.",
+        "all_missing": "Every sample or every variable has a gap, so nothing would be left. Choose another way to handle the gaps.",
+        "class_conflict": "The rows of one sample have different classes. Correct the data, or choose another option here.",
         "overwrite": "A column with the new name exists already. Turn this setting on to replace the columns."
       },
       "stats": {
@@ -2482,7 +2485,7 @@
       },
       "member": {
         "model": "A model can only be in a group “$t(canvas.exec_group.one_of)”. Remove it from this group.",
-        "not_a_step": "Only models and steps that change the spectra can be in a group. Remove this node from the group.",
+        "not_a_step": "Only models and steps that change the features can be in a group. Remove this node from the group.",
         "rows_change": "This node changes the number of samples, so it cannot be in a group. Connect it before the group.",
         "mixed": "A group holds either models or steps. Remove this node from the group."
       },
@@ -2540,39 +2543,39 @@
         "unknown": "This version of VibeChem does not have this setting. Remove the node, then add it again.",
         "unknown_block": "This node does not exist in this version of VibeChem. Choose another one.",
         "not_a_fold_block": "This node does not make cross-validation folds. Choose one that does.",
-        "not_a_spectra_step": "This node does not change spectra. Choose a preprocessing or variable selection node.",
+        "not_a_spectra_step": "This node does not change the features. Choose a preprocessing or variable selection node.",
         "too_many_candidates": "There are too many combinations to try. Remove some steps or values.",
         "too_many_lv": "There are too many latent variables to try. Enter a lower maximum.",
         "search_too_large": "This search is too large. Reduce the values to try, the folds or the repeats."
       },
-      "constant_spectra": "Some spectra, or the reference spectrum, are flat lines, so this step cannot be calculated. Remove those samples, or check the import.",
+      "constant_spectra": "Some samples, or the reference, have the same value in every variable, so this step cannot be calculated. Remove those samples, or check the import.",
       "msc_slope_invalid": "Some spectra run opposite to the reference spectrum, so they cannot be corrected against it. Check those samples, or use $t(blocks.preprocess.snv.title) instead.",
-      "values_not_positive": "Some spectra have values of 0 or below, which cannot be converted. Check those samples, or remove that part of the spectra with “$t(blocks.preprocess.cut.title)” first.",
-      "missing_values": "Some spectra or Y values are missing, and this node needs complete data. For missing Y, add “$t(blocks.data.select.title)” before this node and turn on “$t(blocks.data.select.params.drop_missing_y)”; for gaps in spectra, add “$t(blocks.data.impute.title)”.",
+      "values_not_positive": "Some samples have values of 0 or below, which cannot be converted. Check those samples, or remove those variables with “$t(blocks.preprocess.cut.title)” first.",
+      "missing_values": "Some feature or Y values are missing, and this node needs complete data. For missing Y, add “$t(blocks.data.select.title)” before this node and turn on “$t(blocks.data.select.params.drop_missing_y)”; for gaps in the features, add “$t(blocks.data.impute.title)”.",
       "constant_response": "All samples have the same reference value (Y) or the same class, so there is nothing to learn. Check that column, or connect other data.",
       "input_requirement_missing": "The connected data lack something this node needs. Check the input, or connect other data.",
       "input_rows_mismatch": "The inputs do not hold the same samples with the same reference values. Connect inputs that come from the same dataset, and check for repeated sample IDs.",
-      "input_axis_mismatch": "The spectra are measured at other wavelengths / wavenumbers than this node needs: {{found}} instead of {{expected}}. Add “$t(blocks.data.interpolate.title)” before this node, or connect spectra with the same axis.",
+      "input_axis_mismatch": "The data are on another axis than this node needs: {{found}} instead of {{expected}}. Add “$t(blocks.data.interpolate.title)” before this node, or connect data with the same axis.",
       "selection_empty": "No variable passed the selection, so nothing would be left. Lower the threshold.",
       "class_too_small": "There are too few classes, or too few samples in a class. Add samples, or reduce the variables first.",
       "requirement": {
         "y_named": "These data do not have the same Y columns as the data the model was trained on ({{expected}}). Connect data with those columns.",
         "y": "This node needs reference values (Y), but the data have none. Import the data with a Y column, or connect other data.",
         "classes": "This node needs a class for every sample, but the data have none. Import the data with a class column, or connect other data.",
-        "groups": "This node needs to know which spectra belong to one sample. Import the data with a replicate column that has no empty cells.",
+        "groups": "This node needs to know which rows belong to one sample. Import the data with a replicate column that has no empty cells.",
         "spatial": "This node needs the position of every pixel. Connect a hyperspectral image, or choose the two position columns.",
         "predictive_model": "This node needs a model that predicts Y or classes. Connect one, for example $t(blocks.model.pls.title).",
         "data": "There is nothing to show yet: no data are connected, or they are empty. Connect a node that has data.",
         "single_input": "This plot draws one input at a time. Remove all connections but one.",
-        "spectral_model": "This plot needs a model that was made from spectra. Connect one, for example $t(blocks.model.pls.title).",
+        "spectral_model": "This plot needs a model that was made from the features. Connect one, for example $t(blocks.model.pls.title).",
         "predictions": "This node needs predicted values, which these results do not hold. Connect the results of a validation.",
         "regression_predictions": "This node needs predicted Y values, not classes. Connect the results of a regression model, for example $t(blocks.model.pls.title).",
         "validated_n_components": "Nothing has chosen the size of this model (its number of latent variables or components) yet. Add a cross-validation, or set a fixed number in the model.",
         "y_column": "This node needs exactly one Y column. Choose the column, or connect data with only one.",
         "y_scaling_transform": "Only a step that scales Y can be connected to this input. Connect a scaling node that is set to Y.",
-        "y_scaled_by_transform": "The Y values do not come from the connected Y scaling step. Connect the spectra from that same scaling node."
+        "y_scaled_by_transform": "The Y values do not come from the connected Y scaling step. Connect the features from that same scaling node."
       },
-      "divisor_invalid": "Some spectra would be divided by zero, a negative or a missing value. Remove those samples, or choose another normalisation.",
+      "divisor_invalid": "Some samples would be divided by zero, a negative or a missing value. Remove those samples, or choose another normalisation.",
       "mlr_underdetermined": "MLR cannot work with {{n_variables, number}} variables and {{n_train, number}} training samples: there are too many variables, or some repeat each other. Select fewer variables first, or use $t(blocks.model.pls.title).",
       "not_found": "This version of VibeChem does not have this node. Update VibeChem, or remove the node.",
       "stats_insufficient_samples": "There are too few samples or groups for this test, or all values are the same. Check the data and the chosen groups."
@@ -2588,15 +2591,15 @@
       "folds_invalid": "The folds do not test every sample exactly once. Change the fold settings, or choose another validation method."
     },
     "import": {
-      "file_invalid": "This file cannot be read as a table of spectra. Check the file, or choose another one.",
+      "file_invalid": "This file cannot be read as a data table. Check the file, or choose another one.",
       "file_invalid_reason": {
-        "unsupported": "VibeChem cannot read this variant of the file format yet. Export the spectra as CSV from the instrument software, then import that file.",
+        "unsupported": "VibeChem cannot read this variant of the file format yet. Export the data as CSV from the instrument software, then import that file.",
         "encoding": "The letters in this file cannot be read. In Excel, choose File → Save As → “CSV UTF-8”, then import that file.",
         "empty": "This file holds no data. Choose another file.",
-        "no_spectra": "This file has an axis but no spectra. Check that every spectrum has its own row or column, or choose another file.",
+        "no_spectra": "This file has an axis but no samples. Check that every sample has its own row or column, or choose another file.",
         "row_length": "Row {{row}} has {{found}} values where {{expected}} are expected. Fix that row and import the file again.",
         "duplicate_column": "Two columns are named {{column}}. Rename one of them.",
-        "axis": "The wavelengths or wavenumbers must only rise or only fall, and some do not. Check the row or column that holds them, then import the file again.",
+        "axis": "The axis values, such as wavelengths, must only rise or only fall, and some do not. Check the row or column that holds them, then import the file again.",
         "corrupt": "The file is damaged and cannot be read. Use another copy, or export it again from the instrument software.",
         "no_id_match": "No sample ID is the same in all files, so they cannot be joined. Check the ID column, or turn on “$t(import.combine.normalize)”."
       },
@@ -2610,11 +2613,11 @@
         "no_match": "No sample ID is the same in the table and in the dataset. Choose another ID column, or check how the IDs are written.",
         "id_column": "The ID column is not in every file. Choose the column that holds the sample IDs.",
         "y": "A Y column holds text, but it needs numbers. Correct the cells, or give the column another role.",
-        "spectral_columns": "The first and the last spectral column do not fit this file. Choose two columns with numbers, the left one first.",
-        "roles": "The chosen roles do not fit this file. Check for repeated sample IDs, wavelengths out of order, or a column with two roles.",
+        "spectral_columns": "The first and the last variable column do not fit this file. Choose two columns with numbers, the left one first.",
+        "roles": "The chosen roles do not fit this file. Check for repeated sample IDs, axis values out of order, or a column with two roles.",
         "paths": "The file cannot be opened. It may be open in another program, moved or deleted: close it there, or choose the file again.",
         "body": "The files cannot be read with these settings. Change how the file is read, then try again.",
-        "ranges": "A spectral range does not fit this file. Choose two columns with numbers for each range, the left one first.",
+        "ranges": "A variable range does not fit this file. Choose two columns with numbers for each range, the left one first.",
         "roles_duplicate_ids": "Some sample IDs appear more than once. Fix the duplicate IDs or choose a different Sample ID column.",
         "roles_axis_order": "Variable axis values must strictly increase or decrease without duplicates. Check the column order or headers.",
         "roles_overlap": "A column has been assigned more than one role. Give each column a single role.",
@@ -2628,8 +2631,8 @@
       "in_use": "A pipeline still uses this dataset. Remove its node there first, then delete the dataset."
     },
     "model": {
-      "axis_mismatch": "The spectra are measured at other wavelengths / wavenumbers than the model needs: {{found}} instead of {{expected}}. Use data with the same axis, or add “$t(blocks.data.interpolate.title)” first.",
-      "signal_unit_mismatch": "The model needs spectra in {{expected}}, but these are in {{found}}. Convert them first with “$t(blocks.preprocess.convert.title)”.",
+      "axis_mismatch": "The data are on another axis than the model needs: {{found}} instead of {{expected}}. Use data with the same axis, or add “$t(blocks.data.interpolate.title)” first.",
+      "signal_unit_mismatch": "The model needs values in {{expected}}, but these are in {{found}}. Convert them first with “$t(blocks.preprocess.convert.title)”.",
       "package_invalid": "This file is not a model VibeChem can use, or it is damaged. Choose another .vcm file, or export the model again."
     },
     "auth": {
@@ -2833,6 +2836,11 @@
       "reset_undo": "Undo",
       "reset_button": "Reset",
       "cancel": "Cancel"
+    },
+    "low_memory_mode": {
+      "label": "Low memory mode",
+      "help": "Turn off GPU acceleration to save roughly 75–100 MB of memory. Canvas panning may be less smooth. Restart VibeChem to apply.",
+      "restart_note": "Restart VibeChem to apply this change."
     }
   },
   "shortcuts": {
@@ -2934,6 +2942,10 @@
   "templates": {
     "new": "New from template",
     "heading": "Start from a template",
+    "general_pls": {
+      "title": "Calibration: PLS with nested CV",
+      "description": "Autoscaling, then PLS; nested cross-validation estimates the error without bias."
+    },
     "nir_pls": {
       "title": "NIR calibration: PLS with nested CV",
       "description": "SNV, first-derivative Savitzky-Golay, PLS; nested cross-validation estimates the error without bias."
@@ -3002,7 +3014,7 @@
       "cancel": "Cancel"
     },
     "help_about": "About {{name}}",
-    "help_axis_unit": "as the spectral axis",
+    "help_axis_unit": "as the feature axis",
     "help_odd": "Odd numbers only.",
     "help_range": "Allowed",
     "help_default": "Default",
@@ -3141,12 +3153,12 @@
     "title": "Import data",
     "name": "Dataset name",
     "columns": "Columns",
-    "no_spectra": "No spectra found. The headers of the spectral columns must be numbers in order, such as 1100, 1102, 1104. If every sample is a column, choose “Samples in columns” below.",
+    "no_spectra": "No variable columns found. Their headers must be numbers in order, such as 1100, 1102, 1104. If every sample is a column, choose “Samples in columns” below.",
     "warnings": {
       "IMPORT_DUPLICATE_SAMPLE_IDS": "Repeated sample IDs: {{count}}. If they are repeated measurements of the same samples, use the column as replicate.",
-      "IMPORT_NON_NUMERIC_VALUES": "Spectral cells without a number: {{count}}, the first in column {{column}}. Correct the file, or add a “Missing values” node after the import.",
-      "IMPORT_AXIS_MISMATCH": "The spectra were measured at different wavelengths / wavenumbers ({{axes}} sets), so the table has gaps. After the import, add an “Interpolate” node.",
-      "IMPORT_FILE_INVALID": "The numbers in the column headers are out of order at {{column}}. If that column is not part of the spectra, leave it out."
+      "IMPORT_NON_NUMERIC_VALUES": "Variable cells without a number: {{count}}, the first in column {{column}}. Correct the file, or add a “Missing values” node after the import.",
+      "IMPORT_AXIS_MISMATCH": "The samples were measured on different axes ({{axes}} sets), so the table has gaps. After the import, add an “Interpolate” node.",
+      "IMPORT_FILE_INVALID": "The numbers in the column headers are out of order at {{column}}. If that column is not a variable, leave it out."
     },
     "cancel": "Cancel",
     "submit": "Import",
@@ -3197,7 +3209,7 @@
       "header_index": "Header row number"
     },
     "orientation_reason": {
-      "strictly_monotonic_first_column": "The first column looks like the axis of the spectra."
+      "strictly_monotonic_first_column": "The first column looks like the variable axis."
     },
     "title_rows_one": "Skipped {{count, number}} title row above the table.",
     "title_rows_other": "Skipped {{count, number}} title rows above the table.",
@@ -3271,8 +3283,8 @@
       "skip": "Skip"
     },
     "role_tip": {
-      "features": "Measured variables (wavelengths, wavenumbers, or features) used as X.",
-      "y": "A number to predict from the spectra, such as protein content.",
+      "features": "Measured variables used as X, such as sensor readings or values at wavelengths.",
+      "y": "A number to predict from the features, such as protein content.",
       "sample_id": "The name of each sample.",
       "group_id": "The same entry in several rows means repeated measurements of one sample. They stay together in validation.",
       "factor": "A group each sample belongs to, such as variety, farm or year. The first such column is also the class that classification nodes predict.",
@@ -3294,7 +3306,7 @@
       "expand": "Show columns",
       "fold": "Hide columns",
       "show_more": "Show more ({{count, number}} hidden)",
-      "spectrum": "Spectrum of row {{row}}, {{range}}",
+      "spectrum": "Sample in row {{row}}, {{range}}",
       "missing_pct": "{{pct}}% missing",
       "auto": "Auto",
       "auto_tip": "VibeChem found this data type in the file. You can change it.",
@@ -3311,7 +3323,7 @@
     "drop_here": "Drop files to import",
     "from_folder": "Import a folder…",
     "from_paste": "Paste a table",
-    "pick_folder": "Choose a folder with spectra",
+    "pick_folder": "Choose a folder with data files",
     "recent_files": "Recent files",
     "folder_empty": "This folder has no data files that VibeChem can read. Choose the folder that holds the files themselves.",
     "paste_empty": "There is no table to paste. Copy the cells in Excel first, with the row of column names.",
@@ -3321,6 +3333,13 @@
       "categorical": "A few names without an order, such as variety, farm or yes/no.",
       "text": "Free text, such as a sample name or a remark.",
       "datetime": "A date or a time."
+    },
+    "axis_unit": {
+      "label": "Axis unit",
+      "index": "Index (general)",
+      "nm": "nm",
+      "cm_1": "cm⁻¹",
+      "um": "µm"
     }
   },
   "metrics": {
@@ -3406,7 +3425,7 @@
   "predict": {
     "title": "Predict",
     "close": "Close predict panel",
-    "setup_label": "Model and spectra",
+    "setup_label": "Model and data",
     "results_label": "Prediction results",
     "save_model": "Save model",
     "saving_model": "Saving model…",
@@ -3417,7 +3436,7 @@
     "no_model": "Select a model node first",
     "pick_model_title": "Choose a model file",
     "pick_model_filter": "VibeChem model (.vcm)",
-    "dataset_label": "Spectra to predict",
+    "dataset_label": "Data to predict",
     "datasets_loading": "Loading datasets…",
     "no_datasets": "No data in this project yet",
     "dataset_option_one": "{{name}} ({{count, number}} sample)",
@@ -3426,17 +3445,17 @@
     "run": "Predict",
     "running": "Predicting…",
     "empty_hint": "No model file yet? Select the model node of a finished pipeline and choose “Save model”.",
-    "all_alike_one": "The {{count}} spectrum is within the model's applicability domain.",
-    "all_alike_other": "All {{count}} spectra are within the model's applicability domain.",
-    "unlike_one": "{{count}} of {{total}} spectra exceeds T² or Q limits; the prediction is an extrapolation.",
-    "unlike_other": "{{count}} of {{total}} spectra exceed T² or Q limits; predictions are extrapolations.",
+    "all_alike_one": "The {{count}} sample is within the model's applicability domain.",
+    "all_alike_other": "All {{count}} samples are within the model's applicability domain.",
+    "unlike_one": "{{count}} of {{total}} samples exceeds T² or Q limits; the prediction is an extrapolation.",
+    "unlike_other": "{{count}} of {{total}} samples exceed T² or Q limits; predictions are extrapolations.",
     "beyond_y_one": "{{count, number}} predicted value is outside the range the model was trained on.",
     "beyond_y_other": "{{count, number}} predicted values are outside the range the model was trained on.",
     "above_limit": "Above the limit of the model.",
-    "t2_tip": "How far the spectrum is from the centre of the training data.",
-    "q_tip": "How much of the spectrum the model cannot describe.",
+    "t2_tip": "How far the sample is from the centre of the training data.",
+    "q_tip": "How much of the sample the model cannot describe.",
     "block_changed": "“{{block}}” calculates differently since this model was saved, so predictions can differ from earlier ones. Train the model and save it again.",
-    "unit_unknown": "Make sure these spectra were measured in the same way as the training data, for example both as absorbance. VibeChem could not check it.",
+    "unit_unknown": "Make sure these data were measured in the same way as the training data, for example both in the same unit. VibeChem could not check it.",
     "flagged_only": "Flagged only",
     "export_csv": "Export predictions (CSV)",
     "table_label": "Predictions",
@@ -3445,7 +3464,7 @@
     "col_q": "Q",
     "col_status": "Applicability",
     "flag_y_range": "Value outside the training range",
-    "not_exportable": "This model cannot be saved, because it has no limits to check new spectra against.",
+    "not_exportable": "This model cannot be saved, because it has no limits to check new samples against.",
     "flag_q": "Outside Q",
     "flag_t2": "Outside T²",
     "flagged_counts": "Outside T²: {{t2, number}} · Outside Q: {{q, number}}",
@@ -3456,9 +3475,9 @@
     "block": {
       "values_not_drawn": "Rows left out of the plot because a value is missing: {{count}}.",
       "selection_insignificant_kept": "{{count}} of the kept variables are not significant on their own. They stay because the cross-validation error did not drop without them.",
-      "axis_not_uniform": "The points of these spectra are unevenly spaced, so this filter counts in points. Add “$t(blocks.data.interpolate.title)” before this node for an even spacing.",
+      "axis_not_uniform": "The variables of these data are unevenly spaced on the axis, so this filter counts in points. Add “$t(blocks.data.interpolate.title)” before this node for an even spacing.",
       "constant_columns": "Some variables have the same value in every sample, so they tell nothing about the samples. Remove them if you do not need them.",
-      "constant_spectra": "Some spectra are flat lines, so they cannot be compared with the others. Check or remove those samples.",
+      "constant_spectra": "Some samples have the same value in every variable, so they cannot be compared with the others. Check or remove those samples.",
       "input_requirement_missing": "Nothing has chosen the size of this model (its number of latent variables or components), so this test may not show its real performance. Add “$t(blocks.validate.validation.title)”, or set a fixed number in the model.",
       "input_rows_mismatch": "Only {{n_common, number}} samples are in all inputs; the other {{n_dropped, number}} were left out. Check the sample IDs if you did not expect this.",
       "pca_components_capped": "These data allow at most {{to}} components, so {{to}} were used instead of {{from}}. Enter a lower number.",
@@ -3475,7 +3494,7 @@
       "pca_q_limit_approximated": "The usual Q limit cannot be calculated for these data, so an approximate one is shown. Check samples close to this limit yourself."
     },
     "data": {
-      "missing_values_removed": "Spectra left out because of missing values: {{count}}. To keep them, add “$t(blocks.data.impute.title)” before this node."
+      "missing_values_removed": "Samples left out because of missing values: {{count}}. To keep them, add “$t(blocks.data.impute.title)” before this node."
     },
     "metric": {
       "classes_severely_unbalanced": "One class has {{ratio}} times as many samples as another ({{set}}), so the overall accuracy can mislead. Check the result of each class.",
@@ -3490,7 +3509,7 @@
     },
     "validation": {
       "class_missing_in_fold": "In one fold no training sample is of the class “{{class}}”, so that fold cannot predict it. Use fewer folds, or add samples of this class.",
-      "groups_ignored": "Spectra of the same sample group are in both training and test data, so the results may look better than they are. Turn on “$t(blocks.split.random.params.group_aware)” where the node has it, or use “$t(blocks.validate.group_kfold.title)”.",
+      "groups_ignored": "Rows of the same sample group are in both training and test data, so the results may look better than they are. Turn on “$t(blocks.split.random.params.group_aware)” where the node has it, or use “$t(blocks.validate.group_kfold.title)”.",
       "replicates_mismatch": "The models do not name the same replicates, so each of the {{n_samples}} samples counts on its own and the p-values may be too small. Set the same replicate column in all datasets.",
       "search_parallel_only": "This search needs {{n_iterations, number}} calculations and may take a long time. Reduce the values to try if it is too slow.",
       "y_scales_differ": "The Y columns have very different ranges, so the widest one decides the number of latent variables. Turn on “$t(blocks.model.pls.params.scale)” in the model, or use one model for each Y column."
@@ -3554,9 +3573,9 @@
       "descending": "Descending order",
       "datasets": "Datasets",
       "outputs": "Results of nodes",
-      "type_spectra": "Spectra",
+      "type_spectra": "Features",
       "type_table": "Table",
-      "spectra_line": "{{n}} spectra with {{p}} variables",
+      "spectra_line": "{{n}} samples with {{p}} variables",
       "table_line": "{{n}} rows, {{p}} columns",
       "range_line": "{{from}} to {{to}}",
       "missing_line": "Missing values: {{n}}",
@@ -3663,11 +3682,11 @@
       "values": "{{n}} values"
     },
     "spectra": {
-      "empty": "There are no spectra to draw.",
+      "empty": "There is no data to draw.",
       "before": "Before",
       "after": "After",
-      "mean_sd": "Mean ± SD of {{n}} spectra",
-      "count": "Spectra: {{n}}",
+      "mean_sd": "Mean ± SD of {{n}} samples",
+      "count": "Samples: {{n}}",
       "updating": "Updating…",
       "separate_scales": "Before and After have a scale each. The axis shows After."
     },
@@ -3824,7 +3843,7 @@
       "not_found_one": "Not in the data: {{names}}",
       "not_found_other": "{{count, number}} names are not in the data, for example {{names}}",
       "comma": "A name with a comma cannot be used here.",
-      "outside": "Outside the spectrum, which goes from {{from}} to {{to}}.",
+      "outside": "Outside the axis, which goes from {{from}} to {{to}}.",
       "typed_one": "Name of the column"
     },
     "docs": "Help for this node",
@@ -3875,7 +3894,7 @@
       "loading": "Calculating the preview…",
       "not_connected": "Connect data first. The preview then appears here.",
       "invalid": "Correct the marked setting to see a preview.",
-      "lines": "{{shown, number}} of {{total, number}} spectra drawn",
+      "lines": "{{shown, number}} of {{total, number}} samples drawn",
       "train": "Training",
       "test": "Test",
       "samples": "{{n, number}} samples",
@@ -3890,9 +3909,9 @@
       "high": "Range {{n}}: high end",
       "from_start": "Start",
       "to_end": "End",
-      "whole": "Whole spectrum",
+      "whole": "Whole range",
       "add": "Add range",
-      "draw": "You can also drag over the spectrum",
+      "draw": "You can also drag over the plot",
       "remove": "Remove range {{n}}",
       "overlap": "Ranges {{a}} and {{b}} overlap. The shared part counts once.",
       "move": "Move range {{n}}"
@@ -3907,7 +3926,7 @@
       "joined": "Groups: {{names}}",
       "sample": "Sample",
       "replicate": "Replicate",
-      "position": "Wavelength / wavenumber on the axis",
+      "position": "Position on the feature axis",
       "kind": {
         "y": "Reference values (Y)",
         "class": "Class",
@@ -4005,7 +4024,7 @@
   },
   "plot": {
     "axis": {
-      "spectral": "Spectral axis",
+      "spectral": "Feature axis",
       "signal": "Signal",
       "count": "Count",
       "density": "Density",
@@ -4130,6 +4149,10 @@
   },
   "examples": {
     "illustrative": "Illustrative",
+    "general_table": {
+      "title": "General table",
+      "hint": "Synthetic samples with numeric features, a group factor, and a target. Try regression or classification without spectra."
+    },
     "olive_oil_ftir": {
       "title": "Olive oil FTIR",
       "hint": "60 oils from 4 countries, two scans each. Find where an oil comes from."

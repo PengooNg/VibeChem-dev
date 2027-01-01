@@ -32,7 +32,6 @@ from dataclasses import dataclass
 from typing import Any, cast
 
 import numpy as np
-from scipy import stats  # pyright: ignore[reportMissingTypeStubs]
 
 from vibechem_core.block import BLOCK_PARAM_INVALID, Block, Param, State, port
 from vibechem_core.blocks.select._base import (
@@ -91,6 +90,8 @@ class SelectivityRatio(Block):
     params_type = SelectivityRatioParams
 
     def fit(self, spectra: SpectralDataset, params: SelectivityRatioParams) -> State:
+        from scipy import stats  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs]
+
         require_single_y(spectra)
         p = spectra.n_variables
         if params.n_components_mode == "search_max":

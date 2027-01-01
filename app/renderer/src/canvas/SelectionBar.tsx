@@ -131,7 +131,7 @@ function GroupMenu({
                   onExecGroup(kind);
                 }}
               >
-                <Icon aria-hidden size={16} className="shrink-0 text-(--block-split)" />
+                <Icon aria-hidden size={16} className="shrink-0 text-(--block-groups)" />
                 {t(`canvas.exec_group.${kind}`)}
               </DropdownMenu.Item>
             );

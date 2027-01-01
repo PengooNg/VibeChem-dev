@@ -316,7 +316,7 @@ def test_xlsx_layout(tmp_path: Path, both: Any) -> None:
     assert result.title_rows == ("Honey NIR",)
     assert list(result.columns) == ["sample", "1000", "1002"]
     assert result.suggested_roles["spectral_columns"] == {
-        "from": "1000", "to": "1002", "count": 2, "axis_unit": "nm"
+        "from": "1000", "to": "1002", "count": 2, "axis_unit": "index"
     }  # fmt: skip
 
 

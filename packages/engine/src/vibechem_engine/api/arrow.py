@@ -3,7 +3,8 @@
 """Arrow IPC encoding of plot previews and result data (DATA_MODEL.md §1 "Binary data",
 §2.8).
 
-pyarrow ships no type information, so the pyright checks for unknown types are off
+pyarrow (23 MB) is imported by the first function that encodes something, not at engine start.
+It ships no type information, so the pyright checks for unknown types are off
 in this file only; the public functions are fully typed.
 """
 # pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false
@@ -13,11 +14,13 @@ in this file only; the public functions are fully typed.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
-import pyarrow as pa
 from numpy.typing import NDArray
+
+if TYPE_CHECKING:
+    import pyarrow as pa
 
 __all__ = ["ARROW_STREAM", "columns_to_arrow", "density_to_arrow", "spectra_to_arrow"]
 
@@ -35,6 +38,8 @@ def spectra_to_arrow(
     ``y`` has one spectrum per row; its column is named by ``rows`` (default 0 … n-1).
     ``metadata`` becomes the schema metadata.
     """
+    import pyarrow as pa  # noqa: PLC0415 — lazy
+
     names = range(len(y)) if rows is None else rows
     columns = {"x": pa.array(x, type=pa.float32())}
     for i, row in zip(names, y, strict=True):
@@ -49,6 +54,8 @@ def density_to_arrow(
 ) -> bytes:
     """Encode a density preview: the ``curves`` (float32, one row per pixel column), then
     ``density``, one fixed-size list of ``counts.shape[1]`` uint16 per row."""
+    import pyarrow as pa  # noqa: PLC0415 — lazy
+
     columns = {name: pa.array(c, type=pa.float32()) for name, c in curves.items()}
     columns["density"] = pa.FixedSizeListArray.from_arrays(
         pa.array(counts.ravel(), type=pa.uint16()), counts.shape[1]
@@ -62,12 +69,16 @@ def columns_to_arrow(
     """Encode named one-dimensional columns, in order and with their dtypes, as an Arrow
     IPC stream (a repeated name keeps both columns); ``metadata`` becomes the schema
     metadata."""
+    import pyarrow as pa  # noqa: PLC0415 — lazy
+
     arrays = [pa.array(values) for _, values in columns]
     names = [name for name, _ in columns]
     return _stream(pa.Table.from_arrays(arrays, names=names, metadata=metadata))
 
 
 def _stream(table: pa.Table) -> bytes:
+    import pyarrow as pa  # noqa: PLC0415 — lazy
+
     sink = pa.BufferOutputStream()
     with pa.ipc.new_stream(sink, table.schema) as writer:
         writer.write_table(table)

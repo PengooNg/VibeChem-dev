@@ -29,6 +29,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 __all__ = [
     "AUTH_TIMEOUT_S",
+    "IDLE_INTERVALS",
     "QUEUE_SIZE",
     "USAGE_INTERVAL_S",
     "EventHub",
@@ -41,7 +42,10 @@ logger = logging.getLogger(__name__)
 AUTH_TIMEOUT_S = 2.0
 """Time a client has to send its ``auth`` message (DATA_MODEL.md §3)."""
 USAGE_INTERVAL_S = 1.0
-"""Interval between ``system.usage`` events while a client is connected (DATA_MODEL.md §8.6)."""
+"""Interval between ``system.usage`` events while a client is connected and a run, import or
+export works (DATA_MODEL.md §8.6)."""
+IDLE_INTERVALS = 3
+"""While nothing works, only every this many intervals is sampled."""
 _UNAUTHORIZED = 4401
 _UNSUPPORTED = 1003
 
@@ -204,12 +208,22 @@ async def _pings(ws: WebSocket) -> None:
         await ws.send_json({"type": "pong"})
 
 
+def _busy() -> bool:
+    """Whether a run, import or export works: each has its own thread, named ``vibechem-<id>``."""
+    return any(t.name.startswith("vibechem-") for t in threading.enumerate())
+
+
 async def _usage_loop(hub: EventHub) -> None:
-    """Publish ``system.usage`` every :data:`USAGE_INTERVAL_S` while clients are connected."""
+    """Publish ``system.usage`` while clients are connected: every :data:`USAGE_INTERVAL_S` while
+    the engine works, every :data:`IDLE_INTERVALS` of them while it is idle."""
     psutil.cpu_percent(interval=None)  # prime non-blocking delta window
+    waited = IDLE_INTERVALS  # a new client gets its first numbers after one interval
     while True:
         await asyncio.sleep(USAGE_INTERVAL_S)
-        hub.publish("system.usage", sample_system_usage())
+        waited += 1
+        if waited >= IDLE_INTERVALS or _busy():
+            hub.publish("system.usage", sample_system_usage())
+            waited = 0
 
 
 def make_events_router(hub: EventHub, token: str) -> APIRouter:

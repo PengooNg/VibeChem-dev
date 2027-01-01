@@ -23,16 +23,18 @@ afterEach(async () => {
   await rm(userData, { recursive: true, force: true });
 });
 
-/** The file as a table: the columns before the first wavelength, and the spectra. */
+/** The file as a table: the columns before the first variable, and the values of the variables. */
 async function parse(id: ExampleDatasetId) {
   const [header = [], ...rows] = (await exampleCsv(id))
     .trimEnd()
     .split("\n")
     .map((line) => line.split(","));
-  const start = header.findIndex((name) => name !== "" && Number.isFinite(Number(name)));
+  // A variable's header is its place on the axis, or `Feature <n>` in the general table.
+  const at = (name: string) => (name === "" ? Number.NaN : Number(name.replace("Feature ", "")));
+  const start = header.findIndex((name) => Number.isFinite(at(name)));
   return {
     names: header.slice(0, start),
-    x: header.slice(start).map(Number),
+    x: header.slice(start).map(at),
     widths: new Set(rows.map((row) => row.length)),
     column: (name: string) => rows.map((row) => row[header.indexOf(name)] ?? ""),
     emptyCells: rows.flatMap((row) => row.slice(start)).filter((cell) => cell === "").length,
@@ -87,6 +89,23 @@ describe.each(EXAMPLE_DATASETS)("the $id example", (info) => {
 });
 
 describe("exampleCsv", () => {
+  it("general: first and default, 3 groups and a target that the features carry", async () => {
+    expect(EXAMPLE_DATASETS[0]?.id).toBe("general_table");
+    expect(await exampleCsv()).toBe(await exampleCsv("general_table"));
+    const { names, spectra, column } = await parse("general_table");
+    expect(names).toEqual(["sample_id", "Class", "Target"]);
+    expect(new Set(column("sample_id")).size).toBe(80);
+    expect(counts(column("Class"))).toEqual({ A: 27, B: 27, C: 26 });
+    const target = column("Target").map(Number);
+    const feature = (j: number) => spectra.map((row) => row[j] ?? Number.NaN);
+    // Feature 2 carries the factor that `Target` follows most, Feature 1 the one of the groups.
+    expect(correlation(feature(1), target)).toBeGreaterThan(0.6);
+    // The groups sit in a triangle: Feature 1 tells A from B, Feature 2 tells C from both.
+    const where = (places: Record<string, number>) => column("Class").map((g) => places[g] ?? 0);
+    expect(correlation(feature(0), where({ A: -1, B: 1, C: 0 }))).toBeGreaterThan(0.7);
+    expect(correlation(feature(1), where({ A: -1, B: -1, C: 2 }))).toBeGreaterThan(0.5);
+  });
+
   it("olive oil: the published file, two scans of each of 60 oils from 4 countries", async () => {
     const text = await exampleCsv("olive_oil_ftir");
     // The SHA-256 in testdata/datasets/PROVENANCE.md.
@@ -171,14 +190,14 @@ describe("exampleCsv", () => {
 });
 
 describe("prepareExampleData", () => {
-  it("writes the wheat file by default, over an old one, leaving nothing else", async () => {
+  it("writes the general table by default, over an old one, leaving nothing else", async () => {
     const file = await prepareExampleData(userData);
     expect(isAbsolute(file)).toBe(true);
-    expect(file).toBe(join(userData, "examples", "example-wheat-nir.csv"));
+    expect(file).toBe(join(userData, "examples", "example-general-table.csv"));
     await writeFile(file, "changed by hand");
     const [again] = await Promise.all([prepareExampleData(userData), prepareExampleData(userData)]);
     expect(await readFile(again, "utf8")).toBe(await exampleCsv());
-    expect(await readdir(join(userData, "examples"))).toEqual(["example-wheat-nir.csv"]);
+    expect(await readdir(join(userData, "examples"))).toEqual(["example-general-table.csv"]);
   });
 
   it("writes each example to a file of its own", async () => {

@@ -38,46 +38,46 @@ const TITLES: Record<SelectionMode, string> = {
 
 const CAPTIONS: Record<SelectionMode, readonly string[]> = {
   ipls: [
-    "Divide the spectrum into 8 equal wavelength intervals.",
+    "Divide the variables into 8 equal intervals.",
     "Fit a local PLS model on Interval 1 and record its validation error.",
     "Slide across the first half; informative peaks drop RMSECV sharply.",
     "Finish scanning the remaining intervals across the full axis.",
-    "Keep the lowest-error intervals and discard noisy uninformative bands.",
+    "Keep the lowest-error intervals and discard noisy uninformative ones.",
   ],
   cars: [
-    "Begin with all 40 wavelengths carrying regression weights.",
-    "Exponential decay trims weak wavelengths; 26 channels remain.",
+    "Begin with all 40 variables carrying regression weights.",
+    "Exponential decay trims weak variables; 26 remain.",
     "Adaptive reweighting concentrates selection around strong peaks (15 left).",
     "Further elimination sharpens down to 9 competing variables.",
-    "The surviving 8 wavelengths capture the key chemical bands.",
+    "The surviving 8 variables capture the key signals.",
   ],
   vip: [
-    "Fit the PLS model and collect each wavelength’s weighted loading.",
-    "Accumulate the squared contributions into a VIP score per channel.",
+    "Fit the PLS model and collect each variable’s weighted loading.",
+    "Accumulate the squared contributions into a VIP score per variable.",
     "Draw the conventional VIP = 1 significance threshold.",
     "Bars above the threshold carry above-average projection importance.",
-    "Keep the VIP > 1 channels for a compact, interpretable model.",
+    "Keep the variables with VIP > 1 for a compact, interpretable model.",
   ],
   selectivity_ratio: [
-    "Start from the measured spectrum and the reference response.",
-    "Project the response onto each wavelength: explained variance rises at real peaks.",
+    "Start from the measured variables and the reference response.",
+    "Project the response onto each variable: explained variance rises where they are related.",
     "Measure the variance left unexplained by the target component.",
-    "Take the ratio of explained to residual variance at every channel.",
+    "Take the ratio of explained to residual variance for every variable.",
     "Select the sharp selectivity peaks that stand above the rest.",
   ],
   spa: [
-    "List every candidate wavelength along the measured spectrum.",
-    "Choose the first wavelength with the strongest response.",
+    "List every candidate variable along the axis.",
+    "Choose the first variable with the strongest response.",
     "Project all remaining candidates orthogonal to the chosen vector.",
-    "Pick the wavelength with the largest residual projection length.",
-    "Repeat until the selected set spans distinct, non-redundant bands.",
+    "Pick the variable with the largest residual projection length.",
+    "Repeat until the selected set spans distinct, non-redundant variables.",
   ],
   jackknife: [
     "Fit the full calibration model and read each regression coefficient.",
     "Refit the model once per validation fold to sample coefficient variability.",
     "Draw the jackknife confidence interval around every coefficient.",
     "Intervals that cross zero are not statistically distinguishable from noise.",
-    "Eliminate those channels and keep only stable non-zero coefficients.",
+    "Eliminate those variables and keep only stable non-zero coefficients.",
   ],
 };
 
@@ -349,7 +349,7 @@ const scenes: Record<SelectionMode, AnimationScene> = {
           fontSize="12"
           fill="var(--text-muted)"
         >
-          {label("x_axis", "Wavenumber (cm⁻¹, reversed)")}
+          {label("x_axis", "Variable")}
         </text>
         {step === 4 && (
           <g opacity={easeOutCubic(p)}>
@@ -464,7 +464,7 @@ const scenes: Record<SelectionMode, AnimationScene> = {
           fill="var(--block-select)"
         >
           {step === 4
-            ? label("selected_count", "8 channels above threshold")
+            ? label("selected_count", "8 variables above threshold")
             : label("accumulating", "Accumulating weighted loadings")}
         </text>
       </g>
@@ -727,8 +727,8 @@ const scenes: Record<SelectionMode, AnimationScene> = {
           fill="var(--block-select)"
         >
           {selectedCount === 0
-            ? label("candidates", "14 candidate wavelengths")
-            : label("picked", "{{n}} distinct wavelengths picked").replace(
+            ? label("candidates", "14 candidate variables")
+            : label("picked", "{{n}} distinct variables picked").replace(
                 "{{n}}",
                 String(selectedCount),
               )}

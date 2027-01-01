@@ -5,7 +5,10 @@
 from __future__ import annotations
 
 import json
+import os
 import socket
+import subprocess
+import sys
 from typing import Any
 
 import pytest
@@ -111,3 +114,69 @@ def test_failed_start_exits_3(captured: _Captured, capsys: pytest.CaptureFixture
     assert "failed to start" in capsys.readouterr().err
     assert captured.sockets is not None
     captured.sockets[0].close()
+
+
+def _fresh(code: str, **env: str) -> Any:
+    """What ``code`` prints as JSON in a new process without BLAS settings of its own."""
+    clean = {k: v for k, v in os.environ.items() if not k.endswith("_NUM_THREADS")}
+    out = subprocess.run(
+        [sys.executable, "-c", f"import json, os, sys\n{code}"],
+        capture_output=True, text=True, check=True, env={**clean, **env},
+    )  # fmt: skip
+    return json.loads(out.stdout)
+
+
+def test_the_app_starts_without_the_heavy_libraries() -> None:
+    loaded = _fresh(
+        "from vibechem_engine.api.app import create_app\n"
+        "create_app('t')\n"
+        "print(json.dumps(list(sys.modules)))"
+    )
+    assert "numpy" in loaded
+    heavy = {"scipy", "scipy.stats", "scipy.signal", "pybaselines", "pyarrow", "sklearn",
+             "matplotlib"}  # fmt: skip
+    assert heavy.isdisjoint(loaded)
+
+
+def test_a_helper_process_loads_none_of_the_app() -> None:
+    """loky's workers import ``__main__`` (and its package) before their first task."""
+    loaded, threads = _fresh(
+        "import vibechem_engine.api.__main__\n"
+        "print(json.dumps([list(sys.modules), os.environ['OPENBLAS_NUM_THREADS']]))"
+    )
+    heavy = {"uvicorn", "fastapi", "pydantic", "numpy", "scipy", "pyarrow", "loky",
+             "vibechem_engine.executor", "vibechem_engine.api.app"}  # fmt: skip
+    assert heavy.isdisjoint(loaded)
+    assert threads == "1"
+
+
+def test_a_task_needs_no_web_framework() -> None:
+    loaded = _fresh("import vibechem_engine.runners\nprint(json.dumps(list(sys.modules)))")
+    assert {"uvicorn", "fastapi", "pyarrow"}.isdisjoint(loaded)
+
+
+def test_blas_threads_default_to_one_and_a_user_value_stays() -> None:
+    code = (
+        "import vibechem_engine.api.__main__\n"
+        "names = ('OPENBLAS_NUM_THREADS', 'OMP_NUM_THREADS', 'MKL_NUM_THREADS')\n"
+        "print(json.dumps([os.environ[n] for n in names]))"
+    )
+    assert _fresh(code) == ["1", "1", "1"]
+    assert _fresh(code, OPENBLAS_NUM_THREADS="4") == ["4", "1", "1"]
+
+
+def test_a_frozen_tracker_process_loads_only_loky() -> None:
+    """The bundle re-runs its entry script with loky's command line: the tracker must start
+    before, and without, NumPy and the app."""
+    loaded = _fresh(
+        "import runpy\n"
+        "from importlib.util import find_spec\n"
+        "import loky.backend.resource_tracker as tracker\n"
+        "tracker.main = lambda fd, verbose: print(json.dumps([fd, verbose, list(sys.modules)]))\n"
+        "sys.frozen = True\n"
+        "command = 'from loky.backend.resource_tracker import main; main(29, False)'\n"
+        "sys.argv = ['bundle', '-c', command]\n"
+        "runpy.run_path(find_spec('vibechem_engine.api.__main__').origin, run_name='__main__')"
+    )
+    assert loaded[:2] == [29, False]
+    assert {"numpy", "fastapi", "uvicorn", "vibechem_engine.executor"}.isdisjoint(loaded[2])

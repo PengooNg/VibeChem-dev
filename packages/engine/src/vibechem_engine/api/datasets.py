@@ -30,7 +30,7 @@ import time
 import unicodedata
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import CancelledError, Future, InvalidStateError
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from types import MappingProxyType
@@ -101,6 +101,11 @@ ones stall a request for some 30 ms at most."""
 _APART_BYTES_EXCEL = 24 * 1024 * 1024
 """The same for Excel files. They take three times as long to read as text of that size and are
 near the 2 s an import may take, so the start has to be worth it: 19 MB stall a request for 0.16 s."""
+_PENDING_SOURCES = 4
+"""Tables read but not committed stay in memory for this many sources (the same files): a source
+and not a table, as the import window holds one table per chosen sheet of a workbook."""
+_PENDING_TTL_S = 30 * 60.0
+"""Tables of a source nobody read or tried to commit for this long are dropped."""
 _CATEGORY_MAX_UNIQUE = 0.7  # a text column with more distinct values per value is plain text
 
 
@@ -203,6 +208,7 @@ class _Pending:
     project_id: str
     table: TableImport
     source_files: list[dict[str, str]]
+    kept_at: float = field(default_factory=time.monotonic)
 
 
 def _cell(value: Any) -> str:
@@ -697,6 +703,7 @@ def make_datasets_router(session: Session) -> APIRouter:
     """Router for the §2.5 import and dataset routes of the open project in ``session``."""
     router = APIRouter()
     jobs: dict[str, _JobState] = {}  # background imports of the open project; under session.lock
+    sweeper: threading.Timer | None = None  # set while a table waits for its commit; likewise
 
     def known(project_id: str, dataset_id: str) -> Path:
         path, project = session.opened(project_id)
@@ -704,10 +711,47 @@ def make_datasets_router(session: Session) -> APIRouter:
             raise ApiError(404, DATASET_NOT_FOUND, "Unknown dataset", {"dataset_id": dataset_id})
         return path
 
+    def sweep() -> None:
+        """Drop the tables of old sources (``_PENDING_SOURCES``, ``_PENDING_TTL_S``), and look
+        again once the next one is old. The caller holds ``session.lock``."""
+        nonlocal sweeper
+        if sweeper is not None:
+            sweeper.cancel()
+            sweeper = None
+        # A table being committed is not in ``session.imports``, so it is never dropped.
+        tables = {i: p for i, p in session.imports.items() if isinstance(p, _Pending)}
+        sources = {i: tuple(f["path"] for f in p.source_files) for i, p in tables.items()}
+        last: dict[tuple[str, ...], float] = {}  # source -> last kept, oldest first
+        for import_id, item in tables.items():
+            last.pop(sources[import_id], None)
+            last[sources[import_id]] = item.kept_at
+        now = time.monotonic()
+        keep = {s: t for s, t in [*last.items()][-_PENDING_SOURCES:] if now - t < _PENDING_TTL_S}
+        for import_id, source in sources.items():
+            if source not in keep:
+                _log.info("import %s was not committed; its table is dropped", import_id)
+                del session.imports[import_id]
+                jobs.pop(import_id, None)
+        if keep:
+            sweeper = threading.Timer(min(keep.values()) + _PENDING_TTL_S - now, sweep_later)
+            sweeper.daemon = True
+            sweeper.start()
+
+    def sweep_later() -> None:
+        with session.lock:
+            sweep()
+
+    def hold(import_id: str, pending: _Pending) -> None:
+        """Keep a table for its commit. The caller holds ``session.lock``."""
+        session.imports[import_id] = replace(pending, kept_at=time.monotonic())
+        sweep()
+
     def cancel_imports() -> None:
         with session.lock:
             running = [item for item in session.imports.values() if isinstance(item, ImportJob)]
             jobs.clear()
+            if sweeper is not None:
+                sweeper.cancel()
         for job in running:
             job.cancel()
 
@@ -761,7 +805,7 @@ def make_datasets_router(session: Session) -> APIRouter:
             state.preview, state.error = preview, error
             state.end("done" if pending else "failed" if error else "cancelled")
             if pending is not None:
-                session.imports[import_id] = pending
+                hold(import_id, pending)
 
     def job_state(project_id: str, import_id: str) -> _JobState:
         """The background import ``import_id``; the caller holds ``session.lock``."""
@@ -805,7 +849,7 @@ def make_datasets_router(session: Session) -> APIRouter:
         )
         with session.lock:
             session.opened(project_id, generation)
-            session.imports[import_id] = _Pending(project_id, table, source_files)
+            hold(import_id, _Pending(project_id, table, source_files))
         return _preview(import_id, table)
 
     @router.post(
@@ -867,7 +911,7 @@ def make_datasets_router(session: Session) -> APIRouter:
             with session.lock:
                 # not when its job was deleted meanwhile: nothing could drop the table then
                 if session.generation == generation and jobs.get(import_id) is state:
-                    session.imports[import_id] = pending
+                    hold(import_id, pending)
             raise
         with session.lock:
             jobs.pop(import_id, None)

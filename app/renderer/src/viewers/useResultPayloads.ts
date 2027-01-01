@@ -54,10 +54,10 @@ export function tableQuery(
     enabled: projectId !== undefined,
     staleTime: Infinity,
     queryFn: async () => {
-      const bytes = await fetchPreview(projectId ?? "", resultKey, { view: "table" });
-      const total = tableFromIPC(bytes).schema.metadata.get("n_rows");
+      const table = tableFromIPC(await fetchPreview(projectId ?? "", resultKey, { view: "table" }));
+      const total = table.schema.metadata.get("n_rows");
       return loadedTable(
-        decodeArrowTable(bytes),
+        decodeArrowTable(table),
         total === undefined ? undefined : Number(total),
         portType,
       );

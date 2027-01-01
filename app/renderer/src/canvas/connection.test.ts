@@ -227,8 +227,8 @@ describe("portLabel", () => {
   it("names what a port carries", () => {
     const label = (id: string, type: Port["port_type"]) =>
       portLabel(port(id, type), [port(id, type)], t);
-    expect(label("spectra", "Spectra")).toBe("Spectra and Y");
-    expect(label("reference", "Spectra")).toBe("Reference spectrum");
+    expect(label("spectra", "Spectra")).toBe("Features and target");
+    expect(label("reference", "Spectra")).toBe("Reference");
     expect(label("model", "Model")).toBe("Model");
     expect(label("folds", "Folds")).toBe("Folds");
     expect(label("results", "Results")).toBe("Results");
@@ -329,7 +329,7 @@ describe("outputs of a Dataset block", () => {
 
     it("keep the name without the ends while the dataset is not known", () => {
       expect(labels(several, "feature_1,nir", "other")).toEqual(["Feature 1", "nir"]);
-      expect(labels(several, undefined, "other")).toEqual(["Spectra and Y"]);
+      expect(labels(several, undefined, "other")).toEqual(["Features and target"]);
     });
 
     it("say the ends of a single range, with its name if it has one", () => {

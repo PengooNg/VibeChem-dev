@@ -36,12 +36,6 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-try:
-    import vibechem_native
-except ImportError as exc:  # optional; /system reports available: false
-    logger.warning("vibechem_native not importable: %r", exc)
-    vibechem_native = None
-
 __all__ = [
     "BLOCK_NOT_FOUND",
     "Settings",
@@ -136,7 +130,13 @@ def _native_status() -> dict[str, Any]:
         version: str | None = importlib.metadata.version("vibechem-native")
     except importlib.metadata.PackageNotFoundError:
         version = None
-    available = vibechem_native is not None and vibechem_native.BACKEND == "native"
+    try:  # here, not at engine start: nothing else in the API needs the kernels
+        import vibechem_native  # noqa: PLC0415
+    except ImportError as exc:  # optional
+        logger.warning("vibechem_native not importable: %r", exc)
+        available = False
+    else:
+        available = vibechem_native.BACKEND == "native"
     # fallback_active: filled when runs record native fallbacks (T4.02, R77)
     return {"available": available, "version": version, "fallback_active": []}
 

@@ -3,6 +3,8 @@
 // (localStorage): a file with the same columns starts with the same roles and ranges.
 import {
   allowsType,
+  AXIS_UNITS,
+  type AxisUnit,
   type Column,
   COLUMN_ROLES,
   type ColumnRole,
@@ -11,6 +13,7 @@ import {
   type DataType,
   type Draft,
   rangeName,
+  setAxisUnit,
 } from "./importData";
 
 const KEY = "vibechem-import-presets";
@@ -23,6 +26,8 @@ export interface ColumnPreset {
   roles: Record<string, ColumnRole | "class_label">;
   /** Data types that are not the detected ones; absent when there are none. */
   types?: Record<string, DataType>;
+  /** The axis unit, when it is not the reader's; absent when it is. */
+  axisUnit?: AxisUnit;
   /** `name` is `null` for a range that kept its automatic name. */
   ranges: { name: string | null; from: string; to: string }[];
 }
@@ -65,7 +70,7 @@ function local(): Record<string, ColumnPreset> {
   }
 }
 
-export function presetOf({ columns, ranges }: Draft): ColumnPreset {
+export function presetOf({ columns, ranges, axisUnit }: Draft): ColumnPreset {
   const types = columns.flatMap(({ name, dataType }) =>
     dataType === undefined ? [] : [[name, dataType] as const],
   );
@@ -74,6 +79,7 @@ export function presetOf({ columns, ranges }: Draft): ColumnPreset {
       columns.filter((c) => c.role !== "features").map((c) => [c.name, c.role]),
     ),
     ...(types.length > 0 ? { types: Object.fromEntries(types) } : {}),
+    ...(axisUnit === undefined ? {} : { axisUnit }),
     ranges: ranges.map((r) => ({
       name: r.named ? r.name : null,
       from: columns[r.from]?.name ?? "",
@@ -129,6 +135,8 @@ export function withPreset(draft: Draft): Draft | null {
   if (columns.some((c, i) => c.role === "y" && columnType(draft.preview, i) !== "number")) {
     return null;
   }
-  const next: Draft = { ...draft, columns, ranges, touched: true, remembered: true };
+  const own = { ...draft, columns, ranges, touched: true, remembered: true };
+  const unit = AXIS_UNITS.find((u) => u === preset.axisUnit);
+  const next: Draft = unit === undefined ? own : setAxisUnit(own, unit);
   return JSON.stringify(presetOf(next)) === JSON.stringify(presetOf(draft)) ? null : next;
 }

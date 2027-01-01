@@ -64,11 +64,16 @@ export interface Range {
   from: number;
   to: number;
 }
+export const AXIS_UNITS = ["index", "nm", "cm-1", "um"] as const;
+export type AxisUnit = (typeof AXIS_UNITS)[number];
+
 /** One table the engine has read, with the roles and ranges the user gives it. */
 export interface Draft {
   preview: Preview;
   columns: readonly Column[];
   ranges: readonly Range[];
+  /** The user's own axis unit; without it the draft has the reader's (`suggestedAxisUnit`). */
+  axisUnit?: AxisUnit;
   /** The user changed it: kept when the same columns are read again. */
   touched: boolean;
   /** Read with other files or rules than the window has now: to be read again before the import. */
@@ -100,6 +105,8 @@ export interface Pending {
   error: Error | null;
   /** Sheets of the workbook; empty when the file has no more than one. */
   sheets: readonly string[];
+  /** Optional initial axis unit supplied by the caller (e.g. bundled spectral examples). */
+  defaultAxisUnit?: AxisUnit;
   /** The tables read so far by sheet name; `""` for a file without sheets. */
   drafts: Readonly<Record<string, Draft>>;
   /** Tables to import, and the one on show (keys of `drafts`). */
@@ -220,6 +227,28 @@ export function autoDataType(preview: Preview, index: number): DataType {
 /** The data type a column has now: the user's own, else the detected one. */
 export const dataTypeOf = ({ preview, columns }: Draft, index: number): DataType =>
   columns[index]?.dataType ?? autoDataType(preview, index);
+
+/** The unit of the spectral axis the reader suggests; `index` when it names none. */
+export const suggestedAxisUnit = (preview: Preview): AxisUnit =>
+  AXIS_UNITS.find((unit) => unit === preview.suggested_roles.spectral_columns?.axis_unit) ??
+  "index";
+
+/** The axis unit a draft has now: the user's own, else the reader's. */
+export const axisUnitOf = ({ preview, axisUnit }: Draft): AxisUnit =>
+  axisUnit ?? suggestedAxisUnit(preview);
+
+/** `draft` with this choice of the user's, or with none. */
+function withAxisUnit(draft: Draft, unit: AxisUnit | undefined): Draft {
+  const next = { ...draft };
+  delete next.axisUnit;
+  return unit === undefined ? next : { ...next, axisUnit: unit };
+}
+
+/** Say the unit of the axis; picking the reader's again leaves no choice of the user's. */
+export function setAxisUnit(draft: Draft, unit: AxisUnit): Draft {
+  const own = unit === suggestedAxisUnit(draft.preview) ? undefined : unit;
+  return { ...withAxisUnit(draft, own), touched: true };
+}
 
 /** Text cannot be made a number; every other type fits every column. */
 export const allowsType = (preview: Preview, index: number, type: DataType): boolean =>
@@ -590,7 +619,7 @@ export function summarize(draft: Draft): Summary {
         : {
             from: axisLabel(columns[one.from]?.name ?? ""),
             to: axisLabel(columns[one.to]?.name ?? ""),
-            unit: unitSymbol(preview.suggested_roles.spectral_columns?.axis_unit ?? ""),
+            unit: unitSymbol(axisUnitOf(draft)),
           },
     ranges: ranges.length,
     y: named("y"),
@@ -729,8 +758,12 @@ function accept(p: Pending, asked: string | null, preview: Preview): Partial<Pen
   const old = p.drafts[key];
   const suggested = suggestDraft(preview);
   const setup = withPreset(suggested);
-  const next =
+  const base =
     setup === null ? suggested : { ...setup, ranges: nameRanges(setup.columns, setup.ranges) };
+  const next =
+    setup === null && p.defaultAxisUnit !== undefined
+      ? withAxisUnit(base, p.defaultAxisUnit)
+      : base;
   const draft =
     old?.touched === true && sameColumns(old.preview, preview)
       ? {
@@ -738,6 +771,7 @@ function accept(p: Pending, asked: string | null, preview: Preview): Partial<Pen
           touched: true,
           columns: old.columns,
           ranges: old.ranges.length > 0 ? old.ranges : next.ranges,
+          ...(old.axisUnit === undefined ? {} : { axisUnit: old.axisUnit }),
         }
       : next;
   const known = (sheet: string) => sheet === key || sheets.includes(sheet);
@@ -914,14 +948,14 @@ export function applyToSheets(): number {
   const same = Object.entries(p.drafts).filter(
     ([key, draft]) => key !== p.active && sameColumns(draft.preview, from.preview),
   );
-  const { columns, ranges } = from;
+  const { columns, ranges, axisUnit } = from;
   patch({
     drafts: {
       ...p.drafts,
       ...Object.fromEntries(
         same.map(([key, draft]) => [
           key,
-          { ...draft, columns, ranges, touched: true, remembered: false },
+          { ...withAxisUnit(draft, axisUnit), columns, ranges, touched: true, remembered: false },
         ]),
       ),
     },
@@ -961,12 +995,14 @@ export async function openImportModal({
   purpose = "canvas",
   paths = [],
   targetNodeId = null,
+  axisUnit,
   opener,
 }: {
   projectId: string;
   purpose?: ImportPurpose;
   paths?: readonly string[];
   targetNodeId?: string | null;
+  axisUnit?: AxisUnit;
   /** Default: the element that has the focus now. */
   opener?: HTMLElement | null;
 }): Promise<void> {
@@ -980,6 +1016,7 @@ export async function openImportModal({
       pipelineId: usePipeline.getState().meta?.pipeline_id ?? null,
       purpose,
       targetNodeId,
+      ...(axisUnit === undefined ? {} : { defaultAxisUnit: axisUnit }),
       preview: { import_id: `window_${String(windows)}` },
       name: nameOf(paths),
       named: false,
@@ -1066,15 +1103,12 @@ export interface Settings {
   preferredClassLabel?: string | null;
 }
 
-const AXIS_UNITS: readonly Settings["axisUnit"][] = ["nm", "cm-1", "um", "index"];
-
 /** The datasets the window would create now; a ticked sheet that is not read yet is missing. */
 export function settingsOf({ name, sheets, ticked, drafts }: Pending): Settings[] {
   return ticked.flatMap((key) => {
     const draft = drafts[key];
     if (draft === undefined) return [];
     const { preview, columns, ranges } = draft;
-    const guess = preview.suggested_roles.spectral_columns?.axis_unit;
     return [
       {
         importId: preview.import_id,
@@ -1087,7 +1121,7 @@ export function settingsOf({ name, sheets, ticked, drafts }: Pending): Settings[
           role: "features" as const,
         })),
         plainRange: ranges.length === 1 && ranges[0]?.named === false,
-        axisUnit: AXIS_UNITS.find((unit) => unit === guess) ?? "index",
+        axisUnit: axisUnitOf(draft),
         preferredClassLabel: preview.suggested_roles.class_label ?? null,
       },
     ];

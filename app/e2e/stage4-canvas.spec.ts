@@ -141,7 +141,7 @@ test("a template over existing data runs by itself and fits at a readable zoom (
     await resize(app, window, 1280, 800);
     await importCsv(await engineApi(window), folder);
     await openProject(window);
-    await expect(autoRunSwitch(window)).toBeChecked();
+    await expect(autoRunSwitch(window)).toHaveAttribute("aria-pressed", "true");
     await window.getByRole("main").getByRole("button", NIR_CARD).click();
 
     // Nobody presses Run: every block finishes, the nested CV of this size included.

@@ -129,10 +129,10 @@ function handleStyle({ x, y, hit }: PortPlace): CSSProperties {
 }
 
 /**
- * Canvas scale in 1 % steps: grab zones follow the zoom, but not every wheel pixel redraws. Above
- * 100 % they stay as they are.
+ * Canvas scale in 10 % steps: grab zones follow the zoom, but not every wheel pixel redraws. Rounded
+ * down, so that a zone is never smaller than it should be (U01). Above 100 % they stay as they are.
  */
-const roundScale = (scale: number) => Math.min(1, Math.round(scale * 100) / 100);
+const roundScale = (scale: number) => Math.min(1, Math.floor(scale * 10) / 10);
 
 /** Blocks whose handles are to be measured in the next frame. */
 const toMeasure = new Set<string>();

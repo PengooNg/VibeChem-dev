@@ -165,6 +165,46 @@ def test_system_usage_event_emitted_over_websocket(
     assert isinstance(data["gpus"], list)
 
 
+def test_usage_is_sampled_less_often_while_the_engine_is_idle(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Every interval while a run, import or export works, else every third; a new client gets
+    its first numbers after one interval."""
+    working = threading.Event()
+    ticks: list[bool] = []  # per interval: whether it was sampled
+
+    async def sleep(_: float) -> None:
+        ticks.append(False)
+        if len(ticks) == 8:
+            working.set()
+        if len(ticks) == 12:
+            raise asyncio.CancelledError
+
+    def sample() -> dict[str, Any]:
+        ticks[-1] = True
+        return sample_now
+
+    sample_now = events_module.sample_system_usage()
+    monkeypatch.setattr(events_module, "sample_system_usage", sample)
+    monkeypatch.setattr(events_module, "_busy", working.is_set)
+    monkeypatch.setattr(asyncio, "sleep", sleep)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(events_module._usage_loop(EventHub()))  # pyright: ignore[reportPrivateUsage]
+    assert ticks == [True, False, False, True, False, False, True, True, True, True, True, False]
+
+
+@pytest.mark.parametrize("name", ["vibechem-run_1", "vibechem-imp_1", "vibechem-export-exp_1"])
+def test_a_worker_thread_makes_the_engine_busy(name: str) -> None:
+    done = threading.Event()
+    thread = threading.Thread(target=done.wait, name=name, daemon=True)
+    assert not events_module._busy()  # pyright: ignore[reportPrivateUsage]
+    thread.start()
+    assert events_module._busy()  # pyright: ignore[reportPrivateUsage]
+    done.set()
+    thread.join(5)
+    assert not events_module._busy()  # pyright: ignore[reportPrivateUsage]
+
+
 def test_sample_system_usage_no_gpu(monkeypatch: pytest.MonkeyPatch) -> None:
     """When ``nvidia-ml-py`` is absent, ``gpus`` is empty without error."""
     monkeypatch.setattr(events_module, "_nvml_state", None)

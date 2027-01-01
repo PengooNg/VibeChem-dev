@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Component tests for ExecutionToolbar: the Auto-run switch and the Run/Stop button. The export menu
+// Component tests for ExecutionToolbar: the two halves of its pill, Auto and Run/Stop. The export menu
 // is tested with the top bar (ui/shell/TopBar.test.tsx).
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -19,6 +19,9 @@ vi.mock("@/api/client", async (importOriginal) => ({
   getEngineConnection: () => Promise.resolve({ port: 1, token: "t" }),
   request: requestMock,
 }));
+
+const auto = () => screen.getByRole("button", { name: /^Auto-run is/ });
+const classes = (element: HTMLElement) => element.className.split(" ");
 
 const node = { id: "nd_1", type: "library", position: { x: 0, y: 0 }, data: { blockId: "x" } };
 
@@ -43,17 +46,32 @@ afterEach(() => {
 });
 
 describe("ExecutionToolbar", () => {
-  it("has a named Auto-run switch that follows the store", () => {
+  it("has a named Auto toggle that follows the store", () => {
     render(<ExecutionToolbar />);
-    const auto = screen.getByRole("switch", { name: "Auto-run" });
-    expect(auto.getAttribute("aria-checked")).toBe("true");
-    fireEvent.click(auto);
+    expect(auto().textContent).toBe("Auto");
+    expect(auto().getAttribute("aria-label")).toMatch(/^Auto-run is on/);
+    expect(auto().getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(auto());
     expect(useExecution.getState().autoRun).toBe(false);
-    expect(auto.getAttribute("aria-checked")).toBe("false");
+    expect(auto().getAttribute("aria-pressed")).toBe("false");
+    expect(auto().getAttribute("aria-label")).toMatch(/^Auto-run is off/);
     act(() => {
       useExecution.getState().toggleAutoRun();
     });
-    expect(auto.getAttribute("aria-checked")).toBe("true");
+    expect(auto().getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("is one pill that fills the half at work: Auto while it is on, else Run", () => {
+    render(<ExecutionToolbar />);
+    const run = screen.getByRole("button", { name: "Run" });
+    const group = screen.getByRole("group");
+    expect(group.contains(auto()) && group.contains(run)).toBe(true);
+    expect(group.classList).toContain("border-(--chrome-divider)");
+    expect(classes(auto())).toContain("bg-primary");
+    expect(classes(run)).toContain("bg-surface");
+    fireEvent.click(auto());
+    expect(classes(auto())).toContain("bg-surface-2");
+    expect(classes(run)).toContain("bg-primary");
   });
 
   it("shows Run with its text, disabled until a project has blocks", () => {
@@ -83,8 +101,9 @@ describe("ExecutionToolbar", () => {
     expect(screen.getByRole("button", { name: "Stop" })).toBe(button);
     expect(screen.queryByRole("button", { name: "Run" })).toBeNull();
     expect(document.activeElement).toBe(button);
-    expect(button.className.split(" ")).not.toContain("bg-state-error"); // red is for errors (C6)
-    expect(button.className.split(" ")).not.toContain("bg-primary");
+    expect(classes(button)).toContain("bg-foreground"); // ink
+    expect(classes(button)).not.toContain("bg-state-error"); // red is for errors (C6)
+    expect(classes(button)).not.toContain("bg-primary");
     await waitFor(() => {
       expect(button.textContent).toBe("Stop");
     });
@@ -100,9 +119,7 @@ describe("ExecutionToolbar", () => {
     render(<ExecutionToolbar />);
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
     expect(useExecution.getState()).toMatchObject({ autoRun: false, stoppedAutoRunNotice: true });
-    expect(screen.getByRole("switch", { name: "Auto-run" }).getAttribute("aria-checked")).toBe(
-      "false",
-    );
+    expect(auto().getAttribute("aria-pressed")).toBe("false");
     expect(useRun.getState().jobs["run_1"]?.status).toBe("cancelling");
     await waitFor(() => {
       expect(requestMock).toHaveBeenCalledWith(

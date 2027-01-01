@@ -28,7 +28,6 @@ from typing import Any, cast
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.spatial.distance import cdist  # pyright: ignore[reportMissingTypeStubs]
 
 from vibechem_core.block import BLOCK_PARAM_INVALID, Block, Param, State, port
 from vibechem_core.blocks.preprocess import check_axis
@@ -122,6 +121,8 @@ class KMeans(Block):
         state: State,
     ) -> dict[str, NDArray[Any]]:
         # Step 5: Verify axis compatibility and finite spectra
+        from scipy.spatial.distance import cdist  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs]
+
         fitted_axis = Axis(state.arrays["axis"], cast(AxisUnit, state.values["axis_unit"]))
         check_axis("spectra", spectra.axis, fitted_axis)
         X = _no_nan(spectra.X)

@@ -3,7 +3,7 @@
 // morphing canvas tabs, canvas with the floating Right drawer and Block panel, and the figure
 // composer's dialog.
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Toaster, toast } from "sonner";
 
@@ -117,12 +117,23 @@ function DataWindows({ projectId }: { projectId: string }) {
   );
 }
 
+const EXAMPLE_AXIS_UNIT: Partial<Record<ExampleDatasetId, "index" | "nm" | "cm-1">> = {
+  general_table: "index",
+  olive_oil_ftir: "cm-1",
+  wheat_nir: "nm",
+  polymer_raman: "cm-1",
+  nir_transfer: "nm",
+};
+
 /** Help → Example datasets: ensure a project (or scratch), write the example, then open Import. */
 async function openExample(id?: ExampleDatasetId): Promise<void> {
   const project = await ensureProject();
   const prepare = window.vibechem?.example?.prepare ?? window.vibechem?.exampleData;
   const path = await prepare?.(id);
-  if (path !== undefined) await openImportModal({ projectId: project.project_id, paths: [path] });
+  const axisUnit = EXAMPLE_AXIS_UNIT[id ?? "general_table"];
+  if (path !== undefined) {
+    await openImportModal({ projectId: project.project_id, paths: [path], axisUnit });
+  }
 }
 
 /** The Help menu's command, so the Import menu and the start screen do the same as it. */
@@ -361,7 +372,7 @@ export function App() {
     useFigureComposer.getState().reset(); // figure panels belong to the project that made them
   }, [projectId]);
   const blocks = useBlocks().data;
-  const compatibility = usePortTypes().data?.compatibility ?? [];
+  const compatibility = usePortTypes().data?.compatibility;
   const isEmpty = usePipeline((s) => s.nodes.length === 0 && s.execGroups.length === 0);
   const pending = useImport((s) => s.pending);
   const [emptyImportError, setEmptyImportError] = useState<{
@@ -387,17 +398,33 @@ export function App() {
       });
     }
   };
-  /** Adds an entry of the library: a block, or a test of a Validation block. */
-  const addEntry = (entryId: string) => {
-    const place = {
-      blocks: blocks ?? [],
-      compatibility,
-      center: useCanvasView.getState().center?.(),
-    };
-    const test = testTypeOf(entryId);
-    if (test === null) addSmart(entryId, place);
-    else addTest(test, place);
-  };
+  /**
+   * Adds an entry of the library: a block, or a test of a Validation block. Always the same function
+   * for the same blocks: a new one draws every row of the library again.
+   */
+  const onAdd = useCallback(
+    (entryId: string) => {
+      const addEntry = () => {
+        const place = {
+          blocks: blocks ?? [],
+          compatibility: compatibility ?? [],
+          center: useCanvasView.getState().center?.(),
+        };
+        const test = testTypeOf(entryId);
+        if (test === null) addSmart(entryId, place);
+        else addTest(test, place);
+      };
+      if (projectId !== undefined || window.vibechem?.project?.createScratch === undefined) {
+        addEntry();
+        return;
+      }
+      // The project comes first: made after the block, it would replace the canvas.
+      ensureProject().then(addEntry, (error: unknown) => {
+        useExecution.setState({ error: error instanceof Error ? error : new Error(String(error)) });
+      });
+    },
+    [blocks, compatibility, projectId],
+  );
   const predictOpen = usePredict((s) => s.open);
   const focusMode = useCanvasView((s) => s.focusMode);
   const [showLibrary, setShowLibrary] = useState(true);
@@ -569,30 +596,7 @@ export function App() {
       )}
       <UpdateNotice />
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
-        {!focusMode && showLibrary && (
-          <BlockLibrary
-            onAdd={(blockId) => {
-              if (
-                projectId !== undefined ||
-                window.vibechem?.project?.createScratch === undefined
-              ) {
-                addEntry(blockId);
-                return;
-              }
-              // The project comes first: made after the block, it would replace the canvas.
-              ensureProject().then(
-                () => {
-                  addEntry(blockId);
-                },
-                (error: unknown) => {
-                  useExecution.setState({
-                    error: error instanceof Error ? error : new Error(String(error)),
-                  });
-                },
-              );
-            }}
-          />
-        )}
+        {!focusMode && showLibrary && <BlockLibrary onAdd={onAdd} />}
         <main className="flex min-w-0 flex-1 flex-col">
           <CanvasTabs />
           <div className="@container/canvas relative min-h-48 flex-1">

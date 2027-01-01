@@ -96,8 +96,9 @@ describe("import window", () => {
     expect(select("origin").value).toBe("info");
     expect(screen.getByText("sample-01")).toBeTruthy();
     expect(screen.getByText(/Repeated sample IDs: 3\./)).toBeTruthy();
-    // The window asks nothing about units or signal type.
-    expect(screen.queryByText(/Axis unit|Signal/)).toBeNull();
+    // The window asks nothing about the signal type; the axis unit starts as the reader's.
+    expect(screen.queryByText(/Signal/)).toBeNull();
+    expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Axis unit" }).value).toBe("nm");
 
     choose("year", "skip");
     choose("origin", "sample_id"); // one sample ID column: "sample" gives it up
@@ -222,7 +223,7 @@ describe("import window", () => {
       columns: PREVIEW.columns.slice(0, 4),
       suggested_roles: { ...PREVIEW.suggested_roles, spectral_columns: null },
     });
-    expect(screen.getByRole("alert").textContent).toContain("No spectra found");
+    expect(screen.getByRole("alert").textContent).toContain("No variable columns found");
     expect(importButton().hasAttribute("disabled")).toBe(true);
   });
 

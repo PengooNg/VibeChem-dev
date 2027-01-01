@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/ui/shell/TopBar.tsx — the bar under the title bar (DC-14, plan_phase7.md §2.2):
 // the menu bar, then Import data, Open, Save & Export; the progress pill, which also says that Stop
-// has switched Auto-run off; Auto-run, Run/Stop, CPU and RAM, Settings (which has Day and Night).
-// Import data is always filled in its own colour, as on the start screen; Run is filled once the
-// blocks have data.
+// has switched Auto-run off; the Auto | Run pill, CPU and RAM, Settings (which has Day and Night).
+// Import data is always filled in its own colour, as on the start screen.
 // It also autosaves the canvas and shows what went wrong with a project or import action.
 import { useMutation } from "@tanstack/react-query";
 import { FileUp, FolderOpen, Save } from "lucide-react";
@@ -27,7 +26,7 @@ import { SettingsMenu } from "@/settings/SettingsMenu";
 import { type CommandId, COMMANDS, dispatchCommand, useCommandHandled } from "@/state/commands";
 import { useExecution } from "@/state/execution";
 import { useArchive } from "@/state/openAt";
-import { type PipelineNode, usePipeline } from "@/state/pipeline";
+import { usePipeline } from "@/state/pipeline";
 import {
   ensureProject,
   newProject,
@@ -58,10 +57,6 @@ export interface TopBarProps {
 /** A menu item that cannot run now says why. */
 const blocked = (reason: string | null) =>
   reason === null ? {} : { disabled: true, disabledReason: reason };
-
-/** A Dataset block that holds a dataset. */
-const isFilledDataset = ({ data }: PipelineNode) =>
-  data.blockId === "data.dataset" && Boolean(data.params?.["dataset_id"]);
 
 const shortcutOf = (id: CommandId) => {
   const mac = navigator.userAgent.includes("Mac");
@@ -160,16 +155,15 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
   const noProject = project === null ? t("execution.refuse.no_project") : null;
   const noImport = importBlocked ? t("execution.refuse.no_project") : null;
   const noPipeline = meta === null ? t("execution.refuse.no_project") : noProject;
-  const hasData = nodes.some(isFilledDataset);
   const noBlocks = noPipeline ?? (nodes.length === 0 ? t("execution.refuse.empty_pipeline") : null);
 
   return (
     <>
-      {/* The other arm of the block menu's L-frame: the same fill, one line towards the canvas. */}
+      {/* The other arm of the block menu's L-frame: the same fill, a line at every seam. */}
       <div className="bg-surface-2 shrink-0 border-b border-(--chrome-divider)">
         {/* The light has the room the menus leave, so it never crosses a word or a button. */}
         {hasMenuBar() && (
-          <div className="flex min-w-0">
+          <div className="flex min-w-0 border-b border-(--chrome-divider)">
             <MenuBar />
             <PrismArt />
           </div>
@@ -347,7 +341,7 @@ export function TopBar({ onOpenJobs, onExampleData }: TopBarProps) {
             <ProgressPill onFocusNode={requestFocusNode} onOpenJobs={onOpenJobs} />
           </div>
           <div ref={runTools} className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
-            <ExecutionToolbar filled={hasData} />
+            <ExecutionToolbar />
             <ResourceMeter />
             <SettingsMenu />
           </div>

@@ -933,6 +933,9 @@ export function runMenuCommand(message: unknown): void {
   });
 }
 
+/** The menu follows the state at most this often. */
+const MENU_SYNC_MS = 100;
+
 /**
  * Connects the native menu (once, in App): runs what is picked in it, and tells it what is enabled
  * and checked after every change it shows.
@@ -940,6 +943,8 @@ export function runMenuCommand(message: unknown): void {
 export function useMenuCommandBridge(): void {
   const { coresToUse, logicalCores, setCores } = useCoresSetting();
   const latest = useRef(setCores);
+  /** The state the main process has, as JSON. */
+  const sent = useRef("");
   useEffect(() => {
     latest.current = setCores;
   });
@@ -960,7 +965,6 @@ export function useMenuCommandBridge(): void {
       );
     }
 
-    let sent = "";
     const push = (): void => {
       const s = commandState();
       const all = Object.values(COMMANDS);
@@ -976,8 +980,8 @@ export function useMenuCommandBridge(): void {
         ...(cores && { cores }),
       };
       const text = JSON.stringify(state);
-      if (text === sent) return;
-      sent = text;
+      if (text === sent.current) return;
+      sent.current = text;
       window.vibechem?.syncMenuState?.(state);
     };
     // A burst of changes (a drag, focus moving from field to field) is one look at the state.
@@ -986,7 +990,7 @@ export function useMenuCommandBridge(): void {
       timer ??= setTimeout(() => {
         timer = undefined;
         push();
-      }, 0);
+      }, MENU_SYNC_MS);
     };
     push();
 

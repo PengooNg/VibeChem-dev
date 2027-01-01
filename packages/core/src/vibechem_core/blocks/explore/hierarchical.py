@@ -41,8 +41,6 @@ from typing import Any, cast
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.cluster import hierarchy  # pyright: ignore[reportMissingTypeStubs]
-from scipy.spatial.distance import pdist  # pyright: ignore[reportMissingTypeStubs]
 
 from vibechem_core.block import BLOCK_PARAM_INVALID, Block, Param, port
 from vibechem_core.blocks.preprocess import BLOCK_CONSTANT_SPECTRA
@@ -163,6 +161,8 @@ def cluster_depths(cluster: Tree) -> dict[Tree, int]:
 
 def tree_from_linkage(Z: NDArray[np.float64]) -> Tree:
     """Build a :class:`Tree` from a SciPy linkage matrix ``Z`` (shape ``(n - 1, 4)``)."""
+    from scipy.cluster import hierarchy  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs]
+
     hierarchy.is_valid_linkage(Z, throw=True, name="linkage")  # pyright: ignore[reportUnknownMemberType]
     n = int(Z.shape[0]) + 1
     nodes: dict[int, Tree] = {}
@@ -292,6 +292,9 @@ class HierarchicalClustering(Block):
     def apply(
         self, spectra: SpectralDataset, params: HierarchicalParams
     ) -> dict[str, dict[str, NDArray[Any]]]:
+        from scipy.cluster import hierarchy  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs]
+        from scipy.spatial.distance import pdist  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs]
+
         X = spectra.X
         if np.isnan(X).any():
             raise BlockInputError(BLOCK_MISSING_VALUES, {"port_id": "spectra"})

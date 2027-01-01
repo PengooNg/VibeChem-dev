@@ -29,7 +29,6 @@ from dataclasses import dataclass
 from typing import cast
 
 import numpy as np
-from scipy.signal import savgol_filter  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 
 from vibechem_core.block import BLOCK_PARAM_INVALID, Block, Param, port
 from vibechem_core.blocks.preprocess import (
@@ -68,6 +67,8 @@ class SavitzkyGolay(Block):
     params_type = SavitzkyGolayParams
 
     def apply(self, spectra: SpectralDataset, params: SavitzkyGolayParams) -> SpectralDataset:
+        from scipy.signal import savgol_filter  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+
         lam = spectra.axis.values
 
         # Step 2: Validate w, P, d: bounds, odd w, P < w and d <= P by the parameter

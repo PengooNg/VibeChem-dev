@@ -456,7 +456,7 @@ describe("RegionsOnSpectrum", () => {
 
   it("says whole spectrum instead of numbers nobody typed, and starts a range on it", () => {
     const { container } = render(<Host start={[[-1e9, 1e9]]} />);
-    expect(screen.getByText("Whole spectrum")).toBeTruthy();
+    expect(screen.getByText("Whole range")).toBeTruthy();
     expect(container.textContent).not.toMatch(/1000000000|1e9/);
     expect(screen.queryByRole("textbox")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Add range" }));

@@ -5,6 +5,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
+import { PALE } from "@/canvas/cardLook";
+import { BLOCK_CLASSES } from "@/canvas/glyphs/glyphs";
 import { THEMES } from "@/settings/theme";
 
 const css = readFileSync(resolve(import.meta.dirname, "tokens.css"), "utf8");
@@ -40,6 +42,17 @@ function luminance(hex: string): number {
   return 0.2126 * (linear[0] ?? 0) + 0.7152 * (linear[1] ?? 0) + 0.0722 * (linear[2] ?? 0);
 }
 
+/** `color` drawn with `opacity` on `ground`, as the browser mixes them (sRGB). */
+function over(color: string, ground: string, opacity: number): string {
+  const channel = (hex: string, at: number) => Number.parseInt(hex.slice(at, at + 2), 16);
+  const mixed = [1, 3, 5].map((at) =>
+    Math.round(channel(color, at) * opacity + channel(ground, at) * (1 - opacity))
+      .toString(16)
+      .padStart(2, "0"),
+  );
+  return `#${mixed.join("")}`;
+}
+
 /** WCAG contrast ratio between two colours (1–21). */
 function contrast(a: string, b: string): number {
   const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
@@ -62,7 +75,7 @@ describe("theme tokens", () => {
     expect(css).not.toMatch(/\.dark\b/);
   });
 
-  it("declares core surfaces, Transformative Teal accent, titlebar, 10 block classes, and category banners", () => {
+  it("declares core surfaces, Transformative Teal accent, titlebar, and a glyph and a banner colour per class", () => {
     for (const name of [
       "--bg",
       "--surface",
@@ -97,7 +110,10 @@ describe("theme tokens", () => {
     ]) {
       expect(day).toContain(name);
     }
-    expect(day.filter((n) => n.startsWith("--block-"))).toHaveLength(10);
+    for (const kind of ["--block-", "--banner-"])
+      expect(day.filter((n) => n.startsWith(kind))).toEqual(
+        BLOCK_CLASSES.map((cls) => `${kind}${cls}`).sort(),
+      );
   });
 
   it("defines unthemed tokens once in :root including Phase 7 motion curves", () => {
@@ -210,6 +226,28 @@ describe("theme tokens", () => {
     }
   });
 
+  it.each(THEMES)("%s keeps the glyphs clear on a card, also those that never ran", (theme) => {
+    const of = (name: string) => token(`[data-theme="${theme}"]`, name);
+    const surface = of("--surface");
+    for (const cls of BLOCK_CLASSES) {
+      const glyph = of(`--block-${cls}`);
+      expect(contrast(glyph, surface), `${theme}: ${cls}`).toBeGreaterThanOrEqual(5);
+      const pale = contrast(over(glyph, surface, PALE), surface);
+      expect(pale, `${theme}: pale ${cls}`).toBeGreaterThanOrEqual(3);
+      // By day a section header and its glyphs are one colour.
+      if (theme === "daylight") expect(of(`--banner-${cls}`), cls).toBe(glyph);
+    }
+  });
+
+  it.each(THEMES)("%s draws the seams of the frame and the Auto | Run pill at >= 3:1", (theme) => {
+    const of = (name: string) => token(`[data-theme="${theme}"]`, name);
+    for (const ground of ["--bg", "--surface", "--surface-2"]) {
+      const line = contrast(of("--chrome-divider"), of(ground));
+      expect(line, `${theme}: divider on ${ground}`).toBeGreaterThanOrEqual(3);
+    }
+    expect(contrast(of("--primary-fg"), of("--primary"))).toBeGreaterThanOrEqual(5);
+  });
+
   it.each(THEMES)("%s keeps text readable on --hover and --selected", (theme) => {
     const selector = `[data-theme="${theme}"]`;
     for (const background of ["--hover", "--selected"]) {
@@ -224,8 +262,8 @@ describe("theme tokens", () => {
 
   it("has a display face with a face behind it for Japanese and Chinese", () => {
     const list = (selector: string) => token(selector, "--font-display").replace(/\s+/g, " ");
-    expect(list(":root {")).toMatch(/^"Space Grotesk Variable", .*"IBM Plex Sans JP"/);
-    expect(list(":root:lang(zh)")).toMatch(/^"Space Grotesk Variable", .*"Microsoft YaHei"/);
+    expect(list(":root {")).toMatch(/^"Inter Variable", .*"IBM Plex Sans JP"/);
+    expect(list(":root:lang(zh)")).toMatch(/^"Inter Variable", .*"Microsoft YaHei"/);
     expect(list(":root:lang(zh)")).not.toContain("Plex Sans JP");
   });
 
@@ -233,6 +271,13 @@ describe("theme tokens", () => {
     const index = readFileSync(resolve(import.meta.dirname, "../index.css"), "utf8");
     expect(index).toMatch(/--font-read: var\(--font-ui\);/);
     expect(token(":root {", "--font-read")).toMatch(/^"Source Serif 4 Variable"/);
+    // At the start only the faces that every window uses (Japanese and the serif come when needed).
+    const fonts = [...index.matchAll(/^@import "(@fontsource[^"]+)";/gm)].map((m) => m[1]);
+    expect(fonts).toEqual([
+      "@fontsource-variable/inter",
+      "@fontsource/ibm-plex-mono/400.css",
+      "@fontsource/ibm-plex-mono/500.css",
+    ]);
   });
 
   it("moonlight sets color-scheme: dark", () => {

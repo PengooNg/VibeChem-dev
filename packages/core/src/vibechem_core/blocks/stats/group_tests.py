@@ -30,7 +30,6 @@ from typing import Any, cast
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy import stats as sp_stats  # pyright: ignore[reportMissingTypeStubs]
 
 from vibechem_core.block import Block, Param, port
 from vibechem_core.blocks.stats._common import (
@@ -144,6 +143,8 @@ def _tukey_rows(
     test: str,
 ) -> list[dict[str, str | float | bool]]:
     """All pairwise Tukey HSD comparisons in first-appearance order."""
+    from scipy import stats as sp_stats  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs]
+
     result = cast(Any, sp_stats).tukey_hsd(*arrays)
     interval = result.confidence_interval(confidence_level=1.0 - alpha)
     rows: list[dict[str, str | float | bool]] = []
@@ -215,6 +216,8 @@ class GroupTests(Block):
         params: GroupTestsParams,
     ) -> dict[str, Any]:
         # Step 2: One-sample t-test against popmean
+        from scipy import stats as sp_stats  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs]
+
         n = int(values.size)
         if n < 2:
             raise insufficient("ttest_1samp", "too_few_samples", minimum=2, found=n)
@@ -265,6 +268,8 @@ class GroupTests(Block):
         params: GroupTestsParams,
     ) -> dict[str, Any]:
         # Step 3: Independent or paired t-test on exactly two groups
+        from scipy import stats as sp_stats  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs]
+
         test = params.test
         labels = extract_group_labels(spectra, params.group_by, params.group_column)
         groups = group_indices(labels)
@@ -396,6 +401,8 @@ class GroupTests(Block):
         params: GroupTestsParams,
     ) -> dict[str, Any]:
         # Step 4: Validate groups and compute one-way ANOVA sums of squares
+        from scipy import stats as sp_stats  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs]
+
         test = "anova_oneway"
         labels = extract_group_labels(spectra, params.group_by, params.group_column)
         groups = group_indices(labels)
@@ -480,6 +487,8 @@ class GroupTests(Block):
         params: GroupTestsParams,
     ) -> dict[str, Any]:
         # Step 7: Resolve both factors and validate the design
+        from scipy import stats as sp_stats  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs]
+
         test = "anova_twoway"
         labels_a = extract_group_labels(spectra, params.group_by, params.group_column)
         labels_b = extract_group_labels(

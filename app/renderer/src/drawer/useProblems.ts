@@ -5,11 +5,10 @@ import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
 import { issueText, nodeErrorText } from "@/api/errorText";
-import { usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 import { useRun } from "@/state/run";
 
-import { blockName } from "./nodes";
+import { blockName, useBlockList } from "./nodes";
 
 export interface ProblemItem {
   id: string;
@@ -24,7 +23,7 @@ export interface ProblemItem {
 
 export function useProblems(): ProblemItem[] {
   const { t } = useTranslation();
-  const nodes = usePipeline((s) => s.nodes);
+  const nodes = useBlockList();
   const issues = useProject((s) => s.checked?.issues);
   const runs = useRun((s) => s.nodes);
   return useMemo(() => {

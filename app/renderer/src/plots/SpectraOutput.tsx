@@ -25,6 +25,8 @@ import { MAX_LINES, SpectraViewer, type ViewerMode } from "./SpectraViewer";
 const PREVIEW = "/api/v1/projects/{project_id}/results/{result_key}/preview" as const;
 /** Width asked for when the container cannot be measured yet (DATA_MODEL.md §2.8 default). */
 const DEFAULT_WIDTH = 1200;
+/** Previews are large, and each width and each brushed selection has its own: unused ones go soon. */
+const PREVIEW_GC_MS = 30_000;
 const MIN_WIDTH = 64;
 const MAX_WIDTH = 4096;
 /** Display resolutions offered besides "auto" (DATA_MODEL.md §2.8 `width` 64–4096). */
@@ -95,6 +97,8 @@ export function SpectraOutput({
   const preview = useQuery({
     queryKey: ["preview", projectId, resultKey, requestWidth, maxLines],
     enabled: projectId !== undefined,
+    staleTime: Infinity, // a result never changes under its key
+    gcTime: PREVIEW_GC_MS,
     queryFn: async (): Promise<SpectraPreview> =>
       decodePreview(
         await requestArrow(await getEngineConnection(), "get", PREVIEW, {
@@ -113,6 +117,8 @@ export function SpectraOutput({
   const overlay = useQuery({
     queryKey: ["preview-rows", projectId, resultKey, requestWidth, selection],
     enabled: projectId !== undefined && selection !== "" && preview.data?.mode === "density",
+    staleTime: Infinity,
+    gcTime: PREVIEW_GC_MS,
     queryFn: async (): Promise<Spectra> =>
       decodeSpectra(
         await requestArrow(await getEngineConnection(), "get", PREVIEW, {
@@ -124,6 +130,7 @@ export function SpectraOutput({
   const table = useQuery({
     queryKey: ["preview-table", projectId, resultKey],
     enabled: projectId !== undefined,
+    staleTime: Infinity,
     queryFn: async () =>
       decodeArrowTable(
         await requestArrow(await getEngineConnection(), "get", PREVIEW, {

@@ -125,7 +125,7 @@ describe("PredictPanel", () => {
     await screen.findByText(/unknowns/);
     fireEvent.click(screen.getByRole("button", { name: "Predict" }));
     expect((await screen.findByRole("status")).textContent).toBe(
-      "All 2 spectra are within the model's applicability domain.",
+      "All 2 samples are within the model's applicability domain.",
     );
     expect(screen.queryByRole("columnheader", { name: "Applicability" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Flagged only" })).toBeNull();
@@ -144,7 +144,7 @@ describe("PredictPanel", () => {
 
     fireEvent.click(runBtn);
     expect((await screen.findByRole("status")).textContent).toContain(
-      "1 of 2 spectra exceeds T² or Q limits",
+      "1 of 2 samples exceeds T² or Q limits",
     );
     expect(screen.getByRole("status").textContent).toContain(
       "1 predicted value is outside the range",

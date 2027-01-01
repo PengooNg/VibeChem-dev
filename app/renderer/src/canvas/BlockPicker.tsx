@@ -49,7 +49,9 @@ function EntryIcon({ id }: { id: string }) {
   const kind = groupKindOf(id);
   if (kind === null) return <BlockGlyph blockId={id} size={20} />;
   const Icon = GROUP_ICONS[kind];
-  return <Icon aria-hidden size={20} strokeWidth={1.5} className="shrink-0 text-(--block-split)" />;
+  return (
+    <Icon aria-hidden size={20} strokeWidth={1.5} className="shrink-0 text-(--block-groups)" />
+  );
 }
 
 export function BlockPicker({

@@ -16,6 +16,9 @@ This file is also the entry script of the PyInstaller engine bundle that the des
 app ships (``scripts/build_engine.py``, TASKS.md T0.11), so it calls
 ``loky_freeze_support()`` and then ``multiprocessing.freeze_support()`` first
 (TECH_STACK.md §12, ADR-004).
+
+loky's workers and its resource tracker start from this file too, so the top of it imports
+the standard library only; :func:`main` imports the server, the app and the science stack.
 """
 
 from __future__ import annotations
@@ -30,13 +33,13 @@ import sys
 import threading
 from pathlib import Path
 
-import uvicorn
+from vibechem_engine.loky_freeze import loky_freeze_support
 
-from vibechem_engine.api.app import create_app
-from vibechem_engine.api.logs import LOG_DIR_ENV, setup_logging
-from vibechem_engine.api.security import new_session_token
-from vibechem_engine.executor import sweep_spill_folders
-from vibechem_engine.executor.freeze import loky_freeze_support
+# One BLAS/OpenMP thread in the engine process, as in its workers: each OpenBLAS copy (NumPy's
+# and SciPy's) otherwise starts one thread per core, each with its own buffer. Read when the
+# library loads, so this comes before anything imports NumPy; a value the user set stays.
+for _name in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_name, "1")
 
 HOST = "127.0.0.1"
 EXIT_START_FAILED = 3
@@ -47,6 +50,14 @@ def main(argv: list[str] | None = None) -> int:
     """Parse arguments, bind the socket, announce port + token, serve until stopped."""
     # No options; argparse still answers --help and exits 2 on an unknown argument.
     argparse.ArgumentParser(prog="python -m vibechem_engine.api").parse_args(argv)
+
+    # Not at the top of the file: see the module docstring.
+    import uvicorn  # noqa: PLC0415
+
+    from vibechem_engine.api.app import create_app  # noqa: PLC0415
+    from vibechem_engine.api.logs import LOG_DIR_ENV, setup_logging  # noqa: PLC0415
+    from vibechem_engine.api.security import new_session_token  # noqa: PLC0415
+    from vibechem_engine.executor import sweep_spill_folders  # noqa: PLC0415
 
     # Step 1: open the log file, then build the app with a fresh session token.
     log_dir = os.environ.get(LOG_DIR_ENV)

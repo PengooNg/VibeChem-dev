@@ -24,7 +24,6 @@ from dataclasses import dataclass
 from typing import Any, cast
 
 import numpy as np
-from scipy import stats as sp_stats  # pyright: ignore[reportMissingTypeStubs]
 
 from vibechem_core.block import Block, Param
 from vibechem_core.blocks.plot._common import (
@@ -104,6 +103,8 @@ class DistributionPlot(Block):
         results: Results | None = None,
     ) -> dict[str, Any]:
         # Step 1: Read the value column and the groups
+        from scipy import stats as sp_stats  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs]
+
         data = load(spectra, table, results)
         selection, selected = data.select(params)
         name = data.pick("value", params.value)

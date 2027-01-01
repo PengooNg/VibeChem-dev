@@ -60,9 +60,9 @@ test("auto-run, ring run-from-block, auto-run off, Run to selected, and toolbar 
     const toolbar = window.getByRole("toolbar", { name: "Execution controls" });
     const runBtn = toolbar.getByRole("button", { name: "Run", exact: true });
     await expect(runBtn).toBeVisible({ timeout: 90_000 });
-    await expect(autoRunSwitch(window)).toBeChecked();
-    // One button is Run or Stop (DC-14): nothing runs, so there is no Stop.
-    await expect(toolbar.getByRole("button")).toHaveCount(1);
+    await expect(autoRunSwitch(window)).toHaveAttribute("aria-pressed", "true");
+    // Segmented pill: Auto + Run/Stop (nothing runs, so there is no Stop).
+    await expect(toolbar.getByRole("button")).toHaveCount(2);
     await expect(runBtn).toBeDisabled();
     // No project yet: Run is disabled and its tooltip says why.
     await runBtn.hover();

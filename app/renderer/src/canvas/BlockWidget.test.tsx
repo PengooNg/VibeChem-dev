@@ -477,8 +477,8 @@ describe("PortPickerPopover", () => {
     expect(menu).toBeDefined();
     const items = screen.getAllByRole("menuitemradio");
     expect(items.map((i) => i.textContent)).toEqual([
-      "Spectra and YTraining samples",
-      "Spectra and YTest samples",
+      "Features and targetTraining samples",
+      "Features and targetTest samples",
     ]);
     fireEvent.click(items[1] as HTMLElement);
     expect(onPick).toHaveBeenCalledWith(pairs[1]);
@@ -494,8 +494,8 @@ describe("PortPickerPopover", () => {
     show(undefined, ranges);
     const items = await screen.findAllByRole("menuitemradio");
     expect(items.map((i) => i.textContent)).toEqual([
-      "NIR [900, 1700]Spectra and Y",
-      "C–H [1300, 1700]Spectra and Y",
+      "NIR [900, 1700]Features and target",
+      "C–H [1300, 1700]Features and target",
     ]);
   });
 

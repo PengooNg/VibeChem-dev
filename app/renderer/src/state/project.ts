@@ -3,7 +3,8 @@
 //
 // Decision by Quan (2026-12-05, A): "New project" / "Open project" in the top bar pick a folder
 // with Electron's dialog (main/preload.ts). One pipeline per project in the UI: its first one.
-// The canvas autosaves with `PUT` debounced 500 ms (DATA_MODEL.md §2.6).
+// The canvas autosaves with `PUT`, debounced 500 ms (DATA_MODEL.md §2.6) or every so often as the
+// user has set it.
 import { useEffect } from "react";
 import { toast } from "sonner";
 import { create } from "zustand";
@@ -17,6 +18,7 @@ import {
 } from "@/api/client";
 import i18n from "@/i18n";
 import { useBlocks } from "@/library/useBlocks";
+import { autosaveDelayMs, useAppPrefs } from "@/settings/appSettings";
 
 import { isExecGroup, type PipelineFile, toDocument, usePipeline } from "./pipeline";
 import { clearUndoneMarks, doubtfulMarks, useRun } from "./run";
@@ -116,7 +118,6 @@ export const runsByItself = (
   cost: "light" | "heavy" | undefined,
 ): boolean => pinned ?? (limits === undefined ? cost === "light" : limits.wait_reason === null);
 
-const SAVE_DELAY_MS = 500;
 /** The document the engine holds, as JSON, so an unchanged canvas is not saved again. */
 let lastSaved = "";
 /** Computable graph fingerprint (excludes positions, groups, frames, notes; R106 S4 (16)). */
@@ -616,6 +617,41 @@ export function markSaved(): void {
   lastCompute = doc === null ? "" : computeFingerprint(doc);
 }
 
+type PipelineState = ReturnType<typeof usePipeline.getState>;
+
+/**
+ * Whether there is nothing new to save: selecting and measuring blocks is not in the document, and
+ * its revision is what a save itself brings.
+ */
+function sameDocument(a: PipelineState, b: PipelineState): boolean {
+  return (
+    a.meta?.pipeline_id === b.meta?.pipeline_id &&
+    a.meta?.name === b.meta?.name &&
+    a.groups === b.groups &&
+    a.execGroups === b.execGroups &&
+    a.frames === b.frames &&
+    a.annotations === b.annotations &&
+    (a.nodes === b.nodes ||
+      (a.nodes.length === b.nodes.length &&
+        a.nodes.every((n, i) => {
+          const other = b.nodes[i];
+          return n.id === other?.id && n.data === other.data && n.position === other.position;
+        }))) &&
+    (a.edges === b.edges ||
+      (a.edges.length === b.edges.length &&
+        a.edges.every((e, i) => {
+          const other = b.edges[i];
+          return (
+            e.id === other?.id &&
+            e.source === other.source &&
+            e.sourceHandle === other.sourceHandle &&
+            e.target === other.target &&
+            e.targetHandle === other.targetHandle
+          );
+        })))
+  );
+}
+
 /** Autosave the canvas into the open project while the app runs (needs the block versions). */
 export function useAutosave(): void {
   const blocks = useBlocks().data;
@@ -624,14 +660,40 @@ export function useAutosave(): void {
     const versions = Object.fromEntries(blocks.map((b) => [b.block_id, b.version]));
     latestVersions = versions;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const unsubscribe = usePipeline.subscribe(() => {
+    const isPeriodic = () => useAppPrefs.getState().autosave_interval_s > 0;
+    const unsubscribe = usePipeline.subscribe((now, before) => {
+      // After a failed save any change tries again.
+      if (sameDocument(now, before) && useProject.getState().save !== "failed") return;
+      // "Every 30 seconds" counts from the first change: steady work must not put it off.
+      if (timer !== undefined && isPeriodic()) return;
       clearTimeout(timer);
-      timer = setTimeout(() => void save(versions), SAVE_DELAY_MS);
+      timer = setTimeout(() => {
+        timer = undefined;
+        void save(versions);
+      }, autosaveDelayMs());
     });
+    // A window closed while a periodic save is due stays until that is done. When it fails the top bar
+    // says so, and the next try closes the window.
+    const onUnload = (event: BeforeUnloadEvent) => {
+      if (timer === undefined || !isPeriodic()) return;
+      clearTimeout(timer);
+      timer = undefined;
+      event.preventDefault();
+      flush().then(
+        () => {
+          window.close();
+        },
+        (error: unknown) => {
+          console.error("[project] not saved before the window closes", error);
+        },
+      );
+    };
+    window.addEventListener("beforeunload", onUnload);
     void save(versions); // changes made before the block list arrived
     return () => {
       clearTimeout(timer);
       unsubscribe();
+      window.removeEventListener("beforeunload", onUnload);
     };
   }, [blocks]);
 }

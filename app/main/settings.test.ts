@@ -26,6 +26,7 @@ const PREFS = {
   density: "compact",
   font_size: "large",
   motion: "reduced",
+  lowMemoryMode: true,
 };
 const DEFAULTS = {
   language: "en",
@@ -110,6 +111,7 @@ describe("settings file", () => {
       autosave_interval_s: 60,
       sig_figs: 40,
       density: "roomy",
+      lowMemoryMode: "yes",
       extra: 1,
     });
     expect(store.read()).toEqual({ default_seed: 5 });

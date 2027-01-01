@@ -44,8 +44,9 @@ Rules
   (``_is_sample_row``), the file is refused: reason ``axis`` with ``row``. An empty
   header cell is named ``column_<n>`` (1-based); such a column is dropped if all its
   cells are empty.
-- Samples in columns: when the first header cell is empty or names a spectral axis
-  (``Wavelength (nm)``, ``cm-1``, ``wn``, ``x``), the first column under it is a strictly
+- Samples in columns: when the first header cell is empty or names an axis
+  (``Wavelength (nm)``, ``cm-1``, ``wn``, ``x``, ``feature``, ``variable``, ``index``,
+  ``row``, ``time``), the first column under it is a strictly
   increasing or decreasing run of at least 3 numbers and every other column is numeric,
   the first column is the axis and every further column is one sample, named by its
   header; the table is turned round and the names become the column ``sample``. Not when
@@ -63,6 +64,12 @@ Rules
   NaN and is counted in an ``IMPORT_NON_NUMERIC_VALUES`` warning. No number at all, or
   more unreadable cells than numbers, is an error: reason ``no_spectra`` with
   ``column`` and ``count``.
+- Axis unit: ``index`` unless a header cell says otherwise. A cue is a cell that names
+  wavelength, wavenumber or Raman (``Wavelength (µm)``) or holds only axis names and units
+  (``nm``, ``cm-1``), including the first cell of a table with samples in columns; a unit
+  inside another name (``Size (nm)``) is not a cue. Spectroscopy sources without a unit
+  (``.dpt`` files, ``spectra_import``) are guessed from the values: ``cm-1`` when the axis
+  decreases or goes above 2600, else ``nm``.
 - Shuffled axis: adjacent numeric headers out of order are refused (reason ``axis``
   with ``column``, the first one out of order) when they cannot be two separate runs:
   the order breaks more than once, the columns left over lie inside the range of the
@@ -162,9 +169,18 @@ _SHIFT_JIS = re.compile(rb"\x81[\x40-\x7e\x80-\xfc]|(?:[\x82-\x9f][\x40-\x7e\x80
 # A header cell (lower case) made only of names and units of a spectral axis.
 _AXIS_LABEL = re.compile(
     r"(?:(?:wave[ _-]?(?:length|number)s?|raman|shift|axis|x|freq(?:uency)?|energy"
-    r"|wn|nm|[u\u00b5\u03bc]m|ev|cm ?(?:\^?[-\u2212]1|\u207b\u00b9)|1/cm)(?![a-z0-9])"
+    r"|wn|nm|[u\u00b5\u03bc]m|ev|cm ?(?:\^?[-\u2212]1|\u207b\u00b9)|1/cm"
+    r"|features?|variables?|index|row|time)(?![a-z0-9])"
     r"|[\s_.,:/()\[\]-])+"
 )
+
+# Axis-unit cues. Units are case-sensitive: "nM" and "Nm" are not nanometres.
+_UNIT_CUES = (
+    ("cm-1", re.compile(r"(?i:cm ?(?:\^?[-\u2212]1|\u207b\u00b9)|1/cm)")),
+    ("um", re.compile(r"(?<![A-Za-z])[u\u00b5\u03bc]m(?![A-Za-z])")),
+    ("nm", re.compile(r"(?<![A-Za-z])(?:nm|NM)(?![A-Za-z])")),
+)
+_SPECTRAL_WORD = re.compile(r"(?i)wave[ _-]?(?:length|number)|raman")
 
 _MAX_TITLE_LINES = 10
 _MIN_AXIS_ROWS = 3  # fewer numbers are in order by chance too often
@@ -183,7 +199,7 @@ _FLOAT_INTEGER = re.compile(rb"\.0+</")
 _XML_ESCAPE = re.compile(rb"_x[0-9A-Fa-f]{4}_")
 _MAX_EXACT = 1e15  # integers of more digits are not exact as float
 
-# Axis-unit guess: decreasing axes and values above this are wavenumbers (cm-1).
+# Axis-unit guess for spectra: decreasing axes and values above this are wavenumbers (cm-1).
 _MAX_NM = 2600.0
 
 
@@ -349,6 +365,7 @@ def read_table(
         orientation=orientation,
         header_row=header_row,
         id_column=id_column,
+        spectroscopic=path.suffix.lower() == ".dpt",  # Bruker's export of one spectrum
     )
     if fmt == "xlsx":
         return replace(table, sheet=sheet, sheets=sheets)
@@ -831,6 +848,7 @@ def _build_table(
     orientation: Orientation,
     header_row: int | None,
     id_column: str | None,
+    spectroscopic: bool,
 ) -> TableImport:
     rows = [row for row in rows if any(map(_is_filled, row))]
     if header_row is None:
@@ -861,7 +879,9 @@ def _build_table(
         or orientation == "columns"
         or (orientation == "auto" and _samples_in_columns(points, id_column))
     )
+    axis_cell = ""  # the corner of a table with samples in columns names its axis
     if in_columns and not headerless:
+        axis_cell = _text(rows[0][0])
         rows, points = _turned_round(rows, points)
         width = len(rows[0])
     if headerless:
@@ -915,7 +935,9 @@ def _build_table(
             columns[name] = np.array([_text(row[i]) for row in rows[1:]], dtype=np.str_)
         else:
             columns[name] = _typed_column([r[i] for r in rows[1:]], [r[i] for r in points[1:]])
-    roles = _suggest_roles(header, spectral, columns)
+    roles = _suggest_roles(
+        header, spectral, columns, axis_cell=axis_cell, spectroscopic=spectroscopic
+    )
     sample_id = roles["sample_id"]
     if isinstance(sample_id, str):
         i = header.index(sample_id)
@@ -1148,11 +1170,65 @@ def _normalised(name: str) -> str:
     return name.lower().replace(" ", "").replace("_", "").replace("-", "")
 
 
+def _cue_unit(cell: str, *, is_axis_cell: bool) -> str | None:
+    """The axis unit a header cell states (module rules), or None."""
+    label = cell.lower()
+    word = _SPECTRAL_WORD.search(label)
+    if not (word or _AXIS_LABEL.fullmatch(label)):
+        return None
+    unit = next((unit for unit, pattern in _UNIT_CUES if pattern.search(cell)), None)
+    if unit is not None:
+        return unit
+    if word:
+        return "nm" if word.group().endswith("length") else "cm-1"
+    # "shift" alone is a Raman shift over an axis, but a work shift as a column name.
+    names = set(re.findall(r"[a-z]+", label))
+    return "cm-1" if "wn" in names or (is_axis_cell and "shift" in names) else None
+
+
+_NAMED_FEATURE_COL = re.compile(
+    r"^(feature|var|variable|x|f|v|col|column|band|channel|sensor|attr|dim)[\s_-]*(\d+)$",
+    re.IGNORECASE,
+)
+
+
+def _named_feature_run(header: Sequence[str], columns: Mapping[str, np.ndarray]) -> range:
+    """Longest contiguous run (≥ 2) of numbered numeric feature columns (e.g. ``Feature 1..24``)."""
+    best = range(0)
+    start = 0
+    while start < len(header):
+        m0 = _NAMED_FEATURE_COL.fullmatch(header[start].strip())
+        if m0 is None or columns[header[start]].dtype.kind != "f":
+            start += 1
+            continue
+        prefix = m0.group(1).lower()
+        prev_num = int(m0.group(2))
+        stop = start + 1
+        while stop < len(header):
+            m = _NAMED_FEATURE_COL.fullmatch(header[stop].strip())
+            if m is None or m.group(1).lower() != prefix or columns[header[stop]].dtype.kind != "f":
+                break
+            num = int(m.group(2))
+            if num <= prev_num:
+                break
+            prev_num = num
+            stop += 1
+        if stop - start >= 2 and stop - start > len(best):
+            best = range(start, stop)
+        start = stop
+    return best
+
+
 def _suggest_roles(
     header: Sequence[str],
     spectral: range,
     columns: Mapping[str, np.ndarray],
+    *,
+    axis_cell: str = "",
+    spectroscopic: bool = False,
 ) -> SuggestedRoles:
+    if not spectral:
+        spectral = _named_feature_run(header, columns)
     other = [name for i, name in enumerate(header) if i not in spectral]
     texts = [name for name in other if columns[name].dtype.kind == "U"]
 
@@ -1171,14 +1247,18 @@ def _suggest_roles(
     spectral_columns: SpectralColumns | None = None
     if spectral:
         names = [header[i] for i in spectral]
-        values = [float(n) for n in names]
-        decreasing = values[1] < values[0]
-        unit = "cm-1" if decreasing or max(values) > _MAX_NM else "nm"
+        cues = [_cue_unit(axis_cell, is_axis_cell=True)]
+        cues += [_cue_unit(name, is_axis_cell=False) for name in other]
+        unit = next((cue for cue in cues if cue is not None), None)
+        if unit is None and spectroscopic:
+            values = [float(n) for n in names]
+            decreasing = values[1] < values[0]
+            unit = "cm-1" if decreasing or max(values) > _MAX_NM else "nm"
         spectral_columns = {
             "from": names[0],
             "to": names[-1],
             "count": len(names),
-            "axis_unit": unit,
+            "axis_unit": unit or "index",
         }
     return {
         "sample_id": sample_id,
@@ -1203,7 +1283,7 @@ def spectra_import(
     axes are put on the union axis (in the direction of the first spectrum),
     missing points NaN, with an ``IMPORT_AXIS_MISMATCH`` warning and
     ``needs_interpolation``. Non-finite intensities become NaN
-    (``IMPORT_NON_NUMERIC_VALUES``). ``axis_unit`` None → guessed as for CSV.
+    (``IMPORT_NON_NUMERIC_VALUES``). ``axis_unit`` None → guessed from the values.
 
     Raises
     ------
@@ -1249,7 +1329,7 @@ def spectra_import(
     for i, name in enumerate(names):
         columns[name] = matrix[:, i].copy()
     header = list(columns)
-    roles = _suggest_roles(header, range(n_text, len(header)), columns)
+    roles = _suggest_roles(header, range(n_text, len(header)), columns, spectroscopic=True)
     if axis_unit is not None and roles["spectral_columns"] is not None:
         roles["spectral_columns"]["axis_unit"] = axis_unit
     sample_id = roles["sample_id"]

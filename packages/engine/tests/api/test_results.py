@@ -211,7 +211,7 @@ def test_summary_and_data_read_back_equal_to_the_runs_outputs(
     assert body["size_bytes"] > snv.X.nbytes
     assert body["created_at"].endswith("Z")
     assert body["content"]["shape"] == [60, 401]
-    assert body["content"]["axis"] == {"unit": "nm", "min": snv.axis.values.min(),
+    assert body["content"]["axis"] == {"unit": "index", "min": snv.axis.values.min(),
                                        "max": snv.axis.values.max()}  # fmt: skip
     assert body["content"]["y_columns"] == list(snv.y_columns)
     spectra_equal(table(project, key), snv)

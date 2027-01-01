@@ -110,7 +110,7 @@ def test_savgol_shows_the_candidate_window_without_a_run_or_a_write(
     sample = data.subset(rows)
     assert narrow["kind"] == "spectra_before_after"
     assert (narrow["n_total_rows"], narrow["n_shown_rows"]) == (60, 20)
-    assert narrow["axis_unit"] == "nm"
+    assert narrow["axis_unit"] == "index"
     assert narrow["axis"] == data.axis.values.tolist()
     assert narrow["after_axis"] is None  # the block kept the axis
     assert narrow["sample_ids"] == list(sample.sample_ids)

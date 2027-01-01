@@ -31,7 +31,6 @@ from typing import Any, cast
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.linalg import solve_triangular  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
 
 from vibechem_core.block import BLOCK_PARAM_INVALID, Block, Param, State, port
 from vibechem_core.blocks.select._base import (
@@ -165,6 +164,8 @@ class SPA(Block):
     params_type = SPAParams
 
     def fit(self, spectra: SpectralDataset, params: SPAParams) -> State:
+        from scipy.linalg import solve_triangular  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+
         y = require_single_y(spectra)[:, 0]
         # SPA fits MLR itself, so it needs the entry checks the PLS-based blocks get from PLS
         if np.isnan(spectra.X).any() or np.isnan(y).any():

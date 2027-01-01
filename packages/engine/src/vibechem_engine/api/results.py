@@ -7,12 +7,20 @@ A result key is known once a run of this engine session produced it
 a data source node, from ``data/<dataset_id>/``) without counting as a use of the cache
 entry. Previews are built by :mod:`~vibechem_engine.api.preview`, also the live preview of a
 node with candidate parameters, which needs no run and stores nothing (Stage 6.1).
+
+The engine lock is held only to look up the project and the producer. Reading, checking,
+decimating and encoding a result takes seconds for a large one and runs without a lock, so a
+run or an autosave never waits for a plot. :class:`RecentDatasets` keeps the datasets a live
+preview read for the next one, as a slider asks for many in a row.
 """
 
 from __future__ import annotations
 
 import logging
 import math
+import threading
+import time
+from collections import OrderedDict
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -50,7 +58,7 @@ from vibechem_engine.api.runs import RUN_ALREADY_ACTIVE, Runs
 from vibechem_engine.api.security import PREVIEW_MODE_HEADER
 from vibechem_engine.cache import ResultCache
 from vibechem_engine.errors import ApiError
-from vibechem_engine.formats import load_pipeline
+from vibechem_engine.formats import ProjectFile, load_pipeline
 from vibechem_engine.pipeline import DATASET_BLOCK
 from vibechem_engine.project import cache_dir, not_writable
 from vibechem_engine.project.datasets import (
@@ -71,6 +79,7 @@ __all__ = [
     "RESULT_TOO_LARGE_USE_EXPORT",
     "ClearCache",
     "LivePreviewRequest",
+    "RecentDatasets",
     "data_columns",
     "make_results_router",
     "summary",
@@ -82,6 +91,11 @@ RESULT_NOT_FOUND = "RESULT_NOT_FOUND"
 RESULT_TOO_LARGE_USE_EXPORT = "RESULT_TOO_LARGE_USE_EXPORT"
 MAX_DATA_BYTES = 512 * 1024**2
 """Largest stored result (bytes) ``GET …/results/{key}/data`` serves."""
+
+_RECENT_BYTES = 512 * 1024**2
+"""Spectra (bytes) :class:`RecentDatasets` holds at most; a larger dataset is read each time."""
+_RECENT_IDLE_S = 60.0
+"""A dataset no live preview asked for during this time is dropped."""
 
 type _Columns = list[tuple[str, NDArray[Any]]]
 type _View = Literal["spectra", "scatter", "table", "image", "curve"]
@@ -409,9 +423,69 @@ def _output_with(info: Mapping[str, Any], dataset_id: str, key: str) -> str | No
     return None
 
 
+class RecentDatasets:
+    """The datasets the last live previews read, so a slider drag reads each one once.
+
+    Held by folder, output ports and the time stamp and size of ``state.json`` (a stored dataset
+    is written once). The least recently used go when the spectra exceed ``_RECENT_BYTES``, and
+    every one after ``_RECENT_IDLE_S`` without use: that also frees a deleted dataset.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()  # held while reading: a burst of requests reads once
+        self._held: OrderedDict[
+            tuple[object, ...], tuple[float, int, Mapping[str, SpectralDataset]]
+        ] = OrderedDict()  # (last use, bytes, outputs), oldest use first
+        self._timer: threading.Timer | None = None
+
+    def load(
+        self, path: Path, dataset_id: str, ports: Sequence[str]
+    ) -> Mapping[str, SpectralDataset]:
+        """:func:`load_dataset_ports`, from memory if it is there."""
+        with self._lock:
+            try:
+                stat = (path / "data" / dataset_id / "state.json").stat()
+            except OSError:  # damaged or deleted: the reader says which
+                return load_dataset_ports(path, dataset_id, ports)
+            key = (path, dataset_id, tuple(ports), stat.st_mtime_ns, stat.st_size)
+            found = self._held.pop(key, None)
+            if found is None:
+                outputs: Mapping[str, SpectralDataset] = load_dataset_ports(path, dataset_id, ports)
+                size = sum({id(d): d.X.nbytes for d in outputs.values()}.values())
+            else:
+                _, size, outputs = found
+            if size <= _RECENT_BYTES:
+                self._held[key] = (time.monotonic(), size, outputs)
+                while sum(held[1] for held in self._held.values()) > _RECENT_BYTES:
+                    self._held.popitem(last=False)
+                if self._timer is None:
+                    self._wait()
+            return outputs
+
+    def clear(self) -> None:
+        with self._lock:
+            self._held.clear()
+
+    def _wait(self) -> None:
+        self._timer = threading.Timer(_RECENT_IDLE_S, self._sweep)
+        self._timer.daemon = True
+        self._timer.start()
+
+    def _sweep(self) -> None:
+        with self._lock:
+            self._timer = None
+            oldest = time.monotonic() - _RECENT_IDLE_S
+            for key in [k for k, held in self._held.items() if held[0] <= oldest]:
+                del self._held[key]
+            if self._held:
+                self._wait()
+
+
 def make_results_router(session: Session, runs: Runs) -> APIRouter:
     """Router for the node output, result and cache routes of the open project."""
     router = APIRouter()
+    recent = RecentDatasets()
+    session.on_close.append(recent.clear)
 
     def read(path: Path, project_id: str, key: str, dataset_id: str | None) -> object | None:
         """The value stored under ``key``, or ``None`` if it is missing or damaged; other
@@ -430,6 +504,17 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
             return runs.open_cache(project_id, session.settings.cache_cap_bytes)
         except OSError as exc:
             raise not_writable(cache_dir(project_id), exc) from exc
+
+    def pipeline_doc(project_id: str, pipeline_id: str) -> tuple[Path, ProjectFile, dict[str, Any]]:
+        """The open project and its stored pipeline. Under ``session.files``, as the routes that
+        write the file: other requests go on meanwhile."""
+        with session.files:
+            path, project = session.opened(project_id)
+            if pipeline_id not in project.pipelines:
+                raise ApiError(404, PIPELINE_NOT_FOUND, "Unknown pipeline",
+                               {"pipeline_id": pipeline_id})  # fmt: skip
+            file = path / "pipelines" / f"{pipeline_id}.vcp.json"
+            return path, project, load_pipeline(file, upgrade=False).model_dump(mode="json")
 
     def gone(key: str) -> ApiError:
         return ApiError(404, RESULT_NOT_FOUND, "Unknown result", {"result_key": key})
@@ -457,60 +542,82 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
             raise broken
         return None
 
-    def known(project_id: str, key: str) -> tuple[Path, Producer, int, str]:
-        """``(project path, producer, stored bytes, created_at)`` of result ``key``;
+    def find(
+        project_id: str, key: str, max_bytes: int | None = None
+    ) -> tuple[object, Producer, int, str]:
+        """``(value, producer, stored bytes, created_at)`` of result ``key``;
         ``404 RESULT_NOT_FOUND`` if no run of this session produced it (and no project
-        dataset has that key) or it is gone. The caller holds ``session.lock``."""
-        path, project = session.opened(project_id)
-        with runs.lock:
-            producer = runs.records.producers.get((project_id, key))
+        dataset has that key) or it is gone, ``413`` above ``max_bytes``. Takes
+        ``session.lock`` for the look-up only, not while it reads."""
+        with session.lock:
+            path, project = session.opened(project_id)
+            with runs.lock:
+                producer = runs.records.producers.get((project_id, key))
+        try:
+            return read_result(path, project_id, project.datasets, key, producer, max_bytes)
+        except (OSError, DatasetDamaged):
+            with session.lock:  # 404 if the project was closed meanwhile
+                datasets = session.opened(project_id)[1].datasets
+            if datasets == project.datasets:
+                raise
+        return find(project_id, key, max_bytes)  # one was deleted under the reader: look again
+
+    def read_result(
+        path: Path,
+        project_id: str,
+        datasets: Sequence[str],
+        key: str,
+        producer: Producer | None,
+        max_bytes: int | None,
+    ) -> tuple[object, Producer, int, str]:
         if (
             producer is not None
             and producer.dataset_id is not None
-            and dataset_of(producer.dataset_id) not in project.datasets
+            and dataset_of(producer.dataset_id) not in datasets
         ):
             producer = None  # deleted; another copy of the same data may be left
         if producer is None:
-            producer = dataset_producer(path, project.datasets, key)
+            producer = dataset_producer(path, datasets, key)
         if producer is None:
             raise gone(key)
         if producer.dataset_id is not None:
             dataset_id = dataset_of(producer.dataset_id)
             folder = path / "data" / dataset_id
             size = sum(f.stat().st_size for f in folder.rglob("*") if f.is_file())
-            return path, producer, size, str(checked_info(path, dataset_id)["created_at"])
-        info = open_cache(project_id).info(key)
-        if info is None:
-            raise gone(key)
-        created = datetime.fromtimestamp(info[1], UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-        return path, producer, info[0], created
-
-    def value_of(path: Path, project_id: str, key: str, producer: Producer) -> object:
+            created = str(checked_info(path, dataset_id)["created_at"])
+        else:
+            info = open_cache(project_id).info(key)
+            if info is None:
+                raise gone(key)
+            size = info[0]
+            created = datetime.fromtimestamp(info[1], UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        if max_bytes is not None and size > max_bytes:
+            raise ApiError(413, RESULT_TOO_LARGE_USE_EXPORT, "The result is too large to send",
+                           {"result_key": key, "size_bytes": size, "max_bytes": max_bytes})  # fmt: skip
         if producer.dataset_id is not None:
             try:
-                return load_dataset(path, producer.dataset_id)  # DatasetDamaged names it
+                value = load_dataset(path, producer.dataset_id)  # DatasetDamaged names it
             except KeyError:  # no such output
                 raise gone(key) from None
-        value = read(path, project_id, key, None)
-        if value is None:
-            raise gone(key)
-        return value
+        else:
+            value = read(path, project_id, key, None)
+            if value is None:
+                raise gone(key)
+        return value, producer, size, created
 
     @router.get("/projects/{project_id}/results/{result_key}", **documented(ResultSummary))
     def result(project_id: str, result_key: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
-        with session.lock:
-            path, producer, size, created = known(project_id, result_key)
-            # shortcut: loads the whole result for its summary; store summaries if large ones are slow
-            value = value_of(path, project_id, result_key, producer)
-            return {
-                "result_key": result_key,
-                "port_type": _port_type(value, producer),
-                "producer": {"node_id": producer.node_id, "block_id": producer.block_id,
-                             "block_version": producer.block_version},
-                "created_at": created,
-                "size_bytes": size,
-                "content": summary(value, producer),
-            }  # fmt: skip
+        # shortcut: loads the whole result for its summary; store summaries if large ones are slow
+        value, producer, size, created = find(project_id, result_key)
+        return {
+            "result_key": result_key,
+            "port_type": _port_type(value, producer),
+            "producer": {"node_id": producer.node_id, "block_id": producer.block_id,
+                         "block_version": producer.block_version},
+            "created_at": created,
+            "size_bytes": size,
+            "content": summary(value, producer),
+        }  # fmt: skip
 
     @router.get(
         "/projects/{project_id}/results/{result_key}/data", response_class=Response, **arrow()
@@ -520,14 +627,8 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
         result_key: str,
         table: Literal["predictions", "candidates", "loadings", "model_spectra"] | None = None,
     ) -> Response:
-        with session.lock:
-            path, producer, size, _ = known(project_id, result_key)
-            if size > MAX_DATA_BYTES:
-                raise ApiError(413, RESULT_TOO_LARGE_USE_EXPORT, "The result is too large to send",
-                               {"result_key": result_key, "size_bytes": size,
-                                "max_bytes": MAX_DATA_BYTES})  # fmt: skip
-            columns = data_columns(value_of(path, project_id, result_key, producer), table)
-            return Response(columns_to_arrow(columns), media_type=ARROW_STREAM)
+        value, *_ = find(project_id, result_key, MAX_DATA_BYTES)
+        return Response(columns_to_arrow(data_columns(value, table)), media_type=ARROW_STREAM)
 
     @router.get(
         "/projects/{project_id}/results/{result_key}/preview", response_class=Response, **arrow()
@@ -542,48 +643,44 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
         max_lines: int = Query(500, ge=1, le=preview.MAX_LINES),
         x_range: str | None = None,
     ) -> Response:
-        with session.lock:
-            path, producer, _, _ = known(project_id, result_key)
-            value = value_of(path, project_id, result_key, producer)
-            port_type = _port_type(value, producer)
-            view = view or _DEFAULT_VIEW.get(port_type)
-            if view == "spectra" and isinstance(value, SpectralDataset):
-                content, mode = preview.spectra(value, width=width, rows=rows,
-                                                max_lines=max_lines, color_by=color_by,
-                                                x_range=x_range)  # fmt: skip
-            elif view == "scatter" and isinstance(value, Results):
-                content, mode = preview.scatter(value), "scatter"
-            elif view == "curve" and isinstance(value, Results):
-                content, mode = preview.roc(value), "curve"
-            elif view == "table" and isinstance(value, Results):
-                names = list(value.metrics)
-                metrics = [("metric", np.array(names, dtype=np.str_)),
-                           ("value", np.array([value.metrics[n] for n in names], dtype=float))]  # fmt: skip
-                content, mode = columns_to_arrow(metrics), "table"
-            elif view == "table" and not isinstance(value, State | FigureSpec):
-                content, mode = preview.table(data_columns(value, None), rows), "table"
-            else:
-                raise invalid(("query", "view"), f"No {view or ''} preview for a {port_type}")
+        value, producer, *_ = find(project_id, result_key)
+        port_type = _port_type(value, producer)
+        view = view or _DEFAULT_VIEW.get(port_type)
+        if view == "spectra" and isinstance(value, SpectralDataset):
+            content, mode = preview.spectra(value, width=width, rows=rows,
+                                            max_lines=max_lines, color_by=color_by,
+                                            x_range=x_range)  # fmt: skip
+        elif view == "scatter" and isinstance(value, Results):
+            content, mode = preview.scatter(value), "scatter"
+        elif view == "curve" and isinstance(value, Results):
+            content, mode = preview.roc(value), "curve"
+        elif view == "table" and isinstance(value, Results):
+            names = list(value.metrics)
+            metrics = [("metric", np.array(names, dtype=np.str_)),
+                       ("value", np.array([value.metrics[n] for n in names], dtype=float))]  # fmt: skip
+            content, mode = columns_to_arrow(metrics), "table"
+        elif view == "table" and not isinstance(value, State | FigureSpec):
+            content, mode = preview.table(data_columns(value, None), rows), "table"
+        else:
+            raise invalid(("query", "view"), f"No {view or ''} preview for a {port_type}")
         return Response(content, media_type=ARROW_STREAM, headers={PREVIEW_MODE_HEADER: mode})
 
     @router.get("/projects/{project_id}/results/{result_key}/figure", **documented(FigureData))
     def figure_spec(project_id: str, result_key: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
-        with session.lock:
-            path, producer, _, _ = known(project_id, result_key)
-            value = value_of(path, project_id, result_key, producer)
-            if not isinstance(value, FigureSpec):
-                raise invalid(
-                    ("path", "result_key"), f"Not a Figure result: {_port_type(value, producer)}"
-                )
-            return value.to_dict()
+        value, producer, *_ = find(project_id, result_key)
+        if not isinstance(value, FigureSpec):
+            raise invalid(
+                ("path", "result_key"), f"Not a Figure result: {_port_type(value, producer)}"
+            )
+        return value.to_dict()
 
     @router.get("/projects/{project_id}/cache", **documented(CacheInfo))
     def cache_size(project_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
         with session.lock:
             session.opened(project_id)
-            cache = open_cache(project_id)
-            return {"size_bytes": cache.size_bytes, "cap_bytes": cache.cap_bytes,
-                    "entries": len(cache)}  # fmt: skip
+        cache = open_cache(project_id)  # the first time it reads every entry's description
+        return {"size_bytes": cache.size_bytes, "cap_bytes": cache.cap_bytes,
+                "entries": len(cache)}  # fmt: skip
 
     @router.post("/projects/{project_id}/cache/clear", **documented(CacheCleared))
     def clear(project_id: str, body: ClearCache) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
@@ -604,32 +701,27 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
         **documented(NodeOutputs),
     )
     def outputs(project_id: str, pipeline_id: str, node_id: str) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
-        with session.lock:
-            path, project = session.opened(project_id)
-            if pipeline_id not in project.pipelines:
-                raise ApiError(404, PIPELINE_NOT_FOUND, "Unknown pipeline",
-                               {"pipeline_id": pipeline_id})  # fmt: skip
-            doc = load_pipeline(path / "pipelines" / f"{pipeline_id}.vcp.json", upgrade=False).model_dump(mode="json")  # fmt: skip
-            if all(n["node_id"] != node_id for n in doc["nodes"]):
-                raise invalid(("path", "node_id"), "Unknown node id")
-            settings = session.settings
-            state, record = runs.node_view(
-                project, doc, node_id, settings.cache_cap_bytes, settings.default_seed
-            )
-            found: list[dict[str, Any]] = []
-            ports: tuple[Port, ...] = () if record is None else runs.ports(pipeline_id, node_id, record)  # fmt: skip
-            for port in ports:
-                key = port.result_key
-                producer = None if key is None else runs.records.producers.get((project_id, key))
-                value = None
-                if key is not None and producer is not None:
-                    value = read(path, project_id, key, producer.dataset_id)
-                if value is None or producer is None:
-                    state = "stale" if state == "done" else state
-                    continue
-                found.append({"port_id": port.port_id, "port_type": _port_type(value, producer),
-                              "result_key": key, "summary": summary(value, producer)})  # fmt: skip
-            return {"node_id": node_id, "state": state, "outputs": found}
+        path, project, doc = pipeline_doc(project_id, pipeline_id)
+        if all(n["node_id"] != node_id for n in doc["nodes"]):
+            raise invalid(("path", "node_id"), "Unknown node id")
+        settings = session.settings
+        state, record = runs.node_view(
+            project, doc, node_id, settings.cache_cap_bytes, settings.default_seed
+        )
+        found: list[dict[str, Any]] = []
+        ports: tuple[Port, ...] = () if record is None else runs.ports(pipeline_id, node_id, record)
+        for port in ports:
+            key = port.result_key
+            producer = None if key is None else runs.records.producers.get((project_id, key))
+            value = None
+            if key is not None and producer is not None:
+                value = read(path, project_id, key, producer.dataset_id)
+            if value is None or producer is None:
+                state = "stale" if state == "done" else state
+                continue
+            found.append({"port_id": port.port_id, "port_type": _port_type(value, producer),
+                          "result_key": key, "summary": summary(value, producer)})  # fmt: skip
+        return {"node_id": node_id, "state": state, "outputs": found}
 
     @router.post(
         "/projects/{project_id}/pipelines/{pipeline_id}/nodes/{node_id}/preview",
@@ -638,18 +730,13 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
     def live_preview(  # pyright: ignore[reportUnusedFunction]
         project_id: str, pipeline_id: str, node_id: str, body: LivePreviewRequest
     ) -> Response:
-        with session.lock:  # only to read the pipeline: other requests go on during the preview
-            path, project = session.opened(project_id)
-            if pipeline_id not in project.pipelines:
-                raise ApiError(404, PIPELINE_NOT_FOUND, "Unknown pipeline",
-                               {"pipeline_id": pipeline_id})  # fmt: skip
-            doc = load_pipeline(path / "pipelines" / f"{pipeline_id}.vcp.json", upgrade=False).model_dump(mode="json")  # fmt: skip
-            cap, seed = session.settings.cache_cap_bytes, session.settings.default_seed
+        path, project, doc = pipeline_doc(project_id, pipeline_id)
+        settings = session.settings
+        cap, seed = settings.cache_cap_bytes, settings.default_seed
         if all(n["node_id"] != node_id for n in doc["nodes"]):
             raise ApiError(404, REQUEST_INVALID, "Unknown node id",
                            {"detail": f"Node not found: {node_id}"})  # fmt: skip
 
-        # shortcut: a drag reads the whole dataset from disk each time; keep the last one if large sets lag
         def load(node: Mapping[str, Any]) -> Mapping[str, object]:
             dataset_id = str(node["params"].get("dataset_id", ""))
             unknown = ApiError(404, DATASET_NOT_FOUND, "Unknown dataset",
@@ -657,7 +744,7 @@ def make_results_router(session: Session, runs: Runs) -> APIRouter:
             if dataset_id not in project.datasets:
                 raise unknown
             try:
-                return load_dataset_ports(path, dataset_id, dataset_output_ports(node["params"]))
+                return recent.load(path, dataset_id, dataset_output_ports(node["params"]))
             except FileNotFoundError as exc:  # deleted since the project was read
                 raise unknown from exc
 

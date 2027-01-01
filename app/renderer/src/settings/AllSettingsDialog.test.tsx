@@ -105,6 +105,36 @@ async function select(name: string): Promise<HTMLSelectElement> {
   return found;
 }
 
+describe("Low memory mode", () => {
+  it("is kept for the next start and says that it needs one", async () => {
+    const now = { enabled: false, active: false };
+    const setLowMemoryMode = vi.fn((enabled: boolean) => Promise.resolve({ ...now, enabled }));
+    window.vibechem = {
+      getLowMemoryMode: () => Promise.resolve(now),
+      setLowMemoryMode,
+    } as never;
+    open();
+    show("Calculations");
+    const toggle = await screen.findByRole("switch", { name: "Low memory mode" });
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    const note = "Restart VibeChem to apply this change.";
+    expect(screen.queryByText(note)).toBeNull();
+    fireEvent.click(toggle);
+    await screen.findByText(note);
+    expect(setLowMemoryMode.mock.calls[0]?.[0]).toBe(true);
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(toggle);
+    await vi.waitFor(() => expect(screen.queryByText(note)).toBeNull());
+  });
+
+  it("is not offered without the desktop app", async () => {
+    open();
+    show("Calculations");
+    await select("Memory for calculations");
+    expect(screen.queryByRole("switch", { name: "Low memory mode" })).toBeNull();
+  });
+});
+
 describe("All settings", () => {
   it("opens with the focus on the profile list when asked for it", async () => {
     useAllSettings.setState({ open: "profile" });

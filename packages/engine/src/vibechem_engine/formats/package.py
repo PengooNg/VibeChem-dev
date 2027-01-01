@@ -29,7 +29,6 @@ from typing import Any, cast
 import numpy as np
 from numpy.typing import NDArray
 from pydantic import ValidationError
-from scipy import stats  # pyright: ignore[reportMissingTypeStubs]
 
 from vibechem_core.block import BLOCK_INPUT_AXIS_MISMATCH, Block, State, parse_params
 from vibechem_core.blocks import default_registry
@@ -402,6 +401,8 @@ def _applicability(
     state: State, train: SpectralDataset, data: SpectralDataset, model_node: str, input_node: str,
     confidence: float, model_block: str,
 ) -> Applicability:  # fmt: skip
+    from scipy import stats  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs]
+
     a = state.arrays
     n, n_lv = a["scores"].shape
     y_columns = tuple(cast(list[str], state.values["y_columns"]))

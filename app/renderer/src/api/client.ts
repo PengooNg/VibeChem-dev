@@ -3,7 +3,7 @@
 //
 // Paths, parameters, bodies, responses and events come from the generated OpenAPI types
 // (`schema.d.ts`, `pnpm gen:api`); `pnpm typecheck` fails when that file is stale.
-import { tableFromIPC, Type } from "apache-arrow";
+import { type Table, tableFromIPC, Type, type Vector } from "apache-arrow";
 
 import type { ProfilesBridge } from "@/hints/profilesState";
 import type { RecoveryInfo } from "@/shell/CrashRecoveryBanner";
@@ -32,16 +32,17 @@ export interface AppMenuItem {
 }
 
 /** An example dataset (main/exampleData.ts). */
-export type ExampleDatasetId = "olive_oil_ftir" | "wheat_nir" | "polymer_raman" | "nir_transfer";
+export type ExampleDatasetId =
+  "general_table" | "olive_oil_ftir" | "wheat_nir" | "polymer_raman" | "nir_transfer";
 
 export interface ExampleDatasetInfo {
   id: ExampleDatasetId;
   /** English name; show `examples.<id>.title` instead. */
   title: string;
-  technique: "FTIR" | "NIR" | "Raman";
+  technique: "General" | "FTIR" | "NIR" | "Raman";
   nSamples: number;
   nVariables: number;
-  axis: { from: number; to: number; unit: "nm" | "cm-1" };
+  axis: { from: number; to: number; unit: "index" | "nm" | "cm-1" };
   /** Made up, not measured. */
   synthetic: boolean;
 }
@@ -89,7 +90,7 @@ declare global {
       /** The example datasets of Help → Example datasets. */
       example?: {
         list(): Promise<ExampleDatasetInfo[]>;
-        /** Writes one to disk (default: wheat) and returns its path. */
+        /** Writes one to disk (default: the general table) and returns its path. */
         prepare(id?: ExampleDatasetId): Promise<string>;
       };
       /** The folder of a project the user has not named yet (main/scratchProject.ts). */
@@ -162,6 +163,10 @@ declare global {
       saveSettings?(patch: Record<string, unknown>): Promise<void>;
       /** The settings kept on this machine (main/settings.ts), already checked. */
       readSettings?(): Promise<Record<string, unknown>>;
+      /** Low memory mode: the kept choice, and whether this run started with it. */
+      getLowMemoryMode?(): Promise<{ enabled: boolean; active: boolean }>;
+      /** Keeps low memory mode for the next start. */
+      setLowMemoryMode?(enabled: boolean): Promise<{ enabled: boolean; active: boolean }>;
       /** Calls `listener` for each command picked in the native menu; returns the unsubscribe. */
       onMenuCommand?(listener: (command: unknown) => void): () => void;
       /** Calls `listener` with the menu to draw, now and after every change (Windows, Linux). */
@@ -363,7 +368,10 @@ const reversed = (values: Float32Array): Float32Array => values.slice().reverse(
 
 /** Decode an Arrow IPC stream with columns `x`, `y_0` … `y_{n-1}` (engine `spectra_to_arrow`). */
 export function decodeSpectra(bytes: Uint8Array): Spectra {
-  const table = tableFromIPC(bytes);
+  return spectraOf(tableFromIPC(bytes));
+}
+
+function spectraOf(table: Table): Spectra {
   const column = (name: string): Float32Array => {
     const values: unknown = table.getChild(name)?.toArray();
     if (!(values instanceof Float32Array)) throw new Error(`Arrow column ${name} is not float32`);
@@ -389,23 +397,40 @@ export interface DecodedTable {
   columns: DecodedColumn[];
 }
 
+/** A number column as `Float64Array`, nulls as `NaN`. */
+function numbersOf(vector: Vector): Float64Array {
+  const raw: unknown = vector.toArray();
+  let values: Float64Array;
+  if (raw instanceof BigInt64Array || raw instanceof BigUint64Array) {
+    values = new Float64Array(raw.length);
+    for (let i = 0; i < raw.length; i++) values[i] = Number(raw[i]);
+  } else if (raw instanceof Uint16Array && vector.type.typeId === Type.Float) {
+    // Arrow gives half floats as their bits; only `get` reads them.
+    values = Float64Array.from(raw, (_, i) => Number(vector.get(i)));
+  } else {
+    values = new Float64Array(raw as Float32Array | Float64Array | Int32Array);
+  }
+  // `toArray` does not look at the validity bitmap.
+  if (vector.nullCount > 0) {
+    for (let i = 0; i < values.length; i++) if (!vector.isValid(i)) values[i] = Number.NaN;
+  }
+  return values;
+}
+
 /**
- * Decode any Arrow IPC stream into plain columns: Float64/Float32/Int64/Int32/Uint*
- * become `Float64Array` (integers and bigints through `Number(...)`, nulls as `NaN`),
+ * Decode any Arrow IPC stream, or a table read from one, into plain columns:
+ * Float64/Float32/Int64/Int32/Uint* become `Float64Array` (integers and bigints through `Number(...)`, nulls as `NaN`),
  * booleans `boolean[]`, and strings or anything else `string[]`.
  */
-export function decodeArrowTable(bytes: Uint8Array): DecodedTable {
-  const table = tableFromIPC(bytes);
+export function decodeArrowTable(source: Uint8Array | Table): DecodedTable {
+  const table = source instanceof Uint8Array ? tableFromIPC(source) : source;
   const { numRows } = table;
   const columns = table.schema.fields.map((field, index): DecodedColumn => {
     const vector = table.getChildAt(index);
     const typeId = field.type.typeId;
     if (typeId === Type.Float || typeId === Type.Int) {
-      const values = new Float64Array(numRows);
-      for (let i = 0; i < numRows; i++) {
-        const value: unknown = vector?.get(i);
-        values[i] = value === null || value === undefined ? Number.NaN : Number(value);
-      }
+      const values =
+        vector === null ? new Float64Array(numRows).fill(Number.NaN) : numbersOf(vector);
       return { name: field.name, kind: "number", values };
     }
     if (typeId === Type.Bool) {
@@ -443,7 +468,7 @@ export type SpectraPreview = ({ mode: "lines" } & Spectra) | ({ mode: "density" 
 export function decodePreview(bytes: Uint8Array): SpectraPreview {
   const table = tableFromIPC(bytes);
   const density = table.getChild("density");
-  if (density === null) return { mode: "lines", ...decodeSpectra(bytes) };
+  if (density === null) return { mode: "lines", ...spectraOf(table) };
   const floats = (name: string): Float32Array => {
     const values: unknown = table.getChild(name)?.toArray();
     if (!(values instanceof Float32Array)) throw new Error(`Arrow column ${name} is not float32`);

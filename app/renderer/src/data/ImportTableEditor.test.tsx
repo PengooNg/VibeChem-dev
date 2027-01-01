@@ -240,7 +240,11 @@ describe("import table", () => {
     store.setState({ draft: addRange(suggestDraft(PREVIEW)) });
     render(<Host />);
     expect(ranges()).toEqual(["Feature 1", "Feature 2"]);
-    expect(document.querySelector("[data-primary-range]")?.textContent).toBe("Feature 1");
+    const primaryName = document.querySelector("[data-primary-range]");
+    expect(primaryName?.textContent).toBe("Feature 1");
+    const primary = within(screen.getByTitle("900 … 1700"));
+    expect(primary.getByText("900 … 1700")).toBeTruthy();
+    expect(primary.getByText("401 columns")).toBeTruthy();
     const extraHeader = document.querySelector<HTMLElement>("[data-range-preview]");
     if (extraHeader === null) throw new Error("no extra range column");
     expect(extraHeader.style.borderTopColor).toBe("var(--block-preprocess)");
@@ -251,7 +255,8 @@ describe("import table", () => {
     expect(extraHeader.querySelector('[data-role-chip="features"]')?.textContent).toBe("X");
     expect(extraHeader.querySelector('[data-type-glyph="numerical"]')).toBeTruthy();
     expect(within(extraHeader).getByText("1300 … 1700")).toBeTruthy();
-    expect(within(extraHeader).queryByText("201 variables")).toBeNull();
+    expect(within(extraHeader).getByText("201 columns")).toBeTruthy();
+    expect(within(extraHeader).queryByRole("combobox")).toBeNull();
     const images = screen.getAllByRole("img");
     expect(images).toHaveLength(4);
     const extraLines = images.filter((img) =>
@@ -262,8 +267,40 @@ describe("import table", () => {
     fireEvent.click(within(extraHeader).getByRole("button", { name: "Remove range Feature 2" }));
     expect(ranges()).toEqual(["900–1700"]);
     expect(document.querySelector("[data-range-preview]")).toBeNull();
-    expect(document.querySelector("[data-primary-range]")).toBeNull();
+    expect(document.querySelector("[data-primary-range]")?.textContent).toBe("Feature 1");
     expect(screen.getAllByRole("img")).toHaveLength(2);
+  });
+
+  it("gives every heading the same rows: name, data type, role, then what it holds", () => {
+    store.setState({ draft: addRange(suggestDraft(PREVIEW)) });
+    render(<Host />);
+    const headers = screen.getAllByRole("columnheader");
+    expect(headers).toHaveLength(6); // four columns, the folded run and the added range
+    for (const header of headers) {
+      const [name, boxes, facts] = header.children;
+      expect(name?.className).toContain("h-7");
+      expect(boxes?.className).toBe("flex flex-col gap-1");
+      expect([...(boxes?.children ?? [])].map((box) => box.className)).toEqual([
+        expect.stringContaining("h-8"),
+        expect.stringContaining("h-8"),
+      ]);
+      expect(facts?.className).toContain("mt-1");
+    }
+  });
+
+  it("names the only range in its heading, over its ends and their count", () => {
+    render(<Host />);
+    const header = screen.getByTitle("900 … 1700");
+    expect(header.querySelector("[data-primary-range]")?.textContent).toBe("Feature 1");
+    act(() => {
+      store.setState(({ draft }) => ({ draft: moveRange(draft, 1, "to", 4 + 100) }));
+    });
+    expect(within(header).getByText("900 … 1100")).toBeTruthy();
+    expect(within(header).getByText("101 columns")).toBeTruthy();
+    act(() => {
+      store.setState(({ draft }) => ({ draft: renameRange(draft, 1, "NIR") }));
+    });
+    expect(header.querySelector("[data-primary-range]")?.textContent).toBe("NIR");
   });
 
   it("cuts each curve to its own range, on the scales of the whole spectrum", () => {

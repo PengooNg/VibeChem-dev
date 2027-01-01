@@ -111,15 +111,15 @@ test("Stop cancels the run and switches Auto-run off; Turn back on restores it",
     const events = await engineEvents(window);
     const controls = window.getByRole("toolbar", { name: "Execution controls" });
     const auto = autoRunSwitch(window);
-    await expect(auto).toBeChecked();
+    await expect(auto).toHaveAttribute("aria-pressed", "true");
 
     await controls.getByRole("button", { name: "Run", exact: true }).click();
     await expect(window.getByTestId("progress-pill")).toContainText("Running", { timeout: 30_000 });
-    // Run and Stop are one button.
-    await expect(controls.getByRole("button")).toHaveCount(1);
+    // Segmented pill: Auto + Run/Stop.
+    await expect(controls.getByRole("button")).toHaveCount(2);
     await controls.getByRole("button", { name: "Stop", exact: true }).click();
 
-    await expect(auto).not.toBeChecked();
+    await expect(auto).toHaveAttribute("aria-pressed", "false");
     const notice = window.getByRole("status").filter({ hasText: "Stopped." });
     await expect(notice).toContainText("Stopped. Auto-run is now off.");
     await expect
@@ -130,7 +130,7 @@ test("Stop cancels the run and switches Auto-run off; Turn back on restores it",
     await expect(controls.getByRole("button", { name: "Run", exact: true })).toBeEnabled();
 
     await notice.getByRole("button", { name: "Turn back on" }).click();
-    await expect(auto).toBeChecked();
+    await expect(auto).toHaveAttribute("aria-pressed", "true");
     await expect(notice).toHaveCount(0);
   });
 });

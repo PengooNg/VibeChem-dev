@@ -183,7 +183,7 @@ test("failure reason, pill fits at 1280, Right drawer, html lang, Spectra text a
     // R107 (d): edges are announced by the names of their blocks and ports.
     await expect(
       canvas.getByRole("group", {
-        name: "Connection from Dataset to SNV: Feature [900, 920] → Spectra and Y",
+        name: "Connection from Dataset to SNV: Feature [900, 920] → Features and target",
         exact: true,
       }),
     ).toHaveCount(1);
@@ -205,7 +205,7 @@ test("failure reason, pill fits at 1280, Right drawer, html lang, Spectra text a
     const snv = canvas.getByRole("group", { name: "SNV", exact: true });
     await expect(snv.locator('[data-state="error"]')).toBeVisible({ timeout: 30_000 });
     const reason =
-      "Some spectra, or the reference spectrum, are flat lines, so this step cannot be calculated. Remove those samples, or check the import.";
+      "Some samples, or the reference, have the same value in every variable, so this step cannot be calculated. Remove those samples, or check the import.";
     // The title: the glyph in the middle is the Run button.
     await inspect(window, snv.getByText("SNV"), blockPanel(window));
     // The live preview repeats the reason under the block's own message once it has run.
@@ -242,7 +242,7 @@ test("failure reason, pill fits at 1280, Right drawer, html lang, Spectra text a
 
     // R107 (b): the spectra of the gasoline dataset have a text summary in the Results tab.
     const results = await showResults(window, "nd_src");
-    await expect(results.getByText(/^60 spectra, Wavelength.*Absorbance/)).toBeVisible({
+    await expect(results.getByText(/^60 samples, Index.*Absorbance/)).toBeVisible({
       timeout: 30_000,
     });
 

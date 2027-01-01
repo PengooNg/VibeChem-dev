@@ -374,6 +374,7 @@ describe("registry", () => {
         !id.startsWith("help.example_data:"),
     );
     expect([...native.keys()].filter((id) => id.startsWith("help.example_data:"))).toEqual([
+      "help.example_data:general_table",
       "help.example_data:olive_oil_ftir",
       "help.example_data:wheat_nir",
       "help.example_data:polymer_raman",

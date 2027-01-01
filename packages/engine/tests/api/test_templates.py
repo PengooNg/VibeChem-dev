@@ -21,6 +21,10 @@ from .test_datasets import Project, check_error
 
 V1 = "/api/v1"
 BUILTINS: list[dict[str, Any]] = [
+    {"template_id": "tpl_general_pls", "kind": "builtin",
+     "title_key": "templates.general_pls.title", "name": None,
+     "description_key": "templates.general_pls.description", "task": "regression",
+     "n_nodes": 4},
     {"template_id": "tpl_nir_pls", "kind": "builtin", "title_key": "templates.nir_pls.title",
      "name": None, "description_key": "templates.nir_pls.description", "task": "regression",
      "n_nodes": 5},
@@ -134,6 +138,7 @@ def test_broken_user_template_is_skipped_and_logged(
     assert response.status_code == 200, response.text
     ids = [t["template_id"] for t in response.json()["templates"]]
     assert ids == [
+        "tpl_general_pls",
         "tpl_nir_pls",
         "tpl_explore_pca",
         "tpl_classification_plsda",

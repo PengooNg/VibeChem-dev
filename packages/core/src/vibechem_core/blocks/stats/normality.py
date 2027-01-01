@@ -26,7 +26,6 @@ from typing import Any, cast
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy import stats as sp_stats  # pyright: ignore[reportMissingTypeStubs]
 
 from vibechem_core.block import BLOCK_PARAM_INVALID, Block, Param, port
 from vibechem_core.blocks.stats._common import (
@@ -109,6 +108,8 @@ class NormalityTest(Block):
         params: NormalityParams,
     ) -> dict[str, Any]:
         # Step 2: Resolve groups and run Shapiro-Wilk per group
+        from scipy import stats as sp_stats  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs]
+
         labels = extract_group_labels(spectra, params.group_by, params.group_column)
         groups = group_indices(labels)
         group_names: list[str] = []
@@ -178,6 +179,8 @@ class NormalityTest(Block):
         params: NormalityParams,
     ) -> dict[str, Any]:
         # Step 3: Resolve groups and validate the Levene design
+        from scipy import stats as sp_stats  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs]
+
         if params.group_by == "all":
             raise ParamError(
                 BLOCK_PARAM_INVALID,

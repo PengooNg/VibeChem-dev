@@ -79,7 +79,7 @@ const CAPTIONS: Record<ExploreStatsPlotMode, readonly string[]> = {
     "Outline the strongest correlation blocks.",
   ],
   integrate: [
-    "A chromatographic or spectral peak sits on a baseline.",
+    "A peak sits on a baseline.",
     "Define the local baseline under the peak.",
     "Integrate the signal area between peak and baseline.",
     "Approximate the area with narrow vertical strips.",
@@ -178,9 +178,9 @@ const CAPTIONS: Record<ExploreStatsPlotMode, readonly string[]> = {
   ],
   heatmap: [
     "Lay out a row-by-column matrix grid.",
-    "Colour each cell by its measured intensity.",
+    "Colour each cell by its measured value.",
     "Add row and column context labels.",
-    "Highlight a coherent high-intensity block.",
+    "Highlight a coherent block of high values.",
     "Add a colour scale for the heatmap.",
   ],
   linear_projection: [
@@ -739,7 +739,7 @@ const scenes: Record<Mode, AnimationScene> = {
           fontSize="12"
           fill="var(--text-muted)"
         >
-          {label("axis_x", "Wavenumber band")}
+          {label("axis_x", "Variable")}
         </text>
         <text
           x={124}
@@ -748,7 +748,7 @@ const scenes: Record<Mode, AnimationScene> = {
           fontSize="12"
           fill="var(--text-muted)"
         >
-          {label("axis_y", "Wavenumber band")}
+          {label("axis_y", "Variable")}
         </text>
         {CORR_MATRIX.map((row, r) =>
           row.map((value, c) => {

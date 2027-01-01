@@ -29,7 +29,6 @@ from typing import Any, cast
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy import stats as sp_stats  # pyright: ignore[reportMissingTypeStubs]
 
 from vibechem_core.block import Block, Param, port
 from vibechem_core.blocks.stats._common import (
@@ -91,6 +90,8 @@ class CorrelationTest(Block):
 
     def apply(self, spectra: SpectralDataset, params: CorrelationTestParams) -> dict[str, Any]:
         # Step 1: Resolve the paired x and y series
+        from scipy import stats as sp_stats  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs]
+
         x, x_name, _ = extract_numeric_series(
             spectra,
             params.x_target,

@@ -237,7 +237,7 @@ describe("LibraryNode handles", () => {
     show("pls");
     const input = handle("target", "spectra");
     expect([input?.style.left, input?.style.top]).toEqual(["-6px", "29px"]); // wired: the centre
-    expect(input?.title).toBe("Spectra and Y");
+    expect(input?.title).toBe("Features and target");
     expect(handle("target", "y_transform")?.title).toBe("Y preprocessing");
     expect(handle("source", "predictions")?.title).toBe("Predictions");
     expect(handle("source", "model")?.title).toBe("Model");
@@ -320,7 +320,7 @@ describe("LibraryNode outputs of a dataset with several named ranges", () => {
   it.each([undefined, "", " , ", 3])("keeps the declared port for output_ports = %j", (value) => {
     dataset({ dataset_id: "ds_1", output_ports: value });
     show("data");
-    expect(sources()).toEqual([["spectra", "Spectra and Y"]]);
+    expect(sources()).toEqual([["spectra", "Features and target"]]);
   });
 
   it("ignores output_ports on any other block", () => {
@@ -329,7 +329,7 @@ describe("LibraryNode outputs of a dataset with several named ranges", () => {
       edges: [],
     });
     show("snv");
-    expect(sources()).toEqual([["spectra", "Spectra and Y"]]);
+    expect(sources()).toEqual([["spectra", "Features and target"]]);
   });
 
   it("measures the handles again when the ports change, and only then", async () => {
@@ -440,7 +440,7 @@ describe("LibraryNode states", () => {
     ]);
     const [kind, text] = look("snv");
     expect(kind).toBe("locked");
-    expect(text).toContain("spectra");
+    expect(text).toContain("features");
     expect(text).not.toMatch(/[{}]/);
     expect(look("pls")[1]).toContain("reference values (Y)");
   });
@@ -457,7 +457,7 @@ describe("LibraryNode states", () => {
       params: {},
     };
     useRun.setState({ nodes: { snv: run("error", { error }) } });
-    expect(look("snv")[1]).toMatch(/^Some spectra, or the reference spectrum, are flat/);
+    expect(look("snv")[1]).toMatch(/^Some samples, or the reference/);
     show("snv");
     expect(screen.getByTestId("ring-run-control")).toBeDefined();
     cleanup();

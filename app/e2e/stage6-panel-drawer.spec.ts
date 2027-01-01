@@ -157,7 +157,7 @@ test("Block panel: curated settings beside a live preview that follows the windo
       expect(dragged).toBeGreaterThan(41);
       expect(dragged % 2).toBe(1); // only the odd windows the block takes
       // The button is still down: some of the spectra are enough on the way.
-      await expect(panel.getByText(/^\d+ of 60 spectra drawn$/)).toBeVisible({ timeout: 30_000 });
+      await expect(panel.getByText(/^\d+ of 60 samples drawn$/)).toBeVisible({ timeout: 30_000 });
       await expect(line(panel, "after")).not.toHaveAttribute("d", first.after);
       await window.mouse.up();
 
@@ -309,15 +309,15 @@ test("Right drawer: four tabs over a graph that never moves, and a problem leads
       const dataset = data
         .getByRole("region", { name: "Datasets" })
         .getByRole("button", { name: /^Gasoline NIR/ });
-      await expect(dataset).toContainText("60 spectra with 401 variables");
-      await expect(dataset).toContainText(/900 to 1,700\s?nm/);
+      await expect(dataset).toContainText("60 samples with 401 variables");
+      await expect(dataset).toContainText("900 to 1,700");
       const outputs = data.getByRole("region", { name: "Results of nodes" });
       const output = outputs.getByRole("button", { name: /^SNV/ });
-      await expect(output).toContainText("60 spectra with 401 variables");
+      await expect(output).toContainText("60 samples with 401 variables");
 
       await output.click();
       await expect(output).toHaveAttribute("aria-expanded", "true");
-      await expect(outputs.getByRole("img", { name: /^Spectra plot: .* Wavelength/ })).toBeVisible({
+      await expect(outputs.getByRole("img", { name: /^Line plot: .* Index/ })).toBeVisible({
         timeout: 30_000,
       });
       await expect(outputs.getByRole("region", { name: "Table" })).toBeVisible();
@@ -330,7 +330,7 @@ test("Right drawer: four tabs over a graph that never moves, and a problem leads
       await nodeOnCanvas(window, "nd_snv").getByText("SNV").click();
       const results = await openDrawerTab(window, "Results");
       await expect(results.getByRole("heading", { name: "SNV" })).toBeVisible();
-      await expect(results.getByRole("img", { name: /^Spectra plot: .* Wavelength/ })).toBeVisible({
+      await expect(results.getByRole("img", { name: /^Line plot: .* Index/ })).toBeVisible({
         timeout: 30_000,
       });
       const docs = await openDrawerTab(window, "Docs");
@@ -360,7 +360,7 @@ test("Right drawer: four tabs over a graph that never moves, and a problem leads
 
       const problems = await openDrawerTab(window, "Problems");
       const problem = problems.getByRole("button", { name: /Savitzky–Golay/ }).first();
-      await expect(problem).toContainText("spectra");
+      await expect(problem).toContainText("features");
       await problem.click();
       await expect(alone).toHaveClass(/selected/);
       await expect.poll(inView).toBe(true);
@@ -427,7 +427,7 @@ test("Data and Results pop out into a window each, and come back when it closes"
       data: (page: Page | Locator) => page.getByRole("button", { name: /^Gasoline NIR/ }),
       results: (page: Page | Locator) =>
         // A low window keeps the small chart.
-        page.getByRole("img", { name: /^(Spectra plot|60 spectra)/ }),
+        page.getByRole("img", { name: /^(Line plot|60 samples)/ }),
     };
     for (const [kind, tab] of [
       ["data", "Data"],

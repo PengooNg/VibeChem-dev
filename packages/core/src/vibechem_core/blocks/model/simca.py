@@ -32,7 +32,6 @@ from typing import Any, ClassVar, cast
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy import stats  # pyright: ignore[reportMissingTypeStubs]
 
 from vibechem_core.block import Block, Param, State, port
 from vibechem_core.blocks.explore.pca import (
@@ -203,6 +202,8 @@ def _class_model(
     sub: SpectralDataset, n_components: int, params: SIMCAParams
 ) -> tuple[dict[str, NDArray[Any]], dict[str, float]]:
     """The PCA of one class (mean, loadings, eigenvalues) and what its acceptance rule needs."""
+    from scipy import stats  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs]
+
     pca_params = PCAParams(n_components=n_components, confidence=1 - params.alpha)
     if params.acceptance == "dd_simca":
         with WARNINGS_LOCK, warnings.catch_warnings(record=True) as recorded:
@@ -246,6 +247,8 @@ def _own_rejections(sub: SpectralDataset, n_components: int, params: SIMCAParams
     The limits come from the training rows, which lie closer to the model than new ones do. With
     few rows the difference is large, and it depends on the data, not on their number alone.
     """
+    from scipy import stats  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs]
+
     n = sub.n_samples
     if n > _CHECKED_ROWS:
         return None

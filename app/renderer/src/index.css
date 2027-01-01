@@ -1,17 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* app/renderer/src/index.css — Tailwind entry; maps UI_GUIDE tokens to Tailwind and shadcn/ui names. */
 @import "tailwindcss";
-@import "@fontsource/ibm-plex-sans/400.css";
-@import "@fontsource/ibm-plex-sans/500.css";
-@import "@fontsource/ibm-plex-sans/600.css";
-@import "@fontsource/ibm-plex-sans-jp/400.css";
-@import "@fontsource/ibm-plex-sans-jp/500.css";
-@import "@fontsource/ibm-plex-sans-jp/600.css";
+@import "@fontsource-variable/inter";
 @import "@fontsource/ibm-plex-mono/400.css";
 @import "@fontsource/ibm-plex-mono/500.css";
-@import "@fontsource-variable/space-grotesk";
-/* Only the "Serif" font of figures (plots/figureStyle.ts). */
-@import "@fontsource-variable/source-serif-4";
+/* Not here, for a fast start: IBM Plex Sans JP (i18n/index.ts) and Source Serif 4 (plots/figureStyle.ts). */
 @import "./ui/tokens.css";
 
 /* `dark:` = Night theme (`moonlight`). */
@@ -72,7 +65,7 @@
   --color-node-border-done: var(--node-border-done);
   --color-node-border-selected: var(--node-border-selected);
   --font-sans: var(--font-ui);
-  --font-mono: var(--font-numbers);
+  --font-mono: var(--font-mono);
   --font-display: var(--font-display);
   /* Reading text is sans like the rest (Font D); the token `--font-read` is the serif of figures. */
   --font-read: var(--font-ui);
@@ -108,6 +101,13 @@
 
 .font-display {
   letter-spacing: -0.02em;
+}
+/* Numbers are in the UI face with digits of one width, so the columns of a table line up. `font-mono`
+   alone is the code face: paths, names of files and columns. */
+.font-numbers,
+.font-mono.tabular-nums {
+  font-family: var(--font-numbers);
+  font-variant-numeric: tabular-nums;
 }
 /* Compact reading text is 14 / 21 px; the 13 px notes (captions, references) stay as they are. */
 :root[data-density="compact"] :is(.prose, .font-read:not(.text-\[13px\])) {
@@ -332,7 +332,7 @@
   transform-origin: 0 50%;
   opacity: 0.75;
 }
-/* Light that has just left the prism: it draws out, stays a while, and its end follows. */
+/* Light that has just left the prism: it draws out once and stays. */
 .prism-ray::before {
   content: "";
   position: absolute;
@@ -351,21 +351,17 @@
   stroke-linejoin: round;
 }
 @keyframes prism-ray {
-  0% {
+  from {
     transform: translateX(-100%);
   }
-  40%,
-  75% {
+  to {
     transform: translateX(0);
-  }
-  100% {
-    transform: translateX(100%);
   }
 }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-motion="reduced"]) .prism-ray::before {
-    animation: prism-ray 14s cubic-bezier(0.45, 0, 0.55, 1) calc(var(--at) * 0.35s) infinite
-      backwards;
+    /* Once, at the start and after a finished run (BarArt.tsx); the resting light costs nothing. */
+    animation: prism-ray 5.6s cubic-bezier(0.45, 0, 0.55, 1) calc(var(--at) * 0.35s) 1 both;
   }
 }
 

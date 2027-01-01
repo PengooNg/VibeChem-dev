@@ -45,6 +45,8 @@ import {
 import { DataTab } from "./DataTab";
 import {
   AUTO_MAX_HEIGHT_PCT,
+  clampHeightPct,
+  DEFAULT_HEIGHT_PCT,
   DRAWER_TABS,
   type DrawerTab,
   MAX_HEIGHT_PCT,
@@ -150,20 +152,23 @@ function Tip({ text, children }: { text: string; children: ReactNode }) {
 }
 
 /** Drag, or ArrowUp / ArrowDown, sets the height of the card. */
-function ResizeHandle({ card }: { card: RefObject<HTMLElement | null> }) {
+function ResizeHandle({ cardRef }: { cardRef: RefObject<HTMLElement | null> }) {
   const { t } = useTranslation();
   const heightPct = useDrawer((s) => s.heightPct);
   const setHeightPct = useDrawer((s) => s.setHeightPct);
-  const drag = useRef<{ y: number; pct: number; canvas: number } | null>(null);
+  /** `to`: the height drawn by the drag, in the store only once the pointer is let go. */
+  const drag = useRef<{ y: number; pct: number; canvas: number; to?: number } | null>(null);
 
   /** The height on screen, which follows the content until the user sets one. */
   const measure = () => {
-    const canvas = card.current?.parentElement?.clientHeight ?? 0;
-    const own = card.current?.offsetHeight ?? 0;
+    const canvas = cardRef.current?.parentElement?.clientHeight ?? 0;
+    const own = cardRef.current?.offsetHeight ?? 0;
     return { canvas, pct: canvas > 0 && own > 0 ? (own / canvas) * 100 : heightPct };
   };
   const stop = () => {
+    const to = drag.current?.to;
     drag.current = null;
+    if (to !== undefined) setHeightPct(to);
   };
   return (
     <div
@@ -182,8 +187,14 @@ function ResizeHandle({ card }: { card: RefObject<HTMLElement | null> }) {
       }}
       onPointerMove={(event) => {
         const from = drag.current;
-        if (from === null || from.canvas === 0) return;
-        setHeightPct(from.pct + ((event.clientY - from.y) / from.canvas) * 100);
+        const element = cardRef.current;
+        if (from === null || from.canvas === 0 || element === null) return;
+        // Straight to the element: through the store every pixel would draw the plots again.
+        from.to = clampHeightPct(from.pct + ((event.clientY - from.y) / from.canvas) * 100);
+        element.style.minHeight = "";
+        element.style.maxHeight = "";
+        element.style.height = `${String(from.to)}%`;
+        event.currentTarget.setAttribute("aria-valuenow", String(from.to));
       }}
       onPointerUp={stop}
       onPointerCancel={stop}
@@ -219,7 +230,12 @@ export interface RightDrawerProps {
 export function RightDrawer({ onPopOut, onBringBack, hidden = false }: RightDrawerProps) {
   const { t } = useTranslation();
   const selectedId = useSelectedNode()?.id;
-  const { open, tab, heightPct, resized, poppedOut, openTab, close, returnPoppedOut } = useDrawer();
+  const open = useDrawer((s) => s.open);
+  const tab = useDrawer((s) => s.tab);
+  const heightPct = useDrawer((s) => s.heightPct);
+  const resized = useDrawer((s) => s.resized);
+  const poppedOut = useDrawer((s) => s.poppedOut);
+  const { openTab, close, returnPoppedOut } = useDrawer.getState();
   const reducedMotion = useReducedMotion() === true;
   const problems = useProblems();
   const [docsBlock, setDocsBlock] = useDocsBlock();
@@ -391,7 +407,10 @@ export function RightDrawer({ onPopOut, onBringBack, hidden = false }: RightDraw
       style={
         resized
           ? { height: `${String(heightPct)}%` }
-          : { maxHeight: `${String(AUTO_MAX_HEIGHT_PCT)}%` }
+          : {
+              minHeight: `${String(DEFAULT_HEIGHT_PCT)}%`,
+              maxHeight: `${String(AUTO_MAX_HEIGHT_PCT)}%`,
+            }
       }
       // rem, not px, so the card grows with the root font (UI_GUIDE.md §0.1): 340 / 380 / 464 px at 100 %.
       className="nokey border-border bg-surface shadow-float absolute top-3 right-3 z-(--z-panel) flex min-h-40 rounded-lg border w-[21.25rem] max-w-[calc(100%-1.5rem)] flex-col sm:w-[23.75rem] lg:w-[29rem]"
@@ -493,7 +512,7 @@ export function RightDrawer({ onPopOut, onBringBack, hidden = false }: RightDraw
           {content()}
         </CrashGuard>
       </motion.div>
-      <ResizeHandle card={card} />
+      <ResizeHandle cardRef={card} />
     </motion.aside>
   );
 }

@@ -293,7 +293,7 @@ describe("menuTemplate", () => {
     expect(usable()).toEqual([true, true, true, true]);
   });
 
-  it("Help → Example datasets lists the four, and still answers to help.example_data", () => {
+  it("Help → Example datasets lists the five, and still answers to help.example_data", () => {
     const command = vi.fn();
     const state = { enabled: { "help.example_data": true } };
     const parent = itemOf("help.example_data", { command, state });
@@ -302,12 +302,13 @@ describe("menuTemplate", () => {
     expect(command).toHaveBeenLastCalledWith({ id: "help.example_data" });
     const items = parent?.submenu as MenuItemConstructorOptions[];
     expect(items.map((item) => [item.id, item.label, item.enabled])).toEqual([
+      ["help.example_data:general_table", "General table", true],
       ["help.example_data:olive_oil_ftir", "Olive oil FTIR", true],
       ["help.example_data:wheat_nir", "Wheat flour NIR", true],
       ["help.example_data:polymer_raman", "Polymer Raman", true],
       ["help.example_data:nir_transfer", "Two-instrument NIR", true],
     ]);
-    click(items[2]);
+    click(items[3]);
     expect(command).toHaveBeenLastCalledWith({ id: "help.example_data", example: "polymer_raman" });
     expect(itemOf("help.example_data:wheat_nir")?.enabled).toBe(false); // no page yet
   });
