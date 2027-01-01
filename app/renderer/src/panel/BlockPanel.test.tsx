@@ -18,6 +18,7 @@ import { BlockPanel, type BlockPanelProps } from "./BlockPanel";
 import { usePanel } from "./panelState";
 import type { UiParam } from "./paramUi";
 import { usePillEdit } from "./pillEdit";
+import { useTryMemory } from "./tryMemory";
 import {
   hasLivePreview,
   type LivePreviewRequest,
@@ -122,6 +123,36 @@ const DETAILS: Readonly<Record<string, BlockDetail>> = {
       control: "segmented",
     }),
     transform("columns", { type: "string", default: "", control: "column_picker" }),
+  ]),
+  "preprocess.baseline": detail("preprocess.baseline", [
+    of("preprocess.baseline", "method", {
+      type: "enum",
+      default: "als",
+      choices: ["polynomial", "als", "airpls", "rubberband", "linear"],
+      control: "segmented",
+    }),
+    of("preprocess.baseline", "poly_order", {
+      type: "int",
+      default: 2,
+      min: 1,
+      max: 6,
+      visible_if: { param_id: "method", values: ["polynomial"] },
+    }),
+    of("preprocess.baseline", "lam", {
+      type: "float",
+      default: 1e5,
+      min: 1,
+      visible_if: { param_id: "method", values: ["als", "airpls"] },
+      control: "slider",
+    }),
+    of("preprocess.baseline", "p", {
+      type: "float",
+      default: 0.01,
+      min: 1e-4,
+      max: 0.5,
+      visible_if: { param_id: "method", values: ["als"] },
+      control: "slider",
+    }),
   ]),
 };
 
@@ -264,7 +295,15 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   delete window.vibechem;
-  usePanel.setState({ open: false, nodeId: null, expanded: false, poppedOut: false });
+  usePanel.setState({
+    open: false,
+    nodeId: null,
+    expanded: false,
+    poppedOut: false,
+    customSize: null,
+    splitRatio: null,
+  });
+  useTryMemory.getState().resetAll();
   usePills.setState({ views: {}, open: [], focus: null });
   usePipeline.setState({ meta: null, nodes: [], edges: [] });
   useProject.setState({ project: null, checked: null });
@@ -317,8 +356,17 @@ describe("BlockPanel", () => {
     expect(warning()).toBeNull();
     fireEvent.click(tryBoxes()[0] as HTMLElement);
     await tick(20);
+    // First click opens empty without committing guessed values; entering From & To activates tuning.
+    expect(warning()).toBeNull();
+    fireEvent.change(screen.getByRole("textbox", { name: "From" }), { target: { value: "5" } });
+    fireEvent.blur(screen.getByRole("textbox", { name: "From" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "To" }), { target: { value: "15" } });
+    fireEvent.blur(screen.getByRole("textbox", { name: "To" }));
+    await tick(20);
     expect(warning()).not.toBeNull();
-    expect(screen.getByText("Previewing")).toBeTruthy();
+    expect(document.querySelector('[data-param-id="window"]')?.getAttribute("data-morphed")).toBe(
+      "true",
+    );
     usePipeline.temporal.getState().clear();
     fireEvent.click(screen.getByRole("button", { name: "Add Validation" }));
     const { nodes, edges } = usePipeline.getState();
@@ -1076,5 +1124,141 @@ describe("live preview rules", () => {
     const no = ["model.pls", "validate.cv", "data.dataset", "explore.pca", "select.vip"];
     expect([...yes, "data.transform_columns"].every(hasLivePreview)).toBe(true);
     expect(no.some(hasLivePreview)).toBe(false);
+  });
+});
+
+describe("macro-level grouped method tuning and panel resizing", () => {
+  it("groups ticked methods in controller order with independent try.when sweeps and hides unticked ones", async () => {
+    usePipeline.setState((s) => ({
+      nodes: [...s.nodes, node("nd_bl", "preprocess.baseline")],
+      edges: [...s.edges, wire("nd_bl")],
+    }));
+    await show("nd_bl");
+    // Click + Tune on the baseline method controller (starts empty: 0 ticked).
+    const methodRow = () => document.querySelector('[data-param-id="method"]') as HTMLElement;
+    fireEvent.click(within(methodRow()).getByRole("button", { name: /^Tune: / }));
+    await tick(20);
+    expect(document.querySelector('[data-macro-groups="method"]')).toBeNull();
+
+    // Tick airPLS, Rubber band, and AsLS out of order -> cards render in controller choice order!
+    fireEvent.click(screen.getByRole("checkbox", { name: "airPLS" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Rubber band" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "AsLS" }));
+    await tick(20);
+
+    const groups = document.querySelector('[data-macro-groups="method"]');
+    expect(groups).not.toBeNull();
+    const branches = [...(groups?.querySelectorAll<HTMLElement>("[data-when-branch]") ?? [])].map(
+      (el) => el.dataset["whenBranch"],
+    );
+    // Exact controller order: als -> airpls -> rubberband (polynomial & linear hidden!)
+    expect(branches).toEqual(["method:als", "method:airpls", "method:rubberband"]);
+    expect(document.querySelector('[data-param-id="poly_order"]')).toBeNull();
+
+    // No-param method shows a compact 1-line card.
+    const rubberCard = document.querySelector('[data-when-branch="method:rubberband"]');
+    expect(rubberCard?.textContent).toContain("Rubber band");
+    expect(rubberCard?.textContent).toContain("1 candidate");
+
+    // Tune AsLS lam independently from airPLS lam.
+    const alsCard = document.querySelector('[data-when-branch="method:als"]') as HTMLElement;
+    const airCard = document.querySelector('[data-when-branch="method:airpls"]') as HTMLElement;
+    const alsLamTune = within(alsCard).getAllByRole("button", {
+      name: /^Tune: /,
+    })[0] as HTMLElement;
+    fireEvent.click(alsLamTune);
+    await tick(20);
+    const alsFrom = within(alsCard).getByRole("textbox", { name: "From" });
+    const alsTo = within(alsCard).getByRole("textbox", { name: "To" });
+    fireEvent.change(alsFrom, { target: { value: "1e4" } });
+    fireEvent.blur(alsFrom);
+    fireEvent.change(alsTo, { target: { value: "1e5" } });
+    fireEvent.blur(alsTo);
+    await tick(20);
+
+    const airLamTune = within(airCard).getAllByRole("button", {
+      name: /^Tune: /,
+    })[0] as HTMLElement;
+    fireEvent.click(airLamTune);
+    await tick(20);
+    const airFrom = within(airCard).getByRole("textbox", { name: "From" });
+    const airTo = within(airCard).getByRole("textbox", { name: "To" });
+    fireEvent.change(airFrom, { target: { value: "1e6" } });
+    fireEvent.blur(airFrom);
+    fireEvent.change(airTo, { target: { value: "1e8" } });
+    fireEvent.blur(airTo);
+    await tick(20);
+
+    const tp = usePipeline.getState().nodes.find((n) => n.id === "nd_bl")?.data.tryParams;
+    expect(tp).toEqual({
+      method: ["als", "airpls", "rubberband"],
+      when: {
+        method: {
+          als: { lam: [1e4, 1e5] },
+          airpls: { lam: [1e6, 1e7, 1e8] },
+        },
+      },
+    });
+    expect(alsCard.textContent).toContain("2 candidates");
+    expect(airCard.textContent).toContain("3 candidates");
+
+    // Misclick Stop tune on controller stashes BOTH methods and when branches, and re-opening restores them!
+    const methodEditor = document.querySelector('[data-try-editor="method"]') as HTMLElement;
+    fireEvent.click(within(methodEditor).getByRole("button", { name: "Use one value" }));
+    await tick(20);
+    expect(
+      usePipeline.getState().nodes.find((n) => n.id === "nd_bl")?.data.tryParams,
+    ).toBeUndefined();
+    fireEvent.click(within(methodRow()).getByRole("button", { name: /^Tune: / }));
+    await tick(20);
+    expect(usePipeline.getState().nodes.find((n) => n.id === "nd_bl")?.data.tryParams).toEqual({
+      method: ["als", "airpls", "rubberband"],
+      when: {
+        method: {
+          als: { lam: [1e4, 1e5] },
+          airpls: { lam: [1e6, 1e7, 1e8] },
+        },
+      },
+    });
+  });
+
+  it("resizes the floating panel via edge/corner handles and adjusts the vertical split bar", async () => {
+    await show("nd_sg");
+    const card = panel() as HTMLElement;
+    for (const edge of ["top", "left", "right", "top-left", "top-right"]) {
+      expect(card.querySelector(`[data-resize-handle="${edge}"]`)).not.toBeNull();
+    }
+    const topHandle = card.querySelector('[data-resize-handle="top"]') as HTMLElement;
+    topHandle.setPointerCapture = vi.fn();
+    vi.spyOn(card, "getBoundingClientRect").mockReturnValue({
+      width: 800,
+      height: 400,
+      left: 100,
+      top: 200,
+      right: 900,
+      bottom: 600,
+      x: 100,
+      y: 200,
+      toJSON: () => ({}),
+    });
+    fireEvent.pointerDown(topHandle, { button: 0, pointerId: 1, clientX: 500, clientY: 200 });
+    fireEvent.pointerMove(topHandle, { pointerId: 1, clientX: 500, clientY: 120 });
+    // Direct DOM update during drag, no store commit until release.
+    expect(card.style.height).toBe("480px");
+    expect(usePanel.getState().customSize).toBeNull();
+    fireEvent.pointerUp(topHandle, { pointerId: 1 });
+    expect(usePanel.getState().customSize).toEqual({ widthPx: 800, heightPx: 480 });
+
+    // Expand/Shrink resets manual customSize cleanly.
+    fireEvent.click(screen.getByRole("button", { name: "Make the panel larger" }));
+    expect(usePanel.getState().customSize).toBeNull();
+    expect(usePanel.getState().expanded).toBe(true);
+
+    // Vertical split handle supports keyboard resize & double-click reset.
+    const split = screen.getByTestId("panel-split-handle");
+    fireEvent.keyDown(split, { key: "ArrowRight" });
+    expect(usePanel.getState().splitRatio).toBeCloseTo(5 / 12 + 0.05, 5);
+    fireEvent.doubleClick(split);
+    expect(usePanel.getState().splitRatio).toBeNull();
   });
 });

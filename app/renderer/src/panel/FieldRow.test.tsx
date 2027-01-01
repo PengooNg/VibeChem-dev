@@ -60,6 +60,19 @@ describe("FieldRow", () => {
     expect(screen.getByText("try").closest(".opacity-70")).toBeNull();
   });
 
+  it("replaces the single-mode control in place when morphed into Tune mode", () => {
+    show({
+      editor: <div data-testid="morphed-tune">tune controls</div>,
+      previewing: "Previewing",
+      morphed: true,
+    });
+    expect(row().dataset["morphed"]).toBe("true");
+    expect(screen.queryByText("value")).toBeNull();
+    expect(screen.queryByText("wide")).toBeNull();
+    expect(screen.queryByText("Previewing")).toBeNull();
+    expect(screen.getByTestId("morphed-tune")).toBeTruthy();
+  });
+
   it("draws the chip 24 px high with 32 px to hit (C1)", () => {
     const css = readFileSync(resolve(import.meta.dirname, "../index.css"), "utf8");
     const rule = (selector: string) => {

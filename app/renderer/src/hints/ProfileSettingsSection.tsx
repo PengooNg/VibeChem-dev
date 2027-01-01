@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import { Button } from "@/ui/Button";
+import { Select } from "@/ui/Select";
 
 import { resetHints, useHints } from "./hintsState";
 import { CreateProfileForm } from "./ProfileMenu";
@@ -46,7 +47,7 @@ export function ProfileSettingsSection() {
       {!first && (
         <label className="text-muted-foreground flex items-center justify-between gap-2">
           {t("profile.active")}
-          <select
+          <Select
             value={active?.id ?? ""}
             onChange={(event) => {
               const id = event.target.value === "" ? null : event.target.value;
@@ -54,7 +55,8 @@ export function ProfileSettingsSection() {
               setRenaming(null);
               void withProfiles((bridge) => bridge.switchTo(id));
             }}
-            className="bg-surface text-foreground focus-visible:outline-focus min-h-8 w-auto max-w-[60%] min-w-[9rem] cursor-pointer rounded-md border px-2 focus-visible:outline-2 focus-visible:outline-offset-2"
+            wrapperClassName="w-auto max-w-[60%] min-w-[9rem]"
+            className="min-h-8"
           >
             <option value="">{t("profile.none")}</option>
             {list.profiles.map((p) => (
@@ -62,7 +64,7 @@ export function ProfileSettingsSection() {
                 {p.name}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
       )}
       {(first || creating) && (

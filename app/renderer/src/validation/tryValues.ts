@@ -105,6 +105,45 @@ export const numbersOf = (range: TryRange, most: number): number[] =>
   );
 
 /**
+ * Geometric (log-decade) values from `from` to `to` stepping by multiplicative `factor` (> 1),
+ * e.g. `(1e4, 1e7, 10)` -> `[1e4, 1e5, 1e6, 1e7]`. Capped at `MAX_TRY_VALUES`.
+ */
+export function logSpacedValues(from: number, to: number, factor = 10): number[] {
+  if (!(from > 0 && to > from && factor > 1)) return [];
+  const logFrom = Math.log10(from);
+  const logTo = Math.log10(to);
+  const logStep = Math.log10(factor);
+  const steps = Math.min(MAX_TRY_VALUES - 1, Math.floor((logTo - logFrom) / logStep + 1e-9));
+  const out: number[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const val = Number((10 ** (logFrom + i * logStep)).toPrecision(2));
+    if (out.at(-1) !== val) out.push(val);
+  }
+  return out;
+}
+
+/** Infer `{ from, to, factor }` if `list` is a clean geometric progression (> 1 factor), else `null`. */
+export function asLogProgression(
+  raw: TryValues | undefined,
+): { from: number; to: number; factor: number } | null {
+  if (!Array.isArray(raw) || raw.length < 2) return null;
+  const nums = raw.filter((v): v is number => typeof v === "number" && v > 0);
+  if (nums.length !== raw.length) return null;
+  const sorted = [...nums].sort((a, b) => a - b);
+  const first = sorted[0] ?? 0;
+  const second = sorted[1] ?? 0;
+  const last = sorted.at(-1) ?? 0;
+  if (!(first > 0 && second > first)) return null;
+  const factor = Number((second / first).toPrecision(2));
+  if (!(factor > 1)) return null;
+  const expected = logSpacedValues(first, last, factor);
+  if (expected.length !== sorted.length) return null;
+  return expected.every((v, i) => Math.abs(v - (sorted[i] ?? 0)) <= Math.max(1e-12, v * 0.05))
+    ? { from: first, to: last, factor }
+    : null;
+}
+
+/**
  * About five values around the one in use: equal steps over a tenth of what the slider spans, or
  * powers of ten where it slides by factors. They only have to be a good start.
  */

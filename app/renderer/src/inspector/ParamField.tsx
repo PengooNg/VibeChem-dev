@@ -18,6 +18,7 @@ import { useCanvasView } from "@/state/canvasView";
 import { endBatch, setDataSource, startBatch, usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 import { Button } from "@/ui/Button";
+import { Select } from "@/ui/Select";
 import { Switch } from "@/ui/Switch";
 import { cn } from "@/ui/utils";
 
@@ -297,7 +298,7 @@ function DatasetIdSelect({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <select
+      <Select
         id={id}
         aria-invalid={hasError}
         disabled={busy !== null}
@@ -310,10 +311,8 @@ function DatasetIdSelect({
             items.find((d) => d.dataset_id === next),
           );
         }}
-        className={cn(
-          "bg-surface text-foreground focus-visible:outline-focus h-8 w-full cursor-pointer rounded-md border px-2 text-sm tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2",
-          hasError && "border-state-error",
-        )}
+        wrapperClassName="w-full"
+        className={cn("text-sm tabular-nums", hasError && "border-state-error")}
       >
         <option value="">{t("inspector.dataset_none")}</option>
         {!known && value !== "" && <option value={value}>{value}</option>}
@@ -322,7 +321,7 @@ function DatasetIdSelect({
             {d.name} ({d.n_samples} × {d.n_variables})
           </option>
         ))}
-      </select>
+      </Select>
       <div className="flex flex-wrap gap-1.5">
         {nodeId !== null && projectId !== undefined && (
           <Button
@@ -354,8 +353,8 @@ function DatasetIdSelect({
         <div className="bg-surface-2 flex flex-col gap-2 rounded-md border p-2 text-xs">
           <label className="flex flex-col gap-1 font-medium">
             {t("import.merge_sample_id")}
-            <select
-              className="bg-surface text-foreground h-8 cursor-pointer rounded border px-1.5 text-xs"
+            <Select
+              wrapperClassName="w-full"
               value={mergeDraft.sampleId}
               disabled={busy !== null}
               onChange={(event) => {
@@ -376,7 +375,7 @@ function DatasetIdSelect({
                   {col}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           <fieldset className="flex flex-col gap-1">
             <legend className="mb-0.5 font-medium">{t("import.merge_columns")}</legend>
@@ -522,7 +521,7 @@ export function ParamField({
           (c) => typeof c === typeof value && Object.is(c, value),
         );
         return (
-          <select
+          <Select
             id={fieldId}
             aria-invalid={hasError}
             value={idx >= 0 ? String(idx) : ""}
@@ -530,17 +529,15 @@ export function ParamField({
               const choice = param.choices[Number(event.target.value)];
               if (choice !== undefined) onChange(choice);
             }}
-            className={cn(
-              "bg-surface text-foreground focus-visible:outline-focus h-8 max-w-full min-w-0 cursor-pointer rounded-md border px-2 text-sm tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2",
-              hasError && "border-state-error",
-            )}
+            wrapperClassName="max-w-full min-w-0"
+            className={cn("w-auto text-sm tabular-nums", hasError && "border-state-error")}
           >
             {param.choices.map((choice, i) => (
               <option key={String(choice)} value={String(i)}>
                 {optionText(param, choice, t)}
               </option>
             ))}
-          </select>
+          </Select>
         );
       }
       case "string":

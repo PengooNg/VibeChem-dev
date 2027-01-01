@@ -17,7 +17,18 @@ import {
   RotateCcw,
   X,
 } from "lucide-react";
-import { type ReactNode, type Ref, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 
 import { errorText, nodeErrorText } from "@/api/errorText";
@@ -46,11 +57,13 @@ import { useBlocks } from "@/library/useBlocks";
 import { PlotSelectionProvider } from "@/plots/PlotSelectionProvider";
 import {
   applyCombination,
+  branchTryCount,
   chainedEdges,
   type ChosenStep,
   endBatch,
   fitsExecGroup,
   flatTests,
+  hasAnyTry,
   leavesOf,
   LV_MODELS,
   openChoices,
@@ -62,6 +75,8 @@ import {
   usePipeline,
   VALIDATION_BLOCK,
   type ValidationTest,
+  whenKey,
+  whenMapOf,
   withInnerFolds,
 } from "@/state/pipeline";
 import { startRun, useExecution } from "@/state/execution";
@@ -71,14 +86,14 @@ import { Button } from "@/ui/Button";
 import { CrashGuard } from "@/ui/CrashGuard";
 import { cn } from "@/ui/utils";
 import { canTry } from "@/validation/tryValues";
-import { TryValuesEditor } from "@/validation/TryValuesEditor";
+import { TryValuesEditor, type TryWhenScope } from "@/validation/TryValuesEditor";
 import { ResultViewer } from "@/viewers/ResultViewer";
 
 import { addValidation } from "./addValidation";
 import { CuratedField } from "./CuratedControls";
 import { ICON_BUTTON } from "./FieldRow";
 import { usePanel } from "./panelState";
-import { controlOf, paramLabel, splitParams } from "./paramUi";
+import { controlOf, optionText, paramLabel, splitParams } from "./paramUi";
 import { usePillEdit } from "./pillEdit";
 import { PickerInputContext, useBlockInput } from "./pickers/pickerInput";
 import { Proposal } from "./pickers/Proposal";
@@ -95,6 +110,7 @@ import {
 } from "./TestChoice";
 import { TestTools } from "./TestTools";
 import { extentOf, type SpectrumGuide } from "./spectraPath";
+import { tryMemoryKey, useTryMemory } from "./tryMemory";
 import {
   hasLivePreview,
   keepsSamples,
@@ -172,6 +188,22 @@ function HeaderButton({
   );
 }
 
+const MIN_PANEL_W = 420;
+const MIN_PANEL_H = 260;
+const MIN_SPLIT = 0.25;
+const MAX_SPLIT = 0.75;
+const DEFAULT_SPLIT = 5 / 12;
+
+type ResizeEdge = "top" | "left" | "right" | "top-left" | "top-right";
+
+const RESIZE_HANDLES: readonly { edge: ResizeEdge; className: string }[] = [
+  { edge: "top", className: "inset-x-3 top-0 h-2 cursor-ns-resize" },
+  { edge: "left", className: "inset-y-3 left-0 w-2 cursor-ew-resize" },
+  { edge: "right", className: "inset-y-3 right-0 w-2 cursor-ew-resize" },
+  { edge: "top-left", className: "top-0 left-0 size-3 cursor-nwse-resize" },
+  { edge: "top-right", className: "top-0 right-0 size-3 cursor-nesw-resize" },
+];
+
 function Surface({
   node,
   onOpenDocs,
@@ -184,8 +216,84 @@ function Surface({
   const root = useRef<HTMLElement>(null);
   const opener = useRef<Element | null>(null);
   const expanded = usePanel((s) => s.expanded);
+  const customSize = usePanel((s) => s.customSize);
   const [view, setView] = useState<View>("settings");
   const { blockId } = node.data;
+
+  const dragRef = useRef<{
+    edge: ResizeEdge;
+    startX: number;
+    startY: number;
+    startW: number;
+    startH: number;
+    maxW: number;
+    maxH: number;
+    widthPx: number;
+    heightPx: number;
+  } | null>(null);
+
+  const onResizeDown = (edge: ResizeEdge, event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || root.current === null) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (typeof event.currentTarget.setPointerCapture === "function") {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
+    const el = root.current;
+    const rect = el.getBoundingClientRect();
+    const parentRect = el.parentElement?.getBoundingClientRect();
+    const clearPx = Number.parseFloat(getComputedStyle(el).bottom) || 56;
+    const maxW =
+      parentRect !== undefined && parentRect.width > 0
+        ? Math.max(MIN_PANEL_W, parentRect.width - 24)
+        : 1536;
+    const maxH =
+      parentRect !== undefined && parentRect.height > 0
+        ? Math.max(MIN_PANEL_H, parentRect.height - clearPx - 12)
+        : 900;
+    const startW = rect.width > 0 ? rect.width : (customSize?.widthPx ?? 960);
+    const startH = rect.height > 0 ? rect.height : (customSize?.heightPx ?? 480);
+    dragRef.current = {
+      edge,
+      startX: event.clientX,
+      startY: event.clientY,
+      startW,
+      startH,
+      maxW,
+      maxH,
+      widthPx: startW,
+      heightPx: startH,
+    };
+  };
+
+  const onResizeMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current;
+    const el = root.current;
+    if (d === null || el === null) return;
+    const dx = event.clientX - d.startX;
+    const dy = event.clientY - d.startY;
+    let nextW = d.startW;
+    let nextH = d.startH;
+    // Panel is horizontally centred (`mx-auto`), so dragging a side edge expands symmetrically.
+    if (d.edge === "right" || d.edge === "top-right") nextW = d.startW + dx * 2;
+    if (d.edge === "left" || d.edge === "top-left") nextW = d.startW - dx * 2;
+    if (d.edge === "top" || d.edge === "top-left" || d.edge === "top-right") {
+      nextH = d.startH - dy;
+    }
+    d.widthPx = Math.round(Math.min(d.maxW, Math.max(MIN_PANEL_W, nextW)));
+    d.heightPx = Math.round(Math.min(d.maxH, Math.max(MIN_PANEL_H, nextH)));
+    // Direct style mutation avoids re-rendering plots on every drag frame.
+    el.style.width = `${String(d.widthPx)}px`;
+    el.style.height = `${String(d.heightPx)}px`;
+    el.style.maxHeight = "calc(100% - var(--clear) - 0.75rem)";
+  };
+
+  const onResizeEnd = () => {
+    const d = dragRef.current;
+    if (d === null) return;
+    dragRef.current = null;
+    usePanel.getState().setCustomSize({ widthPx: d.widthPx, heightPx: d.heightPx });
+  };
 
   const close = () => {
     const back = opener.current;
@@ -215,6 +323,16 @@ function Surface({
     };
   }, [windowed]);
 
+  const panelStyle: CSSProperties | undefined =
+    !windowed && customSize !== null
+      ? {
+          width: `${String(customSize.widthPx)}px`,
+          height: `${String(customSize.heightPx)}px`,
+          maxWidth: "calc(100% - 1.5rem)",
+          maxHeight: "calc(100% - var(--clear) - 0.75rem)",
+        }
+      : undefined;
+
   return (
     <section
       ref={root}
@@ -224,6 +342,7 @@ function Surface({
       tabIndex={-1}
       data-expanded={expanded}
       data-view={windowed ? undefined : view}
+      style={panelStyle}
       // `--clear`: above the canvas controls at the bottom left, which take a second row on a narrow
       // canvas.
       // `nokey`: React Flow must not delete the selected block on Backspace pressed in here.
@@ -233,6 +352,7 @@ function Surface({
           ? "h-full"
           : "border-border shadow-float rounded-lg border transition-[opacity,translate] duration-(--dur-2) ease-(--ease-out) motion-reduce:transition-none in-data-[motion=reduced]:transition-none starting:translate-y-2 starting:opacity-0 absolute inset-x-0 bottom-(--clear) z-(--z-panel) mx-auto [--clear:3.5rem] @max-md/canvas:[--clear:6rem]",
         !windowed &&
+          customSize === null &&
           (expanded
             ? "h-[calc(100%-var(--clear)-0.75rem)] w-[min(100%-1.5rem,96rem)]"
             : cn(
@@ -242,6 +362,24 @@ function Surface({
               )),
       )}
     >
+      {!windowed &&
+        RESIZE_HANDLES.map(({ edge, className }) => (
+          <div
+            key={edge}
+            aria-hidden
+            data-resize-handle={edge}
+            onPointerDown={(event) => {
+              onResizeDown(edge, event);
+            }}
+            onPointerMove={onResizeMove}
+            onPointerUp={onResizeEnd}
+            onPointerCancel={onResizeEnd}
+            onDoubleClick={() => {
+              usePanel.getState().setCustomSize(null);
+            }}
+            className={cn("absolute z-20 touch-none select-none", className)}
+          />
+        ))}
       <header
         className={cn(
           "flex shrink-0 flex-wrap items-center gap-1 py-1 pr-1 pl-3 @max-sm:gap-0.5 @max-sm:pl-2",
@@ -510,6 +648,52 @@ function Body({
   const triesValues = compared || fitsExecGroup("one_of", node, []);
   const tried = node.data.tryParams ?? {};
   const blocks = useBlocks().data ?? [];
+  const tryOpen = useTryMemory((s) => s.open);
+  const tryDraftChoices = useTryMemory((s) => s.draftChoices);
+  const splitRatio = usePanel((s) => s.splitRatio);
+  const splitGridRef = useRef<HTMLDivElement>(null);
+  const splitDragRef = useRef<{ ratio: number } | null>(null);
+
+  const onSplitDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || splitGridRef.current === null) return;
+    event.preventDefault();
+    if (typeof event.currentTarget.setPointerCapture === "function") {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
+    splitDragRef.current = { ratio: splitRatio ?? DEFAULT_SPLIT };
+  };
+  const onSplitMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = splitDragRef.current;
+    const grid = splitGridRef.current;
+    if (drag === null || grid === null) return;
+    const rect = grid.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const raw = (event.clientX - rect.left) / rect.width;
+    drag.ratio = Math.min(MAX_SPLIT, Math.max(MIN_SPLIT, raw));
+    grid.style.setProperty("--panel-split", `${String(drag.ratio * 100)}%`);
+  };
+  const onSplitEnd = () => {
+    const drag = splitDragRef.current;
+    if (drag === null) return;
+    splitDragRef.current = null;
+    usePanel.getState().setSplitRatio(drag.ratio);
+  };
+  const onSplitKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const current = splitRatio ?? DEFAULT_SPLIT;
+    const next =
+      event.key === "ArrowLeft"
+        ? Math.max(MIN_SPLIT, current - 0.05)
+        : event.key === "ArrowRight"
+          ? Math.min(MAX_SPLIT, current + 0.05)
+          : event.key === "Home"
+            ? MIN_SPLIT
+            : event.key === "End"
+              ? MAX_SPLIT
+              : null;
+    if (next === null) return;
+    event.preventDefault();
+    usePanel.getState().setSplitRatio(next);
+  };
 
   // A pill of the block was picked on the canvas: show its setting. The focus follows, unless the pill
   // was only clicked and still has it.
@@ -535,20 +719,100 @@ function Body({
     };
   }, [pill]);
 
-  const field = (param: ParamSpec) => {
-    const isTried = tried[param.param_id] !== undefined;
+  const validates = blockId === VALIDATION_BLOCK;
+  // The tests have controls of their own, not a field of JSON text.
+  const fields = validates ? params.filter((p) => p.param_id !== "tests") : params;
+
+  // Macro controllers: any param referenced by other params' `visible_if`.
+  const controllerIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const p of fields) {
+      if (p.visible_if != null) ids.add(p.visible_if.param_id);
+    }
+    return ids;
+  }, [fields]);
+
+  const isControllerTuning = (paramId: string): boolean => {
+    if (!controllerIds.has(paramId)) return false;
+    return tried[paramId] !== undefined || tryOpen[tryMemoryKey(nodeId, "", paramId)] === true;
+  };
+
+  /** Transitive ancestor controllers of `param` via `visible_if`. */
+  const dependsOnMacroController = (param: ParamSpec): boolean => {
+    const seen = new Set<string>();
+    let curr: ParamSpec | undefined = param;
+    while (curr?.visible_if != null && !seen.has(curr.param_id)) {
+      seen.add(curr.param_id);
+      const parentId: string = curr.visible_if.param_id;
+      if (isControllerTuning(parentId)) return true;
+      curr = fields.find((p) => p.param_id === parentId);
+    }
+    return false;
+  };
+
+  /** Sub-parameters that belong exclusively to a macro controller when `ctrl = choice`. */
+  const branchParamsFor = (ctrl: ParamSpec, choice: unknown): ParamSpec[] => {
+    const branchValues = { ...values, [ctrl.param_id]: choice };
+    const dependsOnCtrl = (p: ParamSpec): boolean => {
+      const seen = new Set<string>();
+      let curr: ParamSpec | undefined = p;
+      while (curr?.visible_if != null && !seen.has(curr.param_id)) {
+        seen.add(curr.param_id);
+        if (curr.visible_if.param_id === ctrl.param_id) return true;
+        curr = fields.find((f) => f.param_id === curr?.visible_if?.param_id);
+      }
+      return false;
+    };
+    return fields.filter(
+      (p) => p.param_id !== ctrl.param_id && dependsOnCtrl(p) && isVisible(p, branchValues, fields),
+    );
+  };
+
+  /** Currently ticked choices of a macro controller, in exact controller choice order. */
+  const selectedControllerChoices = (ctrl: ParamSpec): (string | number | boolean)[] => {
+    const allChoices: readonly (string | number | boolean)[] =
+      ctrl.type === "enum"
+        ? (ctrl.choices as readonly (string | number | boolean)[])
+        : ctrl.type === "bool"
+          ? [false, true]
+          : [];
+    const memKey = tryMemoryKey(nodeId, "", ctrl.param_id);
+    const raw = Array.isArray(tried[ctrl.param_id])
+      ? (tried[ctrl.param_id] as readonly unknown[])
+      : (tryDraftChoices[memKey] ?? []);
+    return allChoices.filter((c) => raw.some((s) => Object.is(s, c)));
+  };
+
+  const renderField = (param: ParamSpec, whenScope?: TryWhenScope) => {
+    const scopeKey =
+      whenScope === undefined ? "" : `${whenScope.parentParamId}=${whenKey(whenScope.parentValue)}`;
+    const memKey = tryMemoryKey(nodeId, scopeKey, param.param_id);
+    const storedTry =
+      whenScope === undefined
+        ? tried[param.param_id]
+        : whenMapOf(tried)[whenScope.parentParamId]?.[whenKey(whenScope.parentValue)]?.[
+            param.param_id
+          ];
+    const isTried = storedTry !== undefined;
+    const isTuning = isTried || tryOpen[memKey] === true;
+    const isCtrl = whenScope === undefined && controllerIds.has(param.param_id);
+    const key = whenScope === undefined ? param.param_id : `${scopeKey}:${param.param_id}`;
+
     const own =
-      canTry(param) && (triesValues || isTried) ? (
+      canTry(param) && (triesValues || isTried || whenScope !== undefined) ? (
         <RowTryContext
-          key={param.param_id}
+          key={key}
           value={{
-            previewing: isTried ? t("panel.previewing", { defaultValue: "Previewing" }) : null,
+            morphed: isTuning,
+            previewing: null,
             editor: (
               <TryValuesEditor
                 nodeId={nodeId}
                 param={param}
                 allValues={values}
                 label={t("panel.try_several")}
+                whenScope={whenScope}
+                isController={isCtrl}
                 onChanged={changed}
               />
             ),
@@ -559,26 +823,111 @@ function Body({
       ) : (
         withPoints(param)
       );
-    if (group === undefined || windowed) return own;
+
+    const macroCards = isCtrl && isTuning ? renderMacroGroups(param) : null;
+
+    if (group === undefined || windowed || whenScope !== undefined) {
+      if (macroCards === null) return own;
+      return (
+        <div key={key} className="flex min-w-0 flex-col gap-2">
+          {own}
+          {macroCards}
+        </div>
+      );
+    }
     const pinned = (group.promoted_params ?? []).some(
       (p) => p.node_id === nodeId && p.param === param.param_id,
     );
     return (
-      <div key={param.param_id} className="flex items-start gap-1">
-        <div className="min-w-0 flex-1">{own}</div>
-        <HeaderButton
-          label={t(pinned ? "inspector.unpin_param" : "inspector.pin_param", {
-            name: paramLabel(param, t),
-          })}
-          icon={pinned ? PinOff : Pin}
-          pressed={pinned}
-          onClick={() => {
-            usePipeline.getState().togglePromoted(group.group_id, nodeId, param.param_id);
-          }}
-        />
+      <div key={key} className="flex min-w-0 flex-col gap-2">
+        <div className="flex items-start gap-1">
+          <div className="min-w-0 flex-1">{own}</div>
+          <HeaderButton
+            label={t(pinned ? "inspector.unpin_param" : "inspector.pin_param", {
+              name: paramLabel(param, t),
+            })}
+            icon={pinned ? PinOff : Pin}
+            pressed={pinned}
+            onClick={() => {
+              usePipeline.getState().togglePromoted(group.group_id, nodeId, param.param_id);
+            }}
+          />
+        </div>
+        {macroCards}
       </div>
     );
   };
+
+  const renderMacroGroups = (ctrl: ParamSpec) => {
+    const picked = selectedControllerChoices(ctrl);
+    if (picked.length === 0) return null;
+    return (
+      <div
+        data-macro-groups={ctrl.param_id}
+        className="border-primary ml-1 flex min-w-0 flex-col gap-2 border-l-2 pl-3"
+      >
+        {picked.map((choice) => {
+          const valKey = whenKey(choice);
+          const subParams = branchParamsFor(ctrl, choice);
+          const candidates = branchTryCount(
+            node.data.tryParams,
+            ctrl.param_id,
+            choice,
+            blockId,
+            subParams,
+          );
+          const choiceLabel =
+            ctrl.type === "bool"
+              ? t(choice === true ? "inspector.on" : "inspector.off")
+              : optionText(ctrl, choice, t);
+          const candidateText = t("panel.macro.candidates", {
+            count: candidates,
+            defaultValue: candidates === 1 ? "1 candidate" : "{{count, number}} candidates",
+          });
+          if (subParams.length === 0) {
+            return (
+              <div
+                key={valKey}
+                data-when-branch={`${ctrl.param_id}:${valKey}`}
+                className="border-border bg-surface-2/50 flex items-center justify-between gap-2 rounded-md border px-2.5 py-2 text-xs"
+              >
+                <span className="text-foreground min-w-0 truncate font-medium">
+                  {choiceLabel}
+                  <span className="text-muted-foreground font-normal tabular-nums">
+                    {" · "}
+                    {candidateText}
+                  </span>
+                </span>
+              </div>
+            );
+          }
+          return (
+            <div
+              key={valKey}
+              data-when-branch={`${ctrl.param_id}:${valKey}`}
+              className="border-border bg-surface-2/50 flex min-w-0 flex-col gap-2.5 rounded-md border p-2.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-foreground min-w-0 truncate text-xs font-semibold">
+                  {choiceLabel}
+                </span>
+                <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
+                  {candidateText}
+                </span>
+              </div>
+              <div className="flex min-w-0 flex-col gap-2.5">
+                {subParams.map((sub) =>
+                  renderField(sub, { parentParamId: ctrl.param_id, parentValue: choice }),
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
+  const field = (param: ParamSpec) => renderField(param);
   const withPoints = (param: ParamSpec) =>
     offersPoints && param.param_id === "n_points" ? (
       <div key={param.param_id} className="flex min-w-0 flex-col">
@@ -634,10 +983,9 @@ function Body({
       />
     );
   };
-  const validates = blockId === VALIDATION_BLOCK;
-  // The tests have controls of their own, not a field of JSON text.
-  const fields = validates ? params.filter((p) => p.param_id !== "tests") : params;
-  const { main, more } = splitParams(fields.filter((p) => isVisible(p, values, params)));
+  const { main, more } = splitParams(
+    fields.filter((p) => !dependsOnMacroController(p) && isVisible(p, values, params)),
+  );
   const reveal = pill !== null && more.some((p) => p.param_id === pill.pillId) ? pill : null;
   const moreHasProblem =
     more.some(
@@ -670,7 +1018,15 @@ function Body({
     // No container of its own: the halves and the button between them (in the header) are measured
     // on the panel, so none is hidden without the other.
     <div ref={scroller} className="relative min-h-0 flex-1 overflow-y-auto">
-      <div className="grid min-h-full @lg:h-full @lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+      <div
+        ref={splitGridRef}
+        style={
+          splitRatio === null
+            ? undefined
+            : ({ "--panel-split": `${String(splitRatio * 100)}%` } as CSSProperties)
+        }
+        className="grid min-h-full @lg:h-full @lg:grid-cols-[minmax(14rem,var(--panel-split,41.67%))_auto_minmax(14rem,1fr)]"
+      >
         <section
           aria-label={t("panel.settings", { defaultValue: "Settings" })}
           className={cn(
@@ -714,7 +1070,7 @@ function Body({
           {params.length === 0 && !validates && (
             <p className="text-muted-foreground text-xs">{t("inspector.no_params")}</p>
           )}
-          {!compared && Object.keys(tried).length > 0 && (
+          {!compared && hasAnyTry(tried) && (
             <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <p className="text-muted-foreground min-w-0 flex-1 basis-40 text-xs">
                 {t("panel.try_no_validation", {
@@ -755,8 +1111,30 @@ function Body({
           </MoreSettings>
         </section>
         <div
+          role="separator"
+          tabIndex={0}
+          aria-orientation="vertical"
+          aria-label={t("panel.resize_split", { defaultValue: "Resize settings and preview" })}
+          aria-valuemin={Math.round(MIN_SPLIT * 100)}
+          aria-valuemax={Math.round(MAX_SPLIT * 100)}
+          aria-valuenow={Math.round((splitRatio ?? DEFAULT_SPLIT) * 100)}
+          data-testid="panel-split-handle"
+          onPointerDown={onSplitDown}
+          onPointerMove={onSplitMove}
+          onPointerUp={onSplitEnd}
+          onPointerCancel={onSplitEnd}
+          onKeyDown={onSplitKeyDown}
+          onDoubleClick={() => {
+            usePanel.getState().setSplitRatio(null);
+          }}
           className={cn(
-            "flex min-w-0 flex-col gap-3 border-t p-3 @lg:overflow-y-auto @lg:border-t-0 @lg:border-l",
+            "border-border hover:bg-primary/20 active:bg-primary/30 hidden w-1.5 shrink-0 cursor-col-resize touch-none items-center justify-center border-l transition-colors select-none @lg:flex motion-reduce:transition-none",
+            FOCUS,
+          )}
+        />
+        <div
+          className={cn(
+            "flex min-w-0 flex-col gap-3 border-t p-3 @lg:overflow-y-auto @lg:border-t-0",
             view === "settings" && ONE_HALF,
             view === "result" && "@max-lg:[@media(height<45rem)]:border-t-0",
             // At its small size the panel shows a whole plot without scrolling.

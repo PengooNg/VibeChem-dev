@@ -25,6 +25,7 @@ import { REPORT_TYPES } from "@/plots/reportExport";
 import { useExecution } from "@/state/execution";
 import { useProject } from "@/state/project";
 import { Button } from "@/ui/Button";
+import { Select as UiSelect } from "@/ui/Select";
 import { Switch } from "@/ui/Switch";
 import { cn } from "@/ui/utils";
 
@@ -165,7 +166,7 @@ function Select<T extends string | number>(props: SelectProps<T>) {
   return (
     <SettingRow label={label} help={help}>
       {(id) => (
-        <select
+        <UiSelect
           id={id}
           value={value === undefined ? "" : String(value)}
           disabled={disabled}
@@ -174,14 +175,15 @@ function Select<T extends string | number>(props: SelectProps<T>) {
             if (picked !== undefined) onChange(picked);
           }}
           // Grows with its longest choice, so none is cut off at 200 % zoom.
-          className={`${CONTROL} min-h-8 w-auto max-w-full min-w-[13rem] cursor-pointer`}
+          wrapperClassName="w-auto max-w-full min-w-[13rem]"
+          className="min-h-8 tabular-nums"
         >
           {options.map((o) => (
             <option key={o} value={String(o)}>
               {text(o)}
             </option>
           ))}
-        </select>
+        </UiSelect>
       )}
     </SettingRow>
   );
@@ -252,17 +254,27 @@ function Computing() {
             id={id}
             // A new value from the engine replaces what is typed.
             key={data?.default_seed}
-            type="number"
-            min={0}
-            step={1}
+            type="text"
+            inputMode="numeric"
+            role="spinbutton"
+            aria-valuemin={0}
+            aria-valuenow={data?.default_seed}
             defaultValue={data?.default_seed}
             disabled={data === undefined}
+            onFocus={(event) => {
+              event.currentTarget.select();
+            }}
             onKeyDown={(event) => {
               if (event.key === "Enter") event.currentTarget.blur();
+              else if (event.key === "Escape") {
+                event.currentTarget.value = String(data?.default_seed ?? "");
+                event.currentTarget.blur();
+              }
             }}
             onBlur={(event) => {
               const input = event.currentTarget;
-              const next = input.value === "" ? Number.NaN : Number(input.value);
+              const raw = input.value.trim();
+              const next = raw === "" ? Number.NaN : Number(raw);
               if (!Number.isSafeInteger(next) || next < 0) {
                 input.value = String(data?.default_seed ?? "");
               } else if (next !== data?.default_seed) update.mutate({ default_seed: next });
@@ -433,7 +445,11 @@ function parseWords(text: string): string[] {
   return words;
 }
 
-/** An optional whole number: empty removes the value, an invalid value goes back to the saved one. */
+/**
+ * An optional whole number: genuinely empty removes the value; invalid text such as `"5e"`
+ * reverts cleanly to the previous saved value instead of deleting it. Uses `type="text"` with
+ * `role="spinbutton"` so the browser never swallows invalid text into an empty string.
+ */
 function OptionalNumberInput({
   label,
   value,
@@ -445,31 +461,57 @@ function OptionalNumberInput({
   min: number;
   onChange: (value: number | undefined) => void;
 }) {
+  const [draft, setDraft] = useState<{ text: string; over: number | undefined } | null>(null);
+  const shown =
+    draft !== null && Object.is(draft.over, value)
+      ? draft.text
+      : value === undefined
+        ? ""
+        : String(value);
+
+  const commit = () => {
+    if (draft === null || !Object.is(draft.over, value)) return;
+    const raw = draft.text.trim();
+    setDraft(null);
+    if (raw === "") {
+      if (value !== undefined) onChange(undefined);
+      return;
+    }
+    const next = Number(raw);
+    if (!Number.isSafeInteger(next) || next < min) {
+      // Bounce back cleanly to the previous saved value without deleting it.
+      return;
+    }
+    if (next !== value) onChange(next);
+  };
+
   return (
     <label className="text-muted-foreground flex flex-wrap items-center justify-between gap-2">
       {label}
       <input
-        key={value ?? "unset"}
-        type="number"
-        min={min}
-        step={1}
-        defaultValue={value ?? ""}
+        type="text"
+        inputMode="numeric"
+        role="spinbutton"
+        aria-valuemin={min}
+        aria-valuenow={value}
+        value={shown}
+        onFocus={(event) => {
+          event.currentTarget.select();
+        }}
+        onChange={(event) => {
+          setDraft({ text: event.target.value, over: value });
+        }}
         onKeyDown={(event) => {
-          if (event.key === "Enter") event.currentTarget.blur();
-        }}
-        onBlur={(event) => {
-          const input = event.currentTarget;
-          if (input.value.trim() === "") {
-            if (value !== undefined) onChange(undefined);
-            return;
+          if (event.key === "Enter") {
+            event.preventDefault();
+            commit();
+            event.currentTarget.blur();
+          } else if (event.key === "Escape" && draft !== null) {
+            event.preventDefault();
+            setDraft(null);
           }
-          const next = Number(input.value);
-          if (!Number.isSafeInteger(next) || next < min) {
-            input.value = value === undefined ? "" : String(value);
-            return;
-          }
-          if (next !== value) onChange(next);
         }}
+        onBlur={commit}
         className={`${CONTROL} h-8 w-[13rem]`}
       />
     </label>
