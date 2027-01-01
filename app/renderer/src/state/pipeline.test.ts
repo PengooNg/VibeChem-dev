@@ -9,14 +9,19 @@ import {
   addSmart,
   addTest,
   applyCombination,
+  branchTryCount,
   endBatch,
   type ExecGroup,
   flatTests,
+  nodeTryCount,
   NOTE_MAX,
+  pillCount,
   type PipelineFile,
+  type PipelineNode,
   reanchored,
   setDataSource,
   setPillView,
+  settingsOf,
   setValidationDefaults,
   standsInNest,
   startBatch,
@@ -1166,5 +1171,55 @@ describe("a group inside a group", () => {
     expect(standsInNest("a", nested)).toBe(true);
     expect(standsInNest("b", nested)).toBe(true);
     expect(standsInNest("c", nested)).toBe(false);
+  });
+});
+
+describe("try['when'] scoped sweeps and exact pruned counts", () => {
+  it("sets, updates, prunes, and counts per-method try['when'] sweeps accurately", () => {
+    usePipeline.setState({
+      nodes: [
+        {
+          id: "nd_bl",
+          type: "library",
+          position: { x: 0, y: 0 },
+          data: { blockId: "preprocess.baseline" },
+        },
+      ],
+      edges: [],
+      groups: [],
+      execGroups: [],
+    });
+    const store = usePipeline.getState();
+    store.setTryParam("nd_bl", "method", ["polynomial", "als", "airpls", "snip"]);
+    store.setWhenTryParam("nd_bl", "method", "polynomial", "poly_order", [1, 2, 3]);
+    store.setWhenTryParam("nd_bl", "method", "als", "lam", [1e4, 1e5]);
+    store.setWhenTryParam("nd_bl", "method", "als", "p", [0.005, 0.01]);
+    store.setWhenTryParam("nd_bl", "method", "airpls", "lam", { from: 1e5, to: 3e5, step: 1e5 });
+
+    const data = usePipeline.getState().nodes[0]?.data;
+    expect(data).toBeDefined();
+    // Exact pruned count: polynomial(3) + als(2*2=4) + airpls(3) + snip(1) = 11.
+    expect(nodeTryCount(data as PipelineNode["data"])).toBe(11);
+    expect(settingsOf(data as PipelineNode["data"])).toBe(11);
+    expect(branchTryCount(data?.tryParams, "method", "als", "preprocess.baseline")).toBe(4);
+    expect(branchTryCount(data?.tryParams, "method", "snip", "preprocess.baseline")).toBe(1);
+    // "when" is never counted as a separate canvas pill.
+    expect(pillCount(data as PipelineNode["data"])).toBe(1);
+
+    // Unticking airpls prunes its when branch automatically.
+    usePipeline.getState().setTryParam("nd_bl", "method", ["polynomial", "als", "snip"]);
+    const afterPrune = usePipeline.getState().nodes[0]?.data;
+    expect(nodeTryCount(afterPrune as PipelineNode["data"])).toBe(8);
+    expect(
+      (afterPrune?.tryParams?.["when"] as Record<string, Record<string, unknown>>)?.["method"],
+    ).not.toHaveProperty("airpls");
+
+    // Clearing a single sub-param deletes empty branches cleanly.
+    usePipeline.getState().setWhenTryParam("nd_bl", "method", "polynomial", "poly_order", null);
+    expect(nodeTryCount(usePipeline.getState().nodes[0]?.data as PipelineNode["data"])).toBe(6);
+
+    // Stopping the controller sweep removes its when map cleanly.
+    usePipeline.getState().setTryParam("nd_bl", "method", null);
+    expect(usePipeline.getState().nodes[0]?.data.tryParams).toBeUndefined();
   });
 });

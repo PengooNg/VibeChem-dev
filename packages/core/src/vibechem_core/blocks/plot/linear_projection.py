@@ -69,6 +69,7 @@ class LinearProjectionPlot(Block):
     cost = "light"
     inputs = TABLE_INPUTS
     outputs = OUTPUTS
+    references = ("gabriel1971biplot", "virtanen2020scipy")
     params_type = LinearProjectionParams
 
     def apply(

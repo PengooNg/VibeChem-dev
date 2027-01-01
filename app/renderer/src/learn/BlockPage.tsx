@@ -20,8 +20,8 @@ import { findLearnAnimation, loadLearnContent } from "./registry";
 import { prefersReducedMotion } from "./shared";
 import type { LearnContent, LearnDemo, LearnDemoProps } from "./types";
 
-const HEADING = "text-foreground text-[13px] font-semibold";
-const PROSE = "font-read text-foreground text-[15px] leading-[1.6] text-pretty";
+const HEADING = "text-foreground text-sm font-semibold";
+const PROSE = "font-read text-foreground text-sm leading-[1.6] text-pretty";
 
 function LazyDemoSlot({ loader }: { loader: LearnDemo }) {
   const [Comp, setComp] = useState<ComponentType<LearnDemoProps> | null>(null);
@@ -162,10 +162,10 @@ export function BlockPage({ blockId }: { blockId: string }) {
           <dl className="flex flex-col gap-2">
             {content.params.map((param) => (
               <div key={param.paramId} className="flex flex-col gap-0.5">
-                <dt className="text-foreground text-[13px] font-medium">
+                <dt className="text-foreground text-sm font-medium">
                   {tCommon(param.labelKey, { defaultValue: param.paramId })}
                 </dt>
-                <dd className="font-read text-foreground text-[14px] leading-[1.55]">
+                <dd className="font-read text-foreground text-sm leading-[1.55]">
                   {t(param.effectKey)}
                 </dd>
                 <SettingFacts param={specs.get(param.paramId)} />
@@ -179,10 +179,10 @@ export function BlockPage({ blockId }: { blockId: string }) {
           <dl className="flex flex-col gap-2">
             {others.map((param) => (
               <div key={param.param_id} className="flex flex-col gap-0.5">
-                <dt className="text-foreground text-[13px] font-medium">
+                <dt className="text-foreground text-sm font-medium">
                   {paramLabel(param, tCommon)}
                 </dt>
-                <dd className="font-read text-foreground text-[14px] leading-[1.55]">
+                <dd className="font-read text-foreground text-sm leading-[1.55]">
                   {tCommon(param.tooltip_key, { defaultValue: "" })}
                 </dd>
                 <SettingFacts param={param} />
@@ -232,7 +232,7 @@ export function BlockPage({ blockId }: { blockId: string }) {
           )}
           {refIds.length > 0 && (
             <Folded title={t("panel.sections.references")}>
-              <ul className="font-read text-muted-foreground flex flex-col gap-1.5 text-[13px] leading-[1.55]">
+              <ul className="font-read text-muted-foreground flex flex-col gap-1.5 text-xs leading-[1.55]">
                 {refIds.map((refId) => (
                   <li key={refId}>{t(`refs.${refId}`, { defaultValue: refId })}</li>
                 ))}

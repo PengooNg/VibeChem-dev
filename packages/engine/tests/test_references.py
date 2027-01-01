@@ -36,8 +36,8 @@ def test_parse_count_matches_entry_lines() -> None:
         line for line in text.splitlines() if line.startswith("@") and not line.startswith("%")
     ]
     refs = parse_bib(text)
-    assert len(refs) == len(entry_lines) == 75
-    assert len(load_references()) == 75
+    assert len(refs) == len(entry_lines) == 78
+    assert len(load_references()) == 78
 
 
 def test_barnes_fields_parsed() -> None:

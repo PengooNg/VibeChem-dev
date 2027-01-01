@@ -39,15 +39,29 @@ function rangeOf(panels: readonly FigurePanel[], axis: "x" | "y"): Range {
   return [low - margin, high + margin];
 }
 
-/** Round values inside the range, about `count` of them. */
-function ticksOf([low, high]: Range, count: number): number[] {
-  const rough = (high - low) / Math.max(1, count);
+/** Round values inside the range with `room` for that many steps, as matplotlib picks and writes them. */
+function ticksOf([low, high]: Range, room: number): { value: number; text: string }[] {
+  const rough = (high - low) / Math.min(9, Math.max(1, Math.floor(room)));
   const power = 10 ** Math.floor(Math.log10(rough));
-  const step = ([1, 2, 5, 10].find((factor) => factor * power >= rough) ?? 10) * power;
-  const first = Math.ceil(low / step);
-  return Array.from({ length: Math.floor(high / step) - first + 1 }, (_, i) =>
-    Number(((first + i) * step).toPrecision(8)),
+  const steps = [0.5, 1, 2, 2.5, 5, 10].map((factor) => factor * power);
+  // The smallest step that is not too small, or one below it when that leaves a single number.
+  let at = steps.findIndex((step) => step >= rough * (1 - 1e-9));
+  const count = (step: number) => Math.floor(high / step) - Math.ceil(low / step) + 1;
+  while (at > 0 && count(steps[at] ?? 1) < 2) at -= 1;
+  const step = steps[at] ?? power;
+  const digits = Math.min(
+    8,
+    Math.max(0, ...[0, 1, 2].map((n) => n - Math.floor(Math.log10(step)))),
   );
+  const values = Array.from({ length: count(step) }, (_, i) => (Math.ceil(low / step) + i) * step);
+  // No more decimals than the numbers need, the same for all of them.
+  const decimals = Array.from({ length: digits + 1 }, (_, n) => n).find((n) =>
+    values.every((value) => Math.abs(value - Number(value.toFixed(n))) < step * 1e-6),
+  );
+  return values.map((value) => ({
+    value,
+    text: (value === 0 ? 0 : value).toFixed(decimals ?? digits).replace("-", "−"),
+  }));
 }
 
 /** The width of a text in font sizes, as figures.py reckons it. */
@@ -74,7 +88,13 @@ interface PanelLegend {
 }
 
 const at = (value: number) => value.toFixed(2);
-const minus = (value: number) => String(value).replace("-", "−");
+
+/** Room round the plot of a panel for its numbers and titles, in font sizes, measured in saved files. */
+const ROOM = {
+  tight: { left: 4.3, top: 1.7, right: 0.6, bottom: 3.1 },
+  normal: { left: 4.8, top: 1.85, right: 0.9, bottom: 3.7 },
+  wide: { left: 5.3, top: 2.4, right: 1.1, bottom: 3.9 },
+} as const;
 
 export function FigurePreview({
   state,
@@ -136,17 +156,18 @@ export function FigurePreview({
     return { entries, sample, width: longest + sample + 1.6 };
   });
   /** The frame of a panel, inside room for its numbers, titles and legend. */
+  const room = ROOM[state.panelSpacing];
   const boxOf = (index: number) => {
-    const left = em * 5.2;
-    const top = em * 1.8;
+    const left = em * room.left;
+    const top = em * room.top;
     // The plots of one column are equally wide.
     const column = legends.filter((_, i) => i % size.columns === index % size.columns);
     const legend = Math.max(0, ...column.map((item) => item?.width ?? 0));
     return {
       x: (index % size.columns) * cellW + left,
       y: Math.floor(index / size.columns) * cellH + top,
-      w: Math.max(em, cellW - left - em * (0.8 + legend)),
-      h: Math.max(em, cellH - top - em * 3.1),
+      w: Math.max(em, cellW - left - em * (room.right + legend)),
+      h: Math.max(em, cellH - top - em * room.bottom),
     };
   };
   /** A length in points as a CSS length: the page is as wide as its container. */
@@ -154,7 +175,7 @@ export function FigurePreview({
 
   return (
     <div
-      className="relative mx-auto bg-white"
+      className="relative mx-auto overflow-hidden bg-white"
       style={{
         containerType: "inline-size",
         aspectRatio: `${String(width)} / ${String(height)}`,
@@ -164,6 +185,9 @@ export function FigurePreview({
       <svg
         role="img"
         aria-label={t("plots.figure.preview")}
+        data-frame-style={state.frameStyle}
+        data-tick-direction={state.tickDirection}
+        data-panel-spacing={state.panelSpacing}
         viewBox={`0 0 ${at(width)} ${at(height)}`}
         className="absolute inset-0 h-full w-full"
         style={{ fontFamily: FONT, fontSize: em, fill: INK }}
@@ -180,6 +204,10 @@ export function FigurePreview({
           };
           const py = (value: number) =>
             box.y + (1 - (value - yRange[0]) / (yRange[1] - yRange[0])) * box.h;
+          const xTicks = ticksOf(xRange, box.w / (em * 3));
+          const yTicks = ticksOf(yRange, box.h / (em * 2));
+          const tickLen = em * 0.35;
+          const tickDir = state.tickDirection === "in" ? -1 : 1;
           const maxPoints = Math.max(
             40,
             Math.min(MAX_POINTS, Math.floor(4000 / Math.max(1, panel.series.length))),
@@ -203,33 +231,91 @@ export function FigurePreview({
                   {panelLetter(index, state.panelLetterStyle)}
                 </text>
               )}
+              {state.showGrid && (
+                <g
+                  data-grid
+                  stroke="#cccccc"
+                  strokeWidth={Math.max(0.4, linePt * 0.5)}
+                  strokeDasharray="1.5 1.5"
+                  opacity={0.8}
+                >
+                  {xTicks.map(({ value: tick }) => (
+                    <line
+                      key={`gx${String(tick)}`}
+                      x1={at(px(tick))}
+                      x2={at(px(tick))}
+                      y1={at(box.y)}
+                      y2={at(box.y + box.h)}
+                    />
+                  ))}
+                  {yTicks.map(({ value: tick }) => (
+                    <line
+                      key={`gy${String(tick)}`}
+                      x1={at(box.x)}
+                      x2={at(box.x + box.w)}
+                      y1={at(py(tick))}
+                      y2={at(py(tick))}
+                    />
+                  ))}
+                </g>
+              )}
               <rect
+                data-frame={state.frameStyle}
                 x={at(box.x)}
                 y={at(box.y)}
                 width={at(box.w)}
                 height={at(box.h)}
                 fill="none"
-                stroke={INK}
+                stroke={state.frameStyle === "box" ? INK : "none"}
                 strokeWidth={linePt * 0.8}
               />
-              {ticksOf(xRange, box.w / (em * 6)).map((tick) => (
+              {state.frameStyle === "open" && (
+                <path
+                  data-frame-axes="open"
+                  d={`M${at(box.x)},${at(box.y)} V${at(box.y + box.h)} H${at(box.x + box.w)}`}
+                  fill="none"
+                  stroke={INK}
+                  strokeWidth={linePt * 0.8}
+                />
+              )}
+              <g data-ticks={state.tickDirection} stroke={INK} strokeWidth={linePt * 0.7}>
+                {xTicks.map(({ value: tick }) => (
+                  <line
+                    key={`tx${String(tick)}`}
+                    x1={at(px(tick))}
+                    x2={at(px(tick))}
+                    y1={at(box.y + box.h)}
+                    y2={at(box.y + box.h + tickDir * tickLen)}
+                  />
+                ))}
+                {yTicks.map(({ value: tick }) => (
+                  <line
+                    key={`ty${String(tick)}`}
+                    x1={at(box.x)}
+                    x2={at(box.x - tickDir * tickLen)}
+                    y1={at(py(tick))}
+                    y2={at(py(tick))}
+                  />
+                ))}
+              </g>
+              {xTicks.map(({ value: tick, text }) => (
                 <text
                   key={`x${String(tick)}`}
                   x={at(px(tick))}
                   y={at(box.y + box.h + em * 1.2)}
                   textAnchor="middle"
                 >
-                  {minus(tick)}
+                  {text}
                 </text>
               ))}
-              {ticksOf(yRange, box.h / (em * 3)).map((tick) => (
+              {yTicks.map(({ value: tick, text }) => (
                 <text
                   key={`y${String(tick)}`}
                   x={at(box.x - em * 0.4)}
                   y={at(py(tick) + em * 0.35)}
                   textAnchor="end"
                 >
-                  {minus(tick)}
+                  {text}
                 </text>
               ))}
               {drawn.map(({ colour, points }, number) =>
@@ -325,18 +411,18 @@ export function FigurePreview({
         return (
           <div key={panel.id}>
             {field("title", t("plots.figure.chart_title"), {
-              left: css(box.x + em * 1.8),
-              width: css(box.w - em * 3.6),
+              left: css(box.x + (box.w - cellW) / 2),
+              width: css(cellW),
               top: css(box.y - em * 1.6),
             })}
             {field("x_label", t("plots.figure.x_title"), {
-              left: css(box.x),
-              width: css(box.w),
+              left: css(box.x + (box.w - cellW) / 2),
+              width: css(cellW),
               top: css(box.y + box.h + em * 1.5),
             })}
             {field("y_label", t("plots.figure.y_title"), {
-              left: css(box.x - em * 4.2 - box.h / 2),
-              width: css(box.h),
+              left: css(box.x - em * 3.9 - cellH / 2),
+              width: css(cellH),
               top: css(box.y + box.h / 2 - em * 0.75),
               transform: "rotate(-90deg)",
             })}

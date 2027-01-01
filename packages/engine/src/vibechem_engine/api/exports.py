@@ -40,9 +40,11 @@ from fastapi.exceptions import RequestValidationError
 from numpy.typing import NDArray
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from vibechem_core.block import State
 from vibechem_core.blocks.data.dataset import DATASET_PORT, dataset_output_ports
+from vibechem_core.blocks.plot._common import FigureSpec as CoreFigureSpec
 from vibechem_core.blocks.validate.cv import CrossValidation
-from vibechem_core.data import Axis, Results
+from vibechem_core.data import Axis, FoldSet, Results, SpectralDataset
 from vibechem_core.errors import ParamError, VibeChemError, message_key
 from vibechem_core.io import write_table
 from vibechem_core.registry import Registry
@@ -52,11 +54,17 @@ from vibechem_engine.api.errors import ENGINE_INTERNAL_ERROR, REQUEST_INVALID
 from vibechem_engine.api.events import EventHub
 from vibechem_engine.api.models import ExportStatus, ReportPreview, documented
 from vibechem_engine.api.projects import Session, absolute, invalid
-from vibechem_engine.api.records import Producer, cut
+from vibechem_engine.api.records import Port, Producer, cut
 from vibechem_engine.api.results import RESULT_NOT_FOUND, data_columns
 from vibechem_engine.api.runs import Runs
 from vibechem_engine.errors import ApiError
-from vibechem_engine.figures import FIGURE_FORMATS, FigureSpec, write_atomic, write_figure
+from vibechem_engine.figures import (
+    FIGURE_FORMATS,
+    MAX_PANEL_SERIES,
+    FigureSpec,
+    write_atomic,
+    write_figure,
+)
 from vibechem_engine.formats import ProjectFile, archive, load_pipeline, write_model
 from vibechem_engine.formats.package import PackageError, build_package, check_exportable
 from vibechem_engine.ids import new_id
@@ -72,6 +80,7 @@ from vibechem_engine.pyexport import PythonOptions, render_script
 from vibechem_engine.report import (
     ReportDataset,
     ReportFormat,
+    ReportNodeSummary,
     ReportOptions,
     ReportRun,
     ReportSource,
@@ -79,6 +88,7 @@ from vibechem_engine.report import (
     reference_keys,
     render_empty_preview,
     render_preview,
+    report_step,
     write_report,
 )
 from vibechem_engine.runners.cached import decode
@@ -157,6 +167,8 @@ REPORT_SUFFIXES: Mapping[str, tuple[str, ...]] = {
 class _ReportPart:
     """One result of a report: ``load`` reads it from the cache, outside the session lock."""
 
+    node_id: str
+    is_results: bool
     node_ids: frozenset[str]  # the node and every node before it
     keys: Sequence[str]  # its bibliography
     load: Callable[[], ReportSource]
@@ -471,6 +483,270 @@ def _dataset_columns(path: Path, dataset_id: str) -> list[tuple[str, NDArray[Any
     return [*columns[: -first.axis.p - 1], *spectra, columns[-1]]
 
 
+_MAX_REPORT_SPECTRA = 12
+_MAX_REPORT_AXIS_POINTS = 400
+_MAX_REPORT_MARKERS = 20_000  # a figure refuses more than a million
+
+
+def _decimate_indices(length: int, limit: int) -> NDArray[np.intp]:
+    if length <= limit:
+        return np.arange(length, dtype=np.intp)
+    return np.unique(np.linspace(0, length - 1, limit, dtype=np.intp))
+
+
+def _spectra_panel(dataset: SpectralDataset) -> dict[str, Any] | None:
+    """Lightweight line panel of up to ``_MAX_REPORT_SPECTRA`` representative spectra."""
+    if dataset.n_samples == 0 or dataset.n_variables == 0:
+        return None
+    row_idx = _decimate_indices(dataset.n_samples, _MAX_REPORT_SPECTRA)
+    col_idx = _decimate_indices(dataset.n_variables, _MAX_REPORT_AXIS_POINTS)
+    x_full = np.asarray(dataset.axis.values[col_idx], dtype=np.float64)
+    series: list[dict[str, Any]] = []
+    for row in row_idx:
+        y_full = np.asarray(dataset.X[int(row), col_idx], dtype=np.float64)
+        finite = np.isfinite(x_full) & np.isfinite(y_full)
+        if not bool(finite.any()):
+            continue
+        series.append(
+            {
+                "x": x_full[finite].tolist(),
+                "y": y_full[finite].tolist(),
+                "label": str(dataset.sample_ids[int(row)]) if len(row_idx) <= 8 else None,
+            }
+        )
+    if not series:
+        return None
+    invert_x = bool(dataset.axis.p > 1 and dataset.axis.values[0] > dataset.axis.values[-1])
+    return {
+        "kind": "line",
+        "series": series,
+        "x_label": dataset.axis.unit or None,
+        "y_label": dataset.signal_unit or None,
+        "invert_x": invert_x,
+    }
+
+
+def _scores_panel(table: Mapping[str, NDArray[Any]], evr: Sequence[float]) -> dict[str, Any] | None:
+    """PC1 vs PC2 scatter panel for PCA/projection nodes."""
+    if "pc_1" not in table or "pc_2" not in table:
+        return None
+    try:
+        x = np.asarray(table["pc_1"], dtype=np.float64)
+        y = np.asarray(table["pc_2"], dtype=np.float64)
+    except (TypeError, ValueError):
+        return None
+    if x.ndim != 1 or y.ndim != 1 or x.shape != y.shape:
+        return None
+    shown = _decimate_indices(x.size, _MAX_REPORT_MARKERS)
+    x, y = x[shown], y[shown]
+    finite = np.isfinite(x) & np.isfinite(y)
+    if not bool(finite.any()):
+        return None
+    x_label = f"PC 1 ({evr[0] * 100:.1f}%)" if len(evr) >= 1 else "PC 1"
+    y_label = f"PC 2 ({evr[1] * 100:.1f}%)" if len(evr) >= 2 else "PC 2"
+    return {
+        "kind": "scatter",
+        "series": [{"x": x[finite].tolist(), "y": y[finite].tolist()}],
+        "x_label": x_label,
+        "y_label": y_label,
+    }
+
+
+def _coefficients_panel(state: State) -> dict[str, Any] | None:
+    """Regression coefficient curves for fitted models (PLS, PCR, Ridge, MLR)."""
+    if "axis" not in state.arrays or "coefficients" not in state.arrays:
+        return None
+    axis = np.asarray(state.arrays["axis"], dtype=np.float64)
+    coef = np.asarray(state.arrays["coefficients"], dtype=np.float64)
+    if axis.ndim != 1 or axis.size == 0:
+        return None
+    if coef.ndim == 1:
+        coef = coef.reshape(-1, 1)
+    if coef.shape[0] != axis.size:
+        return None
+    col_idx = _decimate_indices(axis.size, _MAX_REPORT_AXIS_POINTS)
+    x_full = axis[col_idx]
+    raw_names = state.values.get("y_columns") or state.values.get("classes") or []
+    names = [str(n) for n in cast("Sequence[Any]", raw_names)]
+    series: list[dict[str, Any]] = []
+    for j in range(min(coef.shape[1], 4)):
+        y_full = coef[col_idx, j]
+        finite = np.isfinite(x_full) & np.isfinite(y_full)
+        if not bool(finite.any()):
+            continue
+        series.append(
+            {
+                "x": x_full[finite].tolist(),
+                "y": y_full[finite].tolist(),
+                "label": names[j] if j < len(names) else None,
+            }
+        )
+    if not series:
+        return None
+    invert_x = bool(axis.size > 1 and axis[0] > axis[-1])
+    return {
+        "kind": "line",
+        "series": series,
+        "x_label": str(state.values.get("axis_unit", "")) or None,
+        "invert_x": invert_x,
+    }
+
+
+def _figure_panels(fig: CoreFigureSpec) -> tuple[dict[str, Any], ...]:
+    """The panels of a plot made of lines or points, up to ``MAX_PANEL_SERIES`` series each; none
+    when a part of it is of another type (bars, boxes, images), so no half picture is shown."""
+    if fig.kind == "combined":
+        each = [_figure_panels(cast(CoreFigureSpec, item["figure"])) for item in fig.series]
+        return tuple(panel for panels in each for panel in panels) if all(each) else ()
+    panels: dict[int, dict[str, Any]] = {}
+    for item in fig.series:
+        if item["type"] not in ("lines", "line", "mean", "points"):
+            return ()
+        kind = "scatter" if item["type"] == "points" else "line"
+        number = int(cast(int, item["panel"]))
+        titles = cast("Sequence[str]", fig.subplots.get("titles") or [])
+        title = titles[number] if number < len(titles) else fig.title
+        panel = panels.setdefault(
+            number,
+            {"kind": kind, "series": [], "title": title or None, **_axis_texts(fig)},
+        )
+        if panel["kind"] != kind:
+            return ()
+        x = np.asarray(item["x"], dtype=np.float64)
+        rows = np.atleast_2d(np.asarray(item["y"], dtype=np.float64))
+        limit = _MAX_REPORT_AXIS_POINTS if kind == "line" else _MAX_REPORT_MARKERS
+        columns = _decimate_indices(x.size, limit)
+        for y in rows:
+            finite = np.isfinite(x[columns]) & np.isfinite(y[columns])
+            if finite.any() and len(panel["series"]) < MAX_PANEL_SERIES:
+                shown = {"x": x[columns][finite].tolist(), "y": y[columns][finite].tolist()}
+                panel["series"].append({**shown, "label": str(item.get("name") or "") or None})
+    return tuple(panel for _, panel in sorted(panels.items()) if panel["series"])
+
+
+def _axis_texts(fig: CoreFigureSpec) -> dict[str, str | None]:
+    """The axis labels: the name of a column, or the unit where the app has a text of its own."""
+    found: dict[str, str | None] = {}
+    for axis in ("x", "y"):
+        label = cast("Mapping[str, Any]", fig.axis_labels.get(axis) or {})
+        name, unit = label.get("text"), label.get("unit")
+        unit = None if unit == "index" else unit
+        found[f"{axis}_label"] = f"{name} ({unit})" if name and unit else name or unit
+    return found
+
+
+def _build_node_summary(
+    block_id: str, port_values: Sequence[tuple[Port, object]]
+) -> ReportNodeSummary:
+    """Build a language-neutral :class:`ReportNodeSummary` from decoded outputs of one node."""
+    spectra_ports: list[tuple[Port, SpectralDataset]] = []
+    states: list[State] = []
+    fold_set: FoldSet | None = None
+    core_fig: CoreFigureSpec | None = None
+    table_columns: dict[str, NDArray[Any]] | None = None
+
+    for port, val in port_values:
+        if isinstance(val, SpectralDataset):
+            spectra_ports.append((port, val))
+        elif isinstance(val, State):
+            states.append(val)
+        elif isinstance(val, FoldSet):
+            fold_set = val
+        elif isinstance(val, CoreFigureSpec):
+            core_fig = val
+        elif isinstance(val, Mapping) and table_columns is None:
+            raw_table = cast("Mapping[str, Any]", val)
+            if raw_table:
+                table_columns = {str(k): np.asarray(v) for k, v in raw_table.items()}
+
+    n_samples: int | None = None
+    n_variables: int | None = None
+    axis_unit: str | None = None
+    axis_min: float | None = None
+    axis_max: float | None = None
+    signal_unit: str | None = None
+    split_counts: tuple[tuple[str, int], ...] = ()
+    y_columns: tuple[str, ...] = ()
+    classes: tuple[str, ...] = ()
+
+    if spectra_ports and core_fig is None:  # the rows picked in a plot are not its result
+        first = spectra_ports[0][1]
+        if len(spectra_ports) > 1:
+            split_counts = tuple((p.port_id, d.n_samples) for p, d in spectra_ports)
+            n_samples = sum(d.n_samples for _, d in spectra_ports)
+        else:
+            n_samples = first.n_samples
+        n_variables = first.n_variables
+        axis_unit = first.axis.unit or None
+        if first.axis.p > 0:
+            axis_min = float(first.axis.values.min())
+            axis_max = float(first.axis.values.max())
+        signal_unit = first.signal_unit or None
+
+    n_components: int | None = None
+    evr: tuple[float, ...] = ()
+    for st in states:
+        if "explained_variance_ratio" in st.arrays:
+            arr = np.asarray(st.arrays["explained_variance_ratio"], dtype=np.float64).ravel()
+            evr = tuple(float(v) for v in arr if np.isfinite(v))
+        if "n_components" in st.values:
+            n_components = int(cast("int", st.values["n_components"]))
+        elif "loadings" in st.arrays:
+            loadings = np.asarray(st.arrays["loadings"])
+            if loadings.ndim == 2:
+                n_components = int(loadings.shape[1])
+        if not block_id.startswith("model."):
+            continue
+        if not y_columns and st.values.get("y_columns"):
+            y_columns = tuple(str(c) for c in cast("Sequence[Any]", st.values["y_columns"]))
+        if not classes and st.values.get("classes"):
+            classes = tuple(str(c) for c in cast("Sequence[Any]", st.values["classes"]))
+
+    evr = evr[:n_components]  # a PCA also stores the variance of components it does not keep
+
+    n_folds: int | None = None
+    n_repeats: int | None = None
+    if fold_set is not None:
+        n_folds = None if split_counts else len({f.fold for f in fold_set.folds})
+        n_repeats = len({f.repeat for f in fold_set.folds})
+        n_samples = fold_set.n_samples
+
+    if n_samples is None and table_columns and "sample_id" in table_columns:
+        n_samples = len(np.unique(table_columns["sample_id"]))
+
+    plot_panels: tuple[Mapping[str, Any], ...] = ()
+    plot_kind: Literal["spectra", "scores", "coefficients", "figure", ""] = ""
+    if core_fig is not None:
+        plot_panels, plot_kind = _figure_panels(core_fig), "figure"
+    elif table_columns and (panel := _scores_panel(table_columns, evr)) is not None:
+        plot_panels, plot_kind = (panel,), "scores"
+    elif states and (panel := next((p for st in states if (p := _coefficients_panel(st))), None)):
+        plot_panels, plot_kind = (panel,), "coefficients"
+    elif spectra_ports and (panel := _spectra_panel(spectra_ports[0][1])) is not None:
+        plot_panels, plot_kind = (panel,), "spectra"
+
+    return ReportNodeSummary(
+        block_id=block_id,
+        n_samples=n_samples,
+        n_variables=n_variables,
+        axis_unit=axis_unit,
+        axis_min=axis_min,
+        axis_max=axis_max,
+        signal_unit=signal_unit,
+        split_counts=split_counts,
+        n_folds=n_folds,
+        n_repeats=n_repeats,
+        n_components=n_components,
+        explained_variance_ratio=evr,
+        y_columns=y_columns,
+        classes=classes,
+        table_columns=table_columns,
+        plot_panels=plot_panels,
+        plot_kind=plot_kind,
+        figure_missing=core_fig is not None and not plot_panels,
+    )
+
+
 def _steps_of(part: dict[str, Any], registry: Registry) -> list[ReportStep]:
     """The report steps of a cut pipeline document in topological order (no data sources)."""
     nodes = cast("list[dict[str, Any]]", part["nodes"])
@@ -492,15 +768,7 @@ def _steps_of(part: dict[str, Any], registry: Registry) -> list[ReportStep]:
             if block_id in registry
             else str(item.get("block_version", ""))
         )
-        steps.append(
-            ReportStep(
-                node_id=node_id,
-                label=str(item.get("label") or ""),
-                block_id=block_id,
-                version=version,
-                params=cast("Mapping[str, Any]", item.get("params", {})),
-            )
-        )
+        steps.append(report_step(item, version))
     return steps
 
 
@@ -679,8 +947,8 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
     def _report_part(
         path: Path, project: ProjectFile, doc: dict[str, Any], node: Mapping[str, Any]
     ) -> _ReportPart | str:
-        """The current ``Results`` of ``node`` for a report, or why it has none. The caller holds
-        ``session.lock``."""
+        """The current output of ``node`` for a report (``Results`` or any finished node's
+        stored outputs), or why it has none. The caller holds ``session.lock``."""
         node_id, pipeline_id = str(node["node_id"]), str(doc["pipeline_id"])
         settings = session.settings
         cap_bytes = settings.cache_cap_bytes
@@ -689,13 +957,27 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
         state, record = runs.node_view(project, doc, node_id, cap_bytes, seed)
         if state != "done" or record is None:
             return "Run the pipeline first: this node has no up-to-date results"
-        result_key = next((p.result_key for p in record.ports if p.port_type == "Results"), None)
-        with runs.lock:
-            producer = runs.records.producers.get((project.project_id, result_key or ""))
-        if result_key is None or producer is None:
-            return "This node has no Results output"
         if snapshot is None:
             return "No finished run of this node"
+
+        result_key = next((p.result_key for p in record.ports if p.port_type == "Results"), None)
+        with runs.lock:
+            results_producer = (
+                runs.records.producers.get((project.project_id, result_key))
+                if result_key is not None
+                else None
+            )
+            port_producers: list[tuple[Port, str, Producer]] = [
+                (port, port.result_key, prod)
+                for port in record.ports
+                if port.result_key is not None
+                and (prod := runs.records.producers.get((project.project_id, port.result_key)))
+                is not None
+            ]
+        is_results = result_key is not None and results_producer is not None
+        if not is_results and not port_producers:
+            return "This node has no stored output"
+
         part = cut(doc, [node_id])
         datasets: list[ReportDataset] = []
         for item in cast("list[dict[str, Any]]", part["nodes"]):
@@ -722,31 +1004,65 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
             cores_used=int(cast(int, snapshot["cores_used"])),
         )
         generated_at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        block_id = str(node.get("block_id", ""))
 
         def load() -> ReportSource:
-            value, warned = _result_value(
-                path, project.project_id, result_key, producer, runs, cap_bytes
-            )
-            if not isinstance(value, Results):
-                raise ValueError(f"Result {result_key} of node {node_id} is not Results")  # noqa: TRY004
+            if is_results:
+                assert result_key is not None
+                assert results_producer is not None
+                value, warned = _result_value(
+                    path, project.project_id, result_key, results_producer, runs, cap_bytes
+                )
+                if not isinstance(value, Results):
+                    raise ValueError(f"Result {result_key} of node {node_id} is not Results")
+                return ReportSource(
+                    project_name=project.name,
+                    pipeline_id=pipeline_id,
+                    pipeline_name=str(doc["name"]),
+                    revision=int(cast(int, snapshot["revision"])),  # the run's, not the file's now
+                    node_id=node_id,
+                    node_label=str(node.get("label") or ""),
+                    results=value,
+                    steps=steps,
+                    datasets=datasets,
+                    run=report_run,
+                    versions=_versions(),
+                    generated_at=generated_at,
+                    warnings=warned,
+                )
+
+            decoded: list[tuple[Port, object]] = []
+            warned_all: list[Warning] = []
+            for port, key, prod in port_producers:
+                val, w = _result_value(path, project.project_id, key, prod, runs, cap_bytes)
+                decoded.append((port, val))
+                warned_all.extend(w)
+            node_summary = _build_node_summary(block_id, decoded)
             return ReportSource(
                 project_name=project.name,
                 pipeline_id=pipeline_id,
                 pipeline_name=str(doc["name"]),
-                revision=int(cast(int, snapshot["revision"])),  # the run's, not the file's now
+                revision=int(cast(int, snapshot["revision"])),
                 node_id=node_id,
                 node_label=str(node.get("label") or ""),
-                results=value,
+                results=None,
                 steps=steps,
                 datasets=datasets,
                 run=report_run,
                 versions=_versions(),
                 generated_at=generated_at,
-                warnings=warned,
+                warnings=tuple(warned_all),
+                node_summary=node_summary,
             )
 
         node_ids = frozenset(str(n["node_id"]) for n in part["nodes"])
-        return _ReportPart(node_ids, reference_keys(doc, node_id, runs.registry), load)
+        return _ReportPart(
+            node_id=node_id,
+            is_results=is_results,
+            node_ids=node_ids,
+            keys=reference_keys(doc, node_id, runs.registry),
+            load=load,
+        )
 
     def _report(
         project_id: str, body: ExportRequest | ReportPreviewRequest
@@ -755,9 +1071,10 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
         the options; ``422`` at the request field when it covers nothing (:class:`_NoResults`
         when the request is good but none of its blocks has results).
 
-        Without ``options.scope`` it is the result of ``node_id`` alone. A ``project`` or
-        ``pipeline`` takes every up-to-date result, that of ``node_id`` first; chosen blocks
-        must each be part of an up-to-date result of the pipeline.
+        Without ``options.scope`` it is the output of ``node_id`` alone. A ``project`` or
+        ``pipeline`` takes every up-to-date ``Results`` node plus any finished leaf node not
+        already covered by a ``Results`` node, that of ``node_id`` first; chosen blocks must
+        each be part of an up-to-date finished output of the pipeline.
         """
         with session.lock:
             path, project = session.opened(project_id)
@@ -775,6 +1092,10 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
             if body.pipeline_id is not None and body.pipeline_id not in project.pipelines:
                 raise invalid(("body", "pipeline_id"), "Not a pipeline of this project")
 
+            single = options.scope == "single_block"
+            wanted = set(options.node_ids) if options.scope == "selected_blocks" else set[str]()
+            if single:
+                wanted = {options.node_id or ""}
             parts: list[_ReportPart] = []
             known: set[str] = set()
             named = False
@@ -784,28 +1105,52 @@ def make_exports_router(session: Session, runs: Runs, exports: Exports) -> APIRo
                 doc = load_pipeline(file, upgrade=False).model_dump(mode="json")
                 nodes = cast("list[dict[str, Any]]", doc["nodes"])
                 known.update(str(n["node_id"]) for n in nodes)
+                has_outgoing = {
+                    str(e["from_node"]) for e in cast("list[dict[str, Any]]", doc["edges"])
+                }
+                pipe_parts: list[_ReportPart] = []
                 for node in sorted(nodes, key=lambda n: n["node_id"] != body.node_id):
-                    is_named = pipeline_id == body.pipeline_id and node["node_id"] == body.node_id
+                    nid = str(node["node_id"])
+                    is_named = pipeline_id == body.pipeline_id and nid == body.node_id
                     named = named or is_named
                     if one_result and not is_named:
                         continue
+                    if (
+                        not one_result
+                        and node.get("block_id") == DATASET_BLOCK
+                        and nid in has_outgoing
+                        and not is_named
+                        and nid not in wanted
+                    ):
+                        continue
                     part = _report_part(path, project, doc, node)
                     if not isinstance(part, str):
-                        parts.append(part)
+                        pipe_parts.append(part)
                     elif is_named and not options.selects_blocks:
                         refusal = invalid(("body", "node_id"), part)
+                if one_result:
+                    parts.extend(pipe_parts)
+                else:
+                    results_parts = [p for p in pipe_parts if p.is_results]
+                    other_parts = [p for p in pipe_parts if not p.is_results]
+                    results_covered: set[str] = {nid for p in results_parts for nid in p.node_ids}
+                    kept = list(results_parts)
+                    for candidate in other_parts:
+                        nid = candidate.node_id
+                        before = any(p.node_id != nid and nid in p.node_ids for p in other_parts)
+                        if nid in wanted or not (before or nid in results_covered):
+                            kept.append(candidate)
+                    kept.sort(key=lambda p: p.node_id != body.node_id)
+                    parts.extend(kept)
             if not named and (one_result or body.node_id is not None):
                 raise invalid(("body", "node_id"), "Unknown node of this pipeline")
-            if options.selects_blocks:
-                single = options.scope == "single_block"
-                wanted = {options.node_id or ""} if single else set(options.node_ids)
-                if missing := sorted(wanted.difference(*(part.node_ids for part in parts))):
-                    refusal = invalid(
-                        ("body", "options", "node_id" if single else "node_ids"),
-                        f"Run the pipeline first: no up-to-date results with {', '.join(missing)}",
-                    )
-                    if not wanted <= known:
-                        raise refusal
+            if missing := sorted(wanted.difference(*(part.node_ids for part in parts))):
+                refusal = invalid(
+                    ("body", "options", "node_id" if single else "node_ids"),
+                    f"Run the pipeline first: no up-to-date results with {', '.join(missing)}",
+                )
+                if not wanted <= known:
+                    raise refusal
             if refusal is None and not parts:
                 refusal = invalid(
                     ("body", "options", "scope"), "Run a pipeline first: no up-to-date results"

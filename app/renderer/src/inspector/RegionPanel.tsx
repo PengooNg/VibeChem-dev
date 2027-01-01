@@ -12,9 +12,11 @@ import { type Frame, type Group, NOTE_MAX, usePipeline } from "@/state/pipeline"
 import { paramLabel } from "@/panel/paramUi";
 import { PickerInputContext, useBlockInput } from "@/panel/pickers/pickerInput";
 import { readsValues } from "@/panel/pickers/settingKinds";
+import { useUndoHold } from "@/panel/undoHold";
 import { useProject } from "@/state/project";
 import { markStale } from "@/state/run";
 import { Button } from "@/ui/Button";
+import { Select } from "@/ui/Select";
 
 import { ParamField } from "./ParamField";
 import { downstreamNodeIds, type Issue, issuesForField, resolvedValues } from "./schema";
@@ -75,6 +77,7 @@ export function NoteField({
   onChange: (text: string) => void;
 }) {
   const id = useId();
+  const undo = useUndoHold(); // one undo step for the text, not one per letter
   return (
     <div className="flex flex-col gap-1">
       <label htmlFor={id} className="text-xs font-medium">
@@ -86,8 +89,10 @@ export function NoteField({
         maxLength={NOTE_MAX}
         rows={3}
         onChange={(event) => {
+          undo.begin();
           onChange(event.target.value);
         }}
+        onBlur={undo.end}
         className={`${FIELD} resize-y py-1`}
       />
     </div>
@@ -228,15 +233,15 @@ function FramePanel({ frame }: { frame: Frame }) {
         <label htmlFor={colorId} className="text-xs font-medium">
           {t("inspector.frame_color")}
         </label>
-        <select
+        <Select
           id={colorId}
+          wrapperClassName="w-full"
           value={frame.color ?? ""}
           onChange={(event) => {
             setFrame(frame.frame_id, {
               color: event.target.value === "" ? null : (event.target.value as Frame["color"]),
             });
           }}
-          className={`${FIELD} h-8`}
         >
           <option value="">{t("inspector.frame_color_none")}</option>
           {COLORS.map((c) => (
@@ -244,7 +249,7 @@ function FramePanel({ frame }: { frame: Frame }) {
               {t(`library.class.${c}`)}
             </option>
           ))}
-        </select>
+        </Select>
       </div>
       <NoteField
         label={t("inspector.frame_note")}

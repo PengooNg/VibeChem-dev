@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/plots/DistributionPlot.tsx — box, violin, histogram, distribution, bar or line plot of one
 // table (Stage 8). The parent may own the options, e.g. as the settings of a block.
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { DecodedTable } from "@/api/client";
+import { usePersistentViewState } from "@/state/viewState";
 import { plotColumnLabel } from "@/viewers/columns";
 
 import { ExplorationChart } from "./ExplorationChart";
@@ -28,6 +29,7 @@ export interface DistributionPlotProps {
   onOptionsChange?: ((options: DistributionOptions) => void) | undefined;
   /** `false` hides the option row, when the parent has its own controls. */
   showOptions?: boolean | undefined;
+  viewKey?: string | undefined;
 }
 
 type Check = "outliers" | "density" | "errorBars" | "colourGroups";
@@ -40,9 +42,12 @@ export function DistributionPlot({
   options,
   onOptionsChange,
   showOptions = true,
+  viewKey,
 }: DistributionPlotProps) {
   const { t } = useTranslation();
-  const [changed, setChanged] = useState<Partial<DistributionOptions>>({});
+  const [{ changed }, setView] = usePersistentViewState(viewKey, {
+    changed: {} as Partial<DistributionOptions>,
+  });
   const numeric = useMemo(() => numericColumns(table).map((c) => c.name), [table]);
   const groups = useMemo(() => groupingColumns(table).map((c) => c.name), [table]);
 
@@ -70,7 +75,9 @@ export function DistributionPlot({
 
   const set = (part: Partial<DistributionOptions>): void => {
     // With a parent that owns the options, its next `options` prop brings the change back.
-    if (options === undefined || onOptionsChange === undefined) setChanged({ ...changed, ...part });
+    if (options === undefined || onOptionsChange === undefined) {
+      setView((prev) => ({ changed: { ...prev.changed, ...part } }));
+    }
     onOptionsChange?.({ ...shown, ...part });
   };
   const columns = numeric.map((name) => ({ value: name, label: plotColumnLabel(name, t) }));
@@ -107,7 +114,11 @@ export function DistributionPlot({
   };
 
   return (
-    <div data-distribution={shown.kind} className="flex min-w-0 flex-col gap-1.5">
+    <div
+      data-distribution={shown.kind}
+      data-element-key={viewKey}
+      className="flex min-w-0 flex-col gap-1.5"
+    >
       {showOptions && (
         <PlotOptions
           data={
@@ -159,7 +170,10 @@ export function DistributionPlot({
           style={styles[shown.kind]}
         />
       )}
-      <ExplorationChart spec={spec} />
+      <ExplorationChart
+        spec={spec}
+        viewKey={viewKey === undefined ? undefined : `${viewKey}:chart`}
+      />
     </div>
   );
 }

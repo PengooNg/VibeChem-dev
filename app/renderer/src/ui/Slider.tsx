@@ -25,6 +25,7 @@ import {
 import { useTranslation } from "react-i18next";
 
 import { useGlide } from "./useGlide";
+import { useHoldRepeat } from "./useHoldRepeat";
 import { cn } from "./utils";
 
 const RING = "focus-visible:outline-focus focus-visible:outline-2 focus-visible:outline-offset-2";
@@ -54,11 +55,11 @@ export function SliderThumb({
       aria-hidden
       data-variant={variant}
       className={cn(
-        "bg-primary pointer-events-none block shrink-0 shadow-[0_0_0_2px_var(--surface)]",
+        "bg-primary pointer-events-none block shrink-0 shadow-(--thumb-shadow)",
         `transition-[scale,box-shadow] duration-(--dur-1) ease-(--ease-out) ${STILL}`,
         "group-hover/thumb:scale-110",
-        "group-active/thumb:scale-115 group-active/thumb:shadow-[0_0_0_2px_var(--surface),0_2px_6px_2px_rgb(24_24_27/0.28)]",
-        "group-data-dragging/thumb:scale-115 group-data-dragging/thumb:shadow-[0_0_0_2px_var(--surface),0_2px_6px_2px_rgb(24_24_27/0.28)]",
+        "group-active/thumb:scale-115 group-active/thumb:shadow-[var(--thumb-shadow),0_2px_6px_rgb(15_23_42/0.25)]",
+        "group-data-dragging/thumb:scale-115 group-data-dragging/thumb:shadow-[var(--thumb-shadow),0_2px_6px_rgb(15_23_42/0.25)]",
         variant === "capsule" ? "h-4 w-1.5 rounded-full" : "size-2.5 rotate-45",
         className,
       )}
@@ -81,10 +82,13 @@ function Track({
   left,
   right,
   className,
+  unset = false,
 }: {
   variant: SliderVariant;
   left: string;
   right: string;
+  /** Nothing is chosen: the line stays bare. */
+  unset?: boolean;
   /** How far the line reaches past the middle of the thumb at both ends. */
   className: string;
 }) {
@@ -95,7 +99,7 @@ function Track({
   return (
     <span aria-hidden className="pointer-events-none absolute inset-0">
       <span className={cn(line, "bg-(--slider-track)", className)} />
-      <span className={cn(line, "bg-primary")} style={{ left, right }} />
+      {!unset && <span className={cn(line, "bg-primary")} style={{ left, right }} />}
       {variant === "ruler" && (
         <span
           data-testid="slider-scale"
@@ -207,6 +211,41 @@ export function Slider({
 
 // ---- − and + ----
 
+function StepButton({
+  direction,
+  name,
+  ended,
+  onStep,
+  onStepEnd,
+}: {
+  direction: -1 | 1;
+  name: string;
+  ended: boolean;
+  onStep: (direction: -1 | 1) => void;
+  onStepEnd?: () => void;
+}) {
+  const Icon = direction === -1 ? Minus : Plus;
+  const hold = useHoldRepeat({
+    onStep: () => {
+      onStep(direction);
+    },
+    onEnd: onStepEnd,
+    disabled: ended,
+  });
+  return (
+    <button
+      type="button"
+      aria-label={name}
+      title={name}
+      aria-disabled={ended}
+      {...hold}
+      className={STEP_BUTTON}
+    >
+      <Icon aria-hidden size={14} />
+    </button>
+  );
+}
+
 /**
  * A slider between its − and + buttons, with its two ends below the track. A button that can go no
  * further stays focusable, so a keyboard user who reaches the end is not thrown out of the panel.
@@ -217,6 +256,7 @@ export function StepperRow({
   atMin,
   atMax,
   onStep,
+  onStepEnd,
   descending = false,
   children,
 }: {
@@ -228,6 +268,8 @@ export function StepperRow({
   atMax: boolean;
   /** −1 lowers the value and 1 raises it, however the slider is drawn. */
   onStep: (direction: -1 | 1) => void;
+  /** Called once when a hold or keyboard step ends (e.g. to commit one undo step). */
+  onStepEnd?: () => void;
   /** As on the slider: each button stands at the end its values lie, so + is on the left. */
   descending?: boolean;
   /** The slider. */
@@ -236,7 +278,6 @@ export function StepperRow({
   const { t } = useTranslation();
   const button = (direction: -1 | 1) => {
     const ended = direction === -1 ? atMin : atMax;
-    const Icon = direction === -1 ? Minus : Plus;
     const name =
       direction === -1
         ? label === undefined
@@ -246,18 +287,13 @@ export function StepperRow({
           ? t("inspector.increase", { defaultValue: "Increase" })
           : t("import.ranges.increase", { label, defaultValue: "Increase {{label}}" });
     return (
-      <button
-        type="button"
-        aria-label={name}
-        title={name}
-        aria-disabled={ended}
-        onClick={() => {
-          if (!ended) onStep(direction);
-        }}
-        className={STEP_BUTTON}
-      >
-        <Icon aria-hidden size={14} />
-      </button>
+      <StepButton
+        direction={direction}
+        name={name}
+        ended={ended}
+        onStep={onStep}
+        onStepEnd={onStepEnd}
+      />
     );
   };
   const [first, last] = descending ? [ends[1], ends[0]] : ends;
@@ -270,7 +306,7 @@ export function StepperRow({
         <div
           aria-hidden
           data-slider-ends
-          className="text-muted-foreground pointer-events-none -mt-2 flex justify-between px-3 text-[11px] tabular-nums"
+          className="text-muted-foreground pointer-events-none -mt-2 flex justify-between px-3 text-xs tabular-nums"
         >
           <span>{first}</span>
           <span>{last}</span>
@@ -294,8 +330,10 @@ export function RangeSlider({
   labels,
   valueText,
   onMove,
+  onMoveEnd,
   variant = "capsule",
   descending = false,
+  unset = false,
   className,
 }: {
   /** The places on the track, counted from the left. */
@@ -307,12 +345,16 @@ export function RangeSlider({
   /** The value at a place, as a reader says it. */
   valueText: (value: number) => string;
   onMove: (end: RangeEndName, value: number) => void;
+  /** A drag or a key press is over. */
+  onMoveEnd?: (() => void) | undefined;
   variant?: SliderVariant;
   /**
    * The values `valueText` gives fall from left to right, as wavenumbers do. Places still count from
    * the left and ← and → follow the picture; ↑ and Page Up go to the higher value.
    */
   descending?: boolean;
+  /** No range is chosen yet: a grey line with the thumbs waiting at `from` and `to`. */
+  unset?: boolean;
   className?: string;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -393,6 +435,7 @@ export function RangeSlider({
     held.current = null;
     direct.current = false;
     setDragging(null);
+    onMoveEnd?.();
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>, end: RangeEndName) => {
@@ -417,6 +460,7 @@ export function RangeSlider({
   };
   const settle = () => {
     direct.current = false;
+    onMoveEnd?.();
   };
 
   return (
@@ -445,6 +489,7 @@ export function RangeSlider({
           left="calc(var(--from) * 100%)"
           right="calc((1 - var(--to)) * 100%)"
           className={variant === "capsule" ? "-inset-x-1.5" : "inset-x-0"}
+          unset={unset}
         />
         {(["from", "to"] as const).map((end) => (
           <div
@@ -478,7 +523,10 @@ export function RangeSlider({
             <SliderThumb
               ref={end === "from" ? fromThumb : toThumb}
               variant={variant}
-              className="group-focus-visible/thumb:outline-focus group-focus-visible/thumb:outline-2 group-focus-visible/thumb:outline-offset-3"
+              className={cn(
+                "group-focus-visible/thumb:outline-focus group-focus-visible/thumb:outline-2 group-focus-visible/thumb:outline-offset-3",
+                unset && "bg-muted-foreground",
+              )}
             />
           </div>
         ))}

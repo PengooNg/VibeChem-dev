@@ -33,7 +33,9 @@ import {
 } from "@/canvas/connection";
 import type { PillView } from "@/canvas/stage7/PillNodeShell";
 import type { ProfileSettings } from "@/hints/profilesState";
+import { isVisible, type ParamSpec, resolvedValues } from "@/inspector/schema";
 import type { BlockSummary } from "@/library/useBlocks";
+import { useTryMemory } from "@/panel/tryMemory";
 
 export type PipelineFile = Schemas["PipelineFile"];
 export type Group = Schemas["Group"];
@@ -47,6 +49,22 @@ export type ExecGroupSettings = Partial<
 /** Values a parameter tries: a list, or a range with both ends (`node.try`, DATA_MODEL.md §6.3). */
 export type TryValues =
   readonly (number | string | boolean)[] | { from: number; to: number; step: number };
+/** Reserved key inside `node.try` holding per-controller scoped sub-parameter sweeps (§6.3). */
+export const WHEN_KEY = "when";
+/** Canonical JSON key for a controlling parameter value inside `try["when"]` (matches engine `_when_key`). */
+export function whenKey(value: unknown): string {
+  return typeof value === "boolean" ? (value ? "true" : "false") : String(value);
+}
+export type TryWhenBranch = Readonly<Record<string, TryValues>>;
+export type TryWhenBranches = Readonly<Record<string, TryWhenBranch>>;
+export type TryWhenMap = Readonly<Record<string, TryWhenBranches>>;
+
+/** Extract the typed `try["when"]` map from a node's `tryParams`, or `{}` when absent. */
+export function whenMapOf(tryParams: NodeFile["try"] | null | undefined): TryWhenMap {
+  const raw = tryParams?.[WHEN_KEY];
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return {};
+  return raw as unknown as TryWhenMap;
+}
 export function isExecGroup(g: NonNullable<PipelineFile["groups"]>[number]): g is ExecGroup {
   return "kind" in g;
 }
@@ -135,6 +153,20 @@ interface PipelineState {
   setTry: (nodeId: string, tried: NonNullable<NodeFile["try"]>) => void;
   /** Set the values one parameter tries; `null` or an empty list stops trying it. */
   setTryParam: (nodeId: string, paramId: string, values: TryValues | null) => void;
+  /** Set a scoped sub-parameter sweep under `try["when"][parentParamId][parentValue][subParamId]`. */
+  setWhenTryParam: (
+    nodeId: string,
+    parentParamId: string,
+    parentValue: string | number | boolean,
+    subParamId: string,
+    values: TryValues | null,
+  ) => void;
+  /** Replace or remove all `try["when"][parentParamId]` branches at once (used by misclick restore). */
+  setWhenBranches: (
+    nodeId: string,
+    parentParamId: string,
+    branches: TryWhenBranches | null,
+  ) => void;
   /**
    * Put an executable group round the blocks of `ids` that may stand in one, or an empty group when
    * none may. Wires between the members go away: the group says how they follow each other. Some of
@@ -423,6 +455,26 @@ function withTest(
   return chooses && type !== "permutation" ? withInnerFolds(all, id) : all;
 }
 
+/** Expand a single `TryValues` entry (list or `{ from, to, step }`) into distinct values. */
+function expandTryValues(raw: unknown): unknown[] {
+  if (Array.isArray(raw)) {
+    const seen = new Set<string>();
+    const out: unknown[] = [];
+    for (const v of raw) {
+      const k = JSON.stringify(v);
+      if (!seen.has(k)) {
+        seen.add(k);
+        out.push(v);
+      }
+    }
+    return out;
+  }
+  const { from, to, step = 1 } = (raw ?? {}) as { from?: number; to?: number; step?: number };
+  if (from === undefined || to === undefined || !(step > 0) || to < from) return [];
+  const count = Math.min(1000, Math.floor((to - from) / step + 1e-9) + 1);
+  return Array.from({ length: count }, (_, i) => Number((from + i * step).toPrecision(10)));
+}
+
 /** How many values a `try` entry stands for: a list, or a range with both ends. */
 export function tryCount(raw: unknown): number {
   if (Array.isArray(raw)) return new Set(raw.map((v) => JSON.stringify(v))).size;
@@ -435,17 +487,164 @@ export function tryCount(raw: unknown): number {
 /** Models with a number of latent variables to choose: one fit gives all of them (`tuning_param`). */
 export const LV_MODELS: ReadonlySet<string> = new Set(["model.pls", "model.pcr", "model.plsda"]);
 
-/** How many settings of a block are fitted: its tried values multiplied, without the LV counts. */
-export const settingsOf = ({ blockId, tryParams }: PipelineNode["data"]): number =>
-  Object.entries(tryParams ?? {})
-    .filter(([param]) => !(param === "n_components" && LV_MODELS.has(blockId)))
-    .reduce((product, [, raw]) => product * tryCount(raw), 1);
+/** Order controlling parameters so parents precede children, matching engine `_order_controllers`. */
+function orderControllers(
+  controllers: ReadonlySet<string>,
+  params: readonly ParamSpec[] | undefined,
+): string[] {
+  const byId = new Map((params ?? []).map((p) => [p.param_id, p]));
+  const ordered = [
+    ...(params ?? []).map((p) => p.param_id).filter((id) => controllers.has(id)),
+    ...[...controllers].filter((id) => !byId.has(id)).sort(),
+  ];
+  const result: string[] = [];
+  const visiting = new Set<string>();
+  const visit = (name: string) => {
+    if (result.includes(name) || visiting.has(name)) return;
+    visiting.add(name);
+    const parent = byId.get(name)?.visible_if?.param_id;
+    if (parent !== undefined && controllers.has(parent)) visit(parent);
+    visiting.delete(name);
+    result.push(name);
+  };
+  for (const name of ordered) visit(name);
+  return result;
+}
 
-/** Pills under a block: its tests, or one for each parameter it tries values of. */
+/**
+ * Exact pruned combination count for a node's `tryParams` (including `try["when"]` and `visible_if`
+ * pruning when `params` is supplied), excluding free LV counts on `LV_MODELS`.
+ */
+export function nodeTryCount(
+  { blockId, params: storedParams, tryParams }: PipelineNode["data"],
+  params?: readonly ParamSpec[],
+): number {
+  const tried = tryParams ?? {};
+  const isLv = LV_MODELS.has(blockId);
+  const flatEntries = Object.entries(tried).filter(
+    ([param]) => param !== WHEN_KEY && !(param === "n_components" && isLv),
+  );
+  const when = whenMapOf(tried);
+  const whenControllers = Object.keys(when);
+  const hasVisibleIf = params !== undefined && params.some((p) => p.visible_if != null);
+
+  if (whenControllers.length === 0 && !hasVisibleIf) {
+    return flatEntries.reduce((product, [, raw]) => product * tryCount(raw), 1);
+  }
+
+  const controllers = new Set<string>(whenControllers);
+  if (params !== undefined) {
+    for (const p of params) {
+      if (p.visible_if != null) controllers.add(p.visible_if.param_id);
+    }
+  }
+  const ordered = orderControllers(controllers, params);
+  const byId = new Map((params ?? []).map((p) => [p.param_id, p]));
+  const flatMap = new Map(flatEntries);
+  const defaults = params === undefined ? {} : resolvedValues(params, undefined);
+  const initialValues: Record<string, unknown> = { ...defaults, ...(storedParams ?? {}) };
+
+  const visible = (paramId: string, values: Readonly<Record<string, unknown>>): boolean => {
+    if (params === undefined) return true;
+    const spec = byId.get(paramId);
+    return spec === undefined ? true : isVisible(spec, values, params);
+  };
+
+  let total = 0;
+  const recurse = (index: number, current: Record<string, unknown>) => {
+    if (index === ordered.length) {
+      const leafCounts = new Map<string, number>();
+      for (const [k, raw] of flatMap) {
+        if (!controllers.has(k) && visible(k, current)) leafCounts.set(k, tryCount(raw));
+      }
+      for (const [ctrl, ctrlBranches] of Object.entries(when)) {
+        if (!visible(ctrl, current)) continue;
+        const branch = ctrlBranches[whenKey(current[ctrl])];
+        if (branch === undefined) continue;
+        for (const [sub, raw] of Object.entries(branch)) {
+          if (sub === "n_components" && isLv) continue;
+          if (!controllers.has(sub) && visible(sub, current)) leafCounts.set(sub, tryCount(raw));
+        }
+      }
+      let product = 1;
+      for (const count of leafCounts.values()) product *= count;
+      total += product;
+      return;
+    }
+
+    const ctrl = ordered[index] ?? "";
+    if (!visible(ctrl, current)) {
+      recurse(index + 1, { ...current, [ctrl]: defaults[ctrl] });
+      return;
+    }
+    let sweptRaw: unknown;
+    for (let i = 0; i < index; i++) {
+      const prev = ordered[i] ?? "";
+      const sub = when[prev]?.[whenKey(current[prev])]?.[ctrl];
+      if (sub !== undefined) {
+        sweptRaw = sub;
+        break;
+      }
+    }
+    if (sweptRaw === undefined) sweptRaw = flatMap.get(ctrl);
+    if (sweptRaw === undefined) {
+      recurse(index + 1, current);
+      return;
+    }
+    const values = expandTryValues(sweptRaw);
+    if (values.length === 0) {
+      recurse(index + 1, current);
+      return;
+    }
+    for (const val of values) {
+      recurse(index + 1, { ...current, [ctrl]: val });
+    }
+  };
+  recurse(0, initialValues);
+  return total;
+}
+
+/** Exact candidate count for one branch `parentParamId = parentValue` inside macro tuning. */
+export function branchTryCount(
+  tryParams: NodeFile["try"] | null | undefined,
+  parentParamId: string,
+  parentValue: unknown,
+  blockId: string,
+  subParams?: readonly ParamSpec[],
+): number {
+  const isLv = LV_MODELS.has(blockId);
+  const allowed =
+    subParams === undefined ? null : new Set(subParams.map((param) => param.param_id));
+  const shared = Object.entries(tryParams ?? {}).filter(([id]) => allowed?.has(id) === true);
+  const branch: Readonly<Record<string, unknown>> = {
+    ...Object.fromEntries(shared),
+    ...whenMapOf(tryParams)[parentParamId]?.[whenKey(parentValue)],
+  };
+  let product = 1;
+  for (const [subId, raw] of Object.entries(branch)) {
+    if (subId === "n_components" && isLv) continue;
+    if (allowed !== null && !allowed.has(subId)) continue;
+    product *= tryCount(raw);
+  }
+  return product;
+}
+
+/** How many settings of a block are fitted: its tried values multiplied, without the LV counts. */
+export const settingsOf = (data: PipelineNode["data"], params?: readonly ParamSpec[]): number =>
+  nodeTryCount(data, params);
+
+/** Whether a node has any flat or scoped `try` sweep configured. */
+export function hasAnyTry(tryParams: NodeFile["try"] | null | undefined): boolean {
+  if (tryParams == null) return false;
+  if (Object.keys(tryParams).some((k) => k !== WHEN_KEY)) return true;
+  return Object.keys(whenMapOf(tryParams)).length > 0;
+}
+
+/** Pills under a block: its tests, or one for each flat parameter it tries values of. */
 export const pillCount = (data: PipelineNode["data"]): number =>
   data.blockId === VALIDATION_BLOCK
     ? flatTests(testsOf(data)).length
-    : Object.keys(data.tryParams ?? {}).length;
+    : Object.keys(data.tryParams ?? {}).filter((k) => k !== WHEN_KEY).length;
 
 /**
  * How the pills are shown now: never on the undo stack. What the user folded or opened is also kept
@@ -777,9 +976,7 @@ export function openChoices(
   const outer = [...seen].flatMap((id) => outerGroup(id, execGroups)?.group_id ?? []);
   return {
     groups: [...new Set(outer)],
-    tried: nodes
-      .filter((n) => seen.has(n.id) && Object.keys(n.data.tryParams ?? {}).length > 0)
-      .map((n) => n.id),
+    tried: nodes.filter((n) => seen.has(n.id) && hasAnyTry(n.data.tryParams)).map((n) => n.id),
   };
 }
 
@@ -788,7 +985,7 @@ function isOpenGroup(id: string, s: Pick<Drawn, "nodes" | "execGroups">): boolea
   const group = s.execGroups.find((g) => g.group_id === id);
   if (group === undefined) {
     const tried = s.nodes.find((n) => n.id === id)?.data.tryParams;
-    return Object.keys(tried ?? {}).length > 0;
+    return hasAnyTry(tried);
   }
   return group.kind !== "all_of" || (group.members ?? []).some((m) => isOpenGroup(m, s));
 }
@@ -1276,11 +1473,91 @@ export const usePipeline = create<PipelineState>()(
         }));
       },
       setTryParam: (nodeId, paramId, values) => {
+        const omitKey = <T>(obj: Readonly<Record<string, T>>, key: string): Record<string, T> =>
+          Object.fromEntries(Object.entries(obj).filter(([k]) => k !== key));
         const tried = get().nodes.find((n) => n.id === nodeId)?.data.tryParams ?? {};
         const none = values === null || (Array.isArray(values) && values.length === 0);
-        const next = none
-          ? Object.fromEntries(Object.entries(tried).filter(([param]) => param !== paramId))
+        let next: Record<string, unknown> = none
+          ? omitKey(tried, paramId)
           : { ...tried, [paramId]: values };
+        // Keep `try["when"][paramId]` pruned to values still selected when a controller updates.
+        const when = whenMapOf(tried);
+        const existingBranches = when[paramId];
+        if (existingBranches !== undefined) {
+          let nextWhen: Record<string, TryWhenBranches>;
+          if (none) {
+            nextWhen = omitKey(when, paramId);
+          } else {
+            const allowed = new Set(expandTryValues(values).map(whenKey));
+            const pruned = Object.fromEntries(
+              Object.entries(existingBranches).filter(([branchKey]) => allowed.has(branchKey)),
+            );
+            nextWhen =
+              Object.keys(pruned).length === 0
+                ? omitKey(when, paramId)
+                : { ...when, [paramId]: pruned };
+          }
+          next =
+            Object.keys(nextWhen).length === 0
+              ? omitKey(next, WHEN_KEY)
+              : { ...next, [WHEN_KEY]: nextWhen };
+        }
+        get().setTry(nodeId, next as NonNullable<NodeFile["try"]>);
+      },
+      setWhenTryParam: (nodeId, parentParamId, parentValue, subParamId, values) => {
+        const omitKey = <T>(obj: Readonly<Record<string, T>>, key: string): Record<string, T> =>
+          Object.fromEntries(Object.entries(obj).filter(([k]) => k !== key));
+        const tried = get().nodes.find((n) => n.id === nodeId)?.data.tryParams ?? {};
+        const own = omitKey(tried, subParamId);
+        const none = values === null || (Array.isArray(values) && values.length === 0);
+        const valKey = whenKey(parentValue);
+        const when = whenMapOf(tried);
+        const shared = tried[subParamId] as TryValues | undefined;
+        // Values that all branches share become values of each of them, so that one can differ.
+        const parentBranches: TryWhenBranches =
+          shared === undefined
+            ? (when[parentParamId] ?? {})
+            : {
+                ...when[parentParamId],
+                ...Object.fromEntries(
+                  expandTryValues(tried[parentParamId]).map((value) => {
+                    const branch = when[parentParamId]?.[whenKey(value)];
+                    return [whenKey(value), { [subParamId]: shared, ...branch }];
+                  }),
+                ),
+              };
+        const currentBranch = parentBranches[valKey] ?? {};
+
+        const nextBranch = none
+          ? omitKey(currentBranch, subParamId)
+          : { ...currentBranch, [subParamId]: values };
+        const nextParentBranches =
+          Object.keys(nextBranch).length === 0
+            ? omitKey(parentBranches, valKey)
+            : { ...parentBranches, [valKey]: nextBranch };
+        const nextWhen =
+          Object.keys(nextParentBranches).length === 0
+            ? omitKey(when, parentParamId)
+            : { ...when, [parentParamId]: nextParentBranches };
+        const next =
+          Object.keys(nextWhen).length === 0
+            ? omitKey(own, WHEN_KEY)
+            : { ...own, [WHEN_KEY]: nextWhen };
+        get().setTry(nodeId, next as NonNullable<NodeFile["try"]>);
+      },
+      setWhenBranches: (nodeId, parentParamId, branches) => {
+        const omitKey = <T>(obj: Readonly<Record<string, T>>, key: string): Record<string, T> =>
+          Object.fromEntries(Object.entries(obj).filter(([k]) => k !== key));
+        const tried = get().nodes.find((n) => n.id === nodeId)?.data.tryParams ?? {};
+        const when = whenMapOf(tried);
+        const nextWhen =
+          branches === null || Object.keys(branches).length === 0
+            ? omitKey(when, parentParamId)
+            : { ...when, [parentParamId]: branches };
+        const next =
+          Object.keys(nextWhen).length === 0
+            ? omitKey(tried, WHEN_KEY)
+            : { ...tried, [WHEN_KEY]: nextWhen };
         get().setTry(nodeId, next as NonNullable<NodeFile["try"]>);
       },
       addExecGroup: (kind, ids) => {
@@ -1454,6 +1731,7 @@ export const usePipeline = create<PipelineState>()(
         ];
         // Before the blocks, so that they appear as they were left, without a morph. Block ids start
         // again in every pipeline: nothing of the one before is kept.
+        useTryMemory.getState().resetAll();
         usePills.setState({
           views: restoredPillViews(meta.pipeline_id, new Set(ids)),
           focus: null,

@@ -107,7 +107,7 @@ export function ShortcutSheet({ onClose }: { onClose: () => void }) {
       className="bg-surface absolute top-3 left-1/2 -translate-x-1/2 z-(--z-popover) flex max-h-[calc(100%-1.5rem)] w-[26rem] max-w-[calc(100%-1.5rem)] flex-col rounded-lg border shadow-float"
     >
       <header className="flex items-center justify-between gap-2 border-b py-1 pr-1 pl-3">
-        <h2 id={title} className="text-[13px] font-semibold">
+        <h2 id={title} className="text-sm font-semibold">
           {t("shortcuts.title")}
         </h2>
         {/* Focus moves here so Esc, Enter and Tab work at once. */}
@@ -121,7 +121,7 @@ export function ShortcutSheet({ onClose }: { onClose: () => void }) {
         </Button>
       </header>
       <div className="min-h-0 overflow-y-auto px-3 pb-3">
-        <table className="w-full border-collapse text-left text-[13px]">
+        <table className="w-full border-collapse text-left text-xs">
           <thead className="sr-only">
             <tr>
               <th scope="col">{t("shortcuts.action")}</th>

@@ -6,6 +6,8 @@
 import { useMemo } from "react";
 
 import {
+  branchTryCount,
+  nodeTryCount,
   TEST_BLOCKS,
   testsOf,
   usePipeline,
@@ -13,6 +15,8 @@ import {
   type ValidationTest,
 } from "@/state/pipeline";
 import { type NodeLimits, useProject } from "@/state/project";
+
+export { branchTryCount, nodeTryCount };
 
 export interface JobSize {
   fits: number;

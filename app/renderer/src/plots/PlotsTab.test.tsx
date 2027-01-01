@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Schemas } from "@/api/client";
 import "@/i18n";
 import { useProject } from "@/state/project";
+import { useViewState } from "@/state/viewState";
 import { registerCommandHandler } from "@/state/commands";
 
 import { useFigureComposer } from "./figureComposer";
@@ -77,6 +78,7 @@ const renderTab = (blockId = "validate.validation") => {
 
 afterEach(() => {
   cleanup();
+  useViewState.getState().reset();
   outputs.mockReset();
   mockChart.mockReset();
   mockHeatmap.mockReset();

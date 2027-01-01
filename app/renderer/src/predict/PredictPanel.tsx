@@ -14,6 +14,7 @@ import { importErrorText, importFile } from "@/data/importData";
 import { formatValue } from "@/plots/units";
 import { useProject } from "@/state/project";
 import { Button } from "@/ui/Button";
+import { Select } from "@/ui/Select";
 import { cn } from "@/ui/utils";
 
 import {
@@ -27,9 +28,6 @@ import {
   setPredictOutcome,
   usePredict,
 } from "./predictData";
-
-const FIELD =
-  "bg-surface text-foreground focus-visible:outline-focus h-8 w-full min-w-0 cursor-pointer rounded-md border px-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2";
 
 const formatNum = (value: number | undefined, sigFigs: number): string => {
   if (value === undefined || !Number.isFinite(value)) return "—";
@@ -199,9 +197,10 @@ export function PredictPanel({ projectId }: { projectId: string }) {
               {t("predict.dataset_label")}
             </label>
             <div className="flex items-center gap-2">
-              <select
+              <Select
                 id={datasetSelectId}
-                className={`${FIELD} flex-1`}
+                wrapperClassName="min-w-0 flex-1"
+                className="text-sm"
                 value={selectedDatasetId}
                 disabled={datasets.isLoading || datasetList.length === 0}
                 onChange={(event) => {
@@ -223,7 +222,7 @@ export function PredictPanel({ projectId }: { projectId: string }) {
                     </option>
                   ))
                 )}
-              </select>
+              </Select>
               <Button
                 disabled={importCsv.isPending}
                 onClick={() => {

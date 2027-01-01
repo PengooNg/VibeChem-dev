@@ -92,7 +92,24 @@
       "correlation": "Correlations",
       "dendrogram": "Dendrogram",
       "features": "Band values",
-      "summary": "Summary"
+      "summary": "Summary",
+      "role": {
+        "spectra": "Spectra",
+        "numeric_features": "Numeric features",
+        "features_target": "Features & target",
+        "features_class": "Features & class",
+        "grouped_samples": "Grouped samples",
+        "samples": "Samples"
+      },
+      "detail": {
+        "spectra": "Numeric variables in order along one axis, such as wavelength, wavenumber or time",
+        "numeric_features": "Numeric feature columns (X)",
+        "features_target": "Numeric features (X) with a numeric target (Y)",
+        "features_class": "Numeric features (X) with class labels",
+        "grouped_samples": "Samples with a group or replicate column",
+        "samples": "Sample rows for splitting or cross-validation",
+        "test_samples": "Samples the model has not seen"
+      }
     },
     "lock": {
       "connect_data": "Connect data",
@@ -120,7 +137,8 @@
         "window": "Window",
         "deriv": "Derivative",
         "polyorder": "Degree"
-      }
+      },
+      "test_share": "Test {{share}}"
     },
     "exec_group": {
       "best_of": "Best of",
@@ -199,7 +217,6 @@
       },
       "select": {
         "title": "Select samples and ranges",
-        "short_title": "Select data",
         "tip": "Keeps or removes samples and variable ranges. Use it to leave out confirmed outliers or regions without information.",
         "search": "select, exclude, rows, columns, sample IDs, filter, variable range, wavelength range",
         "params": {
@@ -358,8 +375,7 @@
           "mode.options.mirror": "Mirror the spectrum",
           "mode.options.constant": "Fill with zeros",
           "mode.options.wrap": "Continue from the other end"
-        },
-        "short_title": "Savitzky–Golay"
+        }
       },
       "msc": {
         "title": "MSC",
@@ -377,7 +393,6 @@
       },
       "baseline": {
         "title": "Baseline correction",
-        "short_title": "Baseline",
         "tip": "Estimates the smooth background under each spectrum and subtracts it. Use it for Raman fluorescence and for tilted or curved baselines.",
         "search": "baseline, background, polynomial, ALS, AsLS, airPLS, SNIP, rubber band, convex hull, linear, correction",
         "params": {
@@ -511,7 +526,6 @@
       },
       "normalise_reference": {
         "title": "Normalise by reference",
-        "short_title": "Ref. normalise",
         "tip": "Divides every sample, variable by variable, by a reference you connect. With spectra, use it to remove the profile of the lamp, the background or a white reference.",
         "search": "normalise by reference, normalize, pointwise, ratio, background, white reference"
       },
@@ -594,7 +608,6 @@
       },
       "hierarchical": {
         "title": "Hierarchical clustering",
-        "short_title": "Clustering",
         "tip": "Joins similar samples step by step into a tree, then cuts the tree into clusters. Use it to see which samples belong together.",
         "search": "hierarchical, HCA, clustering, dendrogram, ward, linkage, tree",
         "params": {
@@ -783,7 +796,6 @@
       },
       "elastic_net": {
         "title": "Elastic Net regression",
-        "short_title": "Elastic Net",
         "tip": "A mix of Lasso and Ridge: drops weak variables but keeps correlated, similar ones together. Let validation choose the penalty strength and the Lasso share.",
         "search": "Elastic Net, elastic net, L1, L2, regularised regression, sparse, regression, calibration",
         "params": {
@@ -846,7 +858,7 @@
       },
       "knn": {
         "title": "k-nearest neighbours",
-        "short_title": "kNN",
+        "short_title": "k-NN",
         "tip": "Gives each sample the class that is most common among the training samples nearest to it. Simple, and it follows curved class borders; scale the features first.",
         "search": "kNN, k-nearest neighbours, classification, distance",
         "params": {
@@ -939,7 +951,6 @@
       },
       "contiguous_blocks": {
         "title": "Contiguous blocks CV",
-        "short_title": "Blocks CV",
         "tip": "Cuts the samples into unbroken blocks, in the order of the table. Use it when neighbouring samples are related, as in a time series.",
         "search": "CV, contiguous blocks, consecutive, cross-validation",
         "params": {
@@ -987,7 +998,6 @@
       },
       "grid_search": {
         "title": "Preprocessing grid search",
-        "short_title": "Grid search",
         "tip": "Tries every combination of the preprocessing steps you list and ranks them. The best score looks better than it is, so report the error from nested cross-validation.",
         "search": "grid search, tuning, optimise, optimize, preprocessing, compare",
         "params": {
@@ -1131,7 +1141,6 @@
       },
       "compare": {
         "title": "Model comparison",
-        "short_title": "Compare",
         "tip": "Checks whether the difference between two or more models is real or just chance, sample by sample. Use it before you call one model better.",
         "search": "compare, model comparison, van der Voet, paired t-test, Wilcoxon, model selection",
         "params": {
@@ -1147,7 +1156,6 @@
       },
       "iso12099": {
         "title": "Bias & slope check (ISO 12099)",
-        "short_title": "Bias & slope",
         "tip": "Checks whether predictions are shifted (bias) or stretched (slope) against the reference values, by the tests of ISO 12099. Use it on test-set predictions.",
         "search": "ISO 12099, bias, slope, intercept, accuracy, linearity, validation",
         "params": {
@@ -1198,7 +1206,6 @@
     "split": {
       "kennard_stone": {
         "title": "Kennard–Stone split",
-        "short_title": "Kennard–Stone",
         "tip": "Picks training samples that cover the whole range of the features evenly; the rest becomes the test set. The test is then easier than with new samples.",
         "search": "KS, Kennard-Stone, train test split, calibration set",
         "params": {
@@ -1368,7 +1375,6 @@
       },
       "selectivity_ratio": {
         "title": "Selection by selectivity ratio",
-        "short_title": "Selectivity ratio",
         "tip": "Keeps the variables that follow the predicted property closely and carry little else. Good for finding variables that belong to one substance or cause.",
         "search": "selectivity ratio, target projection, SR, F-test, variable selection, wavelength selection",
         "params": {
@@ -1392,7 +1398,6 @@
       },
       "jackknife": {
         "title": "Jackknife selection",
-        "short_title": "Jackknife",
         "tip": "Keeps the variables whose PLS coefficient stays about the same when parts of the samples are left out. Unstable variables are removed.",
         "search": "jackknife, uncertainty test, variable selection, wavelength selection, leave-one-out, PLS",
         "params": {
@@ -1470,7 +1475,6 @@
     "stats": {
       "describe": {
         "title": "Descriptive statistics",
-        "short_title": "Describe",
         "tip": "Lists the mean, spread, median and range of a Y column, a metadata column or one variable, for each group. Use it to know your data before you split or model them.",
         "search": "describe, summary, statistics, mean, standard deviation, median, quartiles, confidence interval, skewness, kurtosis",
         "params": {
@@ -1491,7 +1495,6 @@
       },
       "normality": {
         "title": "Normality and variance tests",
-        "short_title": "Normality",
         "tip": "Checks whether values follow a normal distribution, or whether groups have the same variance. Use it before a t-test or ANOVA.",
         "search": "normality, Shapiro-Wilk, Levene, variance, homogeneity, test",
         "params": {
@@ -2113,7 +2116,17 @@
       "colour_by": "Colour by",
       "colour_none": "None",
       "resolution": "Display resolution",
-      "resolution_auto": "Auto"
+      "resolution_auto": "Auto",
+      "palette": "Palette",
+      "palettes": {
+        "viridis": "Viridis",
+        "plasma": "Plasma",
+        "cividis": "Cividis",
+        "rdbu": "RdBu",
+        "okabe_ito": "Okabe–Ito",
+        "tableau10": "Tableau 10",
+        "greys": "Greys"
+      }
     },
     "validation": {
       "pred_vs_meas": "Predicted vs measured",
@@ -2214,7 +2227,10 @@
         "okabe_ito": "Okabe–Ito (colour-blind safe)",
         "tableau10": "Bright colours",
         "viridis": "Violet to yellow",
-        "greys": "Greys, for printing without colour"
+        "greys": "Greys, for printing without colour",
+        "plasma": "Blue to yellow (Plasma)",
+        "cividis": "Blue to yellow, muted (Cividis)",
+        "rdbu": "Blue, white, red (RdBu)"
       },
       "charts": "Charts",
       "chart_title": "Chart title",
@@ -2237,7 +2253,6 @@
       "legend_names": "Names in the legend",
       "series_name": "Name of line or group {{number}}",
       "provenance": "Save provenance (.vcp.json)",
-      "save": "Save figure as {{formats}}, {{size}}",
       "warnings": {
         "TEXT_BELOW_MIN": "The text is printed at {{value}} pt, which is hard to read. Make it at least {{limit}} pt.",
         "HEIGHT_ABOVE_MAX": "The figure is printed {{value}} mm high, but this journal allows {{limit}} mm. Make it lower.",
@@ -2283,7 +2298,35 @@
       "scores": "Scores",
       "add_rows": "Add to figure as lines, one per row",
       "add_all": "Add all charts to figure",
-      "left_out": "Charts that stay out, because a figure file holds only lines and points: {{left}}"
+      "left_out": "Charts that stay out, because a figure file holds only lines and points: {{left}}",
+      "aspect_ratio": {
+        "label": "Aspect ratio",
+        "auto": "Auto",
+        "4_3": "4:3",
+        "16_9": "16:9",
+        "3_2": "3:2",
+        "1_1": "1:1",
+        "golden": "Golden ratio"
+      },
+      "frame_style": {
+        "label": "Frame",
+        "open": "Open axes",
+        "box": "Full box"
+      },
+      "tick_direction": {
+        "label": "Tick marks",
+        "out": "Outside",
+        "in": "Inside"
+      },
+      "panel_spacing": {
+        "label": "Space between panels",
+        "tight": "Tight",
+        "normal": "Normal",
+        "wide": "Wide"
+      },
+      "show_grid": "Gridlines",
+      "export": "Export",
+      "exporting": "Exporting…"
     },
     "signal_absorbance": "Absorbance",
     "signal_reflectance": "Reflectance",
@@ -2463,7 +2506,9 @@
         "no_y_left": "No sample has all its Y values, so none would be left. Check the Y columns.",
         "all_missing": "Every sample or every variable has a gap, so nothing would be left. Choose another way to handle the gaps.",
         "class_conflict": "The rows of one sample have different classes. Correct the data, or choose another option here.",
-        "overwrite": "A column with the new name exists already. Turn this setting on to replace the columns."
+        "overwrite": "A column with the new name exists already. Turn this setting on to replace the columns.",
+        "try_together": "Tune this setting for all methods together, not inside one method.",
+        "try_fewer": "These choices make more than {{max}} combinations. Tick fewer values."
       },
       "stats": {
         "too_few_samples": "At least {{minimum}} samples are needed, but there are only {{found}}. Connect data with more samples.",
@@ -2999,7 +3044,6 @@
     "try_add": "Add a value",
     "try_remove": "Remove {{value}}",
     "try_stop": "Use one value",
-    "try_single": "Choose single values",
     "try_range": "Choose a range",
     "try_order": "“To” must be larger than “From”, and the step larger than 0.",
     "try_count": "Choose between 2 and {{max, number}} values.",
@@ -3025,7 +3069,12 @@
     "try_shortened": "Kept {{n, number}} of {{total, number}} values, with the first and the last.",
     "decrease": "Decrease",
     "increase": "Increase",
-    "click_to_edit": "Click to type a value"
+    "click_to_edit": "Click to type a value",
+    "try_clear": "Clear",
+    "try_custom": "Custom values",
+    "try_factor": "Factor (×)",
+    "try_range_prompt": "Set a range to tune",
+    "try_two_prompt": "Pick 2 or more values to tune"
   },
   "jobs": {
     "title": "Runs",
@@ -3542,7 +3591,8 @@
     "welcome_hint": "A project is a folder for your data, pipelines and results.",
     "data": "Start with your data",
     "datasets": "Use data of this project",
-    "recent": "Recent projects"
+    "recent": "Recent projects",
+    "remove_recent": "Remove {{name}} from the list"
   },
   "right_drawer": {
     "title": "Data and results",
@@ -3550,7 +3600,7 @@
     "pop_out": "Pop out",
     "close": "Close the panel",
     "popped_out": "Open in a separate window",
-    "bring_back": "Bring back",
+    "bring_back": "Dock back",
     "tab": {
       "data": "Data",
       "results": "Results",
@@ -3572,7 +3622,7 @@
       },
       "descending": "Descending order",
       "datasets": "Datasets",
-      "outputs": "Results of nodes",
+      "outputs": "Outputs",
       "type_spectra": "Features",
       "type_table": "Table",
       "spectra_line": "{{n}} samples with {{p}} variables",
@@ -3655,7 +3705,8 @@
       "repeat_manual_auto_off": "Auto-run is off. Press Run to repeat the folds.",
       "repeat_manual_limit": "This comparison is over the Auto-run limit. Press Run to repeat the folds.",
       "repeat_busy": "A run is already in progress. Run again when it finishes."
-    }
+    },
+    "open": "Open the panel"
   },
   "viewers": {
     "loading": "Loading the result…",
@@ -3668,7 +3719,11 @@
       "samples": "Samples",
       "components": "Components",
       "more": "More numbers",
-      "latent_variables": "Latent variables"
+      "latent_variables": "Latent variables",
+      "metric": "Metric",
+      "value": "Value",
+      "copy": "Copy numbers",
+      "copy_hint": "Copy these numbers for a spreadsheet"
     },
     "text": {
       "leakage": "Some test samples may have been used for training, so these numbers can look better than they are.",
@@ -3803,6 +3858,11 @@
       "residual": "Residual",
       "bias": "Bias",
       "slope": "Slope"
+    },
+    "actions": {
+      "copy_image": "Copy image",
+      "pop_out": "Pop out",
+      "pop_out_hint": "Open in a separate window"
     }
   },
   "panel": {
@@ -3902,7 +3962,9 @@
       "group": "Group",
       "value": "Value",
       "groups_kept": "Samples of one group always stay in the same part.",
-      "empty": "There is nothing to show for these settings."
+      "empty": "There is nothing to show for these settings.",
+      "samples_col": "Samples",
+      "split": "Split"
     },
     "range": {
       "low": "Range {{n}}: low end",
@@ -4014,10 +4076,14 @@
       "fold_count_other": "{{count, number}} folds"
     },
     "try_several": "Tune",
-    "previewing": "Previewing",
     "try_no_validation": "Values are not chosen yet. Add Validation.",
     "add_validation": "Add Validation",
-    "reset_all": "Reset settings"
+    "reset_all": "Reset settings",
+    "macro": {
+      "candidates_one": "{{count, number}} candidate",
+      "candidates_other": "{{count, number}} candidates"
+    },
+    "resize_split": "Resize settings and preview"
   },
   "ports": {
     "figure": "Figure"
@@ -4123,9 +4189,7 @@
     "type_txt": "Plain text",
     "preview": "Preview of the report",
     "loading": "Preparing the preview…",
-    "save": "Save report as {{type}}",
     "no_finished": "Run the pipeline first. A report needs at least one finished node.",
-    "saving": "Saving…",
     "type_md": "Markdown",
     "type_pdf": "PDF",
     "canvas_snapshot": "Canvas snapshot",
@@ -4145,7 +4209,15 @@
     "preset_save": "Save preset",
     "preset_update": "Update preset",
     "preset_delete": "Delete preset",
-    "preset_failed": "The preset could not be saved on this computer."
+    "preset_failed": "The preset could not be saved on this computer.",
+    "bibliography": "Citations and reference list",
+    "bib_format": "Citation format",
+    "bib_bibtex": "BibTeX",
+    "bib_ris": "RIS",
+    "copy_citations": "Copy citations",
+    "copied_citations": "Copied",
+    "export": "Export",
+    "exporting": "Exporting…"
   },
   "examples": {
     "illustrative": "Illustrative",
@@ -4169,5 +4241,14 @@
       "title": "Two-instrument NIR",
       "hint": "30 tablets on 2 instruments, with outliers and missing values."
     }
+  },
+  "popout": {
+    "close_window": "Close window",
+    "dock_back": "Dock back",
+    "dock_back_hint": "Return to the main window"
+  },
+  "sidebar": {
+    "open": "Open sidebar",
+    "close": "Close sidebar"
   }
 }

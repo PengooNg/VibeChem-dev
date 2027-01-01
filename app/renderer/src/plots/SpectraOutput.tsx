@@ -16,8 +16,12 @@ import {
   type SpectraPreview,
 } from "@/api/client";
 import { useProject } from "@/state/project";
+import { usePersistentViewState } from "@/state/viewState";
+import { Select } from "@/ui/Select";
 import { columnLabel } from "@/viewers/columns";
 
+import { type PaletteName, resolveSpectraPalette } from "./palette";
+import { PaletteSelect } from "./PaletteSelect";
 import { compactRows, rowMeta } from "./spectraStats";
 import { usePlotSelection } from "./selectedRows";
 import { MAX_LINES, SpectraViewer, type ViewerMode } from "./SpectraViewer";
@@ -47,6 +51,8 @@ interface SpectraOutputProps {
   yUnit?: string;
   /** Rows drawn as lines over a density preview, e.g. `"0,3,10-19"`; without it the selection is used. */
   rows?: string;
+  /** Optional listener notified when the colour-by palette changes. */
+  onPaletteChange?: (palette: PaletteName) => void;
 }
 
 export function SpectraOutput({
@@ -56,15 +62,23 @@ export function SpectraOutput({
   yLabel,
   yUnit,
   rows,
+  onPaletteChange,
 }: SpectraOutputProps) {
   const { t } = useTranslation();
   const projectId = useProject((s) => s.project?.project_id);
   const container = useRef<HTMLDivElement>(null);
   const [measured, setMeasured] = useState(0);
   // Until the user picks one the engine decides by its own default (500 lines).
-  const [mode, setMode] = useState<ViewerMode | undefined>(undefined);
-  const [resolution, setResolution] = useState<number | "auto">("auto");
-  const [colourBy, setColourBy] = useState<string | undefined>(undefined);
+  const [view, setView] = usePersistentViewState(
+    projectId === undefined ? undefined : `spectra-output:${resultKey}`,
+    {
+      mode: undefined as ViewerMode | undefined,
+      resolution: "auto" as number | "auto",
+      colourBy: undefined as string | undefined,
+      paletteChoice: null as { variable: string; palette: PaletteName } | null,
+    },
+  );
+  const { mode, resolution, colourBy, paletteChoice } = view;
   const [ownRows, setOwnRows] = useState<number[]>([]);
   const shared = usePlotSelection();
   const selectedRows = shared?.rows ?? ownRows;
@@ -143,11 +157,25 @@ export function SpectraOutput({
     () => (table.data === undefined ? undefined : rowMeta(table.data)),
     [table.data],
   );
+  const selectedVariable = useMemo(
+    () => meta?.variables.find((variable) => variable.name === colourBy),
+    [meta, colourBy],
+  );
+  const palette = resolveSpectraPalette(
+    selectedVariable?.kind,
+    colourBy !== undefined && paletteChoice?.variable === colourBy
+      ? paletteChoice.palette
+      : undefined,
+  );
 
   // A failed mode switch, rows or metadata request keeps the chart on screen and says so.
   const failed = preview.isError || overlay.isError || table.isError;
   return (
-    <div ref={container} className="flex min-w-0 flex-col gap-1.5">
+    <div
+      ref={container}
+      data-palette={colourBy === undefined ? undefined : palette}
+      className="flex min-w-0 flex-col gap-1.5"
+    >
       {preview.data === undefined ? (
         <p role={preview.isError ? "alert" : undefined} className="text-muted-foreground text-xs">
           {preview.isError ? t("plots.viewer.failed") : t("plots.viewer.loading")}
@@ -163,12 +191,16 @@ export function SpectraOutput({
             {(meta?.variables.length ?? 0) > 0 && (
               <label className="flex items-center gap-1 text-xs">
                 <span className="text-muted-foreground">{t("plots.viewer.colour_by")}</span>
-                <select
+                <Select
                   value={colourBy ?? ""}
                   onChange={(event) => {
-                    setColourBy(event.target.value === "" ? undefined : event.target.value);
+                    const next = event.target.value === "" ? undefined : event.target.value;
+                    setView({ colourBy: next });
+                    if (next !== undefined) {
+                      const nextVar = meta?.variables.find((variable) => variable.name === next);
+                      onPaletteChange?.(resolveSpectraPalette(nextVar?.kind));
+                    }
                   }}
-                  className="bg-surface-2 text-foreground focus-visible:outline-focus h-8 cursor-pointer rounded-md border px-2 text-xs focus-visible:outline-2 focus-visible:outline-offset-2"
                 >
                   <option value="">{t("plots.viewer.colour_none")}</option>
                   {(meta?.variables ?? []).map((variable) => (
@@ -176,21 +208,30 @@ export function SpectraOutput({
                       {columnLabel(variable.name, false, t)}
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
+            )}
+            {colourBy !== undefined && (
+              <PaletteSelect
+                kind={selectedVariable?.kind}
+                value={palette}
+                onChange={(next) => {
+                  setView({ paletteChoice: { variable: colourBy, palette: next } });
+                  onPaletteChange?.(next);
+                }}
+              />
             )}
             <label className="flex items-center gap-1 text-xs">
               <span className="text-muted-foreground">
                 {t("plots.viewer.resolution", { defaultValue: "Display resolution" })}
               </span>
-              <select
+              <Select
                 value={resolution === "auto" ? "auto" : String(resolution)}
                 onChange={(event) => {
-                  setResolution(
-                    event.target.value === "auto" ? "auto" : Number(event.target.value),
-                  );
+                  setView({
+                    resolution: event.target.value === "auto" ? "auto" : Number(event.target.value),
+                  });
                 }}
-                className="bg-surface-2 text-foreground focus-visible:outline-focus h-8 cursor-pointer rounded-md border px-2 text-xs focus-visible:outline-2 focus-visible:outline-offset-2"
               >
                 <option value="auto">
                   {t("plots.viewer.resolution_auto", { defaultValue: "Auto" })}
@@ -200,7 +241,7 @@ export function SpectraOutput({
                     {value}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
           </div>
           <SpectraViewer
@@ -208,12 +249,15 @@ export function SpectraOutput({
             overlay={selection === "" ? undefined : overlay.data}
             xUnit={xUnit}
             yLabel={yLabel}
+            viewKey={projectId === undefined ? undefined : `viewer:${resultKey}`}
             {...(yUnit === undefined ? {} : { yUnit })}
             {...(meta === undefined ? {} : { meta })}
-            {...(colourBy === undefined ? {} : { colourBy })}
+            {...(colourBy === undefined ? {} : { colourBy, palette })}
             selectedRows={selectedRows}
             onSelectedRowsChange={setSelectedRows}
-            onModeChange={setMode}
+            onModeChange={(nextMode) => {
+              setView({ mode: nextMode });
+            }}
           />
         </>
       )}

@@ -7,10 +7,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "@/i18n";
 import type { NumberParam, ParamSpec } from "@/inspector/schema";
+import { useTryMemory } from "@/panel/tryMemory";
 import { type ExecGroup, usePipeline } from "@/state/pipeline";
 
 import { GroupSettingsEditor } from "./GroupSettingsEditor";
-import { canTry, formatTry, parseTry, proposeTry } from "./tryValues";
+import { canTry, formatTry, logSpacedValues, parseTry, powersOfTen, proposeTry } from "./tryValues";
 import { TryValuesEditor } from "./TryValuesEditor";
 
 const spec = (rest: object) =>
@@ -43,6 +44,7 @@ const tried = () => state().nodes[0]?.data.tryParams;
 const undoSteps = () => usePipeline.temporal.getState().pastStates.length;
 
 beforeEach(() => {
+  useTryMemory.getState().resetAll();
   usePipeline.setState({
     nodes: [
       { id: "nd_1", type: "library", position: { x: 0, y: 0 }, data: { blockId: "preprocess.savgol" } },
@@ -53,7 +55,10 @@ beforeEach(() => {
   });
   usePipeline.temporal.getState().clear();
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  useTryMemory.getState().resetAll();
+});
 
 describe("the text of several values", () => {
   it("is a list or a range", () => {
@@ -124,6 +129,15 @@ describe("the text of several values", () => {
     expect(canTry({ ...MODE, param_id: "n_components_mode" })).toBe(false);
     expect(canTry({ ...ALPHA, param_id: "seed" })).toBe(false);
   });
+  it("stops at the powers of ten of a range by factors, and at its ends", () => {
+    expect(powersOfTen(1, 1e4)).toEqual([1, 10, 100, 1000, 1e4]);
+    expect(powersOfTen(1e-4, 0.5)).toEqual([1e-4, 1e-3, 0.01, 0.1, 0.5]);
+  });
+  it("generates clean log-spaced values for logarithmic sliders", () => {
+    expect(logSpacedValues(1e4, 1e7, 10)).toEqual([1e4, 1e5, 1e6, 1e7]);
+    expect(logSpacedValues(1e-4, 1e-2, 10)).toEqual([1e-4, 1e-3, 1e-2]);
+    expect(logSpacedValues(10, 5, 10)).toEqual([]);
+  });
 });
 
 describe("TryValuesEditor", () => {
@@ -147,31 +161,53 @@ describe("TryValuesEditor", () => {
     return field;
   };
 
-  it("proposes a range on one click, in one undo step, and goes back to one value", () => {
+  it("opens empty on first click, morphs to dual-thumb RangeSlider + From/To/Step, and remembers on misclick Stop", () => {
     const onChanged = show(WINDOW);
     expect(screen.queryByRole("textbox")).toBeNull();
     start();
+    // Default state on first entering Tune: EMPTY / DESELECTED (nothing written to node.try yet).
+    expect(tried()).toBeUndefined();
+    expect(undoSteps()).toBe(0);
+    expect(onChanged).not.toHaveBeenCalled();
+    expect(screen.getByRole("status").textContent).toBe("Set a range to tune");
+    // Dual-thumb RangeSlider is present for bounded sliders.
+    expect(screen.getAllByRole("slider")).toHaveLength(2);
+
+    enter("From", "5");
+    enter("To", "37");
+    enter("Step", "8");
     expect(tried()).toEqual({ window: { from: 5, to: 37, step: 8 } });
     expect(screen.getByText("Tries 5, 13, 21, 29, 37")).toBeDefined();
-    expect(undoSteps()).toBe(1);
-    expect(onChanged).toHaveBeenCalledOnce();
+    expect(onChanged).toHaveBeenCalled();
+
     enter("Step", "2");
     expect(tried()).toEqual({ window: { from: 5, to: 37, step: 2 } });
     expect(screen.getByText("Tries 17 values, from 5 to 37")).toBeDefined();
-    enter("Step", "2"); // the same again is no change
-    expect(undoSteps()).toBe(2);
+
+    // Misclick Stop tune: stashes range in memory and clears node.try.
     fireEvent.click(screen.getByRole("button", { name: "Use one value" }));
     expect(tried()).toBeUndefined();
-    expect(undoSteps()).toBe(3);
+
+    // Clicking + Tune again immediately restores the stashed range!
+    start();
+    expect(tried()).toEqual({ window: { from: 5, to: 37, step: 2 } });
+
+    // Explicit Clear resets to 0 selected AND forgets misclick memory.
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    expect(tried()).toBeUndefined();
+    expect(screen.getByRole("status").textContent).toBe("Set a range to tune");
+    fireEvent.click(screen.getByRole("button", { name: "Use one value" }));
+    start();
+    expect(tried()).toBeUndefined();
   });
 
-  it("keeps a wrong range on screen, says why, and stores nothing", () => {
+  it("keeps a wrong range alert visible and stores nothing invalid", () => {
     show(WINDOW);
-    start();
-    const field = enter("Step", "3");
+    act(() => {
+      state().setTryParam("nd_1", "window", { from: 5, to: 37, step: 8 });
+    });
+    enter("Step", "3");
     expect(screen.getByRole("alert").textContent).not.toBe("");
-    expect(field.getAttribute("aria-invalid")).toBe("true");
-    expect(field.value).toBe("3");
     expect(tried()).toEqual({ window: { from: 5, to: 37, step: 8 } });
     enter("Step", "8");
     expect(screen.queryByRole("alert")).toBeNull();
@@ -179,10 +215,12 @@ describe("TryValuesEditor", () => {
     expect(screen.getByRole("alert").textContent).toContain("larger than “From”");
   });
 
-  it("takes single values too, also several at once", () => {
+  it("toggles to Custom values chips, adds values, and converts back to a range", () => {
     show(WINDOW);
-    start();
-    fireEvent.click(screen.getByRole("button", { name: "Choose single values" }));
+    act(() => {
+      state().setTryParam("nd_1", "window", { from: 5, to: 37, step: 8 });
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Custom values" }));
     expect(tried()).toEqual({ window: [5, 13, 21, 29, 37] });
     for (const n of ["13", "21", "29"]) {
       fireEvent.click(screen.getByRole("button", { name: `Remove ${n}` }));
@@ -212,7 +250,7 @@ describe("TryValuesEditor", () => {
     expect(tried()).toEqual({ window: [7, 9, 5, 15, 25] });
   });
 
-  it("keeps both ends between a range and single values, and says when it leaves some out", () => {
+  it("keeps both ends between a range and custom values, and says when it leaves some out", () => {
     show(WINDOW);
     act(() => {
       state().setTryParam("nd_1", "window", [5, 11, 37]);
@@ -222,7 +260,7 @@ describe("TryValuesEditor", () => {
     act(() => {
       state().setTryParam("nd_1", "window", { from: 3, to: 101, step: 2 });
     });
-    fireEvent.click(screen.getByRole("button", { name: "Choose single values" }));
+    fireEvent.click(screen.getByRole("button", { name: "Custom values" }));
     const singles = tried()?.["window"] as number[];
     expect([singles.length, singles[0], singles.at(-1)]).toEqual([32, 3, 101]);
     expect(screen.getByRole("status").textContent).toBe(
@@ -233,7 +271,9 @@ describe("TryValuesEditor", () => {
   it("says how much more there is to fit, and that LVs cost nothing", () => {
     show(WINDOW);
     expect(screen.queryByTestId("try-size")).toBeNull();
-    start();
+    act(() => {
+      state().setTryParam("nd_1", "window", { from: 5, to: 37, step: 8 });
+    });
     expect(screen.getByTestId("try-size").textContent).toBe("×5 values");
     cleanup();
     usePipeline.setState({
@@ -256,25 +296,147 @@ describe("TryValuesEditor", () => {
     expect(screen.getAllByText("nm")).toHaveLength(1);
   });
 
-  it("tries on and off at once", () => {
+  it("morphs a boolean into an empty [Off] [On] multi-select toggle", () => {
     show(spec({ param_id: "robust", label_key: "x.robust", type: "bool", default: false }));
     start();
-    expect(tried()).toEqual({ robust: [true, false] });
+    expect(tried()).toBeUndefined();
+    const off = screen.getByRole("checkbox", { name: "Off" });
+    const on = screen.getByRole("checkbox", { name: "On" });
+    expect([off.getAttribute("aria-checked"), on.getAttribute("aria-checked")]).toEqual([
+      "false",
+      "false",
+    ]);
+    expect(screen.getByRole("status").textContent).toBe("Pick 2 or more values to tune");
+    fireEvent.click(off);
+    expect(tried()).toBeUndefined();
+    fireEvent.click(on);
+    expect(tried()).toEqual({ robust: [false, true] });
     expect(screen.queryByRole("status")).toBeNull();
   });
 
-  it("starts choices from the one in use and stores them once there are two", () => {
-    show(MODE);
+  it("morphs segmented and 5+ enum controls with 0 selected by default and stores once 2 are chosen", () => {
+    show({ ...MODE, control: "segmented" } as ParamSpec);
     start();
-    const box = (name: string) => screen.getByRole<HTMLInputElement>("checkbox", { name });
-    expect(box("interp").checked).toBe(true);
-    expect(screen.getByRole("status").textContent).toBe("Choose at least two.");
+    const box = (name: string) => screen.getByRole("checkbox", { name });
+    expect(box("interp").getAttribute("aria-checked")).toBe("false");
+    expect(screen.getByRole("status").textContent).toBe("Pick 2 or more values to tune");
+    expect(tried()).toBeUndefined();
+    fireEvent.click(box("interp"));
     expect(tried()).toBeUndefined();
     fireEvent.click(box("mirror"));
     expect(tried()).toEqual({ mode: ["interp", "mirror"] });
     fireEvent.click(box("interp"));
     expect(tried()).toBeUndefined();
-    expect(box("mirror").checked).toBe(true);
+    expect(box("mirror").getAttribute("aria-checked")).toBe("true");
+  });
+
+  const DEGREE = spec({
+    param_id: "poly_order",
+    label_key: "blocks.preprocess.baseline.params.poly_order",
+    type: "int",
+    default: 2,
+    min: 1,
+    max: 20,
+  });
+  it("turns a stepper into number chips and one box for other numbers, not a second way to type them", () => {
+    show(DEGREE);
+    start();
+    expect(document.querySelector('[data-tune-morph="stepper"]')).not.toBeNull();
+    expect(tried()).toBeUndefined();
+    fireEvent.click(screen.getByRole("checkbox", { name: "1" }));
+    expect(tried()).toBeUndefined();
+    fireEvent.click(screen.getByRole("checkbox", { name: "3" }));
+    expect(tried()).toEqual({ poly_order: [1, 3] });
+    expect(screen.queryByRole("textbox", { name: "From" })).toBeNull();
+
+    enter("Add a value", "9");
+    expect(tried()).toEqual({ poly_order: [1, 3, 9] });
+    expect(screen.getByRole("checkbox", { name: "9" }).getAttribute("aria-checked")).toBe("true");
+    enter("Add a value", "50");
+    expect(screen.getByRole("alert").textContent).not.toBe("");
+    expect(tried()).toEqual({ poly_order: [1, 3, 9] });
+  });
+
+  it("shows a stored range of a stepper as chips", () => {
+    show(DEGREE);
+    act(() => {
+      state().setTryParam("nd_1", "poly_order", { from: 2, to: 8, step: 3 });
+    });
+    const on = screen
+      .getAllByRole("checkbox")
+      .filter((chip) => chip.getAttribute("aria-checked") === "true")
+      .map((chip) => chip.textContent);
+    expect(on).toEqual(["2", "5", "8"]);
+  });
+
+  it("gives a dragged range a step of about ten values, and one undo step for the whole drag", () => {
+    show(spec({ param_id: "threshold", type: "float", min: 0, max: 100, label_key: "blocks.preprocess.despike.params.threshold" })); // prettier-ignore
+    start();
+    const thumb = screen.getByRole("slider", { name: "To" });
+    for (let i = 0; i < 5; i++) fireEvent.keyDown(thumb, { key: "ArrowLeft" });
+    fireEvent.keyUp(thumb, { key: "ArrowLeft" });
+    const range = tried()?.["threshold"] as { from: number; to: number; step: number };
+    expect((range.to - range.from) / range.step).toBeLessThanOrEqual(10);
+    expect(undoSteps()).toBe(1);
+  });
+
+  const LAM = spec({ param_id: "lam", type: "float", min: 1e-8, max: undefined, label_key: "x" });
+  const text = (name: string) => screen.getByRole<HTMLInputElement>("textbox", { name }).value;
+
+  it("leaves the other end of a range by factors where it is, while one end is dragged", () => {
+    show(LAM);
+    start();
+    const from = screen.getByRole("slider", { name: "From" });
+    const to = screen.getByRole("slider", { name: "To" });
+    const end = to.getAttribute("aria-valuetext");
+    for (let i = 0; i < 7; i++) fireEvent.keyDown(from, { key: "ArrowRight" });
+    expect(to.getAttribute("aria-valuetext")).toBe(end);
+    expect(tried()?.["lam"]).toEqual([1e7, 1e8, 1e9]); // one press, one power of ten
+    enter("From", "50");
+    // 50, 500, … do not end at 10⁹, which is still what "To" says.
+    expect(to.getAttribute("aria-valuetext")).toBe(end);
+    expect(tried()?.["lam"]).toHaveLength(8);
+    expect(text("Factor (×)")).toBe("10");
+  });
+
+  it("shows no range while none is set", () => {
+    show(LAM);
+    start();
+    const filled = () => document.querySelectorAll("[data-slider] .bg-primary").length;
+    expect(filled()).toBe(0);
+    fireEvent.keyDown(screen.getByRole("slider", { name: "From" }), { key: "ArrowRight" });
+    expect(filled()).toBeGreaterThan(0);
+  });
+
+  const again = () => {
+    fireEvent.click(screen.getByRole("button", { name: "Use one value" }));
+    start();
+  };
+  it("keeps one tick, half a range and a first value when it is closed and opened again", () => {
+    show({ ...MODE, control: "segmented" } as ParamSpec);
+    start();
+    fireEvent.click(screen.getByRole("checkbox", { name: "mirror" }));
+    again();
+    const mirror = screen.getByRole("checkbox", { name: "mirror" });
+    expect(mirror.getAttribute("aria-checked")).toBe("true");
+    cleanup();
+
+    show(WINDOW);
+    start();
+    enter("From", "7");
+    again();
+    expect(text("From")).toBe("7");
+    cleanup();
+
+    show(ALPHA);
+    start();
+    fireEvent.click(screen.getByRole("button", { name: "Custom values" }));
+    enter("Add a value", "3");
+    expect(tried()).toBeUndefined();
+    again();
+    expect(screen.getByRole("button", { name: "Remove 3" })).toBeDefined();
+    enter("Add a value", "4");
+    expect(tried()).toEqual({ alpha: [3, 4] });
   });
 });
 

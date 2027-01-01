@@ -7,9 +7,9 @@ import { fieldErrorText } from "@/api/errorText";
 import { formatNumber, type NumberParam, type ParamSpec } from "@/inspector/schema";
 import { unitSymbol } from "@/plots/units";
 
-import { type InputFacts, rangeOf, segmentsOf } from "./numberRanges";
+import { type InputFacts, isIntegerStepper, rangeOf, segmentsOf } from "./numberRanges";
 
-export type ControlKind = NonNullable<ParamSpec["control"]>;
+export type ControlKind = NonNullable<ParamSpec["control"]> | "stepper";
 export type UiParam = ParamSpec;
 export type { NumberParam };
 export type EnumParam = Extract<UiParam, { type: "enum" }>;
@@ -19,6 +19,9 @@ export type Range = readonly [number, number];
 
 /** The control to draw, or `null` when the hint is missing or does not fit the parameter's type. */
 export function controlOf(param: UiParam): ControlKind | null {
+  if (isIntegerStepper(param)) return "stepper";
+  // Two to four choices stand side by side, whether the block asks for it or not.
+  if (param.type === "enum") return segmentsOf(param) === null ? null : "segmented";
   switch (param.control) {
     case "slider":
       return param.type === "int" || param.type === "float" ? "slider" : null;

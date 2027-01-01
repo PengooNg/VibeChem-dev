@@ -30,6 +30,8 @@ const RULES: readonly (readonly [RegExp, string])[] = [
   [/^from <=? to\b/, "try_order"],
   [/^(?:at most |2 ≤ n ≤ )(?<max>\d+)(?: values)?$/, "try_count"],
   [/^only steps and models try values$/, "try_where"],
+  [/^not in when$/, "try_together"],
+  [/^at most (?<max>\d+) combinations of methods$/, "try_fewer"],
   [/^test_value != train_value$/, "same_value"],
   [/^every row is /, "two_values"],
   [/^both train and test must be non-empty$/, "empty_side"],

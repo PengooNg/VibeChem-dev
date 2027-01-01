@@ -5,7 +5,7 @@
 import type { DecodedColumn, DecodedTable } from "@/api/client";
 
 import { closestIndex, indexRange, valueRange } from "./lineTrace";
-import { categoricalColour, continuousColour } from "./palette";
+import { categoricalColour, defaultPaletteForKind, type PaletteName, scaleColour } from "./palette";
 
 /** A numeric column with at most this many distinct finite values is categorical (UI_GUIDE §2.4: ≤ 8 classes). */
 export const MAX_CATEGORIES = 8;
@@ -285,12 +285,13 @@ export interface ColourMap {
   max: number;
 }
 
-/** Colours of a variable column: ≤ 8 classes categorical, more continuous (viridis). */
-export function colourMap(column: VariableColumn): ColourMap {
+/** Colours of a variable column: ≤ 8 classes categorical, more continuous (respects chosen palette). */
+export function colourMap(column: VariableColumn, palette?: PaletteName): ColourMap {
+  const chosen = palette ?? defaultPaletteForKind(column.kind);
   if (column.kind === "categorical") {
     const legend = column.categories.map((label, index) => ({
       label,
-      colour: categoricalColour(index),
+      colour: categoricalColour(index, chosen, column.categories.length),
     }));
     const colours = column.values.map((value) => {
       if (value === undefined) return undefined;
@@ -299,7 +300,7 @@ export function colourMap(column: VariableColumn): ColourMap {
     return { kind: "categorical", colours, legend, min: Number.NaN, max: Number.NaN };
   }
   const colours = column.values.map((value) =>
-    typeof value === "number" ? continuousColour(value, column.min, column.max) : undefined,
+    typeof value === "number" ? scaleColour(chosen, value, column.min, column.max) : undefined,
   );
   return { kind: "continuous", colours, legend: [], min: column.min, max: column.max };
 }

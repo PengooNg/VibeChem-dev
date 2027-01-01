@@ -15,7 +15,7 @@ import {
   useLibraryPrefs,
 } from "@/state/libraryPrefs";
 import { usePipeline } from "@/state/pipeline";
-import { INSTANT_TRANSITION, SPRING_PANEL } from "@/ui/motion";
+import { INSTANT_TRANSITION } from "@/ui/motion";
 
 import { BlockLibrary } from "./BlockLibrary";
 import { BLOCK_DRAG_TYPE } from "./dragType";
@@ -295,7 +295,9 @@ describe("BlockLibrary", () => {
       "Groups3",
     ]);
     expect(screen.queryByText("Drag a node onto the canvas, or click it.")).toBeNull();
-    expect(screen.getByRole("complementary", { name: "Nodes" }).classList).toContain("w-60");
+    expect(screen.getByRole("complementary", { name: "Nodes" }).classList).toContain(
+      "w-[clamp(13rem,24vw,15.75rem)]", // most names on one line (menu-width, 2027-01-02)
+    );
   });
 
   it("heads each section in the colour of its class, with an icon and an item count", async () => {
@@ -318,7 +320,7 @@ describe("BlockLibrary", () => {
     for (const name of ["rounded-lg", "border", "bg-surface", "shadow-(--shadow-card)"])
       expect(section.classList).toContain(name);
     const frame = screen.getByRole("complementary", { name: "Nodes" });
-    for (const name of ["bg-surface-2", "border-r", "border-(--chrome-divider)"])
+    for (const name of ["bg-chrome-bg", "border-r", "border-(--chrome-divider)"])
       expect(frame.classList).toContain(name);
     const rows = [...section.querySelectorAll("li > div")];
     expect(rows).toHaveLength(2);
@@ -619,7 +621,7 @@ describe("BlockLibrary", () => {
     renderLibrary();
     const banner = await screen.findByRole("button", { name: "Model" });
     fireEvent.click(banner, { detail: 1 });
-    expect(motionSpy.transition).toBe(SPRING_PANEL);
+    expect(motionSpy.transition).toMatchObject({ duration: 0.24 });
     fireEvent.click(banner, { detail: 0 }); // Enter or Space
     expect(motionSpy.transition).toBe(INSTANT_TRANSITION);
     fireEvent.click(banner, { detail: 1 });
@@ -631,12 +633,27 @@ describe("BlockLibrary", () => {
     expect(motionSpy.transition).toBe(INSTANT_TRANSITION);
   });
 
+  it("glides Collapse all / Expand all on pointer click only, staying instant for keyboard and reduced motion", async () => {
+    request.mockResolvedValue({ blocks: BLOCKS });
+    renderLibrary();
+    await screen.findByRole("button", { name: "Model" });
+    fireEvent.click(screen.getByRole("button", { name: "Collapse all" }), { detail: 1 });
+    expect(motionSpy.transition).toMatchObject({ duration: 0.24 });
+    fireEvent.click(screen.getByRole("button", { name: "Expand all" }), { detail: 0 });
+    expect(motionSpy.transition).toBe(INSTANT_TRANSITION);
+    fireEvent.click(screen.getByRole("button", { name: "Collapse all" }), { detail: 1 });
+    expect(motionSpy.transition).toMatchObject({ duration: 0.24 });
+    motionSpy.reduced = true;
+    fireEvent.click(screen.getByRole("button", { name: "Expand all" }), { detail: 1 });
+    expect(motionSpy.transition).toBe(INSTANT_TRANSITION);
+  });
+
   it("glides nothing when the app's Motion setting is reduced, even if the OS setting is not", async () => {
     request.mockResolvedValue({ blocks: BLOCKS });
     renderLibrary();
     const banner = await screen.findByRole("button", { name: "Model" });
     fireEvent.click(banner, { detail: 1 });
-    expect(motionSpy.transition).toBe(SPRING_PANEL);
+    expect(motionSpy.transition).toMatchObject({ duration: 0.24 });
     act(() => {
       useAppPrefs.setState({ motion: "reduced" });
     });

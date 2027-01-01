@@ -402,10 +402,9 @@ def test_report_export_refusals(client: Any, auth: dict[str, str], tmp_path: Pat
 
     _ran(proj, doc)
 
-    # A node without a Results output (the model node) is refused.
-    body = check_error(post(node_id="nd_pls"), 422, "REQUEST_INVALID")
-    assert body["params"]["errors"][0]["location"] == "body.node_id"
-    assert "no Results output" in body["params"]["errors"][0]["detail"]
+    # A finished non-Results node (the model node) now exports cleanly!
+    pls_html = _exported_html(proj, doc, tmp_path / "pls.html", node_id="nd_pls")
+    assert "model.pls" in pls_html
 
     # Editing a param after the run makes the node stale: refused.
     edited_doc = proj.client.get(
@@ -469,3 +468,204 @@ def test_preview_before_any_run_is_a_notice_and_the_export_is_refused(
     ):
         check_error(post("exports/preview", options, **extra), 422, "REQUEST_INVALID")
     assert not out.exists()
+
+
+def _make_pipeline(
+    project: Project, nodes: list[dict[str, Any]], wires: list[dict[str, Any]]
+) -> dict[str, Any]:
+    pipelines = Pipelines(project)
+    pipeline_id = _set(pipelines, nodes, wires)
+    doc: dict[str, Any] = project.client.get(
+        f"{pipelines.url}/{pipeline_id}", headers=project.auth
+    ).json()
+    return doc
+
+
+def _assert_preview_and_exports_succeed(
+    project: Project,
+    doc: dict[str, Any],
+    out_dir: Path,
+    *,
+    expected_ref_keys: set[str],
+    expected_substrings: tuple[str, ...] = (),
+) -> str:
+    """Verify preview + file export succeed in html, md, and txt for scope='pipeline'."""
+    html_preview = ""
+    for fmt in ("html", "md", "txt"):
+        preview = project.client.post(
+            f"{project.url}/exports/preview",
+            json={
+                "pipeline_id": doc["pipeline_id"],
+                "format": fmt,
+                "options": {
+                    "scope": "pipeline",
+                    "include_bibliography": True,
+                    "bib_format": "bibtex",
+                },
+            },
+            headers=project.auth,
+        )
+        assert preview.status_code == 200, preview.text
+        body = preview.json()["html"]
+        assert TEXT["en"]["no_results"] not in unescape(body)
+        if fmt == "html":
+            html_preview = body
+
+        out = out_dir / f"report.{fmt}"
+        exported = project.client.post(
+            f"{project.url}/exports",
+            json={
+                "kind": "report",
+                "format": fmt,
+                "output_path": str(out),
+                "pipeline_id": doc["pipeline_id"],
+                "options": {
+                    "scope": "pipeline",
+                    "include_bibliography": True,
+                    "bib_format": "bibtex",
+                },
+            },
+            headers=project.auth,
+        )
+        assert exported.status_code == 202, exported.text
+        done = _wait_export(project, exported.json()["export_id"], timeout_s=60.0)
+        assert done["status"] == "succeeded", done
+        assert out.is_file()
+        content = out.read_text(encoding="utf-8")
+        assert content.strip()
+        if fmt in ("html", "md"):
+            for key in expected_ref_keys:
+                assert key in content
+
+    for text in expected_substrings:
+        assert text in html_preview
+    return html_preview
+
+
+def test_report_export_and_preview_for_preprocess_only_pipeline(
+    client: Any, auth: dict[str, str], tmp_path: Path
+) -> None:
+    """(a) Dataset -> Baseline correction (preprocess-only pipeline)."""
+    proj = Project(client, auth, tmp_path / "baseline.vibechem")
+    dataset_id = proj.import_csv().json()["dataset_id"]
+    doc = _make_pipeline(
+        proj,
+        [
+            node("nd_src", "data.dataset", {"dataset_id": dataset_id}),
+            node("nd_base", "preprocess.baseline", {"method": "als", "lam": 1e5}),
+        ],
+        edges("src.spectra -> base.spectra"),
+    )
+    _ran(proj, doc)
+
+    expected_keys = {"eilers2005asls"}  # the paper of the method that ran
+    html = _assert_preview_and_exports_succeed(
+        proj,
+        doc,
+        tmp_path / "out_base",
+        expected_ref_keys=expected_keys,
+        expected_substrings=("preprocess.baseline", "data:image/svg+xml;base64,"),
+    )
+    _assert_self_contained(html)
+
+    # Also test RIS format & all 4 languages on a non-Results pipeline
+    for lang in ("en", "ja", "vi", "zh"):
+        res = proj.client.post(
+            f"{proj.url}/exports/preview",
+            json={
+                "pipeline_id": doc["pipeline_id"],
+                "format": "html",
+                "options": {
+                    "scope": "pipeline",
+                    "language": lang,
+                    "include_bibliography": True,
+                    "bib_format": "ris",
+                },
+            },
+            headers=proj.auth,
+        )
+        assert res.status_code == 200, res.text
+        assert "TY  - " in unescape(res.json()["html"])
+
+
+def test_report_export_and_preview_for_pca_explore_pipeline(
+    client: Any, auth: dict[str, str], tmp_path: Path
+) -> None:
+    """(b) Dataset -> PCA (explore pipeline)."""
+    proj = Project(client, auth, tmp_path / "pca.vibechem")
+    dataset_id = proj.import_csv().json()["dataset_id"]
+    doc = _make_pipeline(
+        proj,
+        [
+            node("nd_src", "data.dataset", {"dataset_id": dataset_id}),
+            node("nd_pca", "explore.pca", {"n_components": 3}),
+        ],
+        edges("src.spectra -> pca.spectra"),
+    )
+    _ran(proj, doc)
+
+    expected_keys = set(default_registry().meta("explore.pca").references)
+    html = _assert_preview_and_exports_succeed(
+        proj,
+        doc,
+        tmp_path / "out_pca",
+        expected_ref_keys=expected_keys,
+        expected_substrings=("explore.pca", "PC 1", "data:image/svg+xml;base64,"),
+    )
+    _assert_self_contained(html)
+    assert '<section id="metrics">' in html
+    assert '<section id="diagnostics">' in html
+    assert "<td>PC 3</td>" in html
+    assert "<td>PC 4</td>" not in html  # three were kept, and their variance is the total
+
+
+def test_report_export_and_preview_for_model_without_validation(
+    client: Any, auth: dict[str, str], tmp_path: Path
+) -> None:
+    """(c) Dataset -> SNV -> PLS (model without Validation)."""
+    proj = Project(client, auth, tmp_path / "pls.vibechem")
+    dataset_id = proj.import_csv().json()["dataset_id"]
+    doc = _make_pipeline(
+        proj,
+        [
+            node("nd_src", "data.dataset", {"dataset_id": dataset_id}),
+            node("nd_snv", "preprocess.snv"),
+            node("nd_pls", "model.pls", {"n_components": 3}),
+        ],
+        edges("src.spectra -> snv.spectra", "snv.spectra -> pls.spectra"),
+    )
+    _ran(proj, doc)
+
+    registry = default_registry()
+    expected_keys = set(registry.meta("preprocess.snv").references) | set(
+        registry.meta("model.pls").references
+    )
+    html = _assert_preview_and_exports_succeed(
+        proj,
+        doc,
+        tmp_path / "out_pls",
+        expected_ref_keys=expected_keys,
+        expected_substrings=("preprocess.snv", "model.pls", "data:image/svg+xml;base64,"),
+    )
+    _assert_self_contained(html)
+
+
+def test_report_export_and_preview_for_full_cv_pipeline_preserves_behavior(
+    client: Any, auth: dict[str, str], tmp_path: Path
+) -> None:
+    """(d) Dataset -> SNV -> PLS -> Cross-validation (full validation pipeline)."""
+    proj = Project(client, auth, tmp_path / "cv_full.vibechem")
+    dataset_id = proj.import_csv().json()["dataset_id"]
+    doc = _cv_pipeline(proj, dataset_id)
+    _ran(proj, doc)
+
+    expected_keys = set(reference_keys(doc, "nd_cv", default_registry()))
+    html = _assert_preview_and_exports_succeed(
+        proj,
+        doc,
+        tmp_path / "out_cv",
+        expected_ref_keys=expected_keys,
+        expected_substrings=("RMSECV",),
+    )
+    # Exactly one results section (nd_cv covers all upstream nodes; no duplicate non-Results sections).
+    assert html.count('<section id="results"') == 1

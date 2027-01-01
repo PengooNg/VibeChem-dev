@@ -7,10 +7,19 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next";
 
 import type { Spectra, SpectraPreview } from "@/api/client";
+import { usePersistentViewState } from "@/state/viewState";
+import { ElementActions } from "@/viewers/ElementActions";
 
 import { ChartReadout } from "./ChartReadout";
 import type { PlotArea } from "./chartView";
-import { categoricalColour, rebuildChart, registerThemeRedraw, viridis } from "./palette";
+import {
+  PALETTES,
+  paletteColour,
+  type PaletteName,
+  rebuildChart,
+  registerThemeRedraw,
+  scaleColour,
+} from "./palette";
 import { SelectionBar, ViewButtons } from "./PlotButtons";
 import { PlotRangeSlider } from "./PlotRangeSlider";
 import { type ReadoutData, reading } from "./readout";
@@ -47,8 +56,12 @@ const HEIGHT_REM = 15;
 export const MAX_LINES = 2000;
 /** Rows listed for selection; a click on the chart reaches every line (R101 b). */
 const ROW_LIST_LIMIT = 200;
-/** The viridis ramp as a CSS gradient, for the continuous legend bar. */
-const RAMP = Array.from({ length: 10 }, (_, i) => viridis(i / 9)).join(", ");
+
+function resolvePalette(palette?: string): PaletteName {
+  return (PALETTES as readonly string[]).includes(palette ?? "")
+    ? (palette as PaletteName)
+    : "okabe_ito";
+}
 
 export type ViewerMode = "lines" | "density";
 
@@ -66,6 +79,10 @@ interface SpectraViewerProps {
   meta?: RowMeta | undefined;
   /** The variable that colours the lines and groups the mean ± SD. */
   colourBy?: string | undefined;
+  /** Optional colour palette name (e.g. `"okabe_ito"`, `"tableau10"`, `"viridis"`, `"greys"`). */
+  palette?: string | undefined;
+  /** Optional persistent view state key (e.g. `viewer:<resultKey>`). */
+  viewKey?: string | undefined;
   /**
    * Selected 0-based result rows (R101 b), chosen by a click, a Shift+drag box, the keyboard or the row
    * list. Without this prop the viewer keeps the selection itself and only reports it.
@@ -91,36 +108,45 @@ export function SpectraViewer({
   onModeChange,
   meta,
   colourBy,
+  palette,
+  viewKey,
   selectedIndices,
   onSelectionChange,
   selectedRows: rowsProp,
   onSelectedRowsChange,
 }: SpectraViewerProps) {
   const { t } = useTranslation();
+  const figure = useRef<HTMLDivElement>(null);
   const container = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const chart = useRef<SpectraChart | null>(null);
   const [readout, setReadout] = useState<Readout | null>(null);
   const [area, setArea] = useState<PlotArea | null>(null);
-  const lock = useLockView(chart);
-  const { locked, isLocked, keep, restore } = lock;
-  const [ownRows, setOwnRows] = useState<readonly number[]>([]);
+  const lock = useLockView(chart, viewKey);
+  const { locked, isLocked, saved, record, restore } = lock;
+  const [view, setView] = usePersistentViewState(viewKey, {
+    ownRows: [] as readonly number[],
+    invertChoice: undefined as { unit: string; on: boolean } | undefined,
+    showMeanSd: false,
+    showPeaks: false,
+  });
   const controlled = selectedIndices ?? rowsProp;
-  const selectedRows = controlled ?? ownRows;
+  const selectedRows = controlled ?? view.ownRows;
   const select = (rows: number[]): void => {
-    if (controlled === undefined) setOwnRows(rows);
+    if (controlled === undefined) setView({ ownRows: rows });
     onSelectionChange?.(rows);
     onSelectedRowsChange?.(rows);
   };
   // The default follows the axis unit; a choice is kept for the unit it was made for (UI_GUIDE §0 C15).
-  const [invertChoice, setInvertChoice] = useState<{ unit: string; on: boolean } | undefined>(
-    undefined,
-  );
+  const { invertChoice, showMeanSd, showPeaks } = view;
+  const activePalette = resolvePalette(palette);
   const invertX = invertChoice?.unit === xUnit ? invertChoice.on : defaultInvertX(xUnit);
-  const [showMeanSd, setShowMeanSd] = useState(false);
-  const [showPeaks, setShowPeaks] = useState(false);
   const xLabel = axisLabel(xUnit, t, invertX);
   const x = unitSymbol(xUnit);
+  const rampCss = useMemo(
+    () => Array.from({ length: 10 }, (_, i) => scaleColour(activePalette, i / 9, 0, 1)).join(", "),
+    [activePalette],
+  );
 
   // The result rows of the drawn spectra, and what the table preview knows about them.
   const lineRows = useMemo(
@@ -132,7 +158,10 @@ export function SpectraViewer({
     () => meta?.variables.find((variable) => variable.name === colourBy),
     [meta, colourBy],
   );
-  const colours = useMemo(() => (column === undefined ? undefined : colourMap(column)), [column]);
+  const colours = useMemo(() => {
+    if (column === undefined) return undefined;
+    return colourMap(column, activePalette);
+  }, [column, activePalette]);
   const lineColours = useMemo(() => {
     if (colours === undefined || lookup === undefined || preview.mode !== "lines") return undefined;
     return lineRows.map((row) => colours.colours[lookup.get(row) ?? -1]);
@@ -144,15 +173,16 @@ export function SpectraViewer({
         const value = column.values[lookup.get(row) ?? -1];
         return value === undefined ? undefined : String(value);
       });
-      return groupMeanSd(preview.y, keys).map((group, index) => ({
+      const computed = groupMeanSd(preview.y, keys);
+      return computed.map((group, index) => ({
         mean: group.mean,
         sd: group.sd,
-        colour: categoricalColour(index),
+        colour: paletteColour(activePalette, index, computed.length),
       }));
     }
     const all = meanSd(preview.y);
     return [{ mean: all.mean, sd: all.sd }];
-  }, [showMeanSd, preview, column, lookup, lineRows]);
+  }, [showMeanSd, preview, column, lookup, lineRows, activePalette]);
   const display = useMemo<ChartDisplay>(
     () => ({ lineColours, selectedRows, groups, peakLabels: showPeaks }),
     [lineColours, selectedRows, groups, showPeaks],
@@ -186,6 +216,10 @@ export function SpectraViewer({
   useEffect(() => {
     const element = container.current;
     if (element === null) return;
+    const [dataMin, dataMax] = [preview.x[0] ?? 0, preview.x[preview.x.length - 1] ?? 0];
+    // Without a key to go by, only a locked view is carried over to other data.
+    const axes = viewKey === undefined ? null : `${String(dataMin)}|${String(dataMax)}`;
+    const last = saved();
     const build = (): SpectraChart => {
       const next = createSpectraChart(element, {
         preview,
@@ -198,7 +232,10 @@ export function SpectraViewer({
         onReadout: setReadout,
         onSelectRow: toggleRow,
         onBrushRows: addRows,
-        onArea: setArea,
+        onArea: (next) => {
+          setArea(next);
+          record(axes, next);
+        },
         locked: isLocked(),
         formatPeak: (value) => local(`${formatValue(value, 5)}${x === "" ? "" : ` ${x}`}`),
       });
@@ -207,7 +244,7 @@ export function SpectraViewer({
     };
     let built = build();
     chart.current = built;
-    restore(built.plot, preview.x[0] ?? 0, preview.x[preview.x.length - 1] ?? 0);
+    restore(last, built.plot, axes, dataMin, dataMax);
     // uPlot paints on a canvas: redraw with the new token colours when the theme changes (§2.4).
     const unregister = registerThemeRedraw(() => {
       built = rebuildChart(built, build);
@@ -222,10 +259,23 @@ export function SpectraViewer({
       unregister();
       observer.disconnect();
       chart.current = null;
-      keep(built.plot);
       built.destroy();
     };
-  }, [preview, overlay, xLabel, yLabel, invertX, toggleRow, addRows, x, isLocked, keep, restore]);
+  }, [
+    preview,
+    overlay,
+    xLabel,
+    yLabel,
+    invertX,
+    toggleRow,
+    addRows,
+    x,
+    viewKey,
+    isLocked,
+    saved,
+    record,
+    restore,
+  ]);
 
   // A selected row stays in view when the chart, not the list, made the selection.
   useEffect(() => {
@@ -340,8 +390,8 @@ export function SpectraViewer({
     }`;
 
   return (
-    <div className="flex min-w-0 flex-col gap-1.5">
-      <div className="flex flex-wrap items-center gap-1.5">
+    <div ref={figure} data-element-key={viewKey} className="flex min-w-0 flex-col gap-1.5">
+      <div data-copy-skip className="flex flex-wrap items-center gap-1.5">
         {onModeChange !== undefined && linesPossible && densityPossible && (
           <div role="group" aria-label={t("plots.viewer.mode")} className="flex rounded-md border">
             {modes.map((mode) => (
@@ -369,7 +419,7 @@ export function SpectraViewer({
             type="button"
             aria-pressed={showMeanSd}
             onClick={() => {
-              setShowMeanSd((on) => !on);
+              setView((prev) => ({ showMeanSd: !prev.showMeanSd }));
             }}
             className={toggleClass(showMeanSd)}
           >
@@ -380,7 +430,7 @@ export function SpectraViewer({
           type="button"
           aria-pressed={showPeaks}
           onClick={() => {
-            setShowPeaks((on) => !on);
+            setView((prev) => ({ showPeaks: !prev.showPeaks }));
           }}
           className={toggleClass(showPeaks)}
         >
@@ -390,13 +440,13 @@ export function SpectraViewer({
           type="button"
           aria-pressed={invertX}
           onClick={() => {
-            setInvertChoice({ unit: xUnit, on: !invertX });
+            setView({ invertChoice: { unit: xUnit, on: !invertX } });
           }}
           className={toggleClass(invertX)}
         >
           {t("plots.viewer.invert_x")}
         </button>
-        <div className="ml-auto">
+        <div className="ml-auto flex shrink-0 items-center gap-0.5">
           <ViewButtons
             locked={locked}
             onLock={lock.toggle}
@@ -404,13 +454,20 @@ export function SpectraViewer({
             onFitHeight={() => chart.current?.fitHeight()}
             onReset={() => chart.current?.reset()}
           />
+          <ElementActions
+            targetRef={figure}
+            elementKey={viewKey}
+            title={t("plots.viewer.label", { x: xLabel, y: yLabel })}
+          />
         </div>
       </div>
-      <ChartReadout
-        readout={readoutData}
-        values={preview.mode === "density" ? 4 : 2}
-        hint={t("plots.viewer.hover_hint")}
-      />
+      <div data-copy-skip>
+        <ChartReadout
+          readout={readoutData}
+          values={preview.mode === "density" ? 4 : 2}
+          hint={t("plots.viewer.hover_hint")}
+        />
+      </div>
       <div
         ref={container}
         role="img"
@@ -420,18 +477,20 @@ export function SpectraViewer({
         onKeyDown={onKeyDown}
         className="focus-visible:outline-focus w-full focus-visible:outline-2 focus-visible:outline-offset-2"
       />
-      <PlotRangeSlider
-        min={range.xFrom}
-        max={range.xTo}
-        value={area === null ? [range.xFrom, range.xTo] : [area.min, area.max]}
-        onChange={([from, to]) => chart.current?.setRange(from, to)}
-        label={xLabel}
-        valueText={(value) => `${xText(value)}${x === "" ? "" : ` ${x}`}`}
-        inverted={invertX}
-        disabled={locked}
-        overview={overview}
-        {...(area === null ? {} : { area })}
-      />
+      <div data-copy-skip>
+        <PlotRangeSlider
+          min={range.xFrom}
+          max={range.xTo}
+          value={area === null ? [range.xFrom, range.xTo] : [area.min, area.max]}
+          onChange={([from, to]) => chart.current?.setRange(from, to)}
+          label={xLabel}
+          valueText={(value) => `${xText(value)}${x === "" ? "" : ` ${x}`}`}
+          inverted={invertX}
+          disabled={locked}
+          overview={overview}
+          {...(area === null ? {} : { area })}
+        />
+      </div>
       {colours !== undefined &&
         (colours.kind === "categorical" ? (
           <ul
@@ -458,7 +517,7 @@ export function SpectraViewer({
             <span
               aria-hidden
               className="h-2 min-w-0 flex-1 rounded-sm"
-              style={{ background: `linear-gradient(to right, ${RAMP})` }}
+              style={{ background: `linear-gradient(to right, ${rampCss})` }}
             />
             <span className="text-muted-foreground font-mono tabular-nums">
               {formatColumn([colours.min, colours.max], 4)[1]}
@@ -476,7 +535,7 @@ export function SpectraViewer({
           max: formatValue(range.yMax),
         })}
       </p>
-      <div className="flex min-w-0 flex-col gap-1">
+      <div data-copy-skip className="flex min-w-0 flex-col gap-1">
         <SelectionBar
           count={selectedRows.length}
           onClear={() => {

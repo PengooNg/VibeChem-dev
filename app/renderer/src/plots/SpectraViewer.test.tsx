@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SpectraPreview } from "@/api/client";
 import "@/i18n";
+import { useViewState } from "@/state/viewState";
 
 import type { ChartInput } from "./spectraChart";
 import type { RowMeta } from "./spectraStats";
@@ -108,7 +109,9 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  useViewState.getState().reset();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 describe("SpectraViewer", () => {
@@ -249,6 +252,9 @@ describe("SpectraViewer", () => {
     for (const name of ["Fit height", "Zoom in", "Zoom out", "Reset zoom"]) {
       expect(screen.getByRole("button", { name }).hasAttribute("disabled")).toBe(true);
     }
+    act(() => {
+      chartInput().onArea?.({ min: 1200, max: 1400, left: 60, width: 500 });
+    });
     chart.plot.setScale.mockClear();
     rerender(<Viewer preview={next} />);
     expect(chartInput().locked).toBe(true);
@@ -277,5 +283,77 @@ describe("SpectraViewer", () => {
     for (const name of ["Density", "Lines", "Mean ± SD"]) {
       expect(screen.queryByRole("button", { name })).toBeNull();
     }
+  });
+
+  it("persists toggles and visible x-range via viewKey and supports custom palette prop", () => {
+    const { unmount } = render(
+      <SpectraViewer
+        preview={lines}
+        xUnit="nm"
+        yLabel="Absorbance"
+        meta={meta}
+        colourBy="group"
+        palette="tableau10"
+        viewKey="viewer:rk_persist"
+      />,
+    );
+    expect(chart.setDisplay).toHaveBeenLastCalledWith(
+      expect.objectContaining({ lineColours: ["#4E79A7", "#F28E2B"] }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Mean ± SD" }));
+    fireEvent.click(screen.getByRole("button", { name: "Peak labels" }));
+    act(() => {
+      chartInput().onArea?.({ min: 1300, max: 1800, left: 60, width: 500 });
+    });
+    unmount();
+
+    chart.plot.setScale.mockClear();
+    render(
+      <SpectraViewer
+        preview={lines}
+        xUnit="nm"
+        yLabel="Absorbance"
+        meta={meta}
+        colourBy="group"
+        viewKey="viewer:rk_persist"
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Mean ± SD" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "Peak labels" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    expect(chart.plot.setScale).toHaveBeenCalledWith("x", { min: 1300, max: 1800 });
+  });
+
+  it("writes down the height of a zoom and the lock too, for a pop-out window", () => {
+    const view = <SpectraViewer preview={lines} xUnit="nm" yLabel="A" viewKey="viewer:rk_lock" />;
+    const { unmount } = render(view);
+    act(() => {
+      chartInput().onArea?.({ min: 1300, max: 1800, y: [0.2, 0.4], left: 60, width: 500 });
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Lock view" }));
+    unmount();
+    chart.plot.setScale.mockClear();
+    render(view);
+    expect(chartInput().locked).toBe(true);
+    expect(screen.getByRole("button", { name: "Lock view" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    expect(chart.plot.setScale).toHaveBeenCalledWith("y", { min: 0.2, max: 0.4 });
+  });
+
+  it("repeats zoom steps while holding the Zoom in / Zoom out buttons", () => {
+    vi.useFakeTimers();
+    render(<Viewer />);
+    const zoomIn = screen.getByRole("button", { name: "Zoom in" });
+    fireEvent.pointerDown(zoomIn, { button: 0 });
+    expect(chart.zoomBy).toHaveBeenCalledTimes(1);
+    act(() => {
+      vi.advanceTimersByTime(600);
+    });
+    fireEvent.pointerUp(zoomIn);
+    expect(chart.zoomBy.mock.calls.length).toBeGreaterThanOrEqual(3);
   });
 });

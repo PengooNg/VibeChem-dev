@@ -326,26 +326,42 @@ describe("names of ranges", () => {
     return (body?.roles as { ranges?: { name: string }[] }).ranges?.map((r) => r.name);
   };
 
-  it("count from Feature 1 when there are several, and are sent like that", async () => {
+  it("count from Series 1 when there are several, and are sent like that", async () => {
     const three = addRange(addRange(one()));
-    expect(names(three)).toEqual(["Feature 1", "Feature 2", "Feature 3"]);
-    expect(await sent(three)).toEqual(["Feature 1", "Feature 2", "Feature 3"]);
+    expect(names(three)).toEqual(["Series 1", "Series 2", "Series 3"]);
+    expect(await sent(three)).toEqual(["Series 1", "Series 2", "Series 3"]);
   });
 
-  it("leave one unnamed range to the engine's default output", async () => {
-    expect(names(one())).toEqual(["900–906"]);
-    expect(await sent(one())).toBeUndefined();
-    const back = removeRange(addRange(one()), 2);
-    expect(names(back)).toEqual(["900–906"]);
-    expect(await sent(back)).toBeUndefined();
+  it("are of different columns: a further range is no copy of the one before", () => {
+    const three = addRange(addRange(one()));
+    expect(three.ranges.map((r) => [r.from, r.to])).toEqual([
+      [0, 3],
+      [1, 3],
+      [2, 3],
+    ]);
+  });
+
+  it("call the one range the reader found a series too", async () => {
+    expect(names(one())).toEqual(["Series 1"]);
+    expect(await sent(one())).toEqual(["Series 1"]);
+    expect(names(removeRange(addRange(one()), 2))).toEqual(["Series 1"]);
+  });
+
+  it("count a single column as a feature, and alone leave it its own name", async () => {
+    const cut = setRoles(one(), [1], "skip"); // 900 | 904, 906
+    expect(names(cut)).toEqual(["Feature 1", "Series 1"]);
+    expect(await sent(cut)).toEqual(["Feature 1", "Series 1"]);
+    const single = removeRange(cut, 2);
+    expect(names(single)).toEqual(["900"]);
+    expect(await sent(single)).toBeUndefined(); // the engine's default output
     expect(await sent(renameRange(one(), 1, "NIR"))).toEqual(["NIR"]);
   });
 
   it("keep the user's own, step around them, and come back when they are cleared", () => {
     const three = addRange(addRange(one()));
-    expect(names(renameRange(three, 1, "NIR"))).toEqual(["NIR", "Feature 2", "Feature 3"]);
-    const taken = renameRange(three, 3, "Feature 1");
-    expect(names(taken)).toEqual(["Feature 2", "Feature 3", "Feature 1"]);
+    expect(names(renameRange(three, 1, "NIR"))).toEqual(["NIR", "Series 2", "Series 3"]);
+    const taken = renameRange(three, 3, "Series 1");
+    expect(names(taken)).toEqual(["Series 2", "Series 3", "Series 1"]);
     expect(names(autoNameRange(renameRange(taken, 3, ""), 3))).toEqual(names(three));
   });
 
@@ -358,7 +374,7 @@ describe("names of ranges", () => {
     closeImport();
     localStorage.clear();
     expect(draft?.remembered).toBe(true);
-    expect(draft && names(draft)).toEqual(["Feature 1", "Feature 2"]);
+    expect(draft && names(draft)).toEqual(["Series 1", "Series 2"]);
   });
 });
 

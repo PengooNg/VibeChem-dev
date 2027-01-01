@@ -5,7 +5,6 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-  ChevronDown,
   ChevronRight,
   FileText,
   Minus,
@@ -21,7 +20,9 @@ import { useTranslation } from "react-i18next";
 
 import { unitSymbol } from "@/plots/units";
 import { Button } from "@/ui/Button";
+import { Select } from "@/ui/Select";
 import { type RangeEndName, RangeSlider } from "@/ui/Slider";
+import { useHoldRepeat } from "@/ui/useHoldRepeat";
 import { cn } from "@/ui/utils";
 
 import {
@@ -34,7 +35,7 @@ import {
   type AxisUnit,
   axisUnitOf,
   cancelRead,
-  closeImport,
+  cancelImport,
   type ColumnRole,
   commitImport,
   countColumns,
@@ -153,18 +154,23 @@ function Choice<T extends string>({
   onChange: (value: T) => void;
 }) {
   return (
-    <div role="group" aria-label={label} className="inline-flex rounded-md border">
+    // The look of `SegmentedControl` (panel/NumberControls.tsx).
+    <div
+      role="group"
+      aria-label={label}
+      className="inline-flex rounded-[7px] bg-(--segment-track) p-[2px]"
+    >
       {options.map(([option, text]) => (
         <button
           key={option}
           type="button"
           aria-pressed={option === value}
           className={cn(
-            "min-h-8 cursor-pointer px-2.5 text-xs font-medium first:rounded-l-md last:rounded-r-md",
+            "min-h-7 cursor-pointer rounded-[5px] px-3 text-xs",
             RING,
             option === value
-              ? "bg-selected text-foreground outline-primary outline-1 -outline-offset-1"
-              : "text-muted-foreground hover:bg-hover",
+              ? "text-foreground bg-(--segment-pill) font-semibold shadow-(--thumb-shadow)"
+              : "text-muted-foreground hover:text-foreground font-medium",
           )}
           onClick={() => {
             if (option !== value) onChange(option);
@@ -196,8 +202,7 @@ function RuleSelect<T extends string>({
   return (
     <label className="inline-flex items-center gap-1.5 text-xs">
       {label}
-      <select
-        className={cn(FIELD, "cursor-pointer")}
+      <Select
         value={chosen ?? ""}
         onChange={(event) => {
           onChange(options.find(([value]) => value === event.target.value)?.[0] ?? null);
@@ -213,7 +218,7 @@ function RuleSelect<T extends string>({
             {text}
           </option>
         ))}
-      </select>
+      </Select>
     </label>
   );
 }
@@ -477,9 +482,20 @@ function ReadingRules({ pending, draft }: { pending: Pending; draft: Draft | und
   const [customHeader, setCustomHeader] = useState(
     rules.header_row !== null && rules.header_row > 1 ? rules.header_row : 2,
   );
+  /** Draft text while typing a custom header row, so intermediate values do not snap back. */
+  const [headerDraft, setHeaderDraft] = useState<string | null>(null);
   const change = (options: Parameters<typeof setReadOptions>[0]) => {
     setChosen(true); // stays open when the new reading leaves no doubt
     setReadOptions(options);
+  };
+  const commitHeaderDraft = () => {
+    if (headerDraft === null) return;
+    const next = Number(headerDraft);
+    if (headerDraft.trim() !== "" && Number.isInteger(next) && next >= 2 && next <= 999) {
+      setCustomHeader(next);
+      if (next !== rules.header_row) change({ header_row: next });
+    }
+    setHeaderDraft(null);
   };
   const comma = t("import.rule.comma");
   const titles = preview?.title_rows?.length ?? 0;
@@ -524,10 +540,10 @@ function ReadingRules({ pending, draft }: { pending: Pending; draft: Draft | und
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <label className="inline-flex items-center gap-1.5">
             {t("import.rule.header_row", { defaultValue: "Header row" })}
-            <select
-              className={cn(FIELD, "cursor-pointer")}
+            <Select
               value={rules.header_row === null ? "none" : rules.header_row === 1 ? "1" : "custom"}
               onChange={(event) => {
+                setHeaderDraft(null);
                 const value = event.target.value;
                 if (value === "none") change({ header_row: null });
                 else if (value === "1") change({ header_row: 1 });
@@ -546,7 +562,7 @@ function ReadingRules({ pending, draft }: { pending: Pending; draft: Draft | und
               <option value="custom">
                 {t("import.rule.header_custom", { defaultValue: "Custom row" })}
               </option>
-            </select>
+            </Select>
           </label>
           {rules.header_row !== null && rules.header_row > 1 && (
             <label className="inline-flex items-center gap-1.5">
@@ -557,12 +573,24 @@ function ReadingRules({ pending, draft }: { pending: Pending; draft: Draft | und
                 aria-label={t("import.rule.header_index", {
                   defaultValue: "Header row number",
                 })}
-                value={rules.header_row}
+                value={headerDraft ?? String(rules.header_row)}
+                data-typing={headerDraft === null ? undefined : ""}
                 onChange={(event) => {
-                  const next = Number(event.target.value);
-                  if (Number.isInteger(next) && next >= 2) {
+                  const raw = event.target.value;
+                  setHeaderDraft(raw);
+                  const next = Number(raw);
+                  if (raw.trim() !== "" && Number.isInteger(next) && next >= 2 && next <= 999) {
                     setCustomHeader(next);
                     change({ header_row: next });
+                  }
+                }}
+                onBlur={commitHeaderDraft}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    commitHeaderDraft();
+                  } else if (event.key === "Escape") {
+                    setHeaderDraft(null);
                   }
                 }}
                 className={cn(FIELD, "w-16 cursor-text tabular-nums")}
@@ -658,8 +686,7 @@ function Combine({ pending, draft }: { pending: Pending; draft: Draft | undefine
           <>
             <label className="inline-flex items-center gap-1.5">
               {t("import.combine.column")}
-              <select
-                className={cn(FIELD, "cursor-pointer")}
+              <Select
                 value={rules.join_column ?? ""}
                 onChange={(event) => {
                   const column = event.target.value;
@@ -672,7 +699,7 @@ function Combine({ pending, draft }: { pending: Pending; draft: Draft | undefine
                     {name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
             <label className="inline-flex min-h-8 cursor-pointer items-center gap-1.5">
               <input
@@ -794,6 +821,18 @@ function RangeEnd({
   const [typed, setTyped] = useState<string | null>(null);
   const decrease = t("import.ranges.decrease", { defaultValue: "Decrease {{label}}", label });
   const increase = t("import.ranges.increase", { defaultValue: "Increase {{label}}", label });
+  const decHold = useHoldRepeat({
+    onStep: () => {
+      onStep(-1);
+    },
+    disabled: value <= min,
+  });
+  const incHold = useHoldRepeat({
+    onStep: () => {
+      onStep(1);
+    },
+    disabled: value >= max,
+  });
   const commit = () => {
     if (typed !== null) onSnap(typed);
     setTyped(null);
@@ -810,9 +849,7 @@ function RangeEnd({
         title={decrease}
         disabled={value <= min}
         className={STEP}
-        onClick={() => {
-          onStep(-1);
-        }}
+        {...decHold}
       >
         <Minus aria-hidden size={14} />
       </button>
@@ -843,9 +880,7 @@ function RangeEnd({
         title={increase}
         disabled={value >= max}
         className={STEP}
-        onClick={() => {
-          onStep(1);
-        }}
+        {...incHold}
       >
         <Plus aria-hidden size={14} />
       </button>
@@ -874,6 +909,15 @@ function Ranges({ draft }: { draft: Draft }) {
             };
             const moveEnd = (end: RangeEndName, index: number) => {
               editDraft((d) => moveRange(d, range.id, end, index));
+            };
+            const stepEnd = (end: RangeEndName, delta: number) => {
+              editDraft((d) => {
+                const current = d.ranges.find((r) => r.id === range.id);
+                if (current === undefined) return d;
+                const [runLo, runHi] = featureRun(d, current.from);
+                const next = Math.min(runHi, Math.max(runLo, current[end] + delta));
+                return moveRange(d, range.id, end, next);
+              });
             };
             const snap = (end: RangeEndName, text: string) => {
               const index = snapRangeIndex(columns, lo, hi, text, preview.decimal ?? null);
@@ -911,7 +955,7 @@ function Ranges({ draft }: { draft: Draft }) {
                     min={lo}
                     max={range.to}
                     onStep={(delta) => {
-                      moveEnd("from", range.from + delta);
+                      stepEnd("from", delta);
                     }}
                     onSnap={(text) => snap("from", text)}
                   />
@@ -937,7 +981,7 @@ function Ranges({ draft }: { draft: Draft }) {
                     min={range.from}
                     max={hi}
                     onStep={(delta) => {
-                      moveEnd("to", range.to + delta);
+                      stepEnd("to", delta);
                     }}
                     onSnap={(text) => snap("to", text)}
                   />
@@ -1002,27 +1046,20 @@ function AxisUnitSelect({ draft }: { draft: Draft }) {
   return (
     <label className="inline-flex items-center gap-1.5 text-xs">
       {t("import.axis_unit.label", { defaultValue: "Axis unit" })}
-      <span className="relative inline-flex items-center">
-        <select
-          className={cn(FIELD, "hover:bg-hover cursor-pointer appearance-none pr-7")}
-          value={axisUnitOf(draft)}
-          onChange={(event) => {
-            const unit = event.target.value as AxisUnit;
-            editDraft((d) => setAxisUnit(d, unit));
-          }}
-        >
-          {AXIS_UNITS.map((unit) => (
-            <option key={unit} value={unit}>
-              {names[unit]}
-            </option>
-          ))}
-        </select>
-        <ChevronDown
-          aria-hidden
-          size={12}
-          className="text-muted-foreground pointer-events-none absolute right-2"
-        />
-      </span>
+      <Select
+        className="hover:bg-hover"
+        value={axisUnitOf(draft)}
+        onChange={(event) => {
+          const unit = event.target.value as AxisUnit;
+          editDraft((d) => setAxisUnit(d, unit));
+        }}
+      >
+        {AXIS_UNITS.map((unit) => (
+          <option key={unit} value={unit}>
+            {names[unit]}
+          </option>
+        ))}
+      </Select>
     </label>
   );
 }
@@ -1214,7 +1251,7 @@ export function ImportModal({ pending }: { pending: Pending }) {
       open
       onOpenChange={(open) => {
         // Not while the dataset is being made: it would land on the canvas unannounced.
-        if (!open && !commit.isPending) closeImport();
+        if (!open && !commit.isPending) cancelImport();
       }}
     >
       <Dialog.Portal>
@@ -1349,7 +1386,7 @@ export function ImportModal({ pending }: { pending: Pending }) {
                   />
                 </label>
                 <div className="ml-auto flex gap-2">
-                  <Button onClick={closeImport} disabled={commit.isPending}>
+                  <Button onClick={cancelImport} disabled={commit.isPending}>
                     {t("import.cancel")}
                   </Button>
                   <Button

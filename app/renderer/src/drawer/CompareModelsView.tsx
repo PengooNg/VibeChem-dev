@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/drawer/CompareModelsView.tsx — the Compare models view (plan_phase7.md §9): per set
 // of folds, one table of models with fold errors, the p-value against the best and a verdict.
-import { ArrowDown, ArrowUp, Copy, Download, Eye, EyeOff, Repeat } from "lucide-react";
-import { useState } from "react";
+import { ArrowDown, ArrowUp, Download, Eye, EyeOff, Repeat } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { useAppPrefs } from "@/settings/appSettings";
+import { usePipeline } from "@/state/pipeline";
+import { useProject } from "@/state/project";
+import { usePersistentViewState } from "@/state/viewState";
 import { Button } from "@/ui/Button";
-import { copyText, formatNumber, toTsv, withComma } from "@/viewers/format";
+import { ElementActions } from "@/viewers/ElementActions";
+import { formatNumber, toTsv, withComma } from "@/viewers/format";
 import { PlotViewer } from "@/viewers/PlotViewer";
 import { LEDGER_ROW } from "@/viewers/TableViewer";
 
@@ -26,7 +29,6 @@ import {
   type ValidationGroup,
 } from "./compareModels";
 
-const COPIED_MS = 2000;
 const LINK =
   "hover:text-primary focus-visible:outline-focus flex min-h-8 cursor-pointer items-center gap-1 text-left focus-visible:outline-2 focus-visible:-outline-offset-2";
 const NOTE = "bg-surface-2 flex flex-wrap items-center gap-2 rounded-md p-2 text-xs";
@@ -35,7 +37,7 @@ const PAGE = 10;
 const HEAD =
   "bg-surface-2 sticky top-0 z-[2] h-[34px] border-b px-2 font-semibold whitespace-nowrap";
 const CELL = "px-2 py-[5px]";
-const NUMBER = `${CELL} font-numbers text-right text-[13px] tabular-nums`;
+const NUMBER = `${CELL} font-numbers text-right text-xs tabular-nums`;
 /** A row with its plot box ticked is a selected row. */
 const ROW = `${LEDGER_ROW} has-checked:bg-selected! cursor-pointer`;
 /**
@@ -101,21 +103,24 @@ function ModelTable({
   caption,
   several,
   onSelectNode,
+  viewKey,
 }: {
   rows: readonly ModelRow[];
   caption: string;
   /** There are other tables, so this one needs its caption on screen. */
   several: boolean;
   onSelectNode: (nodeId: string) => void;
+  viewKey: string | undefined;
 }) {
   const { t } = useTranslation();
   const classes = rows[0]?.taskType === "classification";
-  const [sort, setSort] = useState<{ column: ColumnId; descending: boolean } | null>(null);
-  const [extra, setExtra] = useState<readonly ColumnId[]>([]);
-  const [hidden, setHidden] = useState<readonly string[]>([]);
-  const [checked, setChecked] = useState<readonly string[]>([]);
-  const [copied, setCopied] = useState<"done" | "failed" | null>(null);
-  const [limit, setLimit] = useState(PAGE);
+  const [{ sort, extra, hidden, checked, limit }, setView] = usePersistentViewState(viewKey, {
+    sort: null as { column: ColumnId; descending: boolean } | null,
+    extra: [] as readonly ColumnId[],
+    hidden: [] as readonly string[],
+    checked: [] as readonly string[],
+    limit: PAGE,
+  });
   const comma = useAppPrefs((s) => s.decimal_sign === "comma");
   /** A number as the user reads it; the copy keeps the point. */
   const shown = (value: string) => (comma ? withComma(value) : value).replace("-", "−");
@@ -171,39 +176,10 @@ function ModelTable({
       ...columns.map((id) => text(row, id)),
     ]),
   });
-  const copy = () => {
-    const { head, body } = exported();
-    const ok = copyText(
-      toTsv(
-        head.map((name, i) => ({ id: String(i), label: name })),
-        body,
-      ),
-    );
-    setCopied(ok ? "done" : "failed");
-    window.setTimeout(() => {
-      setCopied(null);
-    }, COPIED_MS);
-  };
-  const download = async () => {
+  /** Electron asks where to save it. */
+  const download = () => {
     const { head, body } = exported();
     const csv = toCsv([head, ...body]);
-    const title = t("right_drawer.compare.export_csv", { defaultValue: "Save as CSV" });
-    const bridge = window.vibechem;
-    if (bridge?.saveFile !== undefined) {
-      try {
-        const target = await bridge.saveFile(title, "model_comparison.csv", "csv");
-        if (target === null) return;
-        const writer = (
-          bridge as typeof bridge & {
-            writeFile?: (path: string, data: string) => Promise<void>;
-          }
-        ).writeFile;
-        if (writer !== undefined) await writer(target, csv);
-      } catch (error) {
-        console.error("[compare] CSV export failed", error);
-      }
-      return;
-    }
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a");
     link.href = url;
@@ -228,7 +204,7 @@ function ModelTable({
           type="button"
           title={id === "pValue" ? t("right_drawer.compare.p_value_hint") : undefined}
           onClick={() => {
-            setSort({ column: id, descending: active && !descending });
+            setView({ sort: { column: id, descending: active && !descending } });
           }}
           // Reversed for numbers: the arrow sits left, the title ends above the digits.
           className={id === "name" ? LINK : `${LINK} w-full flex-row-reverse`}
@@ -253,9 +229,26 @@ function ModelTable({
   };
 
   return (
-    <div className="flex min-w-0 flex-col gap-1.5">
+    <div data-element-key={viewKey} className="flex min-w-0 flex-col gap-1.5">
       {several && <h4 className="text-foreground text-xs font-semibold">{caption}</h4>}
-      {verdict !== null && <p className="text-foreground text-sm font-medium">{verdict}</p>}
+      <div className="flex items-start gap-2">
+        {verdict !== null && (
+          <p className="text-foreground min-w-0 self-center text-sm font-medium">{verdict}</p>
+        )}
+        <ElementActions
+          className="ml-auto"
+          getTsv={() => {
+            const { head, body } = exported();
+            return toTsv(
+              head.map((name, i) => ({ id: String(i), label: name })),
+              body,
+            );
+          }}
+          copyLabel={t("right_drawer.compare.copy_tsv", { defaultValue: "Copy table" })}
+          elementKey={viewKey}
+          title={caption}
+        />
+      </div>
       {/* Focusable, so the keyboard can scroll it (WCAG 2.1.1). */}
       <div
         role="region"
@@ -307,7 +300,7 @@ function ModelTable({
                           type="checkbox"
                           checked={checked.includes(row.key)}
                           onChange={() => {
-                            setChecked(toggle(checked, row.key));
+                            setView({ checked: toggle(checked, row.key) });
                           }}
                           aria-label={t("right_drawer.compare.overlay_row", {
                             defaultValue: "Plot {{name}}",
@@ -372,7 +365,7 @@ function ModelTable({
                 {columns.slice(1).map((id) => (
                   <td key={id} className={NUMBER}>
                     {id === "pValue" && row === best && rows.length > 1 ? (
-                      <span className="bg-primary text-primary-foreground inline-block rounded-full px-1.5 font-sans text-[11px] font-semibold">
+                      <span className="bg-primary text-primary-foreground inline-block rounded-full px-1.5 font-sans text-xs font-semibold">
                         {t("right_drawer.compare.best")}
                       </span>
                     ) : (
@@ -388,7 +381,7 @@ function ModelTable({
                       name: row.name,
                     })}
                     onClick={() => {
-                      setHidden([...hidden, row.key]);
+                      setView({ hidden: [...hidden, row.key] });
                     }}
                     className="text-muted-foreground hover:text-foreground focus-visible:outline-focus flex size-8 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:-outline-offset-2"
                   >
@@ -405,7 +398,7 @@ function ModelTable({
           <Button
             className="px-2 text-xs"
             onClick={() => {
-              setLimit((n) => n + PAGE);
+              setView((prev) => ({ limit: prev.limit + PAGE }));
             }}
           >
             {t("viewers.table.more", { n: Math.min(PAGE, visible.length - limit) })}
@@ -415,7 +408,7 @@ function ModelTable({
           <Button
             className="px-2 text-xs"
             onClick={() => {
-              setHidden([]);
+              setView({ hidden: [] });
             }}
           >
             <Eye aria-hidden size={14} />
@@ -425,26 +418,10 @@ function ModelTable({
             })}
           </Button>
         )}
-        <Button className="px-2 text-xs" onClick={copy}>
-          <Copy aria-hidden size={14} />
-          {t("right_drawer.compare.copy_tsv", { defaultValue: "Copy table" })}
-        </Button>
-        <Button
-          className="px-2 text-xs"
-          onClick={() => {
-            void download();
-          }}
-        >
+        <Button className="px-2 text-xs" onClick={download}>
           <Download aria-hidden size={14} />
           {t("right_drawer.compare.export_csv", { defaultValue: "Save as CSV" })}
         </Button>
-        <span role="status" className="text-muted-foreground text-xs">
-          {copied === "done"
-            ? t("viewers.table.copied", { defaultValue: "Copied" })
-            : copied === "failed"
-              ? t("viewers.table.copy_failed", { defaultValue: "Could not copy" })
-              : ""}
-        </span>
       </div>
       {offered.length > 0 && (
         <details className="text-xs">
@@ -458,7 +435,7 @@ function ModelTable({
                   type="checkbox"
                   checked={extra.includes(id)}
                   onChange={() => {
-                    setExtra(toggle(extra, id));
+                    setView({ extra: toggle(extra, id) });
                   }}
                 />
                 {label(id)}
@@ -469,6 +446,7 @@ function ModelTable({
       )}
       {overlay.length > 0 && (
         <PlotViewer
+          viewKey={viewKey === undefined ? undefined : `${viewKey}:overlay`}
           data={{
             plot: "scatter",
             title: t("right_drawer.compare.overlay_title", {
@@ -512,7 +490,12 @@ export function CompareModelsView({
   repeatFor,
 }: CompareModelsViewProps) {
   const { t } = useTranslation();
-  const [activeGroup, setActiveGroup] = useState<string | null>(null);
+  const projectId = useProject((s) => s.project?.project_id);
+  const pipelineId = usePipeline((s) => s.meta?.pipeline_id);
+  const [{ activeGroup }, setViewState] = usePersistentViewState(
+    projectId === undefined ? undefined : `compare:${pipelineId ?? "default"}`,
+    { activeGroup: null as string | null },
+  );
   const shown = groups.find((group) => group.id === activeGroup) ?? groups[0];
   const groupTitle = (group: ValidationGroup, index: number) =>
     group.name ??
@@ -570,7 +553,7 @@ export function CompareModelsView({
                 type="button"
                 aria-pressed={active}
                 onClick={() => {
-                  setActiveGroup(group.id);
+                  setViewState({ activeGroup: group.id });
                 }}
                 className={`focus-visible:outline-focus min-h-8 cursor-pointer rounded-sm px-2.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 ${
                   active
@@ -652,6 +635,11 @@ export function CompareModelsView({
                     caption={tables.length > 1 && y ? `${kind}: ${y}` : kind}
                     several={tables.length > 1}
                     onSelectNode={onSelectNode}
+                    viewKey={
+                      projectId === undefined
+                        ? undefined
+                        : `compare:${pipelineId ?? "default"}:${group.id}:${key}`
+                    }
                   />
                 );
               })}

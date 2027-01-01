@@ -9,8 +9,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { INSTANT_TRANSITION, SPRING_MORPH } from "@/ui/motion";
 
+import { CARD_HEIGHT, CARD_WIDTH } from "../nodeGeometry";
 import { AddKnob } from "./AddMenu";
 import type { NodeStatus } from "./nodeStatus";
+import { OPEN_WIDTH } from "./pillLayout";
 import { PillNodeShell, type PillView, type ShellPill } from "./PillNodeShell";
 import { shellOutline, shellWidth } from "./pillShape";
 
@@ -181,7 +183,7 @@ describe("folding and opening", () => {
 describe("outline and motion", () => {
   const numbers = (d: string) => (d.match(/-?\d+(\.\d+)?/g) ?? []).map(Number);
 
-  it("is one closed path: a card, a card with 6 px peeks, or 156 px with 28 px pills", () => {
+  it("is one closed path: a card, a card with 6 px peeks, or open width with 28 px pills", () => {
     for (const [rows, t] of [
       [0, 0],
       [3, 0],
@@ -193,11 +195,26 @@ describe("outline and motion", () => {
       expect(d.match(/M/g)).toHaveLength(1);
       expect(d.endsWith("Z")).toBe(true);
       expect(d).not.toContain("NaN");
-      const height = 58 + rows * (6 + 22 * t);
-      const widest = Math.max(112 + 44 * t, height);
+      const height = CARD_HEIGHT + rows * (6 + 22 * t);
+      const widest = Math.max(CARD_WIDTH + (OPEN_WIDTH - CARD_WIDTH) * t, height);
       expect(Math.max(...numbers(d))).toBeCloseTo(widest, 1);
     }
-    expect([shellWidth(0), shellWidth(1)]).toEqual([112, 156]);
+    expect([shellWidth(0), shellWidth(1)]).toEqual([CARD_WIDTH, OPEN_WIDTH]);
+  });
+
+  it("places compact summary above the card when pills are present and below when there are none", () => {
+    show({ pills: TESTS, summary: "w=11, p=2, d1" });
+    const above = screen.getByTestId("node-summary");
+    expect(above.textContent).toBe("w=11, p=2, d1");
+    expect(above.dataset["summaryPosition"]).toBe("above");
+    expect(above.className).toContain("bottom-full");
+    cleanup();
+
+    show({ pills: [], summary: "w=11, p=2, d1" });
+    const below = screen.getByTestId("node-summary");
+    expect(below.textContent).toBe("w=11, p=2, d1");
+    expect(below.dataset["summaryPosition"]).toBe("below");
+    expect(below.className).toContain("top-full");
   });
 
   it("morphs with one spring, and turns round half-way", () => {

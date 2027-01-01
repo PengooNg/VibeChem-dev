@@ -3,12 +3,13 @@
 // Before (thin, dashed, muted) under After (accent). Its colours are CSS tokens, so a theme change
 // needs no redraw. The full viewer with zoom and density is plots/SpectraOutput.tsx (`full` in
 // ResultViewer.tsx).
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { reading } from "@/plots/readout";
 import { axisLabel, defaultInvertX } from "@/plots/units";
 
+import { ElementActions } from "./ElementActions";
 import { formatNumber } from "./format";
 import { extent, HEIGHT, linePath, nearest, type Range, toX, toY } from "./geometry";
 import { PlotFrame, RangeAxis } from "./PlotFrame";
@@ -35,10 +36,12 @@ interface SpectraMiniViewerProps {
   data: SpectraPreviewData;
   /** A slow recalculation is under way: the old lines stay, pale (plan_phase7.md §8). */
   dimmed?: boolean;
+  viewKey?: string | undefined;
 }
 
-export function SpectraMiniViewer({ data, dimmed = false }: SpectraMiniViewerProps) {
+export function SpectraMiniViewer({ data, dimmed = false, viewKey }: SpectraMiniViewerProps) {
   const { t } = useTranslation();
+  const plotRef = useRef<HTMLDivElement>(null);
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
   const inverted = defaultInvertX(data.xUnit);
 
@@ -136,8 +139,10 @@ export function SpectraMiniViewer({ data, dimmed = false }: SpectraMiniViewerPro
 
   return (
     <div
+      ref={plotRef}
       aria-busy={dimmed}
       data-dimmed={dimmed || undefined}
+      data-element-key={viewKey}
       className="flex min-w-0 flex-col gap-1.5"
     >
       <div className="text-muted-foreground flex min-h-5 flex-wrap items-center gap-x-3 text-xs">
@@ -160,6 +165,7 @@ export function SpectraMiniViewer({ data, dimmed = false }: SpectraMiniViewerPro
         <span role="status" className="ml-auto">
           {dimmed && t("viewers.spectra.updating", { defaultValue: "Updating…" })}
         </span>
+        <ElementActions targetRef={plotRef} elementKey={viewKey} title={data.yLabel} />
       </div>
       <div
         className={`transition-opacity duration-(--dur-2) ease-(--ease-out) motion-reduce:transition-none ${dimmed ? "opacity-40" : ""}`}

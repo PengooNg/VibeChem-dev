@@ -10,12 +10,16 @@ import { EngineRequestError, getEngineConnection, request, type Schemas } from "
 import { errorText } from "@/api/errorText";
 import { portLabel } from "@/canvas/connection";
 import { notifyDatasetsChanged, useDatasetsVersion } from "@/data/importData";
+import { repeatsInput } from "@/plots/selectedRows";
 import { unitSymbol } from "@/plots/units";
 import { useAppPrefs } from "@/settings/appSettings";
 import { usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 import { useRun } from "@/state/run";
+import { usePersistentViewState } from "@/state/viewState";
 import { Button } from "@/ui/Button";
+import { Select } from "@/ui/Select";
+import { PopoutElementContext } from "@/viewers/ElementActions";
 import { formatNumber } from "@/viewers/format";
 import type { LoadedTable, ResultSource } from "@/viewers/payloads";
 import { ResultViewer } from "@/viewers/ResultViewer";
@@ -42,7 +46,7 @@ const SORT_LABEL = { name: "Name", type: "Type", size: "Size", missing: "Missing
 type SortKey = keyof typeof SORT_LABEL;
 const SORTS = Object.keys(SORT_LABEL) as SortKey[];
 /** The ledger's stripe. Hover and the open line are on the button, which lies over it. */
-const STRIPE = "even:bg-surface-2/60 dark:even:bg-[#1d1d21]";
+const STRIPE = "even:bg-stripe";
 
 type NamedPort = Parameters<typeof portLabel>[0];
 
@@ -53,7 +57,9 @@ function useDataItems() {
   const pipelineId = usePipeline((s) => s.meta?.pipeline_id);
   const nodes = useBlockList();
   const runs = useRun((s) => s.nodes);
-  const stored = nodes.filter((n) => runs[n.id]?.stored === true);
+  const stored = nodes.filter(
+    (n) => runs[n.id]?.stored === true && n.data.blockId !== "data.dataset",
+  );
 
   const datasets = useDatasets();
   // Another screen that caches something else under this key must not take the drawer down.
@@ -97,7 +103,9 @@ function useDataItems() {
     },
   }));
   stored.forEach((node, i) => {
-    const all = outputs[i]?.data?.outputs ?? [];
+    const all = (outputs[i]?.data?.outputs ?? []).filter(
+      ({ port_id: port }) => !repeatsInput(port, node.data.params),
+    );
     const several = all.filter((o) => "shape" in o.summary).length > 1;
     for (const output of all) {
       const { port_id, port_type, result_key, summary } = output;
@@ -106,7 +114,9 @@ function useDataItems() {
       items.push({
         id: `${node.id}:${port_id}`,
         origin: "output",
-        name: several ? `${name}: ${portLabel(output as NamedPort, all as NamedPort[], t)}` : name,
+        name: several
+          ? `${name}: ${portLabel(output as NamedPort, all as NamedPort[], t, node.data.blockId)}`
+          : name,
         rows: summary.shape[0] ?? 0,
         columns: summary.shape[1] ?? 0,
         ...("axis" in summary ? { axis: summary.axis } : {}),
@@ -229,24 +239,31 @@ export const DataTab = memo(function DataTab() {
   const { t } = useTranslation();
   const full = useRoomForPlots();
   const sortId = useId();
-  const [filter, setFilter] = useState("");
-  const [sort, setSort] = useState<SortKey>("name");
-  const [descending, setDescending] = useState(false);
-  /** `undefined`: nothing chosen yet, so the only item is open. */
-  const [choice, setOpened] = useState<string | null | undefined>(undefined);
   const { projectId, items, loading, error } = useDataItems();
+  const [view, setView] = usePersistentViewState(
+    projectId === undefined ? undefined : `data:${projectId}`,
+    {
+      filter: "",
+      sort: "name" as SortKey,
+      descending: false,
+      /** `undefined`: nothing chosen yet, so the only item is open. */
+      choice: undefined as string | null | undefined,
+    },
+  );
+  const { filter, sort, descending, choice } = view;
   const damaged = useDamagedDatasets();
-  const opened = choice === undefined && items.length === 1 ? items[0]?.id : choice;
+  // Once the list is complete: the first of several must not open and shut by itself.
+  const opened = choice === undefined && !loading && items.length === 1 ? items[0]?.id : choice;
   // A filter typed for a longer list must not stay when the list is gone (nothing left to show).
   useEffect(() => {
     if (loading || items.length > 0 || filter === "") return;
     const timer = window.setTimeout(() => {
-      setFilter("");
+      setView({ filter: "" });
     }, 0);
     return () => {
       window.clearTimeout(timer);
     };
-  }, [items.length, filter, loading]);
+  }, [items.length, filter, loading, setView]);
   const comma = useAppPrefs((s) => s.decimal_sign === "comma");
   const number = (value: number) => formatNumber(value, 4, comma);
   /** What is in it, in one line; the missing values once it was opened and has some. */
@@ -321,7 +338,7 @@ export const DataTab = memo(function DataTab() {
           type="button"
           aria-expanded={open}
           onClick={() => {
-            setOpened(open ? null : item.id);
+            setView({ choice: open ? null : item.id });
           }}
           className={`hover:bg-hover focus-visible:outline-focus flex min-h-8 w-full cursor-pointer items-start gap-1.5 px-2 py-[5px] text-left text-xs focus-visible:outline-2 focus-visible:-outline-offset-2 ${
             open ? "bg-selected" : ""
@@ -357,89 +374,94 @@ export const DataTab = memo(function DataTab() {
     { origin: "dataset", title: t("right_drawer.data.datasets", { defaultValue: "Datasets" }) },
     {
       origin: "output",
-      title: t("right_drawer.data.outputs", { defaultValue: "Pipeline outputs" }),
+      title: t("right_drawer.data.outputs", { defaultValue: "Outputs" }),
     },
   ] as const;
 
   return (
-    <div className="flex min-w-0 flex-col gap-3">
-      {(items.length >= SEARCH_FROM || filter.trim() !== "") && (
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="search"
-            value={filter}
-            onChange={(event) => {
-              setFilter(event.target.value);
-            }}
-            aria-label={t("right_drawer.data.filter", { defaultValue: "Filter data" })}
-            placeholder={t("right_drawer.data.filter", { defaultValue: "Filter data" })}
-            className="bg-surface-2 text-foreground focus-visible:outline-focus h-8 min-w-24 flex-1 rounded-md border px-2 text-xs focus-visible:outline-2 focus-visible:outline-offset-2"
-          />
-          <div className="flex items-center gap-1">
-            <label htmlFor={sortId} className="text-muted-foreground text-xs">
-              {t("right_drawer.data.sort_by", { defaultValue: "Sort by" })}
-            </label>
-            <select
-              id={sortId}
-              value={sort}
+    <PopoutElementContext value={{ kind: "data" }}>
+      <div className="flex min-w-0 flex-col gap-3">
+        {(items.length >= SEARCH_FROM || filter.trim() !== "") && (
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="search"
+              value={filter}
               onChange={(event) => {
-                setSort(event.target.value as SortKey);
+                setView({ filter: event.target.value });
               }}
-              className="bg-surface-2 text-foreground focus-visible:outline-focus h-8 cursor-pointer rounded-md border px-2 text-xs focus-visible:outline-2 focus-visible:outline-offset-2"
-            >
-              {SORTS.map((key) => (
-                <option key={key} value={key}>
-                  {t(`right_drawer.data.sort.${key}`, { defaultValue: SORT_LABEL[key] })}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              aria-pressed={descending}
-              aria-label={t("right_drawer.data.descending", { defaultValue: "Descending order" })}
-              title={t("right_drawer.data.descending", { defaultValue: "Descending order" })}
-              onClick={() => {
-                setDescending((d) => !d);
-              }}
-              className="text-muted-foreground hover:text-foreground hover:bg-hover focus-visible:outline-focus inline-flex size-8 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
-            >
-              {descending ? <ArrowDown aria-hidden size={16} /> : <ArrowUp aria-hidden size={16} />}
-            </button>
+              aria-label={t("right_drawer.data.filter", { defaultValue: "Filter data" })}
+              placeholder={t("right_drawer.data.filter", { defaultValue: "Filter data" })}
+              className="bg-surface text-foreground border-border focus-visible:outline-focus h-8 min-w-24 flex-1 rounded-md border px-2 text-xs focus-visible:outline-2 focus-visible:outline-offset-2"
+            />
+            <div className="flex items-center gap-1">
+              <label htmlFor={sortId} className="text-muted-foreground text-xs">
+                {t("right_drawer.data.sort_by", { defaultValue: "Sort by" })}
+              </label>
+              <Select
+                id={sortId}
+                value={sort}
+                onChange={(event) => {
+                  setView({ sort: event.target.value as SortKey });
+                }}
+              >
+                {SORTS.map((key) => (
+                  <option key={key} value={key}>
+                    {t(`right_drawer.data.sort.${key}`, { defaultValue: SORT_LABEL[key] })}
+                  </option>
+                ))}
+              </Select>
+              <button
+                type="button"
+                aria-pressed={descending}
+                aria-label={t("right_drawer.data.descending", { defaultValue: "Descending order" })}
+                title={t("right_drawer.data.descending", { defaultValue: "Descending order" })}
+                onClick={() => {
+                  setView((prev) => ({ descending: !prev.descending }));
+                }}
+                className="text-muted-foreground hover:text-foreground hover:bg-hover focus-visible:outline-focus inline-flex size-8 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
+              >
+                {descending ? (
+                  <ArrowDown aria-hidden size={16} />
+                ) : (
+                  <ArrowUp aria-hidden size={16} />
+                )}
+              </button>
+            </div>
           </div>
-        </div>
-      )}
-      {error !== null && (
-        <p role="alert" className="text-state-error text-xs">
-          {errorText(error, t)}
-        </p>
-      )}
-      {damaged.length > 0 && (
-        <ul className="flex flex-col gap-4">
-          {damaged.map((dataset) => (
-            <DamagedRow key={dataset.dataset_id} projectId={projectId} dataset={dataset} />
-          ))}
-        </ul>
-      )}
-      {sections.map(({ origin, title }) => {
-        const part = shown.filter((item) => item.origin === origin);
-        return part.length === 0 ? null : (
-          <section key={origin} aria-label={title}>
-            <h3 className="text-muted-foreground mb-1 text-xs font-semibold">{title}</h3>
-            <ul>{part.map(row)}</ul>
-          </section>
-        );
-      })}
-      {shown.length === 0 && error === null && (items.length > 0 || damaged.length === 0) && (
-        <p className="text-muted-foreground text-xs">
-          {loading
-            ? t("right_drawer.data.loading", { defaultValue: "Loading data…" })
-            : items.length > 0
-              ? t("right_drawer.data.no_match", { defaultValue: "No data matches the filter." })
-              : t("right_drawer.data.empty", {
-                  defaultValue: "No data yet. Import a dataset or run the pipeline.",
-                })}
-        </p>
-      )}
-    </div>
+        )}
+        {error !== null && (
+          <p role="alert" className="text-state-error text-xs">
+            {errorText(error, t)}
+          </p>
+        )}
+        {damaged.length > 0 && (
+          <ul className="flex flex-col gap-4">
+            {damaged.map((dataset) => (
+              <DamagedRow key={dataset.dataset_id} projectId={projectId} dataset={dataset} />
+            ))}
+          </ul>
+        )}
+        {sections.map(({ origin, title }) => {
+          const part = shown.filter((item) => item.origin === origin);
+          return part.length === 0 ? null : (
+            <section key={origin} aria-label={title}>
+              <h3 className="text-muted-foreground mb-1 text-xs font-semibold">{title}</h3>
+              <ul>{part.map(row)}</ul>
+            </section>
+          );
+        })}
+        {shown.length === 0 && error === null && (items.length > 0 || damaged.length === 0) && (
+          <p className="text-muted-foreground text-xs">
+            {loading
+              ? t("right_drawer.data.loading", { defaultValue: "Loading data…" })
+              : items.length > 0
+                ? t("right_drawer.data.no_match", { defaultValue: "No data matches the filter." })
+                : t("right_drawer.data.empty", {
+                    defaultValue: "No data yet. Import a dataset or run the pipeline.",
+                  })}
+          </p>
+        )}
+      </div>
+    </PopoutElementContext>
   );
 });

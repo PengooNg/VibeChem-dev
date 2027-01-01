@@ -347,8 +347,8 @@ test("two overlapping named ranges become two ports that feed a cross-validated 
     await expect(names).toHaveCount(0); // one range is one output: it needs no name
     await ranges.getByRole("button", { name: "Add range" }).click();
     await expect(names).toHaveCount(2);
-    await expect(names.first()).toHaveValue(""); // its automatic name is the two ends beside it
-    await expect(names.first()).toHaveAttribute("placeholder", "Feature 1");
+    await expect(names.first()).toHaveValue(""); // its automatic name shows instead
+    await expect(names.first()).toHaveAttribute("placeholder", "Series 1");
     await names.first().fill("NIR full");
 
     // Two ranges of one name cannot be told apart.
@@ -527,11 +527,11 @@ test("two factors combine into one group: Cultivar × Farm", async () => {
     for (const title of [average, nodeOnCanvas(window, "nd_folds").getByText("Group k-fold CV")]) {
       const groupBy = panel.locator('[data-param-id="group_by"]');
       await inspect(window, title, groupBy);
-      // Average is a curated block: buttons in place of the list.
+      // Five choices are a list, three are buttons (UI_GUIDE.md §6.3).
       if (title === average) {
-        await groupBy.getByRole("radio", { name: "Metadata column" }).click();
-      } else {
         await groupBy.getByRole("combobox").selectOption({ label: "Metadata column" });
+      } else {
+        await groupBy.getByRole("radio", { name: "Metadata column" }).click();
       }
       const chips = panel.locator('[data-param-id="group_column"]').getByRole("group");
       for (const name of ["Cultivar", "Farm"]) {

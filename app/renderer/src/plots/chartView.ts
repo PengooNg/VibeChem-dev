@@ -40,10 +40,12 @@ export interface ViewHandle {
   fitHeight: () => void;
 }
 
-/** The x range on screen and where the plot area lies in the chart, in CSS pixels. */
+/** The ranges on screen and where the plot area lies in the chart, in CSS pixels. */
 export interface PlotArea {
   min: number;
   max: number;
+  /** The y range. */
+  y?: [number, number];
   left: number;
   width: number;
 }
@@ -55,9 +57,11 @@ export function reportArea(onArea: ((area: PlotArea) => void) | undefined): (plo
     const x = scaleRange(plot, "x");
     if (onArea === undefined || x === null) return;
     const ratio = window.devicePixelRatio || 1;
+    const y = scaleRange(plot, "y");
     const area: PlotArea = {
       min: x[0],
       max: x[1],
+      ...(y === null ? {} : { y }),
       left: plot.bbox.left / ratio,
       width: plot.bbox.width / ratio,
     };

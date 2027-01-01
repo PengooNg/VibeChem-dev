@@ -7,5 +7,7 @@ export interface RowTry {
   editor: ReactNode;
   /** Said beside the value while several are tried: it is only what the preview shows. */
   previewing: string | null;
+  /** When true, the tune control replaces the single-mode control in place. */
+  morphed?: boolean;
 }
 export const RowTryContext = createContext<RowTry | null>(null);

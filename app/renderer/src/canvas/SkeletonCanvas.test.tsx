@@ -561,7 +561,7 @@ describe("wires", () => {
 
   it("are announced with what they carry", async () => {
     expect((await show()).getAttribute("aria-label")).toBe(
-      "Connection from SNV to SNV: Features and target → Features and target",
+      "Connection from SNV to SNV: Spectra → Spectra",
     );
   });
 
@@ -590,7 +590,7 @@ describe("wires", () => {
 
   it("open Edit links on a double-click, also when only one pair of ports fits", async () => {
     fireEvent.doubleClick(await show());
-    fireEvent.click(await screen.findByRole("button", { name: /^Disconnect Features/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Disconnect Spectra/ }));
     expect(state().edges).toHaveLength(1); // not before Done
     fireEvent.click(button("Done"));
     expect(state().edges).toEqual([]);

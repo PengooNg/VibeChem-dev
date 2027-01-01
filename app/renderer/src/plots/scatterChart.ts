@@ -5,7 +5,7 @@ import "uplot/dist/uPlot.min.css";
 
 import uPlot from "uplot";
 
-import { applyView, pointerControls } from "./chartView";
+import { applyView, type PlotArea, pointerControls, reportArea } from "./chartView";
 import {
   nearestPointIndex,
   type ScatterKind,
@@ -25,6 +25,8 @@ export interface ScatterChartInput {
   width: number;
   height: number;
   onReadout: (point: ScatterPoint | null) => void;
+  /** The visible ranges, whenever they change. */
+  onArea?: ((area: PlotArea) => void) | undefined;
   /** Start with a frozen view. */
   locked?: boolean | undefined;
   /** Selected `ScatterPoint.index` values. */
@@ -56,7 +58,7 @@ export function createScatterChart(element: HTMLElement, input: ScatterChartInpu
   const border = token("--border") || "#E6E0D4";
   const primary = token("--primary") || "#24427A";
   const surface = token("--surface") || "#FFFDF8";
-  const font = `11px ${token("--font-ui") || "sans-serif"}`;
+  const font = `12px ${token("--font-ui") || "sans-serif"}`;
   const axis: uPlot.Axis = {
     values: (_u, ticks, _axis, _space, step) => tickLabels(ticks, step),
     stroke: muted,
@@ -113,6 +115,7 @@ export function createScatterChart(element: HTMLElement, input: ScatterChartInpu
     ready: [controls.ready, pickOnClick],
     setSelect: [controls.setSelect],
     draw: [
+      reportArea(input.onArea),
       (u) => {
         const { ctx, bbox } = u;
         const dpr = window.devicePixelRatio || 1;

@@ -9,7 +9,6 @@ import {
   Database,
   ExternalLink,
   type LucideIcon,
-  PanelRightClose,
   TriangleAlert,
 } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
@@ -34,6 +33,7 @@ import { usePipeline } from "@/state/pipeline";
 import { useRun } from "@/state/run";
 import { Button } from "@/ui/Button";
 import { CrashGuard } from "@/ui/CrashGuard";
+import { SidebarToggle } from "@/ui/SidebarToggle";
 import {
   DUR_DRAWER_IN,
   DUR_DRAWER_OUT,
@@ -221,7 +221,7 @@ export interface RightDrawerProps {
    * `returnPoppedOut` when it closes. Without it there is no Pop out button.
    */
   onPopOut?: (tab: PopOutTab) => void;
-  /** "Bring back" was pressed and the tab is back here: close its window. */
+  /** "Dock back" was pressed and the tab is back here: close its window. */
   onBringBack?: (tab: PopOutTab) => void;
   /** Draw nothing (focus mode); the drawer keeps its state. */
   hidden?: boolean;
@@ -301,6 +301,18 @@ export function RightDrawer({ onPopOut, onBringBack, hidden = false }: RightDraw
           // `nokey`: React Flow must not delete the selected block on Backspace pressed in here.
           className="nokey border-border bg-surface shadow-float absolute top-3 right-3 z-(--z-panel) flex flex-col gap-1 rounded-lg border p-1"
         >
+          <SidebarToggle
+            side="right"
+            open={false}
+            label={t("right_drawer.open", { defaultValue: "Open the panel" })}
+            className="rounded-sm"
+            onClick={(event) => {
+              moveFocus.current = true;
+              setSlide(event.detail > 0 && !reducedMotion);
+              setPicked(null);
+              openTab(tab);
+            }}
+          />
           {DRAWER_TABS.map((id) => {
             const Icon = TAB[id].icon;
             return (
@@ -323,7 +335,7 @@ export function RightDrawer({ onPopOut, onBringBack, hidden = false }: RightDraw
                     <span
                       aria-hidden
                       data-severity={worst}
-                      className={`text-surface absolute -top-0.5 -right-0.5 min-w-4 rounded-full px-1 text-center text-[0.625rem] leading-4 font-semibold tabular-nums ${
+                      className={`text-surface absolute -top-0.5 -right-0.5 min-w-4 rounded-full px-1 text-center text-xs leading-4 font-semibold tabular-nums ${
                         worst === "error" ? "bg-state-error" : "bg-state-warning"
                       }`}
                     >
@@ -368,7 +380,7 @@ export function RightDrawer({ onPopOut, onBringBack, hidden = false }: RightDraw
               onBringBack?.(canPopOut);
             }}
           >
-            {t("right_drawer.bring_back", { defaultValue: "Bring back" })}
+            {t("right_drawer.bring_back", { defaultValue: "Dock back" })}
           </Button>
         </div>
       );
@@ -415,7 +427,7 @@ export function RightDrawer({ onPopOut, onBringBack, hidden = false }: RightDraw
       // rem, not px, so the card grows with the root font (UI_GUIDE.md §0.1): 340 / 380 / 464 px at 100 %.
       className="nokey border-border bg-surface shadow-float absolute top-3 right-3 z-(--z-panel) flex min-h-40 rounded-lg border w-[21.25rem] max-w-[calc(100%-1.5rem)] flex-col sm:w-[23.75rem] lg:w-[29rem]"
     >
-      <div className="border-border bg-surface-2/75 flex h-10 shrink-0 items-center gap-1 rounded-t-[5px] border-b px-1.5">
+      <div className="border-border bg-surface-2 flex h-10 shrink-0 items-center gap-1 rounded-t-[5px] border-b px-1.5">
         <div
           role="tablist"
           aria-label={title}
@@ -482,8 +494,9 @@ export function RightDrawer({ onPopOut, onBringBack, hidden = false }: RightDraw
             <ExternalLink aria-hidden size={16} />
           </button>
         )}
-        <button
-          type="button"
+        <SidebarToggle
+          side="right"
+          open={true}
           aria-label={closeText}
           title={closeText}
           onClick={(event) => {
@@ -492,10 +505,7 @@ export function RightDrawer({ onPopOut, onBringBack, hidden = false }: RightDraw
             if (event.detail > 0 && !reducedMotion) setLeaving(tab);
             else close();
           }}
-          className={ICON_BUTTON}
-        >
-          <PanelRightClose aria-hidden size={16} />
-        </button>
+        />
       </div>
       <motion.div
         key={tab}

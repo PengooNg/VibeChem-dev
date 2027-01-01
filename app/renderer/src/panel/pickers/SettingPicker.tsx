@@ -10,6 +10,7 @@ import { FIELD } from "@/panel/FieldRow";
 import { takesCombinedGroups } from "@/panel/paramUi";
 import type { SpectrumGuide } from "@/panel/spectraPath";
 import { formatValue, unitSymbol } from "@/plots/units";
+import { Select } from "@/ui/Select";
 import { cn } from "@/ui/utils";
 
 import { strongestBand } from "./axisView";
@@ -210,7 +211,7 @@ function OneColumn(props: PickProps) {
     ));
   const empty = { choose: "none", none: "off", auto: "auto", first: "none", all: "none" } as const;
   const select = (
-    <select
+    <Select
       id={id}
       value={shown}
       disabled={columns.length === 0 && shown === ""}
@@ -218,11 +219,8 @@ function OneColumn(props: PickProps) {
       onChange={(event) => {
         onCommit(event.target.value);
       }}
-      className={cn(
-        FIELD,
-        "w-full cursor-pointer disabled:cursor-not-allowed disabled:opacity-60",
-        hasError && "border-state-error",
-      )}
+      wrapperClassName="w-full"
+      className={cn(hasError && "border-state-error")}
     >
       {(rule.empty !== "first" || columns.length === 0) && (
         <option value="">
@@ -247,7 +245,7 @@ function OneColumn(props: PickProps) {
               {options(columns.filter((c) => c.kind === kind))}
             </optgroup>
           ))}
-    </select>
+    </Select>
   );
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
@@ -280,11 +278,11 @@ function SeveralColumns(props: PickProps) {
   if (isTyped(input, columns.length)) return <Typed {...props} />;
   if (columns.length === 0 && selected.length === 0) {
     return (
-      <select id={id} disabled className={cn(FIELD, "w-full cursor-not-allowed opacity-60")}>
+      <Select id={id} disabled wrapperClassName="w-full">
         <option>
           {t(input.status === "ready" ? "panel.column.no_fit" : "panel.pick.choose_columns")}
         </option>
-      </select>
+      </Select>
     );
   }
   const none =
@@ -343,7 +341,7 @@ function OneValue(props: PickProps) {
   const fitting = pair === null ? null : param.param_id === "test_value" ? pair.test : pair.train;
   if (input.status === "failed") return <Typed {...props} />;
   const select = (
-    <select
+    <Select
       id={id}
       value={stored}
       disabled={choices.length === 0}
@@ -351,11 +349,8 @@ function OneValue(props: PickProps) {
       onChange={(event) => {
         onCommit(event.target.value);
       }}
-      className={cn(
-        FIELD,
-        "w-full cursor-pointer disabled:cursor-not-allowed disabled:opacity-60",
-        hasError && "border-state-error",
-      )}
+      wrapperClassName="w-full"
+      className={cn(hasError && "border-state-error")}
     >
       {!known && (
         <option value={stored}>
@@ -371,7 +366,7 @@ function OneValue(props: PickProps) {
           {c.label}
         </option>
       ))}
-    </select>
+    </Select>
   );
   if (fitting === null) return select;
   return (
@@ -424,13 +419,13 @@ function SeveralValues(props: PickProps & { kind: "samples" | "rows" | "groups" 
   const selected = namesIn(textOf(value));
   if (choices.length === 0 && selected.length === 0) {
     return (
-      <select id={id} disabled className={cn(FIELD, "w-full cursor-not-allowed opacity-60")}>
+      <Select id={id} disabled wrapperClassName="w-full">
         <option>
           {column === "" && (noun === "groups" || noun === "values")
             ? t("panel.pick.column_first")
             : t(input.status === "ready" ? "panel.pick.no_groups" : `panel.pick.choose_${noun}`)}
         </option>
-      </select>
+      </Select>
     );
   }
   const none =

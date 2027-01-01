@@ -2,23 +2,18 @@
 // app/renderer/src/data/ImportTableEditor.tsx — the first rows of the file as the editor of its
 // column roles: what each column holds (its data type) above what it is used for (its role), and the
 // spectral columns folded into one with a line per row. A skipped column is grey from top to bottom.
-import { ChevronDown, Trash2 } from "lucide-react";
-import {
-  type ComponentProps,
-  memo,
-  type MouseEvent,
-  type ReactNode,
-  useMemo,
-  useState,
-} from "react";
+import { Trash2 } from "lucide-react";
+import { memo, type MouseEvent, type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { Select, type SelectProps } from "@/ui/Select";
 import { cn } from "@/ui/utils";
 
 import { RoleChip, TypeGlyph } from "./ColumnMarks";
 import {
   allowsType,
   autoDataType,
+  autoNameRange,
   axisLabel,
   type ColumnRole,
   columnType,
@@ -34,6 +29,7 @@ import {
   type Range,
   removeRange,
   setDataType,
+  setRangeRole,
   setRoles,
   SINGLE_ROLES,
 } from "./importData";
@@ -69,7 +65,7 @@ const DIMMED = "opacity-70 dark:opacity-60"; // the least that keeps 4.5:1 on --
  */
 function MarkRow({ mark, children }: { mark: ReactNode; children: ReactNode }) {
   return (
-    <span className="relative flex h-8 w-full items-center">
+    <span data-mark-row className="relative flex h-8 w-full items-center">
       <span
         aria-hidden
         className="pointer-events-none absolute left-1.5 z-10 inline-flex w-6 justify-center"
@@ -84,20 +80,13 @@ function MarkRow({ mark, children }: { mark: ReactNode; children: ReactNode }) {
 const MARK_TEXT = "h-8 w-full pl-9 text-xs font-medium";
 
 /** A list of choices with the app's own arrow: the browser's moves the words. */
-function MarkSelect({ mark, ...select }: { mark: ReactNode } & ComponentProps<"select">) {
+function MarkSelect({ mark, ...select }: { mark: ReactNode } & Omit<SelectProps, "size">) {
   return (
     <MarkRow mark={mark}>
-      <select
-        className={cn(
-          MARK_TEXT,
-          "bg-surface text-foreground hover:bg-hover focus-visible:outline-focus cursor-pointer appearance-none rounded-md border pr-7 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-surface",
-        )}
+      <Select
+        wrapperClassName="w-full"
+        className={cn(MARK_TEXT, "hover:bg-hover disabled:hover:bg-surface")}
         {...select}
-      />
-      <ChevronDown
-        aria-hidden
-        size={12}
-        className="text-muted-foreground pointer-events-none absolute right-2"
       />
     </MarkRow>
   );
@@ -254,11 +243,6 @@ const Sparkline = memo(function Sparkline({
 const HEAD_CELL =
   "min-w-40 border-t-2 border-b border-l px-2 py-1 text-left align-top [--space-unit:4px]";
 const NAME_ROW = "flex h-7 items-center gap-2";
-/** A data type or a role that cannot be changed here: the box of a list, without its arrow. */
-const FIXED_TEXT = cn(
-  MARK_TEXT,
-  "text-muted-foreground flex items-center rounded-md border pr-7 whitespace-nowrap",
-);
 
 /** A value as short as it is still useful: `2.61001` → `2.61`, `12345.6` → `12346`. */
 const short = (value: number) =>
@@ -315,11 +299,9 @@ export function ImportTableEditor({
     return indices.map((i) => effectiveRole(draft, i)).find((r) => r !== "skip") ?? "skip";
   };
   const [primary] = ranges;
-  /** One range that the user did not name is what several would call the first. */
+  /** While its name field is empty, the range has its automatic name. */
   const primaryName =
-    primary === undefined || (ranges.length === 1 && !primary.named) || primary.name.trim() === ""
-      ? "Feature 1" // the name is data, the same in every language (`nameRanges`)
-      : primary.name;
+    primary?.name.trim() === "" ? autoNameRange(draft, primary.id).ranges[0]?.name : primary?.name;
 
   /** Select a column, or with Shift everything from the last one clicked to it. */
   const select = (cell: Cell, shift: boolean) => {
@@ -360,7 +342,7 @@ export function ImportTableEditor({
       </option>
     ));
 
-  const typeSelect = (cell: Cell, role: ColumnRole) => {
+  const typeSelect = (cell: Cell, role: ColumnRole, nameOverride?: string) => {
     const indices = span(cell.from, cell.to);
     const type = dataTypeOf(draft, cell.from);
     // A spectrum folded into one column stays a spectrum: one column of it can be told apart alone.
@@ -372,7 +354,7 @@ export function ImportTableEditor({
             <TypeGlyph type={type} />
           </span>
         }
-        aria-label={t("import.table.type_of", { name: label(cell) })}
+        aria-label={t("import.table.type_of", { name: nameOverride ?? label(cell) })}
         title={t(`import.type_tip.${type}`)}
         value={type}
         disabled={role === "skip"}
@@ -398,16 +380,23 @@ export function ImportTableEditor({
     );
   };
 
-  const roleSelect = (cell: Cell, role: ColumnRole) => {
+  const roleSelect = (
+    cell: Cell,
+    role: ColumnRole,
+    nameOverride?: string,
+    onRoleChange?: (next: ColumnRole) => void,
+  ) => {
     const indices = span(cell.from, cell.to);
     return (
       <MarkSelect
         mark={<RoleChip role={role} />}
-        aria-label={label(cell)}
+        aria-label={nameOverride ?? label(cell)}
         title={t(`import.role_tip.${role}`)}
         value={role}
         onChange={(event) => {
-          assign(indices, event.target.value);
+          const next = event.target.value as ColumnRole;
+          if (onRoleChange !== undefined) onRoleChange(next);
+          else assign(indices, next);
         }}
       >
         {roleOptions(indices.length, holdsNumbers(draft, cell.from))}
@@ -489,12 +478,11 @@ export function ImportTableEditor({
         <h3 className="mr-2 font-semibold">{t("import.columns")}</h3>
         {selected.size > 0 && (
           <>
-            <select
+            <Select
               aria-label={t("import.table.set_selected", {
                 count: selected.size,
               })}
               value=""
-              className="bg-surface text-foreground focus-visible:outline-focus h-8 cursor-pointer rounded-md border px-2 focus-visible:outline-2 focus-visible:outline-offset-2"
               onChange={(event) => {
                 assign([...selected], event.target.value);
                 setSelected(new Set());
@@ -509,7 +497,7 @@ export function ImportTableEditor({
                 selected.size,
                 [...selected].some((i) => holdsNumbers(draft, i)),
               )}
-            </select>
+            </Select>
             <button
               type="button"
               className={button}
@@ -593,7 +581,7 @@ export function ImportTableEditor({
                           data-auto-type
                           title={t("import.table.auto_tip")}
                           className={cn(
-                            "bg-surface text-muted-foreground ml-auto shrink-0 rounded-md border px-1.5 text-[11px] leading-4 font-normal",
+                            "bg-surface text-muted-foreground ml-auto shrink-0 rounded-md border px-1.5 text-xs leading-4 font-normal",
                             skipped && cn(DIMMED, "text-foreground"),
                           )}
                         >
@@ -656,48 +644,41 @@ export function ImportTableEditor({
                   </th>
                 );
               })}
-              {ranges.slice(1).map((range) => (
-                <th
-                  key={`range-${String(range.id)}`}
-                  scope="col"
-                  data-range-preview={range.id}
-                  style={{ borderTopColor: ROLE_LINE.features }}
-                  className={cn(HEAD_CELL, "bg-surface-2")}
-                >
-                  <div className={NAME_ROW}>
-                    <span className="max-w-28 truncate font-semibold">{range.name}</span>
-                    <button
-                      type="button"
-                      aria-label={t("import.ranges.remove", { name: range.name })}
-                      title={t("import.ranges.remove", { name: range.name })}
-                      // 28 px to fit the name row, 32 px to hit.
-                      className="text-muted-foreground hover:text-foreground hover:bg-hover focus-visible:outline-focus relative ml-auto inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md after:absolute after:-inset-0.5 focus-visible:outline-2 focus-visible:outline-offset-2"
-                      onClick={() => {
-                        onChange((d) => removeRange(d, range.id));
-                      }}
-                    >
-                      <Trash2 aria-hidden size={14} />
-                    </button>
-                  </div>
-                  {/* A copy of columns that stand on the left: their type and role are set there. */}
-                  <div className="flex flex-col gap-1">
-                    {(
-                      [
-                        [
-                          <TypeGlyph key="type" type={dataTypeOf(draft, range.from)} />,
-                          typeName(dataTypeOf(draft, range.from)),
-                        ],
-                        [<RoleChip key="role" role="features" />, t("import.column_role.features")],
-                      ] as const
-                    ).map(([mark, words]) => (
-                      <MarkRow key={mark.key} mark={mark}>
-                        <span className={FIXED_TEXT}>{words}</span>
-                      </MarkRow>
-                    ))}
-                  </div>
-                  <div className="mt-1">{rangeFacts(range)}</div>
-                </th>
-              ))}
+              {ranges.slice(1).map((range) => {
+                const rangeCell: Cell = { from: range.from, to: range.to, folded: true };
+                return (
+                  <th
+                    key={`range-${String(range.id)}`}
+                    scope="col"
+                    data-range-preview={range.id}
+                    style={{ borderTopColor: ROLE_LINE.features }}
+                    className={cn(HEAD_CELL, "bg-surface-2")}
+                  >
+                    <div className={NAME_ROW}>
+                      <span className="max-w-28 truncate font-semibold">{range.name}</span>
+                      <button
+                        type="button"
+                        aria-label={t("import.ranges.remove", { name: range.name })}
+                        title={t("import.ranges.remove", { name: range.name })}
+                        // 28 px to fit the name row, 32 px to hit.
+                        className="text-muted-foreground hover:text-foreground hover:bg-hover focus-visible:outline-focus relative ml-auto inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md after:absolute after:-inset-0.5 focus-visible:outline-2 focus-visible:outline-offset-2"
+                        onClick={() => {
+                          onChange((d) => removeRange(d, range.id));
+                        }}
+                      >
+                        <Trash2 aria-hidden size={14} />
+                      </button>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      {typeSelect(rangeCell, "features", range.name)}
+                      {roleSelect(rangeCell, "features", range.name, (nextRole) => {
+                        onChange((d) => setRangeRole(d, range.id, nextRole));
+                      })}
+                    </div>
+                    <div className="mt-1">{rangeFacts(range)}</div>
+                  </th>
+                );
+              })}
             </tr>
           </thead>
           <tbody>

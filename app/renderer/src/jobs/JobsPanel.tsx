@@ -11,6 +11,7 @@ import { useProject } from "@/state/project";
 import type { JobRun } from "@/state/run";
 import { useTabs } from "@/state/tabs";
 import { Button } from "@/ui/Button";
+import { Select } from "@/ui/Select";
 
 import { defaultCores, doneText, formatSeconds, jobPercent, runFailureText } from "./format";
 import { useCancelRun, useCoresSetting, useRuns } from "./useJobs";
@@ -31,7 +32,7 @@ export function CoresSelect({ id }: { id: string }) {
 
   return (
     <>
-      <select
+      <Select
         id={id}
         value={value}
         disabled={isLoading || isSaving || coresToUse === undefined}
@@ -39,14 +40,15 @@ export function CoresSelect({ id }: { id: string }) {
           const next = Number(event.target.value);
           if (Number.isInteger(next) && next >= 1) setCores(next);
         }}
-        className="bg-surface text-foreground focus-visible:outline-focus h-8 w-[13rem] max-w-full cursor-pointer justify-self-end rounded-md border px-2 text-xs tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+        wrapperClassName="w-[13rem] max-w-full justify-self-end"
+        className="tabular-nums"
       >
         {options.map((n) => (
           <option key={n} value={n}>
             {n === recommended ? t("jobs.cores_default_option", { count: n }) : String(n)}
           </option>
         ))}
-      </select>
+      </Select>
       {error !== null && (
         // A line of its own, in a grid and in a wrapping row.
         <span role="alert" className="text-state-error col-span-full basis-full text-xs">

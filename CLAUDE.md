@@ -1,6 +1,6 @@
 # CLAUDE.md — rules for working on VibeChem
 
-> v1.5 · 2026-12-20 · Minimal by design (≤ 100 lines, checked by `scripts/check_doc_refs.py`). Phase 0–6 details live in `docs/archive/`. Cite rules as `file#heading`.
+> v1.6 · 2027-01-02 · Minimal by design (≤ 100 lines, checked by `scripts/check_doc_refs.py`). Phase 0–6 details live in `docs/archive/`. Cite rules as `file#heading`.
 
 ## What VibeChem is
 A free, open-source (GPL-3.0-or-later) desktop app for chemometrics on vibrational and hyperspectral spectra: Python engine and blocks, C++20 kernels, React/TypeScript UI, Electron shell.
@@ -45,6 +45,7 @@ Keep chat and PR narrative prose concise and plain (or ASD-STE100 when Quan asks
 | need fields, codes, formats | `docs/DATA_MODEL.md` |
 | need algorithm definitions | `docs/METHODS.md` |
 | need versions, layout, commands, CI, reuse register | `docs/TECH_STACK.md` |
+| do any UI or node work; Quan reports something again | docs/rules/RECURRING_MISTAKES.md |
 | need UI rules & CSS scale discipline | `docs/UI_GUIDE.md` |
 | check the UI against the design rules | the audit-ui skill, docs/UI_GUIDE.md#0-craft-rules-c1c16 |
 | phase gate | docs/rules/WORKFLOW.md#phase-end, docs/QA.md#91-phase-gate |
@@ -63,6 +64,7 @@ These apply even when nothing else is loaded.
 - Never fit anything on validation/test data; fitted steps `fit` on training rows only.
 - Never use global random state; accept a `numpy.random.Generator`.
 - Never hard-code user-visible text; use i18n keys (EN/JA/VI).
+- Never start UI or node work without docs/rules/RECURRING_MISTAKES.md, and add to it, in the same commit as the fix, whatever Quan reports twice. One wrong click must never lose the user's work.
 - Never make network calls from the app or engine (except the update check in the Electron main process).
 - Never introduce a new architectural pattern without an ADR in `docs/ARCHITECTURE.md` §7.
 - Never stop mid-edit: no half-written file, no uncommitted branch.

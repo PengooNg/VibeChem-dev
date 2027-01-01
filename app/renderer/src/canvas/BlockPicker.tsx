@@ -41,7 +41,7 @@ interface BlockPickerProps {
 }
 
 const ITEM =
-  "flex min-h-8 cursor-pointer items-center gap-2 rounded-sm px-2 py-1 text-[13px] break-words data-[selected=true]:bg-hover";
+  "flex min-h-8 cursor-pointer items-center gap-2 rounded-sm px-2 py-1 text-sm break-words data-[selected=true]:bg-hover";
 const HEADING =
   "[&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-semibold";
 
@@ -132,10 +132,10 @@ export function BlockPicker({
           value={query}
           onValueChange={setQuery}
           placeholder={t(commands === undefined ? "library.search" : "picker.search")}
-          className="placeholder:text-muted-foreground h-9 w-full shrink-0 border-b bg-transparent px-3 text-[13px] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
+          className="placeholder:text-muted-foreground h-9 w-full shrink-0 border-b bg-transparent px-3 text-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
         />
         <Command.List className={cn("min-h-0 overflow-y-auto p-1", HEADING)}>
-          <Command.Empty className="text-muted-foreground px-2 py-3 text-[13px] break-words">
+          <Command.Empty className="text-muted-foreground px-2 py-3 text-sm break-words">
             {t("picker.empty")}
           </Command.Empty>
           {shown.length > 0 && (

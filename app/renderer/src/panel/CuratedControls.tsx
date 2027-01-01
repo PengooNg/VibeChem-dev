@@ -4,15 +4,16 @@
 //
 // A control that moves (slider, range edge) calls `onPreview` for every value on the way and
 // `onCommit` once at the end, also when it ends where it began. The others only commit.
-import { useId } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { fieldErrorText, fieldIssueText } from "@/api/errorText";
+import { ChoiceSelect } from "@/inspector/ParamField";
 import { type Issue, type ParamValues, sameValue, validateParam } from "@/inspector/schema";
 
 import { FieldRow } from "./FieldRow";
-import { NumberRow, SegmentedControl } from "./NumberControls";
-import { controlOf, type UiParam } from "./paramUi";
+import { NumberRow, SegmentedControl, type SegmentedControlProps } from "./NumberControls";
+import { controlOf, optionText, type UiParam } from "./paramUi";
 import { SettingPicker } from "./pickers/SettingPicker";
 import { pickerOf } from "./pickers/settingKinds";
 import type { SpectrumGuide } from "./spectraPath";
@@ -33,7 +34,55 @@ export interface CuratedFieldProps {
   onReset: () => void;
 }
 
-/** One curated parameter: its name, its control, "Reset to default" and what is wrong with it. */
+/** About how wide the segments are, px: 12 px text, CJK twice as wide, and the room around each. */
+const rowWidth = (texts: readonly string[]) =>
+  texts.reduce(
+    (sum, text) => sum + 25 + [...text].reduce((w, char) => w + (char > "\u2e80" ? 12.5 : 6.6), 0),
+    4,
+  );
+
+/** Two to four choices: side by side where the panel has room for them on one line, else a dropdown. */
+function ShortChoice(props: SegmentedControlProps) {
+  const { t } = useTranslation();
+  const { param, value, hasError = false, labelId, onCommit } = props;
+  const box = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState(0);
+  useLayoutEffect(() => {
+    const row = box.current?.closest<HTMLElement>("[data-param-id]");
+    if (row == null) return undefined;
+    const measure = () => {
+      setRoom(row.clientWidth);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(measure);
+    observer.observe(row);
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
+  const tooWide =
+    param.type === "enum" &&
+    room > 0 &&
+    rowWidth(param.choices.map((choice) => optionText(param, choice, t))) > room;
+  return (
+    <div ref={box} className="flex max-w-full min-w-0">
+      {tooWide ? (
+        <ChoiceSelect
+          aria-labelledby={labelId}
+          param={param}
+          value={value}
+          hasError={hasError}
+          onChange={onCommit}
+        />
+      ) : (
+        <SegmentedControl {...props} />
+      )}
+    </div>
+  );
+}
+
+/** One curated parameter: its name, its control and what is wrong with it. */
 export function CuratedField({
   nodeId,
   param,
@@ -64,7 +113,7 @@ export function CuratedField({
     const kind = controlOf(param);
     if (kind === "segmented" && (param.type === "enum" || param.type === "int")) {
       return (
-        <SegmentedControl
+        <ShortChoice
           labelId={labelId}
           value={value}
           hasError={errors.length > 0}

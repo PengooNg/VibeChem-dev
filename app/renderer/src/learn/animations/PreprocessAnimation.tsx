@@ -1997,8 +1997,8 @@ const scenes: Record<PreprocessMode, AnimationScene> = {
           strokeLinejoin="round"
         />
         <text
-          x={PLOT_LEFT - 8}
-          y={residualTop + 10}
+          x={PLOT_RIGHT}
+          y={residualTop - 6}
           textAnchor="end"
           fontSize="12"
           fill="var(--text-muted)"

@@ -200,7 +200,7 @@ test("one click never takes the focus into a field; the minimap is 120 × 80 and
     const ddof = panel.locator('[data-param-id="ddof"]').getByRole("radio");
     await inspect(window, nodeOnCanvas(window, "nd_snv").getByText("SNV"), ddof.first());
     await expect(panel).toBeFocused();
-    await nodeOnCanvas(window, "nd_baseline").getByText("Baseline", { exact: true }).click();
+    await nodeOnCanvas(window, "nd_baseline").getByText("Baseline correction").click();
     await expect(panel.getByRole("heading", { name: "Baseline correction" })).toBeVisible();
     await expect(panel.locator("[data-param-id]").first()).toBeVisible();
     expect(
@@ -236,11 +236,11 @@ test("cards: a pale icon until it ran, one lock at the root cause, PCA into CV r
     await autoRunOff(window);
     await openProject(window);
 
-    // The card is 112 × 58 px on the canvas, with one arc on each side that has ports.
+    // The card is 136 × 68 px on the canvas, with one arc on each side that has ports.
     const card = nodeOnCanvas(window, "nd_snv").getByTestId("block-widget");
     // Layout size, which the zoom does not change.
     const size = await card.evaluate((el: HTMLElement) => [el.offsetWidth, el.offsetHeight]);
-    expect(size).toEqual([112, 58]);
+    expect(size).toEqual([136, 68]);
     await expect(card.locator("[data-arc]")).toHaveCount(2);
     await expect(nodeOnCanvas(window, "nd_src").locator("[data-arc]")).toHaveCount(1);
 

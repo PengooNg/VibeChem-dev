@@ -77,6 +77,7 @@ class DespikeParams:
         min=1,
         visible_if=("method", ("whitaker_hayes",)),
         unit="points",
+        essential=True,
         control="slider",
         preview=True,
     )
@@ -93,6 +94,7 @@ class DespikeParams:
         0.0,
         min=0.0,
         visible_if=("method", ("coca_lopez",)),
+        essential=True,
         control="slider",
         preview=True,
     )

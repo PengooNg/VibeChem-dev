@@ -92,7 +92,32 @@ describe("settings", () => {
     fireEvent.change(field, { target: { value: "40" } });
     expect(fireEvent.keyDown(field, { key: "Escape" })).toBe(false);
     expect(screen.queryByRole("textbox")).toBeNull();
+    expect(document.activeElement).toBe(readout());
     expect(onChange).toHaveBeenCalledTimes(3);
+  });
+
+  it("closes cleanly when untouched or invalid text is blurred, bouncing back to previous share", () => {
+    const onChange = vi.fn();
+    render(<TestSetSettings choice={TEST_SET} columns={[]} onChange={onChange} />);
+    // Untouched Enter closes cleanly and returns focus to readout.
+    let field = openShare();
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(document.activeElement).toBe(readout());
+    expect(onChange).not.toHaveBeenCalled();
+
+    // Untouched blur closes cleanly.
+    field = openShare();
+    fireEvent.blur(field);
+    expect(screen.queryByRole("textbox")).toBeNull();
+
+    // Invalid text bounces back on blur without getting stuck open.
+    field = openShare();
+    fireEvent.change(field, { target: { value: "5e" } });
+    fireEvent.blur(field);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(readout().textContent).toBe("25%");
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it("changes the share once, when the slider is let go", () => {

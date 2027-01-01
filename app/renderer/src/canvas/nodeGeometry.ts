@@ -4,8 +4,8 @@
 // top-left corner is (0, 0).
 import type { Edge, XYPosition } from "@xyflow/react";
 
-export const CARD_WIDTH = 112;
-export const CARD_HEIGHT = 58;
+export const CARD_WIDTH = 136;
+export const CARD_HEIGHT = 68;
 export const CARD_RADIUS = 15;
 /** Clear space between the card and an arc. */
 export const ARC_GAP = 6;

@@ -74,6 +74,12 @@ contextBridge.exposeInMainWorld("vibechem", {
     showInFolder: (projectPath: string): Promise<unknown> =>
       ipcRenderer.invoke("project:showInFolder", projectPath),
   },
+  /** Returns only the existing project folders from `paths` that contain `project.json`. */
+  pathsExist: (paths: readonly string[]): Promise<unknown> =>
+    ipcRenderer.invoke("project:paths-exist", paths),
+  /** Writes a validated PNG data URL to the system clipboard. */
+  writeClipboardImage: (dataUrl: string): Promise<unknown> =>
+    ipcRenderer.invoke("clipboard:write-image", dataUrl),
   /** Path of a file the user dropped on the window (for the local engine); "" when it has none. */
   pathForFile: (file: File): string => webUtils.getPathForFile(file),
   /** File dialog for a saved model package (.vcm): the path, or null when cancelled. */

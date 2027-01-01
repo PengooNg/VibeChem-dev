@@ -63,6 +63,7 @@ class SelectivityRatioParams(SelectionParams):
         min=1e-6,
         max=0.5,
         visible_if=("criterion", ("f_test",)),
+        essential=True,
         control="slider",
     )
     threshold: float = Param(

@@ -404,19 +404,19 @@ function OrderScene({
       />
       {step >= 4 && (
         <g opacity={easeOutCubic(p)}>
-          <circle cx={70} cy={44} r={5} fill="var(--block-model)" />
-          <text x={82} y={48} fontSize="12" fill="var(--text-muted)">
+          <circle cx={350} cy={23} r={5} fill="var(--block-model)" />
+          <text x={360} y={27} fontSize="12" fill="var(--text-muted)">
             {label("cal", "Calibration")}
           </text>
-          <circle cx={180} cy={44} r={5} fill="var(--block-split)" />
-          <text x={192} y={48} fontSize="12" fill="var(--text-muted)">
+          <circle cx={470} cy={23} r={5} fill="var(--block-split)" />
+          <text x={480} y={27} fontSize="12" fill="var(--text-muted)">
             {label("test", "Test")}
           </text>
         </g>
       )}
       {withYAxis && (
         <g>
-          <text x={70} y={50} fontSize="12" fill="var(--text-muted)">
+          <text x={54} y={27} fontSize="12" fill="var(--text-muted)">
             {label("y_axis", "Y response")}
           </text>
           <rect
@@ -431,7 +431,7 @@ function OrderScene({
         </g>
       )}
       {step >= 3 && step < 4 && (
-        <text x={530} y={50} textAnchor="end" fontSize="12" fontWeight={600} fill="var(--primary)">
+        <text x={546} y={27} textAnchor="end" fontSize="12" fontWeight={600} fill="var(--primary)">
           {label("extreme", "Farthest-point sequence")}
         </text>
       )}
@@ -498,7 +498,7 @@ const scenes: Record<SplitDataMode, AnimationScene> = {
           const isCal = rank < 10;
           const target = isCal
             ? { x: 86 + (rank % 5) * 44, y: 74 + Math.floor(rank / 5) * 38 }
-            : { x: 422 + (rank - 10) * 26, y: 96 };
+            : { x: 420 + ((rank - 10) % 3) * 38, y: 74 + Math.floor((rank - 10) / 3) * 38 };
           const x = lerp(lerp(raw.x, shuffled.x, shuffleT), target.x, splitT);
           const y = lerp(lerp(raw.y, shuffled.y, shuffleT), target.y, splitT);
           return (
@@ -509,9 +509,7 @@ const scenes: Record<SplitDataMode, AnimationScene> = {
               label={String(idx + 1)}
               fill={
                 step >= 2
-                  ? isCal
-                    ? "var(--block-model)"
-                    : "var(--block-split)"
+                  ? `color-mix(in srgb, var(--block-${isCal ? "model" : "split"}) 20%, var(--surface))`
                   : "var(--surface-2)"
               }
               stroke={
@@ -712,7 +710,7 @@ const scenes: Record<SplitDataMode, AnimationScene> = {
           const sorted = { x: 74 + rank * 31, y: 108 };
           const isCal = gIdx < 3;
           const target = isCal
-            ? { x: 72 + slot * 34, y: 70 + gIdx * 30 }
+            ? { x: 72 + slot * 34, y: 68 + gIdx * 35 }
             : { x: 358 + slot * 34, y: 88 + (gIdx - 3) * 34 };
           const x = lerp(lerp(raw.x, sorted.x, sortT), target.x, moveT);
           const y = lerp(lerp(raw.y, sorted.y, sortT), target.y, moveT);
@@ -1468,8 +1466,9 @@ const scenes: Record<SplitDataMode, AnimationScene> = {
         )}
         {step >= 1 && step < 3 && (
           <text
-            x={x0 + cols * cellW + 16}
-            y={y0 + 12}
+            x={x0 + 5 * cellW}
+            y={y0 + rows * cellH + 22}
+            textAnchor="middle"
             fontSize="12"
             fill={step === 1 ? "var(--state-warning)" : "var(--text-muted)"}
           >
@@ -1518,15 +1517,17 @@ const scenes: Record<SplitDataMode, AnimationScene> = {
         {step >= 1 && (
           <g opacity={curveT}>
             <path
-              d={`M${x0 + 20},${yBottom - 104} Q${x0 + 170},${yBottom - 58} ${x0 + 332},${yBottom - 176}`}
+              // A logarithm: steep at first, then flat.
+              d={`M${x0 - 10},${yBottom - 8} Q${x0 + 30},${yBottom - 112} ${x0 + 332},${yBottom - 120}`}
               fill="none"
               stroke="var(--state-warning)"
               strokeWidth={2.25}
               strokeDasharray="6 3"
             />
             <text
-              x={x0 + 338}
-              y={yBottom - 180}
+              x={x0 + 332}
+              y={yBottom - 128}
+              textAnchor="end"
               fontSize="12"
               fontWeight={600}
               fill="var(--state-warning)"

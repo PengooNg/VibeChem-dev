@@ -43,9 +43,11 @@ if TYPE_CHECKING:  # matplotlib and Pillow load lazily: importing them delays en
     from matplotlib.typing import RcKeyType
 
 __all__ = [
+    "ASPECT_RATIOS",
     "FIGURE_FORMATS",
     "MAX_LEGEND_ENTRIES",
     "MAX_PANEL_SERIES",
+    "PALETTE_NAMES",
     "FigureSpec",
     "FigureWarning",
     "JournalPreset",
@@ -61,6 +63,59 @@ __all__ = [
 
 FIGURE_FORMATS: frozenset[str] = frozenset({"svg", "png", "pdf", "eps", "tiff"})
 TEMPLATE_WIDTHS: dict[str, float] = {"single": 85.0, "one_and_half": 130.0, "double": 180.0}
+ASPECT_RATIOS: dict[str, float] = {
+    "auto": 0.75,
+    "4:3": 3.0 / 4.0,
+    "16:9": 9.0 / 16.0,
+    "3:2": 2.0 / 3.0,
+    "1:1": 1.0,
+    "golden": 2.0 / (1.0 + math.sqrt(5.0)),
+}
+PALETTE_NAMES: tuple[str, ...] = (
+    "okabe_ito",
+    "tableau10",
+    "viridis",
+    "plasma",
+    "cividis",
+    "rdbu",
+    "greys",
+)
+_CATEGORICAL_PALETTES: dict[str, tuple[str, ...]] = {
+    "okabe_ito": (
+        "#0072B2",
+        "#E69F00",
+        "#009E73",
+        "#D55E00",
+        "#CC79A7",
+        "#56B4E9",
+        "#F0E442",
+        "#6E675C",
+    ),
+    "tableau10": (
+        "#4E79A7",
+        "#F28E2B",
+        "#E15759",
+        "#76B7B2",
+        "#59A14F",
+        "#EDC948",
+        "#B07AA1",
+        "#FF9DA7",
+        "#9C755F",
+        "#BAB0AC",
+    ),
+}
+# Colour map, first and last place in it: the palest ends are left out, lines must be seen
+_CMAP_PALETTES: dict[str, tuple[str, float, float]] = {
+    "viridis": ("viridis", 0.15, 0.85),
+    "plasma": ("plasma", 0.12, 0.88),
+    "cividis": ("cividis", 0.12, 0.88),
+    "rdbu": ("RdBu_r", 0.05, 0.95),
+    "greys": ("Greys", 0.90, 0.45),
+}
+_PANEL_SPACING: dict[str, tuple[float, float, float, float]] = {
+    "tight": (0.02, 0.02, 0.02, 0.02),
+    "wide": (0.10, 0.10, 0.12, 0.12),
+}
 MEGABYTE = 1048576
 DEFAULT_TEXT_PT_MIN = 6.0
 MAX_COLUMNS = 4
@@ -160,6 +215,14 @@ class FigureSpec(_Strict):
     colours: list[Annotated[str, Field(pattern=r"^#[0-9A-Fa-f]{6}$")]] | None = Field(
         default=None, min_length=1, max_length=12
     )
+    palette: (
+        Literal["okabe_ito", "tableau10", "viridis", "plasma", "cividis", "rdbu", "greys"] | None
+    ) = None
+    aspect_ratio: Literal["auto", "4:3", "16:9", "3:2", "1:1", "golden"] = "auto"
+    frame_style: Literal["open", "box"] = "open"
+    tick_direction: Literal["out", "in"] = "out"
+    show_grid: bool = False
+    panel_spacing: Literal["tight", "normal", "wide"] = "normal"
     journal: str | None = None
     panels: list[Panel] = Field(min_length=1, max_length=12)
     provenance: bool = False
@@ -214,8 +277,9 @@ class FigureSpec(_Strict):
         else:
             columns = min(count, 2) if self.rows is None else math.ceil(count / self.rows)
         rows = self.rows if self.rows is not None else math.ceil(count / columns)
+        ratio = ASPECT_RATIOS[self.aspect_ratio]
         height_mm = (
-            self.height_mm if self.height_mm is not None else rows * (width_mm / columns) * 0.75
+            self.height_mm if self.height_mm is not None else rows * (width_mm / columns) * ratio
         )
         return ResolvedFigure(float(width_mm), float(height_mm), columns, rows)
 
@@ -326,7 +390,36 @@ def _rc_params(spec: FigureSpec) -> dict[RcKeyType, Any]:
         "figure.titlesize": spec.font_pt,
         "lines.linewidth": spec.line_pt,
         "axes.linewidth": spec.line_pt * 0.8,
+        "text.parse_math": False,  # a "$" in a sample name is a "$"
+        "xtick.direction": spec.tick_direction,
+        "ytick.direction": spec.tick_direction,
     }
+
+
+def _palette_colours(spec: FigureSpec) -> list[str]:
+    """Series colours: explicit ``colours`` win, then ``palette``, then matplotlib's cycle."""
+    if spec.colours is not None:
+        return list(spec.colours)
+    if spec.palette is None:
+        return [f"C{number}" for number in range(10)]
+    if spec.palette in _CATEGORICAL_PALETTES:
+        return list(_CATEGORICAL_PALETTES[spec.palette])
+    import matplotlib as mpl  # noqa: PLC0415 — lazy: slows engine start-up
+    from matplotlib import colors as mpl_colors  # noqa: PLC0415
+
+    cmap_name, lo, hi = _CMAP_PALETTES[spec.palette]
+    cmap = mpl.colormaps[cmap_name]
+    names = [{s.label for s in panel.series if s.label} for panel in spec.panels]
+    needed = [len(found) or len(p.series) for found, p in zip(names, spec.panels, strict=True)]
+    if spec.shared_legend:
+        needed.append(len(set[str]().union(*names)))
+    # as far apart as the number of names allows: two neighbours of eight look the same
+    count = min(max(needed), MAX_LEGEND_ENTRIES)
+    steps = [i / max(count - 1, 1) for i in range(count)]
+    if spec.palette == "rdbu":  # its middle is white
+        steps = [0.56 * step if step < 0.5 else 0.44 + 0.56 * step for step in steps]
+    stops = [lo + (hi - lo) * step for step in steps]
+    return [mpl_colors.to_hex(cmap(stop)) for stop in stops]
 
 
 _DASHES = ("-", "--", ":", "-.")
@@ -391,6 +484,8 @@ def _draw_panel(
     shared_styles: dict[str, int],
     colours: Sequence[str],
     cell_pt: tuple[float, float],
+    frame_style: Literal["open", "box"] = "open",
+    show_grid: bool = False,
 ) -> None:
     marker_area = (line_pt * 2.5) ** 2
     labels = [series.label for series in panel.series if series.label]
@@ -427,6 +522,24 @@ def _draw_panel(
         ax.set_ylabel(panel.y_label)
     if panel.title is not None:
         ax.set_title(panel.title)
+    if frame_style == "open":
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
+    else:
+        ax.spines["top"].set_visible(True)
+        ax.spines["right"].set_visible(True)
+    if show_grid:
+        ax.set_axisbelow(True)
+        ax.grid(
+            True,
+            which="major",
+            linestyle=":",
+            linewidth=max(0.4, line_pt * 0.5),
+            color="#cccccc",
+            alpha=0.8,
+        )
+    else:
+        ax.grid(False)
     if label is not None:
         ax.text(
             0.0,
@@ -526,6 +639,13 @@ def render_figure(
             dpi=spec.dpi,
             layout="constrained",
         )
+        if spec.panel_spacing in _PANEL_SPACING:
+            from matplotlib.layout_engine import ConstrainedLayoutEngine  # noqa: PLC0415
+
+            engine = fig.get_layout_engine()
+            if isinstance(engine, ConstrainedLayoutEngine):
+                w_pad, h_pad, wspace, hspace = _PANEL_SPACING[spec.panel_spacing]
+                engine.set(w_pad=w_pad, h_pad=h_pad, wspace=wspace, hspace=hspace)
         try:
             grid = cast(
                 "list[list[Axes]]",
@@ -540,6 +660,7 @@ def render_figure(
             styles = _shared_styles(spec) if spec.shared_legend else {}
             if len(styles) > MAX_LEGEND_ENTRIES:
                 styles = {}  # too many names for one legend: each panel keeps its own
+            colours = _palette_colours(spec)
             drawn: list[Axes] = []
             for index, panel in enumerate(spec.panels):
                 row, col = divmod(index, resolved.columns)
@@ -555,11 +676,13 @@ def render_figure(
                     # one shared axis has one direction: the first panel's
                     invert_x=(spec.panels[0] if spec.share_x else panel).invert_x,
                     shared_styles=styles,
-                    colours=spec.colours or [f"C{number}" for number in range(10)],
+                    colours=colours,
                     cell_pt=(
                         resolved.width_mm / resolved.columns / 25.4 * 72,
                         resolved.height_mm / resolved.rows / 25.4 * 72,
                     ),
+                    frame_style=spec.frame_style,
+                    show_grid=spec.show_grid,
                 )
                 if equal_line:
                     ax = grid[row][col]

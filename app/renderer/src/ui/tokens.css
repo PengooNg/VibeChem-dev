@@ -49,24 +49,28 @@
     "Noto Sans CJK SC", "Noto Sans SC", serif;
 }
 
-/* Day, Canvas A: cool slate bars round a clean paper canvas with white cards. Default when no data-theme. */
+/* Day, L1 Crisp Neutral Paper: cool-neutral chrome framing a clean paper canvas with white cards. Default when no data-theme. */
 :root,
 [data-theme="daylight"] {
   color-scheme: light;
-  --bg: #fcfdfd;
+  /* Outer L-frame: menu bar, ribbon, block library, canvas tab strip. */
+  --chrome-bg: #f3f4f6;
+  --bg: #fbfcfd;
   --surface: #ffffff;
-  /* The bars, the block menu and the tab strip (the L-frame), headers of cards, resting fills. */
-  --surface-2: #eaf0f3;
-  /* Under the pointer, and chosen: a breath of the accent, crisp on both white and `--surface-2`. */
-  --hover: #dcecef;
-  --selected: #cde5e8;
+  /* Subtle table headers, inline help boxes, recessed neutral fills. */
+  --surface-2: #f8f9fa;
+  /* Subtle table/list zebra stripe. */
+  --stripe: #fafbfc;
+  /* Under the pointer, and chosen: a breath of the accent, crisp on white, `--surface-2` and `--chrome-bg`. */
+  --hover: #e6f2f4;
+  --selected: #dff0f2;
   --slider-track: #d5dcde;
-  --border: #c3ced5;
+  --border: #d2d7de;
   /* The seams of the L-frame: menu row, ribbon, block menu, tabs and canvas. Far stronger than `--border`. */
   --chrome-divider: #64748b;
-  /* The dots of the canvas: about 1.7:1 on `--bg`. */
-  --canvas-dot: #bdc6cc;
-  --node-border: #b0bdc6;
+  /* The dots of the canvas: ~1.63:1 on `--bg` (crisp, quiet, >= 1.6:1). */
+  --canvas-dot: #c2c9d1;
+  --node-border: #bcc4ce;
   --node-border-done: #b5bbbc;
   --node-border-selected: #52525b;
   --state-ring: #a1a1aa;
@@ -78,27 +82,19 @@
   --import-action: #0369a1;
   --import-action-fg: #ffffff;
   /* The Auto | Run control (jobs/ExecutionToolbar.tsx): a recessed tray with a raised card in it. */
-  --run-tray: #e2e8ed;
+  --run-tray: #eceff2;
   --run-tray-border: #8a99a3;
   --run-card: #ffffff;
   --run-card-border: #c3ced5;
   --run-active-fg: #0f6e7a;
   --run-badge: rgb(0 0 0 / 0.24);
+  /* The segmented control (panel/NumberControls.tsx): track, raised pill, line between two choices. */
+  --segment-track: #f3f4f6;
+  --segment-pill: #ffffff;
+  --segment-line: #d4d4d8;
   --focus: #0f6e7a;
   --titlebar: #27272a;
   --titlebar-fg: #fafafa;
-  /* The light of the bars (ui/shell/BarArt.tsx): decoration, no meaning. */
-  --beam: #9dbcc4;
-  --beam-glow: rgb(15 110 122 / 0.28);
-  --prism-fill: rgb(96 134 156 / 0.28);
-  --prism-edge: rgb(70 98 114 / 0.6);
-  --ray-red: #d8344a;
-  --ray-orange: #e07a1c;
-  --ray-yellow: #cfa800;
-  --ray-green: #1fa463;
-  --ray-cyan: #1c93cc;
-  --ray-indigo: #4a55dc;
-  --ray-violet: #8f3fe0;
   --state-done: #15803d;
   --state-error: #b92720;
   --state-warning: #9a5b00;
@@ -109,6 +105,7 @@
   --shadow-float:
     0 12px 32px -4px rgb(15 23 42 / 0.12), 0 3px 8px -2px rgb(15 23 42 / 0.06),
     0 0 0 1px rgb(15 23 42 / 0.05);
+  --thumb-shadow: 0 1px 2px rgb(15 23 42 / 0.28);
 
   /* Glyphs and accents of the block classes, and of groups: muted jewel tones, one hue each, the same
      as the section header below (>= 5:1 on white). */
@@ -156,9 +153,11 @@
 /* Night, Canvas A: charcoal cards and bars round a near-black canvas. */
 [data-theme="moonlight"] {
   color-scheme: dark;
+  --chrome-bg: #16181e;
   --bg: #0c0d10;
   --surface: #1a1d23;
   --surface-2: #16181e;
+  --stripe: #1d1d21;
   --hover: #212a2e;
   --selected: #1a3338;
   --slider-track: #3f3f46;
@@ -181,20 +180,12 @@
   --run-card-border: #4a5162;
   --run-active-fg: #4fd1df;
   --run-badge: rgb(0 0 0 / 0.2);
+  --segment-track: #111318;
+  --segment-pill: #2c313c;
+  --segment-line: #353b46;
   --focus: #3fb2be;
   --titlebar: #111113;
   --titlebar-fg: #f4f4f5;
-  --beam: #a9bcc5;
-  --beam-glow: rgb(190 225 240 / 0.3);
-  --prism-fill: rgb(150 180 200 / 0.28);
-  --prism-edge: rgb(235 243 250 / 0.7);
-  --ray-red: #e0455a;
-  --ray-orange: #d9772b;
-  --ray-yellow: #c9b13a;
-  --ray-green: #35b071;
-  --ray-cyan: #3aa9dc;
-  --ray-indigo: #6b74f2;
-  --ray-violet: #a45cf5;
   --state-done: #34d399;
   --state-error: #f87171;
   --state-warning: #f5b342;
@@ -204,6 +195,7 @@
   --shadow-float:
     0 16px 40px -6px rgb(0 0 0 / 0.6), 0 4px 12px -2px rgb(0 0 0 / 0.4),
     0 0 0 1px rgb(255 255 255 / 0.06);
+  --thumb-shadow: 0 1px 3px rgb(0 0 0 / 0.45);
 
   /* The same hues lifted for charcoal cards (>= 5:1), without neon or pastel. */
   --block-data: #78a4c7;

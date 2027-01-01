@@ -21,7 +21,7 @@ import { cn } from "@/ui/utils";
 
 /** Always semibold with a border, so no state changes the width; 36 px to hit (C1). */
 const SEGMENT =
-  "relative inline-flex cursor-pointer items-center justify-center gap-1.5 self-stretch rounded-[6px] border px-2.5 text-sm font-semibold whitespace-nowrap transition-[background-color,border-color,color] duration-(--dur-1) ease-(--ease-out) after:absolute after:inset-x-0 after:-inset-y-[3px] motion-reduce:transition-none in-data-[motion=reduced]:transition-none focus-visible:outline-2 focus-visible:-outline-offset-3";
+  "relative inline-flex cursor-pointer items-center justify-center gap-1.5 self-stretch rounded-[6px] border px-2.5 text-xs font-semibold whitespace-nowrap transition-[background-color,border-color,color] duration-(--dur-1) ease-(--ease-out) after:absolute after:inset-x-0 after:-inset-y-[3px] motion-reduce:transition-none in-data-[motion=reduced]:transition-none focus-visible:outline-2 focus-visible:-outline-offset-3";
 const CARD =
   "border-(--run-card-border) bg-(--run-card) text-(--run-active-fg) shadow-[0_1px_2px_rgb(15_23_42/0.14)] focus-visible:outline-focus";
 const QUIET =
@@ -169,7 +169,7 @@ function RunStopButton() {
             <Icon aria-hidden size={16} className={running ? "fill-current" : "translate-x-px"} />
             {label}
             {waiting && (
-              <span className="min-w-[17px] rounded-full bg-(--run-badge) px-1 text-[11px] leading-[17px] font-semibold tabular-nums">
+              <span className="min-w-[17px] rounded-full bg-(--run-badge) px-1 text-xs leading-[17px] font-semibold tabular-nums">
                 {waitingCount}
               </span>
             )}
@@ -214,8 +214,8 @@ export function ExecutionToolbar() {
         <div
           role="group"
           aria-label={t("toolbar.run")}
-          // `min-h`: 36 px in Compact density too, where `h-9` is less.
-          className="inline-flex h-9 min-h-[36px] items-stretch gap-[2px] rounded-[8px] border border-(--run-tray-border) bg-(--run-tray) p-[2px]"
+          // `min-h`: 32 px in Compact density too, where `h-8` is less.
+          className="inline-flex h-8 min-h-[32px] items-stretch gap-[2px] rounded-[8px] border border-(--run-tray-border) bg-(--run-tray) p-[2px]"
         >
           <AutoButton />
           <RunStopButton />

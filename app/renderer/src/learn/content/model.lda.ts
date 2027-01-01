@@ -98,7 +98,7 @@ const ldaLearn: LearnContent = {
     "blocks.model.lda.limit_linearity",
     "blocks.model.lda.limit_imbalance",
   ],
-  refs: ["pedregosa2011sklearn"],
+  refs: ["fisher1936lda", "pedregosa2011sklearn"],
 };
 
 export default ldaLearn;

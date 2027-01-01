@@ -16,11 +16,14 @@ from vibechem_core.blocks.data.dataset import Dataset
 from vibechem_core.blocks.explore.pca import PCA
 from vibechem_core.blocks.model.pls import PLS
 from vibechem_core.blocks.model.plsda import PLSDA
+from vibechem_core.blocks.model.simca import SIMCA
 from vibechem_core.blocks.preprocess.baseline import BaselineCorrection
 from vibechem_core.blocks.preprocess.cut import Cut
+from vibechem_core.blocks.preprocess.despike import Despike
 from vibechem_core.blocks.preprocess.msc import MSC
 from vibechem_core.blocks.preprocess.savgol import SavitzkyGolay
 from vibechem_core.blocks.preprocess.snv import SNV
+from vibechem_core.blocks.select.selectivity_ratio import SelectivityRatio
 from vibechem_core.blocks.split import SplitParams
 from vibechem_core.blocks.split.by_group import SplitByGroup
 from vibechem_core.blocks.split.duplex import Duplex
@@ -31,8 +34,8 @@ from vibechem_core.blocks.stats.group_tests import GroupTests
 from vibechem_engine.api.schemas import BlockDetail, ParamControl
 
 WITH_PARAMS: list[type[Block]] = [
-    *(Dataset, Average, Cut, SNV, SavitzkyGolay, BaselineCorrection, PCA, PLS, PLSDA),
-    *(RandomSplit, KennardStone, SPXY, SplitByGroup, GroupTests),
+    *(Dataset, Average, Cut, SNV, SavitzkyGolay, BaselineCorrection, PCA, PLS, PLSDA, SIMCA),
+    *(SelectivityRatio, RandomSplit, KennardStone, SPXY, SplitByGroup, GroupTests),
 ]
 CURATED: list[type[Block]] = [*WITH_PARAMS, MSC]
 UI_KEYS = {"essential", "control", "preview"}
@@ -116,3 +119,16 @@ def test_split_metadata_changes_neither_shared_rules_nor_duplex() -> None:
 )
 def test_a_fraction_is_a_slider_as_in_the_sibling_blocks(block: type[Block], param: str) -> None:
     assert entries(block)[param].get("control") == "slider"
+
+
+def test_selectivity_ratio_and_simca_promote_tunable_alpha_and_threshold() -> None:
+    sr = entries(SelectivityRatio)
+    assert sr["alpha"].get("essential") is True
+    assert sr["threshold"].get("essential") is True
+    simca = entries(SIMCA)
+    assert simca["alpha"].get("essential") is True
+
+
+def test_both_settings_of_each_despike_method_are_main_settings() -> None:
+    despike = entries(Despike)
+    assert all(despike[p].get("essential") for p in ("threshold", "window", "width", "prominence"))

@@ -1733,7 +1733,7 @@ const scenes: Record<Mode, AnimationScene> = {
       <g data-explore-scene="scatter">
         <Axes x0={AX0} y0={AY0} x1={AX1} y1={AY1} />
         <text x={AX1} y={204} textAnchor="end" fontSize="12" fill="var(--text-muted)">
-          {label("axis_x", "Feature 1")}
+          {label("axis_x", "First variable")}
         </text>
         {pts.map((pt, idx) => {
           const shows = pt.group === "A" ? step >= 1 : step >= 2;

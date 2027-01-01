@@ -233,7 +233,7 @@ def test_groups_in_a_row_multiply_and_one_after_another_add() -> None:
         "snv": ("preprocess.snv", {}),
         "msc": ("preprocess.msc", {}),
         "sg1": ("preprocess.savgol", {"window": [5, 15, 25]}),
-        "sg2": ("preprocess.smooth", {"window": [5, 15, 25]}),
+        "sg2": ("preprocess.smooth", {"sigma": [5.0, 15.0, 25.0]}),
         "auto": ("preprocess.autoscale", {}),
         "pareto": ("preprocess.pareto", {}),
         "pls": ("model.pls", {}),

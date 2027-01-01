@@ -12,6 +12,8 @@ import { flush, useProject } from "@/state/project";
 
 export const REPORT_TYPES = ["html", "pdf", "md", "txt"] as const;
 export type ReportType = (typeof REPORT_TYPES)[number];
+export const REPORT_BIB_FORMATS = ["bibtex", "ris"] as const;
+export type ReportBibFormat = (typeof REPORT_BIB_FORMATS)[number];
 export type ReportScope = "project" | "pipeline" | "selected_blocks" | "single_block";
 export type ReportForm = "summary" | "full" | "methods_text";
 export type ReportNumberFormat = "sigfigs" | "decimals";
@@ -33,6 +35,8 @@ export interface ReportChoices {
   include_plots: boolean;
   include_versions: boolean;
   include_seed: boolean;
+  include_bibliography: boolean;
+  bib_format: ReportBibFormat;
 }
 
 /** What a saved preset holds: every choice but the blocks, which belong to one pipeline. */
@@ -60,6 +64,8 @@ const PRESET_VALUES: { [K in keyof ReportPresetChoices]: (value: unknown) => boo
   include_plots: oneOf([true, false]),
   include_versions: oneOf([true, false]),
   include_seed: oneOf([true, false]),
+  include_bibliography: oneOf([true, false]),
+  bib_format: oneOf(REPORT_BIB_FORMATS),
 };
 
 function oneOf(values: readonly unknown[]): (value: unknown) => boolean {
@@ -134,6 +140,8 @@ export function reportOptions(choices: ReportChoices): Record<string, unknown> {
     include_plots,
     include_versions,
     include_seed,
+    include_bibliography,
+    bib_format,
   } = choices;
   const precision = Math.min(
     15,
@@ -154,9 +162,37 @@ export function reportOptions(choices: ReportChoices): Record<string, unknown> {
     include_plots,
     include_versions,
     include_seed,
+    include_bibliography,
+    bib_format,
     ...(scope === "selected_blocks" ? { node_ids: [...nodeIds] } : {}),
     ...(scope === "single_block" ? { node_id: nodeIds[0] } : {}),
   };
+}
+
+/** Extract the BibTeX or RIS citation block from a rendered HTML report preview, if present. */
+export function extractCitationsFromHtml(html: string): string | null {
+  if (html.trim() === "") return null;
+  if (typeof DOMParser !== "undefined") {
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const scoped = doc.querySelector('section[id^="bibliography"] pre')?.textContent?.trim() ?? "";
+    if (scoped !== "") return scoped;
+    for (const pre of doc.querySelectorAll("pre")) {
+      const candidate = pre.textContent?.trim() ?? "";
+      if (/^@[a-z]+\{|^(?:TY\s{2}-)/im.test(candidate)) return candidate;
+    }
+    return null;
+  }
+  const match = /<section\b[^>]*\bid="bibliography[^"]*"[^>]*>[\s\S]*?<pre>([\s\S]*?)<\/pre>/i.exec(
+    html,
+  );
+  const raw = match?.[1]?.trim() ?? "";
+  if (raw === "") return null;
+  return raw
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&quot;", '"')
+    .replaceAll("&#39;", "'")
+    .replaceAll("&amp;", "&");
 }
 
 /** The type the engine writes. */

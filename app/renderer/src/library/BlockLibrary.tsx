@@ -54,7 +54,7 @@ import { useShowTips } from "@/settings/appSettings";
 import { useLibraryPrefs } from "@/state/libraryPrefs";
 import { TEST_BLOCKS, VALIDATION_BLOCK } from "@/state/pipeline";
 import { Button } from "@/ui/Button";
-import { INSTANT_TRANSITION, SPRING_PANEL } from "@/ui/motion";
+import { EASE_OUT, INSTANT_TRANSITION } from "@/ui/motion";
 import { useEffectiveReducedMotion } from "@/ui/useEffectiveReducedMotion";
 import { useOutsidePointerDown } from "@/ui/useOutsidePointerDown";
 
@@ -108,6 +108,9 @@ const SECTION_VARIANTS = {
   open: (transition: Transition) => ({ height: "auto", transition }),
   collapsed: (transition: Transition) => ({ height: 0, transition }),
 };
+
+/** A fold of many rows: a spring of the panels would still creep after twice this time. */
+const GLIDE: Transition = { duration: 0.24, ease: EASE_OUT };
 
 const NO_IDS: readonly string[] = [];
 
@@ -183,7 +186,7 @@ const Entry = memo(function Entry({
         useLibraryPrefs.getState().recordRecent(item.blockId);
         onAdd(item.blockId);
       }}
-      className="focus-visible:ring-ring flex min-h-8 min-w-0 flex-1 cursor-grab items-center gap-2 rounded-md py-1.5 pl-2 text-left text-[13px] focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+      className="focus-visible:ring-ring flex min-h-8 min-w-0 flex-1 cursor-grab items-center gap-2 rounded-md py-1.5 pl-2 text-left text-xs focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
     >
       {GroupIcon === null ? (
         <BlockGlyph blockId={shownBlock} size={20} />
@@ -195,7 +198,7 @@ const Entry = memo(function Entry({
           className="shrink-0 text-(--block-groups)"
         />
       )}
-      <span className="min-w-0 break-words">
+      <span className="min-w-0 text-balance break-words">
         <Marked text={item.title} query={query} />
         {byShortTitle && (
           <span className="text-muted-foreground">
@@ -306,7 +309,7 @@ const PrefSection = memo(function PrefSection({
         <span aria-hidden className={ICON_BOX}>
           <Icon size={16} />
         </span>
-        <span className="min-w-0 break-words">{label}</span>
+        <span className="min-w-0 text-balance break-words">{label}</span>
       </h2>
       <EntryList {...list} />
     </section>
@@ -354,7 +357,7 @@ const ClassSection = memo(function ClassSection({
           <span className="min-w-0 flex-1 break-words">{group.classLabel}</span>
           <span
             aria-hidden
-            className="shrink-0 rounded-sm bg-black/20 px-1.5 font-mono text-[11px] leading-4 font-medium tracking-normal text-white tabular-nums"
+            className="shrink-0 rounded-sm bg-black/20 px-1.5 font-mono text-xs leading-4 font-medium tracking-normal text-white tabular-nums"
           >
             {group.items.length}
           </span>
@@ -416,7 +419,7 @@ export const BlockLibrary = memo(function BlockLibrary({
   // Sections glide only after a pointer click on a heading; the keyboard and searching are instant.
   const [glide, setGlide] = useState(false);
   const reducedMotion = useEffectiveReducedMotion();
-  const transition = glide && !reducedMotion ? SPRING_PANEL : INSTANT_TRANSITION;
+  const transition = glide && !reducedMotion ? GLIDE : INSTANT_TRANSITION;
   const { listed, byId } = useMemo(() => {
     const filtered = listedBlocks(blocks.data ?? []).map((block): LibraryItem => ({
       blockId: block.block_id,
@@ -552,7 +555,7 @@ export const BlockLibrary = memo(function BlockLibrary({
   return (
     <aside
       aria-label={t("library.title")}
-      className="bg-surface-2 flex min-h-0 w-60 shrink-0 flex-col border-r border-(--chrome-divider)"
+      className="bg-chrome-bg flex min-h-0 w-[clamp(13rem,24vw,15.75rem)] shrink-0 flex-col border-r border-(--chrome-divider)"
     >
       <span
         data-testid="library-announce"
@@ -609,15 +612,15 @@ export const BlockLibrary = memo(function BlockLibrary({
               onKeyDown={onSearchKey}
               aria-label={t("library.search")}
               placeholder={t("library.search_short", { defaultValue: "Search (/)" })}
-              className="border-border bg-surface focus-visible:outline-focus hover:border-node-border h-8 min-w-0 flex-1 rounded-md border px-2 shadow-(--shadow-control) transition-[border-color] duration-(--dur-1) motion-reduce:transition-none text-[13px] focus-visible:outline-2 focus-visible:outline-offset-2"
+              className="border-border bg-surface focus-visible:outline-focus hover:border-node-border h-8 min-w-0 flex-1 rounded-md border px-2 shadow-(--shadow-control) transition-[border-color] duration-(--dur-1) motion-reduce:transition-none text-sm focus-visible:outline-2 focus-visible:outline-offset-2"
             />
             <Button
               aria-label={toggleLabel}
               title={toggleLabel}
               disabled={searching || visibleSectionIds.length === 0}
-              onClick={() => {
+              onClick={(event) => {
                 setRecentOpen(false);
-                setGlide(false);
+                setGlide(event.detail > 0);
                 // Hidden sections (for example Favourites while empty) keep their own fold state.
                 const collapsed = useLibraryPrefs.getState().collapsedSections;
                 const hidden = collapsed.filter((id) => !visibleSectionIds.includes(id));

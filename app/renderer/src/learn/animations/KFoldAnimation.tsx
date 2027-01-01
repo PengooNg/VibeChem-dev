@@ -338,6 +338,13 @@ function ErrorBars({
   const slotWidth = (xRight - xLeft) / values.length;
   const barWidth = Math.max(7, Math.min(30, slotWidth * 0.56));
   const meanY = meanValue !== undefined ? bottom - (meanValue / maxValue) * height : bottom;
+  // Up to six bars have numbers above them: the mean stands beside the chart, or between two bars.
+  const meanAt =
+    values.length > 6
+      ? ({ x: xRight, y: meanY - 5, textAnchor: "end" } as const)
+      : xRight < 540
+        ? ({ x: xRight + 6, y: meanY + 4, textAnchor: "start" } as const)
+        : ({ x: xLeft + slotWidth, y: meanY + 14, textAnchor: "middle" } as const);
   return (
     <g>
       <line x1={xLeft - 18} y1={bottom} x2={xRight} y2={bottom} stroke="var(--border)" />
@@ -387,14 +394,7 @@ function ErrorBars({
             strokeWidth={1.75}
             strokeDasharray="5 3"
           />
-          <text
-            x={xRight}
-            y={meanY - 5}
-            textAnchor="end"
-            fontSize="12"
-            fontWeight={600}
-            fill="var(--state-done)"
-          >
+          <text {...meanAt} fontSize="12" fontWeight={600} fill="var(--state-done)">
             {/* i18n-ignore */}μ = {meanValue?.toFixed(2)}
           </text>
         </g>
@@ -542,7 +542,7 @@ const scenes: Record<CvMethod, AnimationScene> = {
     const y0 = 42;
     return (
       <g data-validate-scene="cv">
-        <text x={78} y={y0 + 10} fontSize="12" fill="var(--text-muted)">
+        <text x={78} y={30} fontSize="12" fill="var(--text-muted)">
           {label("folds", "Folds")}
         </text>
         <text

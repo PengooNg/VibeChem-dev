@@ -16,6 +16,7 @@ import { type PipelineNode, usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 import { EMPTY_HUD, useRun } from "@/state/run";
 import { useAppPrefs } from "@/settings/appSettings";
+import { useViewState } from "@/state/viewState";
 
 import { usePanel } from "./panelState";
 import {
@@ -81,6 +82,7 @@ afterEach(() => {
   useProject.setState({ project: null, checked: null });
   useRun.setState({ nodes: {}, hud: EMPTY_HUD });
   useLearn.getState().reset();
+  useViewState.getState().reset();
   useAppPrefs.setState({ decimal_sign: "point", sig_figs: 4 });
   flush.mockClear();
 });
@@ -208,6 +210,77 @@ describe("the main window", () => {
       expect(states()[1]?.ack).toBe(2);
     });
     expect(params("nd_1")).toEqual({});
+  });
+
+  it("accepts newly added nodes in applyEdit (e.g. Duplicate model / Wire into one)", async () => {
+    const added = node("nd_3", "model.pls");
+    peer.postMessage({
+      type: "edit",
+      seq: 1,
+      pipelineId: "ppl_1",
+      nodes: [added],
+      edges: [
+        { id: "eg_1", source: "nd_1", target: "nd_2" },
+        { id: "eg_2", source: "nd_1", target: "nd_3" },
+      ],
+    });
+    await waitFor(() => {
+      expect(usePipeline.getState().nodes.map((n) => n.id)).toEqual(["nd_1", "nd_2", "nd_3"]);
+    });
+    expect(usePipeline.getState().edges).toHaveLength(2);
+  });
+
+  it("mirrors viewState bidirectionally and sends views before initial state on hello", async () => {
+    useViewState.getState().setView("data:prj_1", { filter: "honey", sort: "size" });
+    peer.postMessage({ type: "hello" });
+    await waitFor(() => {
+      expect(received.length).toBeGreaterThanOrEqual(2);
+    });
+    expect(received[0]).toEqual({
+      type: "view",
+      views: { "data:prj_1": { filter: "honey", sort: "size" } },
+      replace: true,
+    });
+    expect(received[1]?.type).toBe("state");
+
+    // Pop-out sends a view update back to main window.
+    peer.postMessage({
+      type: "view",
+      views: { "viewer:rk_1": { showMeanSd: true, showPeaks: true } },
+    });
+    await waitFor(() => {
+      expect(useViewState.getState().views["viewer:rk_1"]).toEqual({
+        showMeanSd: true,
+        showPeaks: true,
+      });
+    });
+
+    // Main window sends a view update out while popped out.
+    await popOut("data");
+    useViewState.getState().setView("data:prj_1", { filter: "apple" });
+    await waitFor(() => {
+      expect(received).toContainEqual({
+        type: "view",
+        views: { "data:prj_1": { filter: "apple", sort: "size" } },
+      });
+    });
+  });
+
+  it("re-opens drawer tab on dock-back, and dismisses without opening drawer on dismiss", async () => {
+    await popOut("results", "nd_1");
+    useDrawer.getState().close();
+    peer.postMessage({ type: "dock-back", kind: "results", nodeId: "nd_1" });
+    await waitFor(() => {
+      expect(useDrawer.getState()).toMatchObject({ open: true, tab: "results", poppedOut: [] });
+    });
+
+    await popOut("data");
+    useDrawer.getState().close();
+    peer.postMessage({ type: "dismiss", kind: "data" });
+    await waitFor(() => {
+      expect(useDrawer.getState().poppedOut).toEqual([]);
+    });
+    expect(useDrawer.getState().open).toBe(false);
   });
 
   it("saves and opens the docs for a pop-out", async () => {

@@ -61,7 +61,7 @@ class KNN(Block):
     block_id = "model.knn"
     version = "1.0.0"
     icon = "glyph-knn"
-    references = ("pedregosa2011sklearn",)
+    references = ("cover1967knn", "pedregosa2011sklearn")
     fitted = True
     cost = "heavy"
     inputs = (

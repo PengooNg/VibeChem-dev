@@ -77,7 +77,9 @@ const BLOCKS = vi.hoisted(() => {
   return [
     block("data.dataset", "light", [], [["spectra", "Spectra"]]),
     block("preprocess.snv", "light", [input("spectra", "Spectra")], [["spectra", "Spectra"]]),
+    block("preprocess.baseline", "light", [input("spectra", "Spectra")], [["spectra", "Spectra"]]),
     block("preprocess.despike", "light", [input("spectra", "Spectra")], [["spectra", "Spectra"]]),
+    block("explore.hierarchical", "light", [input("spectra", "Spectra")], [["clusters", "Table"]]),
     block(
       "model.pls",
       "heavy",
@@ -236,8 +238,8 @@ describe("LibraryNode handles", () => {
   it("keeps one handle per port, on the arc, saying what it carries", () => {
     show("pls");
     const input = handle("target", "spectra");
-    expect([input?.style.left, input?.style.top]).toEqual(["-6px", "29px"]); // wired: the centre
-    expect(input?.title).toBe("Features and target");
+    expect([input?.style.left, input?.style.top]).toEqual(["-6px", "34px"]); // wired: the centre
+    expect(input?.title).toBe("Features & target\nNumeric features (X) with a numeric target (Y)");
     expect(handle("target", "y_transform")?.title).toBe("Y preprocessing");
     expect(handle("source", "predictions")?.title).toBe("Predictions");
     expect(handle("source", "model")?.title).toBe("Model");
@@ -279,7 +281,7 @@ describe("LibraryNode handles", () => {
     usePipeline.setState({ edges: [] });
     useWireStart.setState({ from: { nodeId: "data", id: "spectra", type: "source" } });
     show("snv");
-    expect(handle("target", "spectra")?.style.getPropertyValue("--hit-width")).toBe("130px");
+    expect(handle("target", "spectra")?.style.getPropertyValue("--hit-width")).toBe("154px");
     expect(document.querySelector("[data-arc='left']")?.getAttribute("stroke")).toBe(
       "var(--focus)",
     );
@@ -329,7 +331,12 @@ describe("LibraryNode outputs of a dataset with several named ranges", () => {
       edges: [],
     });
     show("snv");
-    expect(sources()).toEqual([["spectra", "Features and target"]]);
+    expect(sources()).toEqual([
+      [
+        "spectra",
+        "Spectra\nNumeric variables in order along one axis, such as wavelength, wavenumber or time",
+      ],
+    ]);
   });
 
   it("measures the handles again when the ports change, and only then", async () => {
@@ -360,9 +367,9 @@ describe("LibraryNode outputs of a dataset with several named ranges", () => {
       cleanup();
       return width;
     };
-    expect(zone()).toBe("130px"); // the whole card: this port takes the wire
+    expect(zone()).toBe("154px"); // the whole card: this port takes the wire
     useWireStart.setState({ from: { nodeId: "data", id: "spectra", type: "source" } }); // no longer a port of "data"
-    expect(zone()).not.toBe("130px");
+    expect(zone()).not.toBe("154px");
   });
 });
 
@@ -509,16 +516,18 @@ describe("LibraryNode states", () => {
   });
 
   it("shows the dataset name and size on a dataset block, unless the block was renamed", () => {
+    xyflow.scale = 0.4;
     show("data");
     expect(screen.getByText("Gasoline NIR")).toBeDefined();
     expect(screen.getByTestId("block-widget").title).toContain("Dataset");
     expect(screen.queryByTestId("node-summary")).toBeNull();
     cleanup();
 
-    xyflow.scale = 1.2;
+    xyflow.scale = 1;
     show("data");
     expect(screen.getByText("Gasoline NIR")).toBeDefined();
     expect(screen.getByTestId("node-summary").textContent).toBe("60 × 401");
+    expect(screen.getByTestId("node-summary").dataset["summaryPosition"]).toBe("below");
     cleanup();
 
     usePipeline.setState({
@@ -529,6 +538,55 @@ describe("LibraryNode states", () => {
     show("data");
     expect(screen.getByText("Honey")).toBeDefined();
     expect(screen.queryByText("Gasoline NIR")).toBeNull();
+  });
+
+  it("shows the full name and the settings below the card, above it when pills hang under it", () => {
+    details.mockReturnValue({
+      params: [
+        { param_id: "method", type: "enum", default: "polynomial" },
+        { param_id: "poly_order", type: "int", default: 5 },
+      ],
+    });
+    const summaryOf = (tryParams?: object) => {
+      usePipeline.setState({
+        nodes: [node("base", "preprocess.baseline", { tryParams: tryParams as never })],
+        edges: [],
+      });
+      cleanup();
+      show("base");
+      expect(screen.getByText("Baseline correction")).toBeDefined();
+      const summary = screen.getByTestId("node-summary");
+      return [summary.textContent, summary.dataset["summaryPosition"]];
+    };
+    expect(summaryOf()).toEqual(["Polynomial · p=5", "below"]);
+    expect(summaryOf({ poly_order: [1, 2, 3] })).toEqual(["Polynomial · p=1–3", "above"]);
+    details.mockReset();
+  });
+
+  it("says in the pill of a method what is tuned inside it, and forgets it with that pill", () => {
+    details.mockReturnValue({
+      params: [
+        { param_id: "method", type: "enum", default: "polynomial" },
+        { param_id: "lam", type: "float", default: 1e6 },
+        { param_id: "window", type: "int", default: 40 },
+      ],
+    });
+    const when = { method: { als: { lam: [1e4, 1e6] } } };
+    usePipeline.setState({
+      nodes: [
+        node("base", "preprocess.baseline", {
+          tryParams: { method: ["als", "airpls"], window: [20, 40], when } as never,
+        }),
+      ],
+      edges: [],
+    });
+    show("base");
+    const pills = [...document.querySelectorAll("[data-pill]")].map((el) => el.textContent);
+    expect(pills).toEqual(["Method2 choices (λ, w)", expect.stringContaining("20, 40")]);
+    fireEvent.click(document.querySelector('[data-remove="method"]') as HTMLElement);
+    const [base] = usePipeline.getState().nodes;
+    expect(base?.data.tryParams).toEqual({ window: [20, 40] });
+    details.mockReset();
   });
 
   it("treats the template placeholder 'dataset' as locked data (S1)", () => {
@@ -678,23 +736,22 @@ describe("many blocks (audit F21)", () => {
     expect(xyflow.drawn).not.toHaveBeenCalled();
   });
 
-  it("show more or less as the zoom passes 55 % and 115 %", () => {
-    const own = node("snv", "preprocess.snv", { params: { ddof: 1 } });
+  it("show more or less as the zoom passes 55 %", () => {
+    details.mockReturnValue({ params: [{ param_id: "poly_order", type: "int", default: 5 }] });
+    const own = node("snv", "preprocess.baseline");
     const drawnAt = (scale: number) => {
       cleanup();
       xyflow.scale = scale;
       usePipeline.setState({ nodes: [own], edges: [] });
       show("snv");
-      return [
-        document.querySelector("[data-glyph]")?.getAttribute("width"),
-        screen.queryByTestId("node-summary")?.textContent,
-      ];
+      // The name is there at every zoom.
+      expect(screen.getByText("Baseline correction").className).not.toContain("sr-only");
+      return screen.queryByTestId("node-summary")?.textContent;
     };
-    expect(drawnAt(0.5)).toEqual(["28", undefined]);
-    expect(drawnAt(1)).toEqual(["24", undefined]);
-    const [size, line] = drawnAt(1.2);
-    expect(size).toBe("24");
-    expect(line).toMatch(/=1$/);
+    expect(drawnAt(0.5)).toBeUndefined();
+    expect(drawnAt(1)).toBe("p=5");
+    expect(drawnAt(1.2)).toBe("p=5");
+    details.mockReset();
   });
 
   it("follow the zoom after its frame, not in it", async () => {
@@ -897,7 +954,7 @@ describe("the + of a block", () => {
     render(<Shown id="snv" />);
     const name = "Tune values in SNV";
     expect(screen.queryByRole("button", { name })).toBeNull();
-    expect(details).not.toHaveBeenCalled();
+    expect(details).not.toHaveBeenCalledWith(expect.any(String));
     fireEvent.pointerEnter(screen.getByTestId("block-widget").parentElement as HTMLElement);
     expect(openMenu(name)).toEqual(["Robust", "Mode"]);
     pick("Mode");
@@ -913,7 +970,7 @@ describe("the + of a block", () => {
     details.mockReturnValue({ params: [] });
     show("data");
     fireEvent.pointerEnter(screen.getByTestId("block-widget").parentElement as HTMLElement);
-    expect(details).not.toHaveBeenCalled();
+    expect(details).not.toHaveBeenCalledWith(expect.any(String));
   });
 
   it("copies a test under a new id, and says which pill is pointed at until it is gone", () => {

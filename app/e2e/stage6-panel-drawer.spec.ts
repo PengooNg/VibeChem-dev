@@ -124,7 +124,7 @@ test("Block panel: curated settings beside a live preview that follows the windo
           .evaluateAll((els) => els.map((el) => el.getAttribute("data-param-id")));
       expect(await ids()).toEqual(["window", "polyorder", "deriv"]);
       await expect(param(panel, "window").getByRole("slider")).toHaveValue("11");
-      await expect(param(panel, "polyorder").getByRole("radio", { checked: true })).toHaveText("2");
+      await expect(param(panel, "polyorder").getByTestId("integer-stepper")).toHaveText("2");
       await expect(param(panel, "deriv").getByRole("radio")).toHaveText(["0", "1", "2"]);
 
       const more = panel.getByRole("button", { name: "More settings" });
@@ -273,7 +273,8 @@ test("Right drawer: four tabs over a graph that never moves, and a problem leads
 
     await test.step("closed, it is a strip of icons with the number of problems", async () => {
       await expect(drawer.getByRole("tablist")).toHaveCount(0);
-      await expect(drawer.getByRole("button")).toHaveCount(TABS.length);
+      await expect(drawer.getByRole("button", { name: "Open the panel" })).toBeVisible();
+      await expect(drawer.getByRole("button")).toHaveCount(TABS.length + 1);
       const badge = drawer.locator("[data-severity]");
       await expect(badge).toHaveText(/^\d+$/);
       const count = await badge.innerText();
@@ -311,7 +312,7 @@ test("Right drawer: four tabs over a graph that never moves, and a problem leads
         .getByRole("button", { name: /^Gasoline NIR/ });
       await expect(dataset).toContainText("60 samples with 401 variables");
       await expect(dataset).toContainText("900 to 1,700");
-      const outputs = data.getByRole("region", { name: "Results of nodes" });
+      const outputs = data.getByRole("region", { name: "Outputs" });
       const output = outputs.getByRole("button", { name: /^SNV/ });
       await expect(output).toContainText("60 samples with 401 variables");
 
@@ -420,7 +421,8 @@ test("Data and Results pop out into a window each, and come back when it closes"
     await runAll(window, await engineEvents(window));
     await nodeOnCanvas(window, "nd_snv").getByText("SNV").click();
     const drawer = rightDrawer(window);
-    const popOutButton = drawer.getByRole("button", { name: "Pop out" });
+    // The first is that of the whole tab; every plot and table has its own.
+    const popOutButton = drawer.getByRole("button", { name: "Pop out" }).first();
     const away = drawer.getByText("Open in a separate window");
 
     const content = {
@@ -450,9 +452,9 @@ test("Data and Results pop out into a window each, and come back when it closes"
       await expect(content[kind](drawer)).toBeVisible({ timeout: 30_000 });
     }
 
-    // "Bring back" in the drawer closes the window too.
+    // "Dock back" in the drawer closes the window too.
     await popOut(app, popOutButton);
-    await drawer.getByRole("button", { name: "Bring back" }).click();
+    await drawer.getByRole("button", { name: "Dock back" }).click();
     await expect.poll(() => windowCount(app)).toBe(1);
     await expect(content.results(drawer)).toBeVisible({ timeout: 30_000 });
   });
@@ -598,7 +600,8 @@ test("axe: no violation in the Right drawer, day and night", async () => {
         const content = await openDrawerTab(window, tab);
         if (tab === "Data") {
           const item = content.getByRole("button", { name: /^Gasoline NIR/ });
-          await item.click();
+          // An opened dataset is still open after another tab.
+          if ((await item.getAttribute("aria-expanded")) !== "true") await item.click();
           await expect(content.getByRole("img")).toBeVisible({ timeout: 30_000 });
         } else if (tab === "Results") {
           await expect(content.getByRole("img")).toBeVisible({ timeout: 30_000 });

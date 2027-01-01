@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/plots/PlotButtons.tsx — the view buttons that every interactive plot shows.
 import { Lock, LockOpen, MoveVertical, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/ui/Button";
+import { useHoldRepeat } from "@/ui/useHoldRepeat";
 
 /** Opens and closes one chart; the open one is marked by its border and surface. */
 export function ChartToggle({
@@ -37,14 +38,18 @@ function PlotIconButton({
   disabled = false,
   onClick,
   children,
+  ...rest
 }: {
   label: string;
   /** For a button that stays on. */
   pressed?: boolean;
   disabled?: boolean;
-  onClick: () => void;
+  onClick?: ComponentProps<"button">["onClick"];
   children: ReactNode;
-}) {
+} & Omit<
+  ComponentProps<"button">,
+  "aria-label" | "aria-pressed" | "title" | "children" | "onClick"
+>) {
   return (
     <button
       type="button"
@@ -58,6 +63,7 @@ function PlotIconButton({
           ? "bg-selected text-foreground"
           : "text-muted-foreground hover:text-foreground hover:bg-hover"
       }`}
+      {...rest}
     >
       {children}
     </button>
@@ -83,26 +89,26 @@ export function ViewButtons({
 }) {
   const { t } = useTranslation();
   const LockIcon = locked ? Lock : LockOpen;
+  const zoomInHold = useHoldRepeat({
+    onStep: () => {
+      onZoom?.(0.7);
+    },
+    disabled: locked || onZoom === undefined,
+  });
+  const zoomOutHold = useHoldRepeat({
+    onStep: () => {
+      onZoom?.(1.4);
+    },
+    disabled: locked || onZoom === undefined,
+  });
   return (
     <div className="flex shrink-0">
       {onZoom !== undefined && (
         <>
-          <PlotIconButton
-            label={t("plots.viewer.zoom_in")}
-            disabled={locked}
-            onClick={() => {
-              onZoom(0.7);
-            }}
-          >
+          <PlotIconButton label={t("plots.viewer.zoom_in")} disabled={locked} {...zoomInHold}>
             <ZoomIn aria-hidden size={16} />
           </PlotIconButton>
-          <PlotIconButton
-            label={t("plots.viewer.zoom_out")}
-            disabled={locked}
-            onClick={() => {
-              onZoom(1.4);
-            }}
-          >
+          <PlotIconButton label={t("plots.viewer.zoom_out")} disabled={locked} {...zoomOutHold}>
             <ZoomOut aria-hidden size={16} />
           </PlotIconButton>
         </>

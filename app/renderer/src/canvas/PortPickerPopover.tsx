@@ -9,12 +9,15 @@ import { useTranslation } from "react-i18next";
 
 import { useDatasets } from "@/drawer/useDatasets";
 
-import { type PortPair, portLabel, withRange } from "./connection";
+import { type PortPair, portHoverDetail, portLabel, withRange } from "./connection";
 
 interface PortPickerPopoverProps {
   /** Where it opens, in px of the nearest positioned ancestor (the canvas). */
   at: XYPosition;
   pairs: readonly PortPair[];
+  /** Optional block ids for node-specific semantic port labels (falls back to `pair.*BlockId`). */
+  sourceBlockId?: string;
+  targetBlockId?: string;
   /** The pair an existing wire uses now. */
   current?: PortPair;
   onPick: (pair: PortPair) => void;
@@ -24,7 +27,15 @@ interface PortPickerPopoverProps {
 
 const keyOf = (p: PortPair) => `${p.sourcePort.port_id}>${p.targetPort.port_id}`;
 
-export function PortPickerPopover({ at, pairs, current, onPick, onClose }: PortPickerPopoverProps) {
+export function PortPickerPopover({
+  at,
+  pairs,
+  sourceBlockId,
+  targetBlockId,
+  current,
+  onPick,
+  onClose,
+}: PortPickerPopoverProps) {
   const { t } = useTranslation();
   const { data: datasets } = useDatasets();
   const sourceOf = (p: PortPair) => withRange(p.sourcePort, p.datasetId, datasets);
@@ -61,25 +72,47 @@ export function PortPickerPopover({ at, pairs, current, onPick, onClose }: PortP
             {label}
           </DropdownMenu.Label>
           <DropdownMenu.RadioGroup value={current === undefined ? "" : keyOf(current)}>
-            {pairs.map((pair) => (
-              <DropdownMenu.RadioItem
-                key={keyOf(pair)}
-                value={keyOf(pair)}
-                onSelect={() => {
-                  onPick(pair);
-                }}
-                className="data-[highlighted]:bg-hover focus-visible:outline-focus flex min-h-8 cursor-pointer items-center gap-1.5 rounded-sm px-2 py-1 text-[13px] focus-visible:outline-2 focus-visible:-outline-offset-2"
-              >
-                <span>{portLabel(sourceOf(pair), sources, t)}</span>
-                <ArrowRight aria-hidden size={14} className="text-muted-foreground shrink-0" />
-                <span className="min-w-0 flex-1 break-words">
-                  {portLabel(pair.targetPort, targets, t)}
-                </span>
-                <DropdownMenu.ItemIndicator>
-                  <Check aria-hidden size={14} className="shrink-0" />
-                </DropdownMenu.ItemIndicator>
-              </DropdownMenu.RadioItem>
-            ))}
+            {pairs.map((pair) => {
+              const srcBlock = pair.sourceBlockId ?? sourceBlockId;
+              const tgtBlock = pair.targetBlockId ?? targetBlockId;
+              const srcPort = sourceOf(pair);
+              const detail =
+                portHoverDetail(pair.targetPort, tgtBlock, t) ??
+                portHoverDetail(srcPort, srcBlock, t);
+              return (
+                <DropdownMenu.RadioItem
+                  key={keyOf(pair)}
+                  value={keyOf(pair)}
+                  title={detail}
+                  onSelect={() => {
+                    onPick(pair);
+                  }}
+                  className="data-[highlighted]:bg-hover focus-visible:outline-focus flex min-h-8 cursor-pointer items-center gap-1.5 rounded-sm px-2 py-1 text-xs focus-visible:outline-2 focus-visible:-outline-offset-2"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-1.5">
+                      <span>{portLabel(srcPort, sources, t, srcBlock)}</span>
+                      <ArrowRight
+                        aria-hidden
+                        size={14}
+                        className="text-muted-foreground shrink-0"
+                      />
+                      <span className="min-w-0 flex-1 break-words">
+                        {portLabel(pair.targetPort, targets, t, tgtBlock)}
+                      </span>
+                    </span>
+                    {detail !== undefined && (
+                      <span className="text-muted-foreground mt-0.5 block text-xs leading-snug">
+                        {detail}
+                      </span>
+                    )}
+                  </span>
+                  <DropdownMenu.ItemIndicator>
+                    <Check aria-hidden size={14} className="shrink-0" />
+                  </DropdownMenu.ItemIndicator>
+                </DropdownMenu.RadioItem>
+              );
+            })}
           </DropdownMenu.RadioGroup>
         </DropdownMenu.Content>
       </DropdownMenu.Portal>

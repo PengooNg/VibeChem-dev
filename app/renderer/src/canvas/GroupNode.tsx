@@ -93,7 +93,7 @@ export function GroupNode({ data }: NodeProps<GroupNodeType>) {
     >
       <Layers aria-hidden size={20} className="text-muted-foreground shrink-0" />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[13px] font-semibold">{data.label}</span>
+        <span className="block truncate text-sm font-semibold">{data.label}</span>
         <span className="text-muted-foreground block truncate text-xs tabular-nums">
           {t("region.blocks", { count: data.members.length })}
         </span>

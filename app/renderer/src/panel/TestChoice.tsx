@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/panel/TestChoice.tsx — how a test of a Validation block divides the samples: the
 // kind of folds, or how the test set is drawn (plan_phase7.md §6.3).
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { Select as UiSelect } from "@/ui/Select";
 import { Slider, StepperRow } from "@/ui/Slider";
 import { cn } from "@/ui/utils";
 
-import { FIELD, FOCUS } from "./FieldRow";
+import { FOCUS } from "./FieldRow";
 import { NumberField } from "./NumberControls";
 
 /** How a test set can be drawn, each with the block that does it. */
@@ -74,9 +75,10 @@ function Select<T extends string>(props: {
   return (
     <Labelled label={props.label}>
       {(id) => (
-        <select
+        <UiSelect
           id={id}
-          className={cn(FIELD, "ml-auto max-w-full min-w-0 cursor-pointer")}
+          wrapperClassName="ml-auto max-w-full min-w-0"
+          className="text-sm"
           value={props.value}
           onChange={(event) => {
             const picked = props.options.find(([value]) => value === event.target.value);
@@ -88,7 +90,7 @@ function Select<T extends string>(props: {
               {text}
             </option>
           ))}
-        </select>
+        </UiSelect>
       )}
     </Labelled>
   );
@@ -129,6 +131,16 @@ function ShareSlider({ share, onChange }: { share: number; onChange: (share: num
   /** A typed number that is no share of the samples stays in the field, marked. */
   const [refused, setRefused] = useState<number | null>(null);
   const [editing, setEditing] = useState(false);
+  const readoutRef = useRef<HTMLButtonElement>(null);
+  const restoreFocusRef = useRef(false);
+
+  useEffect(() => {
+    if (!editing && restoreFocusRef.current) {
+      restoreFocusRef.current = false;
+      readoutRef.current?.focus({ preventScroll: true });
+    }
+  }, [editing]);
+
   const stored = Number((share * 100).toPrecision(10));
   const percent = draft ?? stored;
   const label = t("panel.validation.share", { defaultValue: "Test share" });
@@ -145,6 +157,11 @@ function ShareSlider({ share, onChange }: { share: number; onChange: (share: num
     const next = Math.min(SHARE_MAX, Math.max(SHARE_MIN, Math.round(percent + direction)));
     setDraft(null);
     save(next);
+  };
+  const closeEdit = (viaKey?: boolean) => {
+    if (viaKey === true) restoreFocusRef.current = true;
+    setEditing(false);
+    setRefused(null);
   };
   const commitTyped = (next: number | null) => {
     if (next === null) return;
@@ -175,13 +192,11 @@ function ShareSlider({ share, onChange }: { share: number; onChange: (share: num
             className="w-[9ch] shrink-0 text-right"
             autoFocus
             onCommit={commitTyped}
-            onCancel={() => {
-              setEditing(false);
-              setRefused(null);
-            }}
+            onCancel={closeEdit}
           />
         ) : (
           <button
+            ref={readoutRef}
             type="button"
             title={t("inspector.click_to_edit", { defaultValue: "Click to type a value" })}
             onClick={() => {

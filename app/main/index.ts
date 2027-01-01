@@ -10,15 +10,18 @@ import {
   app,
   BrowserWindow,
   clipboard,
+  ClipboardItem,
   dialog,
   ipcMain,
   type IpcMainInvokeEvent,
   Menu,
+  nativeImage,
   nativeTheme,
   net,
   type OpenDialogOptions,
   protocol,
   type SaveDialogOptions,
+  screen,
   session,
   shell,
   type WebContents,
@@ -77,6 +80,7 @@ import {
 import { createSettingsStore, replaySettings } from "./settings";
 import { trashPipelineCopy } from "./trashPipeline";
 import { createUpdateCheck, RELEASE_PAGE } from "./update";
+import { defaultWindowSize, filterExistingProjectPaths, validatePngDataUrl } from "./windowHelpers";
 
 let engine: SupervisedEngine | null = null;
 
@@ -382,10 +386,11 @@ function guardClose(window: BrowserWindow): void {
 
 function createWindow(): void {
   const icon = windowIconPath();
+  const { width, height } = defaultWindowSize(screen.getPrimaryDisplay().workAreaSize);
   const window = new BrowserWindow({
     ...TITLE_BAR,
-    width: 1280,
-    height: 800,
+    width,
+    height,
     minWidth: 800, // R127 (c): the top bar keeps every control on screen at the smallest size
     minHeight: 600,
     // macOS clamps BrowserWindow.setContentSize to its virtual display (1024×768 on headless CI)
@@ -832,6 +837,16 @@ void app.whenReady().then(() => {
       throw new Error("project:showInFolder: not a project folder");
     }
     shell.showItemInFolder(path);
+  });
+  handle("project:paths-exist", (_event, paths) => filterExistingProjectPaths(paths));
+  handle("clipboard:write-image", async (_event, dataUrl) => {
+    const valid = validatePngDataUrl(dataUrl);
+    const image = nativeImage.createFromDataURL(valid);
+    if (image.isEmpty()) throw new Error("clipboard:write-image: invalid PNG data");
+    const png = new Uint8Array(image.toPNG());
+    await clipboard.write([
+      new ClipboardItem({ "image/png": new Blob([png], { type: "image/png" }) }),
+    ]);
   });
   void cleanupStaleScratches(userData, [recoverySession?.recovery()?.lastProjectPath ?? null]);
 

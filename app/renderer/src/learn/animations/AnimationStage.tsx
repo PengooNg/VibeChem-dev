@@ -42,7 +42,7 @@ export function AnimationStage({
       className={cn("flex w-full min-w-0 flex-col gap-2", className)}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-foreground text-[13px] font-semibold">{title}</span>
+        <span className="text-foreground text-sm font-semibold">{title}</span>
         <span className="bg-surface-2 text-muted-foreground rounded-sm px-1.5 py-0.5 text-xs">
           {t("animations.illustrative", { defaultValue: "Illustrative" })}
         </span>
@@ -50,7 +50,7 @@ export function AnimationStage({
 
       <div className="bg-background w-full min-w-0 overflow-hidden rounded-md">{children}</div>
 
-      <figcaption className="font-read text-foreground min-h-[2.6em] text-[13px] leading-[1.45] text-pretty">
+      <figcaption className="font-read text-foreground min-h-[2.6em] text-xs leading-[1.45] text-pretty">
         <span className="text-muted-foreground mr-1.5 text-xs tabular-nums">
           {t("animations.step_short", {
             defaultValue: "Step {{current}} of {{total}}",

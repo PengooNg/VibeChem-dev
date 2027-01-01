@@ -163,19 +163,22 @@ describe("floating card", () => {
     show();
     openTab("data");
     for (const name of CARD) expect(drawer().classList).toContain(name);
-    for (const name of ["bg-surface-2/75", "border-b"])
+    for (const name of ["bg-surface-2", "border-b"])
       expect(screen.getByRole("tablist").parentElement?.classList).toContain(name);
+    const closeBtn = button("Close the panel");
+    expect(closeBtn.querySelector('[data-icon="rest"]')).toBeTruthy();
+    expect(closeBtn.querySelector('[data-icon="hover"]')).toBeTruthy();
   });
 });
 
 describe("closed", () => {
-  it("is a floating strip of four named buttons without a badge", () => {
+  it("is a floating strip: the toggle, and four named buttons without a badge", () => {
     show();
     expect(
       within(drawer())
         .getAllByRole("button")
         .map((b) => b.getAttribute("aria-label")),
-    ).toEqual(["Data", "Results", "Docs", "Problems"]);
+    ).toEqual(["Open the panel", "Data", "Results", "Docs", "Problems"]);
     expect(drawer().className).toContain("absolute");
     for (const name of CARD) expect(drawer().classList).toContain(name);
     expect(document.querySelector("[data-severity]")).toBeNull();
@@ -324,14 +327,14 @@ describe("Data", () => {
   it("says in one line what each dataset and result holds", async () => {
     show();
     openTab("data");
-    await screen.findByRole("region", { name: "Results of nodes" });
+    await screen.findByRole("region", { name: "Outputs" });
     expect(names("Datasets")).toEqual(["Apple", "Honey"]);
     const honey = button(/Honey/).textContent;
     expect(honey).toContain("240 samples with 1,557 variables");
     expect(honey).toContain("1,100 to 2,498\u2009nm");
     // Three or more items get the search and sort bar.
     expect(screen.getByRole("searchbox", { name: "Search data" })).toBeTruthy();
-    expect(names("Results of nodes")).toHaveLength(1);
+    expect(names("Outputs")).toHaveLength(1);
   });
 
   it("sorts both ways and searches a long list", async () => {
@@ -360,7 +363,7 @@ describe("Data", () => {
   it("opens an item in place, and then says how many values are missing", async () => {
     show();
     openTab("data");
-    const outputs = await screen.findByRole("region", { name: "Results of nodes" });
+    const outputs = await screen.findByRole("region", { name: "Outputs" });
     const item = within(outputs).getByRole("button", { expanded: false });
     expect(item.textContent).not.toContain("Missing");
     expect(engine.requestArrow).not.toHaveBeenCalled();
@@ -454,7 +457,7 @@ describe("separate windows", () => {
     openTab("results");
     expect(screen.getByText("Open in a separate window")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Pop out" })).toBeNull();
-    fireEvent.click(button("Bring back"));
+    fireEvent.click(button("Dock back"));
     expect(onBringBack).toHaveBeenCalledWith("results");
     expect(useDrawer.getState().poppedOut).toEqual([]);
     expect(screen.getByText(/Select one node/)).toBeTruthy();

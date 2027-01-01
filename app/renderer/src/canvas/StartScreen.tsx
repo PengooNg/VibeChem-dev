@@ -3,8 +3,8 @@
 // U07): import data, take an example dataset, open or make a project. With a project also the
 // datasets it already has, and the templates.
 import { useQuery } from "@tanstack/react-query";
-import { FileUp, FolderOpen, FolderPlus } from "lucide-react";
-import { useId } from "react";
+import { FileUp, FolderOpen, FolderPlus, X } from "lucide-react";
+import { useEffect, useId } from "react";
 import { useTranslation } from "react-i18next";
 
 import { type ExampleDatasetId, getEngineConnection, request } from "@/api/client";
@@ -13,7 +13,13 @@ import { addDatasetBlock, importErrorText, useDatasetsVersion } from "@/data/imp
 import { ProfileMenu } from "@/hints/ProfileMenu";
 import { dispatchCommand } from "@/state/commands";
 import { useExecution } from "@/state/execution";
-import { openRecent, splitPath, useRecents } from "@/state/recents";
+import {
+  forgetProject,
+  openRecent,
+  pruneRecentProjects,
+  splitPath,
+  useRecents,
+} from "@/state/recents";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/utils";
 
@@ -100,8 +106,12 @@ function RecentProjects() {
       <ul aria-labelledby={headingId} className="-mx-2 flex flex-col">
         {paths.map((path) => {
           const { name, folder } = splitPath(path);
+          const removeLabel = t("start.remove_recent", {
+            name,
+            defaultValue: "Remove {{name}} from the list",
+          });
           return (
-            <li key={path}>
+            <li key={path} className="group hover:bg-hover flex items-center rounded-md">
               <button
                 type="button"
                 title={path}
@@ -112,10 +122,27 @@ function RecentProjects() {
                     });
                   });
                 }}
-                className="hover:bg-hover focus-visible:outline-focus flex min-h-8 w-full cursor-pointer items-baseline gap-3 rounded-md px-2 py-1.5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2"
+                className="focus-visible:outline-focus flex min-h-8 min-w-0 flex-1 cursor-pointer items-baseline gap-3 rounded-md px-2 py-1.5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2"
               >
                 <span className="max-w-[60%] shrink-0 truncate text-sm font-medium">{name}</span>
                 <span className="text-muted-foreground min-w-0 truncate text-xs">{folder}</span>
+              </button>
+              <button
+                type="button"
+                aria-label={removeLabel}
+                title={removeLabel}
+                onClick={(event) => {
+                  // A key press keeps its place in the list: the next ×, or the one before the end.
+                  const row = event.currentTarget.parentElement;
+                  const next = row?.nextElementSibling ?? row?.previousElementSibling;
+                  if (event.detail === 0)
+                    next?.querySelector<HTMLElement>("[data-forget]")?.focus();
+                  forgetProject(path);
+                }}
+                data-forget
+                className="text-muted-foreground hover:text-foreground focus-visible:outline-focus inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md opacity-0 transition-opacity duration-(--dur-1) group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:-outline-offset-2 motion-reduce:transition-none"
+              >
+                <X aria-hidden size={14} />
               </button>
             </li>
           );
@@ -259,6 +286,9 @@ function StartData({ projectId, onImport, onExampleData, importError }: StartScr
 /** The way in on a canvas with no block; the caller hides it once there is one. */
 export function StartScreen(props: StartScreenProps) {
   const drag = useWindowDrag();
+  useEffect(() => {
+    void pruneRecentProjects();
+  }, []);
   return (
     // Over the canvas, keeping clearance above CanvasControls and beside the right drawer rail.
     // A block or a file held over it goes to the canvas behind, which shows where files may drop.

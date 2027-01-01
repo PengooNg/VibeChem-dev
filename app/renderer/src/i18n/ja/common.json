@@ -92,7 +92,24 @@
       "correlation": "相関",
       "dendrogram": "樹形図",
       "features": "バンドの値",
-      "summary": "要約"
+      "summary": "要約",
+      "role": {
+        "spectra": "スペクトル",
+        "numeric_features": "数値の特徴量",
+        "features_target": "特徴量と目的変数",
+        "features_class": "特徴量とクラス",
+        "grouped_samples": "グループ分けしたサンプル",
+        "samples": "サンプル"
+      },
+      "detail": {
+        "spectra": "波長、波数、時間などの 1 つの軸に沿って並んだ数値の変数",
+        "numeric_features": "数値の特徴量の列 (X)",
+        "features_target": "数値の特徴量 (X) と数値の目的変数 (Y)",
+        "features_class": "数値の特徴量 (X) とクラスのラベル",
+        "grouped_samples": "グループまたは反復測定の列があるサンプル",
+        "samples": "分割や交差検証に使うサンプルの行",
+        "test_samples": "モデルがまだ見ていないサンプル"
+      }
     },
     "lock": {
       "connect_data": "データを接続",
@@ -120,7 +137,8 @@
         "window": "窓幅",
         "deriv": "微分",
         "polyorder": "次数"
-      }
+      },
+      "test_share": "テスト {{share}}"
     },
     "exec_group": {
       "best_of": "最良の組",
@@ -199,7 +217,6 @@
       },
       "select": {
         "title": "サンプルと範囲の選択",
-        "short_title": "データ選択",
         "tip": "サンプルや変数の範囲を残すか除きます。確認済みの外れ値や、情報のない領域を外すときに使います。",
         "search": "選択, 除外, 行, 列, サンプル ID, フィルター, 変数範囲, 波長範囲",
         "params": {
@@ -358,8 +375,7 @@
           "mode.options.mirror": "スペクトルを折り返す",
           "mode.options.constant": "0 で埋める",
           "mode.options.wrap": "反対側の端から続ける"
-        },
-        "short_title": "Savitzky–Golay"
+        }
       },
       "msc": {
         "title": "MSC",
@@ -377,7 +393,6 @@
       },
       "baseline": {
         "title": "ベースライン補正",
-        "short_title": "ベースライン",
         "tip": "各スペクトルの下にあるなめらかなバックグラウンドを見積もって引きます。ラマンの蛍光や、傾いた・曲がったベースラインに使います。",
         "search": "ベースライン, バックグラウンド, 多項式, ALS, AsLS, airPLS, SNIP, ラバーバンド, 凸包, リニア, 補正",
         "params": {
@@ -511,7 +526,6 @@
       },
       "normalise_reference": {
         "title": "参照データで正規化",
-        "short_title": "参照で正規化",
         "tip": "接続した参照データで、各サンプルを変数ごとに割ります。スペクトルでは、ランプやバックグラウンド、白色参照の形状を取り除くときに使います。",
         "search": "基準データで正規化, normalize, 点ごと, 比, バックグラウンド, 白色基準"
       },
@@ -594,7 +608,6 @@
       },
       "hierarchical": {
         "title": "階層的クラスタリング",
-        "short_title": "クラスタリング",
         "tip": "似たサンプルを順に結んで樹形図を作り、クラスターに分けます。どのサンプルが仲間かを見るときに使います。",
         "search": "階層的クラスタリング, HCA, デンドログラム, 樹形図, ウォード法, リンケージ",
         "params": {
@@ -783,7 +796,6 @@
       },
       "elastic_net": {
         "title": "エラスティックネット回帰",
-        "short_title": "エラスティックネット",
         "tip": "Lasso と Ridge の組み合わせで、弱い変数は除き、相関のある似た変数はまとめて残します。罰則の強さと Lasso の割合は検証で選びます。",
         "search": "エラスティックネット, Elastic Net, L1, L2, 正則化回帰, スパース, 回帰, 検量線",
         "params": {
@@ -846,7 +858,7 @@
       },
       "knn": {
         "title": "k 近傍法 (kNN)",
-        "short_title": "kNN",
+        "short_title": "k-NN",
         "tip": "各サンプルに、最も近い訓練サンプルで一番多いクラスを割り当てます。簡単で、曲がった境界にも対応します。先に特徴量をスケーリングしてください。",
         "search": "kNN, k 近傍法, 分類, 距離",
         "params": {
@@ -939,7 +951,6 @@
       },
       "contiguous_blocks": {
         "title": "連続ブロック交差検証",
-        "short_title": "連続ブロック CV",
         "tip": "表の並び順のまま、サンプルを連続したブロックに区切ります。時系列のように、隣り合うサンプルに関連があるときに使います。",
         "search": "CV, 連続ブロック, 交差検証",
         "params": {
@@ -987,7 +998,6 @@
       },
       "grid_search": {
         "title": "前処理グリッドサーチ",
-        "short_title": "グリッドサーチ",
         "tip": "指定した前処理のすべての組み合わせを試し、順位をつけます。最良の値は実際より良く見えるので、報告にはネスト交差検証の誤差を使ってください。",
         "search": "グリッドサーチ, チューニング, 最適化, 前処理, 比較",
         "params": {
@@ -1131,7 +1141,6 @@
       },
       "compare": {
         "title": "モデル比較",
-        "short_title": "比較",
         "tip": "複数のモデルの差が本物か偶然かを、サンプルごとに比べて確かめます。どれかを「良い」と言う前に使います。",
         "search": "比較, モデル比較, van der Voet, 対応のある t 検定, Wilcoxon, モデル選択",
         "params": {
@@ -1147,7 +1156,6 @@
       },
       "iso12099": {
         "title": "バイアス・傾き検定（ISO 12099）",
-        "short_title": "バイアス・傾き",
         "tip": "予測値が参照値に対してずれていないか（バイアス）、傾いていないか（傾き）を ISO 12099 の検定で確かめます。テストセットの予測に使います。",
         "search": "ISO 12099, バイアス, 傾き, 切片, 精度, 直線性, 検証",
         "params": {
@@ -1198,7 +1206,6 @@
     "split": {
       "kennard_stone": {
         "title": "Kennard–Stone 分割",
-        "short_title": "Kennard–Stone",
         "tip": "特徴量の全範囲を均等にカバーする訓練サンプルを選び、残りをテストセットにします。テストは新しいサンプルの場合より易しくなります。",
         "search": "KS, Kennard-Stone, 訓練, テスト, 分割",
         "params": {
@@ -1368,7 +1375,6 @@
       },
       "selectivity_ratio": {
         "title": "選択比による変数選択",
-        "short_title": "選択比",
         "tip": "予測する性質に密接に連動し、それ以外の情報が少ない変数を残します。特定の物質や原因に対応する変数を見つけるのに適しています。",
         "search": "選択比, ターゲット投影, SR, F 検定, 変数選択, 波長選択",
         "params": {
@@ -1392,7 +1398,6 @@
       },
       "jackknife": {
         "title": "ジャックナイフによる変数選択",
-        "short_title": "ジャックナイフ",
         "tip": "サンプルの一部を除いても PLS 係数がほとんど変わらない変数を残し、不安定な変数を除きます。",
         "search": "ジャックナイフ, 不確実性検定, 変数選択, 波長選択, 除外検証, PLS",
         "params": {
@@ -1470,7 +1475,6 @@
     "stats": {
       "describe": {
         "title": "記述統計",
-        "short_title": "記述統計",
         "tip": "Y 列、メタデータ列、または 1 つの変数の平均・ばらつき・中央値・範囲をグループごとに一覧表示します。分割やモデル化の前にデータを把握するために使います。",
         "search": "記述統計, 要約, 統計, 平均, 標準偏差, 中央値, 四分位数, 信頼区間, 歪度, 尖度",
         "params": {
@@ -1491,7 +1495,6 @@
       },
       "normality": {
         "title": "正規性と分散の検定",
-        "short_title": "正規性の検定",
         "tip": "値が正規分布に従うか、またはグループの分散が等しいかを調べます。t 検定や分散分析の前に使います。",
         "search": "正規性, Shapiro-Wilk, Levene, 分散, 等質性, 検定",
         "params": {
@@ -2113,7 +2116,17 @@
       "colour_by": "色分け",
       "colour_none": "なし",
       "resolution": "表示解像度",
-      "resolution_auto": "自動"
+      "resolution_auto": "自動",
+      "palette": "配色",
+      "palettes": {
+        "viridis": "Viridis",
+        "plasma": "Plasma",
+        "cividis": "Cividis",
+        "rdbu": "RdBu",
+        "okabe_ito": "Okabe–Ito",
+        "tableau10": "Tableau 10",
+        "greys": "Greys"
+      }
     },
     "validation": {
       "pred_vs_meas": "予測値と実測値",
@@ -2214,7 +2227,10 @@
         "okabe_ito": "Okabe–Ito（色覚多様性対応）",
         "tableau10": "明るい色",
         "viridis": "紫から黄",
-        "greys": "グレー（白黒印刷用）"
+        "greys": "グレー（白黒印刷用）",
+        "plasma": "青から黄（Plasma）",
+        "cividis": "落ち着いた青から黄（Cividis）",
+        "rdbu": "青・白・赤（RdBu）"
       },
       "charts": "グラフ",
       "chart_title": "グラフのタイトル",
@@ -2237,7 +2253,6 @@
       "legend_names": "凡例の名前",
       "series_name": "線またはグループ {{number}} の名前",
       "provenance": "来歴を保存 (.vcp.json)",
-      "save": "図を {{formats}}、{{size}} で保存",
       "warnings": {
         "TEXT_BELOW_MIN": "文字が {{value}} pt で印刷され、読みにくくなります。{{limit}} pt 以上にしてください。",
         "HEIGHT_ABOVE_MAX": "図の高さは印刷時に {{value}} mm ですが、この論文誌の上限は {{limit}} mm です。低くしてください。",
@@ -2283,7 +2298,35 @@
       "scores": "スコア",
       "add_rows": "行ごとの線として図に追加",
       "add_all": "すべてのグラフを図に追加",
-      "left_out": "図ファイルは線と点のみ対応のため除外されたグラフ: {{left}}"
+      "left_out": "図ファイルは線と点のみ対応のため除外されたグラフ: {{left}}",
+      "aspect_ratio": {
+        "label": "縦横比",
+        "auto": "自動",
+        "4_3": "4:3",
+        "16_9": "16:9",
+        "3_2": "3:2",
+        "1_1": "1:1",
+        "golden": "黄金比"
+      },
+      "frame_style": {
+        "label": "枠",
+        "open": "軸のみ",
+        "box": "四辺を囲む"
+      },
+      "tick_direction": {
+        "label": "目盛り",
+        "out": "外向き",
+        "in": "内向き"
+      },
+      "panel_spacing": {
+        "label": "パネルの間隔",
+        "tight": "狭い",
+        "normal": "標準",
+        "wide": "広い"
+      },
+      "show_grid": "グリッド線",
+      "export": "書き出す",
+      "exporting": "書き出し中…"
     },
     "signal_absorbance": "吸光度",
     "signal_reflectance": "反射率",
@@ -2463,7 +2506,9 @@
         "no_y_left": "Y の値がすべてそろったサンプルがなく、1 つも残りません。Y の列を確認してください。",
         "all_missing": "すべてのサンプルまたは変数に欠測があるため、何も残りません。欠測の扱い方を変えてください。",
         "class_conflict": "1 つのサンプルの行に異なるクラスがあります。データを直すか、ここで別の選択肢を選んでください。",
-        "overwrite": "新しい名前の列がすでにあります。列を置き換えるには、この設定をオンにしてください。"
+        "overwrite": "新しい名前の列がすでにあります。列を置き換えるには、この設定をオンにしてください。",
+        "try_together": "この設定は、1 つの方法の中ではなく、すべての方法でまとめて調整してください。",
+        "try_fewer": "この選択では組み合わせが {{max}} 通りを超えます。値を減らしてください。"
       },
       "stats": {
         "too_few_samples": "少なくとも {{minimum}} サンプルが必要ですが、{{found}} サンプルしかありません。サンプルの多いデータを接続してください。",
@@ -2999,7 +3044,6 @@
     "try_add": "値を追加",
     "try_remove": "{{value}} を削除",
     "try_stop": "1 つの値を使う",
-    "try_single": "値を個別に選ぶ",
     "try_range": "範囲で選ぶ",
     "try_order": "「終了」は「開始」より大きく、「刻み」は 0 より大きくしてください。",
     "try_count": "2～{{max, number}} 個の値を選んでください。",
@@ -3025,7 +3069,12 @@
     "try_shortened": "{{total, number}} 個のうち {{n, number}} 個の値（最初と最後を含む）を残しました。",
     "decrease": "減らす",
     "increase": "増やす",
-    "click_to_edit": "クリックして値を入力"
+    "click_to_edit": "クリックして値を入力",
+    "try_clear": "クリア",
+    "try_custom": "値を個別に指定",
+    "try_factor": "倍率 (×)",
+    "try_range_prompt": "調整する範囲を設定してください",
+    "try_two_prompt": "調整する値を 2 つ以上選んでください"
   },
   "jobs": {
     "title": "実行履歴",
@@ -3542,7 +3591,8 @@
     "welcome_hint": "プロジェクトは、データ、パイプライン、結果をまとめて保存するフォルダーです。",
     "data": "データから始める",
     "datasets": "このプロジェクトのデータを使う",
-    "recent": "最近使ったプロジェクト"
+    "recent": "最近使ったプロジェクト",
+    "remove_recent": "{{name}} を一覧から削除"
   },
   "right_drawer": {
     "title": "データと結果",
@@ -3572,7 +3622,7 @@
       },
       "descending": "降順",
       "datasets": "データセット",
-      "outputs": "ノードの結果",
+      "outputs": "出力",
       "type_spectra": "特徴量",
       "type_table": "表",
       "spectra_line": "サンプル {{n}} 件、変数 {{p}} 個",
@@ -3655,7 +3705,8 @@
       "repeat_manual_auto_off": "自動実行はオフです。「実行」を押してフォールドを繰り返してください。",
       "repeat_manual_limit": "この比較は自動実行の上限を超えています。「実行」を押してフォールドを繰り返してください。",
       "repeat_busy": "すでに実行中です。完了してからもう一度実行してください。"
-    }
+    },
+    "open": "パネルを開く"
   },
   "viewers": {
     "loading": "結果を読み込み中…",
@@ -3668,7 +3719,11 @@
       "samples": "サンプル数",
       "components": "成分数",
       "more": "その他の数値",
-      "latent_variables": "潜在変数の数"
+      "latent_variables": "潜在変数の数",
+      "metric": "指標",
+      "value": "値",
+      "copy": "数値をコピー",
+      "copy_hint": "表計算ソフトに貼り付けられる形式で、これらの数値をコピー"
     },
     "text": {
       "leakage": "テストサンプルの一部が学習に使われた可能性があり、数値が実際より良く見えているかもしれません。",
@@ -3803,6 +3858,11 @@
       "residual": "残差",
       "bias": "バイアス",
       "slope": "傾き"
+    },
+    "actions": {
+      "copy_image": "画像をコピー",
+      "pop_out": "別ウィンドウに切り離す",
+      "pop_out_hint": "別ウィンドウで開く"
     }
   },
   "panel": {
@@ -3902,7 +3962,9 @@
       "group": "グループ",
       "value": "値",
       "groups_kept": "同じグループのサンプルは、必ず同じ側に分けられます。",
-      "empty": "この設定で表示できるものはありません。"
+      "empty": "この設定で表示できるものはありません。",
+      "samples_col": "サンプル",
+      "split": "分割"
     },
     "range": {
       "low": "範囲 {{n}}：下限",
@@ -4014,10 +4076,14 @@
       "fold_count_other": "{{count, number}} 分割"
     },
     "try_several": "調整",
-    "previewing": "プレビュー中",
     "try_no_validation": "値はまだ選ばれていません。検証を追加してください。",
     "add_validation": "検証を追加",
-    "reset_all": "設定をリセット"
+    "reset_all": "設定をリセット",
+    "macro": {
+      "candidates_one": "候補 {{count, number}} 件",
+      "candidates_other": "候補 {{count, number}} 件"
+    },
+    "resize_split": "設定とプレビューの幅を変更"
   },
   "ports": {
     "figure": "図"
@@ -4123,9 +4189,7 @@
     "type_txt": "テキスト",
     "preview": "レポートのプレビュー",
     "loading": "プレビューを作成しています…",
-    "save": "レポートを {{type}} で保存",
     "no_finished": "先にパイプラインを実行してください。レポートには完了したノードが少なくとも 1 つ必要です。",
-    "saving": "保存中…",
     "type_md": "Markdown",
     "type_pdf": "PDF",
     "canvas_snapshot": "キャンバスのスナップショット",
@@ -4145,7 +4209,15 @@
     "preset_save": "プリセットを保存",
     "preset_update": "プリセットを更新",
     "preset_delete": "プリセットを削除",
-    "preset_failed": "このコンピューターにプリセットを保存できませんでした。"
+    "preset_failed": "このコンピューターにプリセットを保存できませんでした。",
+    "bibliography": "引用と参考文献リスト",
+    "bib_format": "引用の形式",
+    "bib_bibtex": "BibTeX",
+    "bib_ris": "RIS",
+    "copy_citations": "引用をコピー",
+    "copied_citations": "コピーしました",
+    "export": "書き出す",
+    "exporting": "書き出し中…"
   },
   "examples": {
     "illustrative": "説明用",
@@ -4169,5 +4241,14 @@
       "title": "2 台の装置による NIR",
       "hint": "2 台の装置で測定した 30 錠の錠剤。外れ値と欠損値を含みます。"
     }
+  },
+  "popout": {
+    "close_window": "ウィンドウを閉じる",
+    "dock_back": "元に戻す",
+    "dock_back_hint": "メインウィンドウに戻す"
+  },
+  "sidebar": {
+    "open": "サイドバーを開く",
+    "close": "サイドバーを閉じる"
   }
 }

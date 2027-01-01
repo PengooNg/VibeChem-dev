@@ -74,7 +74,7 @@ export function RenameBlockDialog() {
                   if (event.nativeEvent.isComposing && event.key === "Enter")
                     event.preventDefault();
                 }}
-                className="bg-background focus-visible:outline-focus h-8 min-w-0 rounded-md border px-2 text-[13px] focus-visible:outline-2"
+                className="bg-background focus-visible:outline-focus h-8 min-w-0 rounded-md border px-2 text-sm focus-visible:outline-2"
               />
               <div className="flex justify-end gap-2">
                 <Button type="button" onClick={close}>

@@ -20,11 +20,14 @@ from PIL import Image
 from pydantic import ValidationError
 
 from vibechem_engine.figures import (
+    ASPECT_RATIOS,
     FIGURE_FORMATS,
+    PALETTE_NAMES,
     FigureSpec,
     Panel,
     Preflight,
     Series,
+    _palette_colours,  # pyright: ignore[reportPrivateUsage]
     render_figure,
     write_figure,
 )
@@ -434,3 +437,126 @@ def test_many_spectra_all_draw_and_legend_is_only_up_to_12_outside_data(
     assert texts == ["G0", "G1", "G2"]
     assert x0 is not None
     assert x0 >= 1.0
+
+
+@pytest.mark.parametrize(
+    ("aspect_ratio", "expected_factor"),
+    [
+        ("auto", 0.75),
+        ("4:3", 0.75),
+        ("16:9", 9.0 / 16.0),
+        ("3:2", 2.0 / 3.0),
+        ("1:1", 1.0),
+        ("golden", 2.0 / (1.0 + math.sqrt(5.0))),
+    ],
+)
+def test_aspect_ratio_sets_default_panel_height_and_renders(
+    aspect_ratio: str, expected_factor: float
+) -> None:
+    spec = _spec(template="single", aspect_ratio=aspect_ratio, dpi=72)
+    resolved = spec.resolved()
+    assert resolved.width_mm == 85.0
+    assert resolved.height_mm == pytest.approx(85.0 * expected_factor)
+    assert ASPECT_RATIOS[aspect_ratio] == pytest.approx(expected_factor)
+    data, preflight = render_figure(spec, "svg")
+    assert data
+    assert preflight.height_mm == pytest.approx(resolved.height_mm, abs=0.5)
+
+    # Explicit height_mm still overrides aspect_ratio
+    override = _spec(template="single", aspect_ratio=aspect_ratio, height_mm=50.0, dpi=72)
+    assert override.resolved().height_mm == 50.0
+
+
+def test_frame_style_tick_direction_grid_and_panel_spacing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: list[dict[str, Any]] = []
+    real_savefig: Any = Figure.savefig  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+
+    def spy(self: Any, *args: Any, **kwargs: Any) -> Any:
+        ax = self.axes[0]
+        captured.append(
+            {
+                "top": ax.spines["top"].get_visible(),
+                "right": ax.spines["right"].get_visible(),
+                "grid": ax.xaxis._major_tick_kw.get("gridOn", False),
+                "tick_dir": mpl.rcParams["xtick.direction"],
+            }
+        )
+        return real_savefig(self, *args, **kwargs)
+
+    monkeypatch.setattr(Figure, "savefig", spy)
+
+    # Default: open frame, ticks out, grid off
+    render_figure(_spec(dpi=72), "svg")
+    assert captured[-1] == {"top": False, "right": False, "grid": False, "tick_dir": "out"}
+
+    # Box frame, ticks in, grid on, tight & wide spacing
+    for spacing in ("tight", "normal", "wide"):
+        spec = _spec(
+            panels=[_panel(), _panel()],
+            frame_style="box",
+            tick_direction="in",
+            show_grid=True,
+            panel_spacing=spacing,
+            dpi=72,
+        )
+        data, _ = render_figure(spec, "svg")
+        assert data
+        assert captured[-1] == {"top": True, "right": True, "grid": True, "tick_dir": "in"}
+
+
+@pytest.mark.parametrize("palette", PALETTE_NAMES)
+def test_every_journal_palette_renders_and_explicit_colours_win(palette: str) -> None:
+    series = [{"x": [0.0, 1.0], "y": [float(i), float(i + 1)], "label": f"s{i}"} for i in range(4)]
+    spec = _spec(panels=[_panel(series=series)], palette=palette, dpi=72)
+    svg = render_figure(spec, "svg")[0].decode("utf-8")
+    assert "<svg" in svg
+    # Explicit colours take precedence over palette
+    explicit = _spec(panels=[_panel(series=series)], palette=palette, colours=["#112233"], dpi=72)
+    explicit_svg = render_figure(explicit, "svg")[0].decode("utf-8")
+    assert "stroke: #112233" in explicit_svg
+
+
+@pytest.mark.parametrize("palette", ["viridis", "plasma", "cividis", "rdbu", "greys"])
+@pytest.mark.parametrize("n", [1, 2, 3, 8, 12])
+def test_lines_in_a_colour_ramp_can_be_seen_and_told_apart(palette: str, n: int) -> None:
+    series = [{"x": [0.0, 1.0], "y": [0.0, 1.0], "label": f"s{i}"} for i in range(n)]
+    colours = _palette_colours(_spec(panels=[_panel(series=series)], palette=palette))
+    assert len(set(colours)) == n
+    rgb = [tuple(int(c[i : i + 2], 16) for i in (1, 3, 5)) for c in colours]
+    assert all(min(colour) < 190 for colour in rgb)  # none is nearly white
+    if n == 2:  # the two ends, not two neighbours of a longer list
+        assert math.dist(*rgb) > 100
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"aspect_ratio": "21:9"},
+        {"frame_style": "closed"},
+        {"tick_direction": "both"},
+        {"panel_spacing": "huge"},
+        {"palette": "rainbow"},
+    ],
+)
+def test_invalid_journal_figure_options_are_rejected(bad: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        _spec(**bad)
+
+
+def test_a_dollar_sign_is_text_not_a_formula() -> None:
+    label = "$\\bad{$"  # matplotlib refuses it as a formula
+    spec = FigureSpec.model_validate(
+        {
+            "panels": [
+                {
+                    "kind": "line",
+                    "title": label,
+                    "series": [{"x": [0.0, 1.0], "y": [0.0, 1.0], "label": label}],
+                }
+            ]
+        }
+    )
+    data, _ = render_figure(spec, "png")
+    assert data.startswith(b"\x89PNG")

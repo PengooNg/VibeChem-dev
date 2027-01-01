@@ -15,13 +15,18 @@ import { usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 import { useRun } from "@/state/run";
 import { Button } from "@/ui/Button";
+import { Select } from "@/ui/Select";
 import { cn } from "@/ui/utils";
+import { copyText } from "@/viewers/format";
 
 import { OptionCheck } from "./PlotOptions";
 import {
+  extractCitationsFromHtml,
   previewReport,
   readReportPresets,
+  REPORT_BIB_FORMATS,
   REPORT_TYPES,
+  type ReportBibFormat,
   type ReportChoices,
   type ReportForm,
   type ReportNumberFormat,
@@ -64,6 +69,9 @@ const TYPE_FALLBACK: Record<ReportType, string> = {
 
 /** Changes made in quick succession ask for one preview. */
 const PREVIEW_DELAY_MS = 250;
+const COPY_FEEDBACK_MS = 2000;
+const INPUT_CLASS =
+  "bg-surface text-foreground border-border hover:border-node-border shadow-(--shadow-control) focus-visible:outline-focus h-8 w-full min-w-0 rounded-md border px-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2";
 
 export function ReportExportModal({ open, onClose, ...rest }: ReportExportModalProps) {
   const opener = useRef<Element | null>(null);
@@ -136,9 +144,11 @@ function Choices({
   const preferredDecimal = useAppPrefs((s) => s.decimal_sign);
   const [numberFormat, setNumberFormat] = useState<ReportNumberFormat>("sigfigs");
   const [precision, setPrecision] = useState(4);
+  const [precisionDraft, setPrecisionDraft] = useState<string | null>(null);
   const [decimalSign, setDecimalSign] = useState<"." | ",">(
     preferredDecimal === "comma" ? "," : ".",
   );
+  const [bibFormat, setBibFormat] = useState<ReportBibFormat>("bibtex");
   const [include, setInclude] = useState({
     include_canvas_image: false,
     include_settings: true,
@@ -147,7 +157,16 @@ function Choices({
     include_plots: true,
     include_versions: true,
     include_seed: true,
+    include_bibliography: true,
   });
+  const [copiedCitations, setCopiedCitations] = useState<"done" | "failed" | null>(null);
+  const copyTimer = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
+    },
+    [],
+  );
   // Another tab may hold the only finished results: the project scope reads every run.
   const [projectCheck, setProjectCheck] = useState<{
     projectId: string;
@@ -210,9 +229,21 @@ function Choices({
       number_format: numberFormat,
       precision,
       decimal_sign: decimalSign,
+      bib_format: bibFormat,
       ...include,
     }),
-    [scope, form, type, language, nodeIds, numberFormat, precision, decimalSign, include],
+    [
+      scope,
+      form,
+      type,
+      language,
+      nodeIds,
+      numberFormat,
+      precision,
+      decimalSign,
+      bibFormat,
+      include,
+    ],
   );
 
   useEffect(() => {
@@ -267,7 +298,17 @@ function Choices({
   };
 
   const applyPreset = ({ name, choices: saved }: ReportPreset) => {
-    const { scope, form, type, language, number_format, precision, decimal_sign, ...shown } = saved;
+    const {
+      scope,
+      form,
+      type,
+      language,
+      number_format,
+      precision,
+      decimal_sign,
+      bib_format,
+      ...shown
+    } = saved;
     setPresetName(name);
     // Without the blocks it asks for, the scope stays as it is.
     if (Object.hasOwn(scopes, scope)) setScope(scope);
@@ -276,7 +317,9 @@ function Choices({
     setLanguage(language);
     setNumberFormat(number_format);
     setPrecision(precision);
+    setPrecisionDraft(null);
     setDecimalSign(decimal_sign);
+    setBibFormat(bib_format);
     setInclude(shown);
   };
   const keepPresets = (next: ReportPreset[], name: string) => {
@@ -314,6 +357,7 @@ function Choices({
         }
       : {}),
   };
+  const citationsUsed = form !== "summary" && (type !== "txt" || form === "methods_text");
   // Only what this kind of report and file can hold.
   const checks = [
     ["include_plots", text.figures, form !== "methods_text" && type !== "txt"],
@@ -335,10 +379,40 @@ function Choices({
       form !== "summary",
     ],
     ["include_seed", t("report_export.seed", { defaultValue: "Random seed" }), form !== "summary"],
+    [
+      "include_bibliography",
+      t("report_export.bibliography", { defaultValue: "Citations and reference list" }),
+      citationsUsed,
+    ],
   ] as const;
   const previewTitle = t("report_export.preview");
   const failed = result !== null && "error" in result;
   const precisionMin = numberFormat === "sigfigs" ? 1 : 0;
+  const citationsText = useMemo(
+    () => (previewHtml === null ? null : extractCitationsFromHtml(previewHtml)),
+    [previewHtml],
+  );
+  const canCopyCitations =
+    citationsUsed && include.include_bibliography && citationsText !== null && !refreshing;
+
+  const commitPrecision = () => {
+    if (precisionDraft === null) return;
+    const trimmed = precisionDraft.trim();
+    setPrecisionDraft(null);
+    if (trimmed === "") return;
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed)) return;
+    setPrecision(Math.min(15, Math.max(precisionMin, Math.round(parsed))));
+  };
+
+  const copyCitations = () => {
+    if (citationsText === null) return;
+    setCopiedCitations(copyText(citationsText) ? "done" : "failed");
+    if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
+    copyTimer.current = window.setTimeout(() => {
+      setCopiedCitations(null);
+    }, COPY_FEEDBACK_MS);
+  };
 
   return (
     <>
@@ -380,6 +454,23 @@ function Choices({
                 ),
             )}
           </fieldset>
+          {citationsUsed && include.include_bibliography && (
+            <Choice
+              label={t("report_export.bib_format", { defaultValue: "Citation format" })}
+              value={bibFormat}
+              options={Object.fromEntries(
+                REPORT_BIB_FORMATS.map((fmt) => [
+                  fmt,
+                  t(`report_export.bib_${fmt}`, {
+                    defaultValue: fmt === "bibtex" ? "BibTeX" : "RIS",
+                  }),
+                ]),
+              )}
+              onChange={(next) => {
+                setBibFormat(next as ReportBibFormat);
+              }}
+            />
+          )}
           <Choice
             label={t("report_export.number_format", { defaultValue: "Number format" })}
             value={numberFormat}
@@ -390,7 +481,9 @@ function Choices({
               decimals: t("report_export.fixed_decimals", { defaultValue: "Fixed decimals" }),
             }}
             onChange={(next) => {
-              setNumberFormat(next as ReportNumberFormat);
+              const chosen = next as ReportNumberFormat;
+              setNumberFormat(chosen);
+              if (chosen === "sigfigs" && precision < 1) setPrecision(1);
             }}
           />
           <div className="grid grid-cols-2 gap-2">
@@ -400,14 +493,22 @@ function Choices({
                 type="number"
                 min={precisionMin}
                 max={15}
-                value={precision}
+                value={precisionDraft ?? String(precision)}
                 onChange={(event) => {
-                  const next = Number(event.target.value);
-                  if (Number.isFinite(next)) {
-                    setPrecision(Math.min(15, Math.max(precisionMin, Math.round(next))));
+                  setPrecisionDraft(event.target.value);
+                }}
+                onBlur={commitPrecision}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    commitPrecision();
+                  } else if (event.key === "Escape") {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    setPrecisionDraft(null);
                   }
                 }}
-                className="bg-surface-2 text-foreground focus-visible:outline-focus h-8 w-full min-w-0 rounded-md border px-2 text-sm tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2"
+                className={cn(INPUT_CLASS, "tabular-nums")}
               />
             </label>
             <Choice
@@ -465,7 +566,7 @@ function Choices({
                 onChange={(event) => {
                   setPresetName(event.target.value);
                 }}
-                className="bg-surface-2 text-foreground focus-visible:outline-focus h-8 w-full min-w-0 rounded-md border px-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2"
+                className={INPUT_CLASS}
               />
             </label>
             <div className="flex flex-wrap gap-2">
@@ -550,6 +651,15 @@ function Choices({
               : t("predict.saved_model", { file: result.path })}
           </p>
         )}
+        {canCopyCitations && (
+          <Button className="text-xs" disabled={saving} onClick={copyCitations}>
+            {copiedCitations === "done"
+              ? t("report_export.copied_citations", { defaultValue: "Copied" })
+              : copiedCitations === "failed"
+                ? t("viewers.table.copy_failed", { defaultValue: "Could not copy" })
+                : t("report_export.copy_citations", { defaultValue: "Copy citations" })}
+          </Button>
+        )}
         <Button className="text-xs" disabled={saving} onClick={onClose}>
           {t("settings.all.close")}
         </Button>
@@ -562,8 +672,8 @@ function Choices({
           }}
         >
           {saving
-            ? t("report_export.saving", { defaultValue: "Saving…" })
-            : t("report_export.save", { type: typeName(type) })}
+            ? t("report_export.exporting", { defaultValue: "Exporting…" })
+            : t("report_export.export", { defaultValue: "Export" })}
         </Button>
       </div>
     </>
@@ -584,19 +694,19 @@ function Choice({
   return (
     <label className="text-muted-foreground flex min-w-0 flex-col gap-1 text-xs">
       {label}
-      <select
+      <Select
+        wrapperClassName="w-full"
         value={value}
         onChange={(event) => {
           onChange(event.target.value);
         }}
-        className="bg-surface-2 text-foreground focus-visible:outline-focus h-8 w-full min-w-0 rounded-md border px-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2"
       >
         {Object.entries(options).map(([id, name]) => (
           <option key={id} value={id}>
             {name}
           </option>
         ))}
-      </select>
+      </Select>
     </label>
   );
 }

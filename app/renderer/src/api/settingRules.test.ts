@@ -71,6 +71,9 @@ describe("brokenRule", () => {
     });
     expect(brokenRule({ param_id: "filter_values" })?.key).toBe("none_left");
     expect(brokenRule({ param_id: "window", value: 101 })?.key).toBe("too_high");
+    expect(brokenRule({ constraint: "at most 5000 combinations of methods" })?.key).toBe(
+      "try_fewer",
+    );
     expect(brokenRule({ param_id: "something" })).toBeNull();
   });
 });

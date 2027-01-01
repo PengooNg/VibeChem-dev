@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/viewers/PlotViewer.tsx — box plot, histogram, bars or scatter as inline SVG
 // (UI_GUIDE.md §0 C15). The statistics are those of the exploration plots (plots/explorationData.ts).
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { type BoxGroup, boxViolin, histogramKde, paddedRange } from "@/plots/explorationData";
 import { categoricalColour } from "@/plots/palette";
+import { usePalette } from "@/plots/PaletteSelect";
 import { boxReadout, reading, readoutText } from "@/plots/readout";
 import { nearestPointIndex } from "@/plots/scatterData";
 
+import { ElementActions } from "./ElementActions";
 import { formatNumber } from "./format";
 import { HEIGHT, type Range, toX, toY, WIDTH } from "./geometry";
 import { PlotFrame, RangeAxis } from "./PlotFrame";
@@ -216,9 +218,11 @@ function Bars({ data }: { data: PlotOf<"bar"> }) {
   );
 }
 
-function Scatter({ data }: { data: PlotOf<"scatter"> }) {
+function Scatter({ data, viewKey }: { data: PlotOf<"scatter">; viewKey: string | undefined }) {
   const { t } = useTranslation();
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
+  const several = new Set(data.points.map((p) => p.group ?? "")).size > 1;
+  const { palette, select } = usePalette(viewKey, several ? "categorical" : undefined);
   const drawn = useMemo(() => {
     const points = data.points.filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
     const xs = Float64Array.from(points, (p) => p.x);
@@ -232,14 +236,14 @@ function Scatter({ data }: { data: PlotOf<"scatter"> }) {
       name,
       // Colour and shape: never colour alone (C6).
       cap: i % 2 === 0 ? ("round" as const) : ("square" as const),
-      colour: names.length === 1 ? "var(--primary)" : categoricalColour(i),
+      colour: names.length === 1 ? "var(--primary)" : categoricalColour(i, palette, names.length),
       path: points
         .filter((p) => (p.group ?? "") === name)
         .map((p) => `M${toX(p.x, xRange).toFixed(1)} ${toY(p.y, yRange).toFixed(1)}h0`)
         .join(""),
     }));
     return { points, xs, ys, xRange, yRange, groups };
-  }, [data.points, data.reference]);
+  }, [data.points, data.reference, palette]);
 
   const { points, xs, ys, xRange, yRange, groups } = drawn;
   const at =
@@ -261,6 +265,11 @@ function Scatter({ data }: { data: PlotOf<"scatter"> }) {
   const zero = toY(0, yRange);
   return (
     <>
+      {select !== null && (
+        <div data-copy-skip className="mb-1">
+          {select}
+        </div>
+      )}
       {groups.length > 1 && (
         <ul className="text-muted-foreground mb-1 flex flex-wrap gap-x-3 text-xs">
           {groups.map((g) => (
@@ -343,7 +352,7 @@ function isEmpty(data: PlotSeriesData): boolean {
   }
 }
 
-function draw(data: PlotSeriesData): ReactNode {
+function draw(data: PlotSeriesData, viewKey: string | undefined): ReactNode {
   switch (data.plot) {
     case "box":
       return <BoxPlot data={data} />;
@@ -352,21 +361,42 @@ function draw(data: PlotSeriesData): ReactNode {
     case "bar":
       return <Bars data={data} />;
     case "scatter":
-      return <Scatter data={data} />;
+      return <Scatter data={data} viewKey={viewKey} />;
   }
 }
 
-export function PlotViewer({ data }: { data: PlotSeriesData }) {
+export function PlotViewer({
+  data,
+  viewKey,
+}: {
+  data: PlotSeriesData;
+  viewKey?: string | undefined;
+}) {
   const { t } = useTranslation();
+  const plotRef = useRef<HTMLDivElement>(null);
+  const empty = isEmpty(data);
   return (
-    <figure data-plot={data.plot} className="min-w-0">
-      {data.title !== undefined && (
-        <figcaption className="text-foreground mb-1 text-xs font-semibold">{data.title}</figcaption>
-      )}
-      {isEmpty(data) ? (
+    <figure data-plot={data.plot} data-element-key={viewKey} className="min-w-0">
+      <div className="mb-1 flex items-center justify-between gap-2">
+        {data.title !== undefined ? (
+          <figcaption className="text-foreground min-w-0 truncate text-xs font-semibold">
+            {data.title}
+          </figcaption>
+        ) : (
+          <span />
+        )}
+        {!empty && (
+          <ElementActions
+            targetRef={plotRef}
+            elementKey={viewKey}
+            title={data.title ?? data.yLabel}
+          />
+        )}
+      </div>
+      {empty ? (
         <p className="text-muted-foreground text-xs">{t("plots.exploration.empty")}</p>
       ) : (
-        draw(data)
+        <div ref={plotRef}>{draw(data, viewKey)}</div>
       )}
     </figure>
   );

@@ -3,7 +3,7 @@
 import i18next from "@/i18n";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Table, tableToIPC, vectorFromArray } from "apache-arrow";
 import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -578,6 +578,26 @@ describe("a node's stored outputs", () => {
     expect(await screen.findByRole("group", { name: "Model" })).toBeTruthy();
     expect(headings()).toEqual(["Results", "Model"]);
     expect(screen.queryByRole("region", { name: "Model" })).toBeNull();
+  });
+
+  it("does not show the input of a plot again as its selected samples", async () => {
+    const plot = (selected: string) => {
+      const data = { blockId: "plot.box", params: { selected_rows: selected } };
+      usePipeline.setState({ nodes: [{ id: "nd_1", position: { x: 0, y: 0 }, data } as never] });
+    };
+    try {
+      stored([RESULTS_OUT, { ...SPECTRA_OUT, port_id: "selected" }]);
+      plot("");
+      show(<ResultViewer nodeId="nd_1" />);
+      expect(await screen.findByRole("group", { name: "Results" })).toBeTruthy();
+      expect(screen.queryByRole("group", { name: "Selected samples" })).toBeNull();
+      act(() => {
+        plot("1");
+      });
+      expect(headings()).toEqual(["Results", "Selected samples"]);
+    } finally {
+      usePipeline.setState({ nodes: [] });
+    }
   });
 
   it("names the ports in the user's language, and tells two of one kind apart by name", async () => {

@@ -154,7 +154,7 @@ function FoldMatrix({ map, sketch }: { map: FoldMapData; sketch?: string }) {
       <div className={cn("flex gap-2", sketch !== undefined && "opacity-50")}>
         <ol
           aria-hidden
-          className="text-muted-foreground m-0 shrink-0 list-none p-0 text-right font-mono text-[10px] tabular-nums"
+          className="text-muted-foreground m-0 shrink-0 list-none p-0 text-right font-mono text-xs tabular-nums"
         >
           {shown.map((f) => (
             <li key={`${String(f.repeat)}.${String(f.fold)}`} className="h-4 leading-4">

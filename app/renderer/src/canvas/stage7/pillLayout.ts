@@ -6,7 +6,7 @@
 // saved positions every time, so with nothing open every node is back exactly where it was.
 import { CARD_HEIGHT, CARD_WIDTH } from "../nodeGeometry";
 
-export const OPEN_WIDTH = 156;
+export const OPEN_WIDTH = 200;
 export const PILL_HEIGHT = 28;
 /** What a folded pill shows of itself under the card. */
 export const PILL_PEEK = 6;

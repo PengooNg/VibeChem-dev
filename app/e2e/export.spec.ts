@@ -88,7 +88,7 @@ test("the report dialog exports HTML and PDF; the menu exports a runnable Python
         await openExportMenu();
         await menu.getByRole("menuitem", { name: "Export report…" }).click();
         await dialog.getByRole("combobox", { name: "File type" }).selectOption(type);
-        await dialog.getByRole("button", { name: /^Save report as/ }).click();
+        await dialog.getByRole("button", { name: "Export", exact: true }).click();
         await expect.poll(() => existsSync(target), { timeout: 60_000 }).toBe(true);
         // The dialog does not close while it saves.
         await expect(dialog.getByText(/^Saved to/)).toBeVisible();

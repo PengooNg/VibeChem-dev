@@ -112,7 +112,7 @@ export function DocsIndex({ onOpen }: { onOpen: (page: string) => void }) {
                     onClick={() => {
                       onOpen(blockId);
                     }}
-                    className="hover:bg-hover focus-visible:outline-focus flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-[13px] active:scale-[0.98] focus-visible:outline-2 focus-visible:-outline-offset-2"
+                    className="hover:bg-hover focus-visible:outline-focus flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm active:scale-[0.98] focus-visible:outline-2 focus-visible:-outline-offset-2"
                   >
                     <span
                       className="shrink-0"
@@ -120,9 +120,7 @@ export function DocsIndex({ onOpen }: { onOpen: (page: string) => void }) {
                     >
                       <Glyph name={blockId} size={16} />
                     </span>
-                    <span title={title} className="min-w-0 truncate">
-                      {title}
-                    </span>
+                    <span className="min-w-0 break-words">{title}</span>
                   </button>
                 </li>
               ))}

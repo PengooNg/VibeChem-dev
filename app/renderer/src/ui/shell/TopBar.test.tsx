@@ -495,7 +495,7 @@ describe("Stop and the Auto-run notice in the pill", () => {
     expect(notice.textContent).toContain("Stopped. Auto-run is now off.");
     expect(within(notice).getByText("Stopped · Auto-run off")).toBeDefined();
     // In the ribbon, not over the canvas.
-    expect(notice.closest(".bg-surface-2")).not.toBeNull();
+    expect(notice.closest(".bg-chrome-bg")).not.toBeNull();
     const auto = screen.getByRole("button", { name: /^Auto-run is/ });
     expect(auto.getAttribute("aria-pressed")).toBe("false");
     fireEvent.click(screen.getByRole("button", { name: "Turn back on" }));
@@ -521,7 +521,7 @@ describe("the rest of the bar", () => {
       expect(screen.getByRole("button", { name }).className, name).toMatch(raised);
     // Auto | Run is the other way round: a tray let into the bar.
     expect(screen.getByRole("group", { name: "Run" }).classList).toContain("bg-(--run-tray)");
-    const frame = screen.getByRole("button", { name: "Run" }).closest(".bg-surface-2");
+    const frame = screen.getByRole("button", { name: "Run" }).closest(".bg-chrome-bg");
     for (const name of ["border-b", "border-(--chrome-divider)"])
       expect(frame?.classList).toContain(name);
   });

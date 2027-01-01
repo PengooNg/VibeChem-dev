@@ -129,8 +129,10 @@ export function LearnPopover({
               <Glyph name={blockId} size={20} />
             </span>
             <div className="flex min-w-0 flex-1 items-baseline justify-between gap-2">
-              <span className="truncate text-[13px] font-semibold">{title}</span>
-              <span className="text-muted-foreground shrink-0 text-[11px]">{classLabel}</span>
+              <span className="min-w-0 text-sm font-semibold text-balance break-words">
+                {title}
+              </span>
+              <span className="text-muted-foreground shrink-0 text-xs">{classLabel}</span>
             </div>
           </div>
 

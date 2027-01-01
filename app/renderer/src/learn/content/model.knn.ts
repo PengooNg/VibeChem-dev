@@ -103,7 +103,7 @@ const knnLearn: LearnContent = {
     "blocks.model.knn.limit_dimensionality",
     "blocks.model.knn.limit_imbalance",
   ],
-  refs: ["pedregosa2011sklearn"],
+  refs: ["cover1967knn", "pedregosa2011sklearn"],
 };
 
 export default knnLearn;

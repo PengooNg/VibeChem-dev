@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/panel/numberRanges.ts — which values of a number setting are worth sliding over,
 // from the data at the block's input where that decides it, and which ones the data cannot give.
+// Also defines the 6-Row Control Matrix rules: max 4 segments, compact integer steppers, and
+// exact/unbounded number fields.
 import type { NumberParam, ParamSpec, ParamValues } from "@/inspector/schema";
 
 /** What is known of the data at a block's input; what is not known is left out. */
@@ -92,6 +94,10 @@ const USUAL: Readonly<Record<string, (facts: InputFacts) => UsualRange | null>> 
   "preprocess.baseline.p": () => decades(1e-4, 0.5),
   "preprocess.baseline.iterations": () => range(5, 200, 5),
   lam: () => decades(1, 1e9),
+  polyorder: () => range(0, 5),
+  poly_order: () => range(1, 6),
+  degree: () => range(1, 5),
+  order: () => range(0, 4),
   "data.transform_columns.exponent": () => range(-3, 3, 0.5),
   "data.interpolate.n_points": (f) => range(2, 2 * (f.points ?? 1000)),
   "data.interpolate.start": position,
@@ -199,25 +205,89 @@ export function rangeOf(param: NumberParam, facts: InputFacts): UsualRange | nul
   return Number.isFinite(min) && Number.isFinite(max) && max > min ? { ...usual, min, max } : null;
 }
 
-/** Whole numbers picked from a row of buttons, where the setting has no bounds of its own. */
-const USUAL_SEGMENTS: Readonly<Record<string, readonly [number, number]>> = {
-  polyorder: [0, 5],
-  deriv: [0, 2],
-  degree: [1, 5],
-  order: [0, 4],
-  poly_order: [1, 6],
-};
-const MAX_SEGMENTS = 6;
+/**
+ * Small discrete step-by-1 integers rendered as a compact `IntegerStepper` (`− [ value ] +`),
+ * never a 6-tab segmented bar and never a full slider track.
+ */
+export const INTEGER_STEPPER_PARAMS: ReadonlySet<string> = new Set([
+  "poly_order",
+  "degree",
+  "order",
+  "polyorder",
+  "k",
+  "n_clusters",
+  "n_neighbors",
+  "repeats",
+  "n_segments",
+  "n_bins",
+  "rows",
+  "cols",
+  "x_component",
+  "y_component",
+]);
+
+/** Whether a parameter renders as a compact `IntegerStepper` under the 6-Row Control Matrix. */
+export function isIntegerStepper(param: ParamSpec): boolean {
+  return param.type === "int" && INTEGER_STEPPER_PARAMS.has(param.param_id);
+}
 
 /**
- * The buttons of a `segmented` control: the choices of an enum (at most six), or the whole numbers
- * a setting usually takes, with `value` among them. `null` when there are too many or too few.
+ * Quick selectable integer chips offered when tuning an `IntegerStepper` parameter.
+ * Filtered at render time by `param.min`, `param.max`, and data `limitOf`.
+ */
+const QUICK_CHIPS: Readonly<Record<string, readonly number[]>> = {
+  poly_order: [1, 2, 3, 4, 5, 6],
+  polyorder: [0, 1, 2, 3, 4, 5],
+  degree: [1, 2, 3, 4, 5],
+  order: [0, 1, 2, 3, 4],
+  k: [2, 3, 5, 7, 10],
+  n_clusters: [2, 3, 4, 5, 6, 8, 10],
+  n_neighbors: [1, 3, 5, 7, 9, 11],
+  repeats: [1, 2, 3, 5, 10],
+  n_segments: [3, 5, 7, 10],
+};
+
+/** Quick integer chip options for tuning an `IntegerStepper` parameter. */
+export function stepperChipsOf(param: NumberParam, facts: InputFacts): readonly number[] {
+  const raw = QUICK_CHIPS[param.param_id] ?? [1, 2, 3, 4, 5];
+  const lo = param.min ?? -Infinity;
+  const hi = Math.min(param.max ?? Infinity, limitOf(param, facts) ?? Infinity);
+  return raw.filter((v) => v >= lo && v <= hi);
+}
+
+/** Exact / unbounded numeric parameters rendered as a unified `NumberField` (no slider track). */
+export const EXACT_NUMBER_PARAMS: ReadonlySet<string> = new Set([
+  "seed",
+  "iterations",
+  "n_points",
+  "offset",
+  "scale",
+]);
+
+/** Whether a number parameter renders as a plain `NumberField` (never a slider). */
+export function isExactNumber(param: ParamSpec): boolean {
+  return (
+    (param.type === "int" || param.type === "float") && EXACT_NUMBER_PARAMS.has(param.param_id)
+  );
+}
+
+/** Whole numbers picked from a row of buttons, where the setting has no bounds of its own. */
+const USUAL_SEGMENTS: Readonly<Record<string, readonly [number, number]>> = {
+  deriv: [0, 2],
+};
+/** 6-Row Control Matrix: 2–4 choices → S3 Segmented Control; 5+ choices → Select dropdown. */
+export const MAX_SEGMENTS = 4;
+
+/**
+ * The buttons of a `segmented` control: the choices of an enum (2–4), or the whole numbers
+ * a setting usually takes (2–4, excluding `IntegerStepper` params), with `value` among them.
+ * `null` when there are too many or too few.
  */
 export function segmentsOf(param: ParamSpec, value?: unknown): readonly unknown[] | null {
   if (param.type === "enum") {
     return param.choices.length >= 2 && param.choices.length <= MAX_SEGMENTS ? param.choices : null;
   }
-  if (param.type !== "int") return null;
+  if (param.type !== "int" || isIntegerStepper(param)) return null;
   const usual = USUAL_SEGMENTS[param.param_id];
   const min = param.min ?? usual?.[0];
   const max = param.max ?? usual?.[1];

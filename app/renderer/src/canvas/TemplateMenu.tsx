@@ -55,7 +55,7 @@ function Item({ entry }: { entry: TemplateEntry }) {
     <DropdownMenu.Item
       textValue={title}
       onSelect={() => void newFromTemplate(entry.template_id, title)}
-      className="data-[highlighted]:bg-hover focus-visible:outline-focus flex min-h-8 cursor-pointer items-start gap-3 rounded-sm px-2 py-1.5 text-[13px] focus-visible:outline-2 focus-visible:-outline-offset-2"
+      className="data-[highlighted]:bg-hover focus-visible:outline-focus flex min-h-8 cursor-pointer items-start gap-3 rounded-sm px-2 py-1.5 text-xs focus-visible:outline-2 focus-visible:-outline-offset-2"
     >
       <MiniPipeline entry={entry} />
       <span className="flex min-w-0 flex-1 flex-col">
@@ -99,7 +99,7 @@ export function TemplateMenu() {
         <Button
           aria-label={t("templates.new")}
           title={t("templates.new")}
-          className="group w-8 justify-center rounded-l-none border-0 px-0 focus-visible:z-10"
+          className="group w-8 justify-center rounded-l-none border-0 bg-transparent px-0 shadow-none focus-visible:z-10"
         >
           <ChevronDown
             aria-hidden

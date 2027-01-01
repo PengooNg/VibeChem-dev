@@ -7,6 +7,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Predictions } from "@/api/client";
+import { ElementActions } from "@/viewers/ElementActions";
 import { ChartReadout } from "./ChartReadout";
 import { rebuildChart, registerThemeRedraw } from "./palette";
 import { SelectionBar, ViewButtons } from "./PlotButtons";
@@ -25,6 +26,7 @@ interface ScatterPlotProps {
   repeats: readonly number[];
   column: Predictions["columns"][number];
   yUnit?: string | null;
+  viewKey?: string | undefined;
   /** Selected samples as positions in `sampleIds`. */
   selectedIndices?: readonly number[] | undefined;
   /** Without it samples cannot be selected. */
@@ -37,6 +39,7 @@ export function ScatterPlot({
   repeats,
   column,
   yUnit,
+  viewKey,
   selectedIndices = NONE,
   onSelectionChange,
 }: ScatterPlotProps) {
@@ -44,7 +47,7 @@ export function ScatterPlot({
   const container = useRef<HTMLDivElement>(null);
   const chart = useRef<ScatterChart | null>(null);
   const [point, setPoint] = useState<ScatterPoint | null>(null);
-  const { locked, toggle, isLocked, keep, restore } = useLockView(chart);
+  const { locked, toggle, isLocked, saved, record, restore } = useLockView(chart, viewKey);
   const selectable = onSelectionChange !== undefined;
   const [loadFailed, setLoadFailed] = useState(false);
   const summaryId = useId();
@@ -97,6 +100,8 @@ export function ScatterPlot({
     void import("./scatterChart")
       .then(({ createScatterChart }) => {
         if (cancelled) return;
+        const axes = [kind, xLabel, yLabel, ...series.xRange, ...series.yRange].join("|");
+        const last = saved();
         const build = (): ScatterChart =>
           createScatterChart(element, {
             kind,
@@ -106,6 +111,9 @@ export function ScatterPlot({
             width: element.clientWidth,
             height: HEIGHT,
             onReadout: setPoint,
+            onArea: (area) => {
+              record(axes, area);
+            },
             locked: isLocked(),
             selected: latest.current.selectedIndices,
             ...(selectable
@@ -123,7 +131,7 @@ export function ScatterPlot({
           });
         let current = build();
         built = chart.current = current;
-        restore(current.plot, series.xRange[0], series.xRange[1]);
+        restore(last, current.plot, axes, series.xRange[0], series.xRange[1]);
         unregister = registerThemeRedraw(() => {
           current = rebuildChart(current, build);
           built = chart.current = current;
@@ -144,10 +152,9 @@ export function ScatterPlot({
       unregister?.();
       observer?.disconnect();
       chart.current = null;
-      if (built !== null) keep(built.plot);
       built?.destroy();
     };
-  }, [kind, series, xLabel, yLabel, selectable, isLocked, keep, restore]);
+  }, [kind, series, xLabel, yLabel, selectable, isLocked, saved, record, restore]);
 
   if (loadFailed) {
     return (
@@ -244,12 +251,15 @@ export function ScatterPlot({
         };
 
   return (
-    <div className="flex min-w-0 flex-col gap-1" data-scatter={kind}>
+    <div data-element-key={viewKey} className="flex min-w-0 flex-col gap-1" data-scatter={kind}>
       <div className="flex min-w-0 items-start gap-2">
         <div className="min-w-0 flex-1">
           <ChartReadout readout={readout} hint={t("plots.viewer.hover_hint")} />
         </div>
-        <ViewButtons locked={locked} onLock={toggle} onReset={() => chart.current?.reset()} />
+        <div className="flex shrink-0 items-center gap-0.5">
+          <ViewButtons locked={locked} onLock={toggle} onReset={() => chart.current?.reset()} />
+          <ElementActions targetRef={container} elementKey={viewKey} title={title} />
+        </div>
       </div>
       <div
         ref={container}

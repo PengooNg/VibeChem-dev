@@ -55,14 +55,16 @@ test("the Block panel edits parameters live, shows BLOCK_PARAM_INVALID on bad va
     const windowReadout = windowField.locator('button[title="Click to type a value"]');
     await expect(windowReadout).toContainText("11");
 
-    // Non-numeric text stays in the inline field, marked invalid; an even number snaps to odd.
+    // Text that is no number brings the old value back and closes the field; an even number snaps to odd.
     await windowReadout.click();
     const windowInput = windowField.locator('input[type="text"]');
     await expect(windowInput).toHaveValue("11");
     await windowInput.fill("wide");
-    await windowInput.press("Enter");
-    await expect(windowInput).toHaveValue("wide");
     await expect(windowInput).toHaveAttribute("aria-invalid", "true");
+    await windowInput.press("Enter");
+    await expect(windowInput).toHaveCount(0);
+    await expect(windowReadout).toContainText("11");
+    await windowReadout.click();
     await windowInput.fill("12");
     await windowInput.press("Enter");
     await expect(windowReadout).toContainText("13");
@@ -72,7 +74,7 @@ test("the Block panel edits parameters live, shows BLOCK_PARAM_INVALID on bad va
     await windowInput.fill("3");
     await windowInput.press("Enter");
     const orderField = panel.locator('[data-param-id="polyorder"]');
-    await orderField.getByRole("radio", { name: "3", exact: true }).click();
+    await orderField.getByRole("button", { name: "Increase Polynomial degree" }).click();
     await expect(orderField.getByRole("alert").first()).toHaveText(
       "“Polynomial degree” must be smaller than “Smoothing window”.",
     );
@@ -81,7 +83,7 @@ test("the Block panel edits parameters live, shows BLOCK_PARAM_INVALID on bad va
     await panel.getByRole("button", { name: "Reset settings" }).click();
     await expect(windowReadout).toContainText("11");
     await expect(orderField.getByRole("alert")).toHaveCount(0);
-    await expect(orderField.getByRole("radio", { name: "2", exact: true })).toBeChecked();
+    await expect(orderField.getByTestId("integer-stepper")).toHaveText("2");
 
     // Add Random split and verify `visible_if` toggles `test_fraction` <-> `n_test`.
     await library.getByRole("button", { name: "Random split", exact: true }).first().press("Enter");

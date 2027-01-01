@@ -77,9 +77,11 @@ describe("theme tokens", () => {
 
   it("declares core surfaces, Transformative Teal accent, titlebar, and a glyph and a banner colour per class", () => {
     for (const name of [
+      "--chrome-bg",
       "--bg",
       "--surface",
       "--surface-2",
+      "--stripe",
       "--hover",
       "--selected",
       "--border",
@@ -110,6 +112,7 @@ describe("theme tokens", () => {
       "--shadow-solid",
       "--shadow-card",
       "--shadow-float",
+      "--thumb-shadow",
       "--block-data",
       "--block-deploy",
       "--banner-data",
@@ -185,7 +188,7 @@ describe("theme tokens", () => {
         "--state-warning",
         "--state-done",
       ]) {
-        for (const background of ["--surface", "--surface-2", "--bg"]) {
+        for (const background of ["--chrome-bg", "--surface", "--surface-2", "--bg"]) {
           expect(
             contrast(token(selector, state), token(selector, background)),
             `${theme}: ${state} on ${background}`,
@@ -210,7 +213,7 @@ describe("theme tokens", () => {
       expect(marks).toHaveLength(7);
       const pairs = [
         ...marks.map((n) => [n === "--role-skip" ? "--role-skip-fg" : "--role-fg", n] as const),
-        ...["--surface", "--surface-2", "--bg"].flatMap((background) =>
+        ...["--chrome-bg", "--surface", "--surface-2", "--bg"].flatMap((background) =>
           ["--text", "--text-muted", "--primary", "--state-error", "--state-warning"].map(
             (text) => [text, background] as const,
           ),
@@ -228,7 +231,7 @@ describe("theme tokens", () => {
   it.each(THEMES)("%s parts the L-frame from the canvas and the tabs", (theme) => {
     const of = (name: string) => token(`[data-theme="${theme}"]`, name);
     expect(new Set(["--bg", "--surface", "--surface-2"].map(of)).size).toBe(3);
-    for (const ground of ["--bg", "--surface", "--surface-2"]) {
+    for (const ground of ["--chrome-bg", "--bg", "--surface", "--surface-2"]) {
       const line = contrast(of("--chrome-divider"), of(ground));
       expect(line, `${theme}: divider on ${ground}`).toBeGreaterThanOrEqual(1.25);
       expect(line).toBeGreaterThan(contrast(of("--border"), of(ground)));
@@ -250,7 +253,7 @@ describe("theme tokens", () => {
 
   it.each(THEMES)("%s draws the seams of the frame at >= 3:1", (theme) => {
     const of = (name: string) => token(`[data-theme="${theme}"]`, name);
-    for (const ground of ["--bg", "--surface", "--surface-2"]) {
+    for (const ground of ["--chrome-bg", "--bg", "--surface", "--surface-2"]) {
       const line = contrast(of("--chrome-divider"), of(ground));
       expect(line, `${theme}: divider on ${ground}`).toBeGreaterThanOrEqual(3);
     }

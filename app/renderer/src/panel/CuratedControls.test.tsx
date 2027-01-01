@@ -124,11 +124,13 @@ describe("parseNumber", () => {
 });
 
 describe("curation metadata", () => {
-  it("ignores a hint that does not fit the type", () => {
+  it("ignores a hint that does not fit the type and enforces 4-choice segmented cap", () => {
     expect(controlOf(windowParam)).toBe("slider");
-    expect(controlOf({ ...deriv, control: "slider" })).toBeNull();
-    expect(controlOf({ ...deriv, choices: [1, 2, 3, 4, 5, 6] })).toBe("segmented");
-    expect(controlOf({ ...deriv, choices: [1, 2, 3, 4, 5, 6, 7] })).toBeNull();
+    // Two to four choices stand side by side whatever the hint says.
+    expect(controlOf({ ...deriv, control: "slider" })).toBe("segmented");
+    expect(controlOf({ ...deriv, control: null })).toBe("segmented");
+    expect(controlOf({ ...deriv, choices: [1, 2, 3, 4] })).toBe("segmented");
+    expect(controlOf({ ...deriv, choices: [1, 2, 3, 4, 5] })).toBeNull();
     expect(controlOf({ ...windowParam, control: null })).toBeNull();
   });
 
@@ -210,17 +212,85 @@ describe("NumberRow", () => {
     expect(slider().value).toBe("99"); // the end of the usual values
   });
 
-  it("keeps text that is not a number, and cancels the edit on Esc without closing the panel", () => {
+  it("bounces invalid text cleanly back on blur and cancels on Esc returning focus to readout", () => {
     render(<Host />);
     const input = openField();
     fireEvent.change(input, { target: { value: "abc" } });
-    fireEvent.blur(input);
-    expect(field().value).toBe("abc");
     expect(field().getAttribute("aria-invalid")).toBe("true");
-    expect(onCommit).not.toHaveBeenCalled();
-    expect(fireEvent.keyDown(field(), { key: "Escape" })).toBe(false); // default prevented
+    // Blur with invalid text bounces cleanly back to the previous valid value and closes.
+    fireEvent.blur(input);
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(readout().textContent).toBe("15");
+    expect(onCommit).not.toHaveBeenCalled();
+
+    // Esc cancels edit, prevents panel close, and returns focus to the readout button.
+    const again = openField();
+    fireEvent.change(again, { target: { value: "99" } });
+    expect(fireEvent.keyDown(again, { key: "Escape" })).toBe(false); // default prevented
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(readout().textContent).toBe("15");
+    expect(document.activeElement).toBe(readout());
+
+    // Untouched Enter or blur closes editing cleanly without committing.
+    const untouched = openField();
+    fireEvent.keyDown(untouched, { key: "Enter" });
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(document.activeElement).toBe(readout());
+    expect(onCommit).not.toHaveBeenCalled();
+  });
+
+  it("turns choices that are too long for one line of the panel into a dropdown", () => {
+    const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(370);
+    const show = (choices: (string | number)[]) =>
+      render(
+        <CuratedField
+          nodeId={null}
+          param={{ ...deriv, label_key: "x.choice", choices, default: choices[0] ?? "" }}
+          value={choices[0]}
+          allValues={{}}
+          engineErrors={[]}
+          engineWarnings={[]}
+          spectrum={null}
+          onPreview={onPreview}
+          onCommit={onCommit}
+          onReset={vi.fn()}
+        />,
+      );
+    show([0, 1, 2]);
+    expect(screen.getByRole("radiogroup")).toBeTruthy();
+    cleanup();
+    const long = ["Transmittance to absorbance", "Absorbance to transmittance", "Reflectance"];
+    show(long);
+    expect(screen.queryByRole("radiogroup")).toBeNull();
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "1" } });
+    expect(onCommit).toHaveBeenLastCalledWith(long[1]);
+    width.mockRestore();
+  });
+
+  it("renders a compact IntegerStepper for small discrete integers with click-to-type and no slider", () => {
+    const polyOrder: NumberParam = {
+      ...base("poly_order", "preprocess.baseline"),
+      type: "int",
+      default: 2,
+      min: 1,
+      max: 10,
+      control: "segmented",
+    };
+    render(<Host param={polyOrder} value={2} />);
+    expect(screen.queryByRole("slider")).toBeNull();
+    expect(screen.queryByRole("radiogroup")).toBeNull();
+    expect(screen.getByTestId("integer-stepper")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^(?!In|De).+ 2$/ })).toBeTruthy(); // its name says the value
+    fireEvent.click(screen.getByRole("button", { name: /^Increase / }));
+    expect(onCommit).toHaveBeenLastCalledWith(3);
+    fireEvent.click(screen.getByRole("button", { name: /^Decrease / }));
+    expect(onCommit).toHaveBeenLastCalledWith(2);
+    // Click-to-type inside IntegerStepper
+    fireEvent.click(readout());
+    fireEvent.change(field(), { target: { value: "5" } });
+    fireEvent.keyDown(field(), { key: "Enter" });
+    expect(onCommit).toHaveBeenLastCalledWith(5);
+    expect(screen.queryByRole("textbox")).toBeNull();
   });
 
   it("names both controls after the setting and shows the ends of the slider", () => {
@@ -293,16 +363,17 @@ describe("NumberRow", () => {
     expect(onCommit.mock.calls).toEqual([[21]]);
   });
 
-  it("takes a decimal comma and marks one that may be a group of thousands", () => {
+  it("takes a decimal comma and refuses ambiguous thousands grouping by bouncing back on blur", () => {
     const float: NumberParam = { ...base("x"), type: "float", default: 2, min: 0, max: 5000 };
     render(<Host param={float} value={2} />);
     fireEvent.change(openField(), { target: { value: "1301,5" } });
     fireEvent.blur(field());
     expect(onCommit.mock.calls).toEqual([[1301.5]]);
     fireEvent.change(openField(), { target: { value: "1,300" } });
-    fireEvent.blur(field());
     expect(field().getAttribute("aria-invalid")).toBe("true");
-    expect(field().value).toBe("1,300");
+    fireEvent.blur(field());
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(readout().textContent).toBe("2");
     expect(onCommit).toHaveBeenCalledOnce();
   });
 
@@ -405,23 +476,30 @@ describe("SegmentedControl", () => {
   const radios = () => screen.getAllByRole("radio");
   const chosen = () => radios().findIndex((r) => r.getAttribute("aria-checked") === "true");
 
-  it("offers the usual whole numbers of a parameter without choices, and the stored one", () => {
+  it("offers S3 single-row segments with fading dividers adjacent to the active choice", () => {
     const order: NumberParam = { ...base("polyorder"), type: "int", default: 2, min: 0 };
-    expect(controlOf({ ...order, control: "segmented" })).toBe("segmented");
+    expect(controlOf({ ...order, control: "segmented" })).toBe("stepper");
     expect(controlOf({ ...order, param_id: "other", control: "segmented" })).toBeNull();
-    render(<SegmentedControl labelId="l" param={order} value={2} onCommit={onCommit} />);
-    expect(radios().map((r) => r.textContent)).toEqual(["0", "1", "2", "3", "4", "5"]);
-    expect(chosen()).toBe(2);
-    fireEvent.click(radios()[4] as HTMLElement);
-    expect(onCommit.mock.calls).toEqual([[4]]);
+    const derivInt: NumberParam = { ...base("deriv"), type: "int", default: 0, min: 0 };
+    expect(controlOf({ ...derivInt, control: "segmented" })).toBe("segmented");
+    render(<SegmentedControl labelId="l" param={derivInt} value={0} onCommit={onCommit} />);
+    const group = screen.getByRole("radiogroup");
+    expect(group.dataset["segmented"]).toBe("s3");
+    expect(group.className).toContain("flex-nowrap");
+    expect(radios().map((r) => r.textContent)).toEqual(["0", "1", "2"]);
+    expect(chosen()).toBe(0);
+    // Divider 0 (between 0 and 1) is hidden because 0 is active; divider 1 (between 1 and 2) is visible.
+    const dividers = [...group.querySelectorAll<HTMLElement>("[data-segment-divider]")];
+    expect(dividers.map((d) => d.dataset["hidden"])).toEqual(["true", "false"]);
+    fireEvent.click(radios()[2] as HTMLElement);
+    expect(onCommit.mock.calls).toEqual([[2]]);
     cleanup();
-    render(<SegmentedControl labelId="l" param={order} value={7} onCommit={onCommit} />);
-    expect(radios()).toHaveLength(7);
-    expect(chosen()).toBe(6);
-    cleanup();
-    const plain: NumberParam = { ...order, param_id: "deriv" };
-    render(<SegmentedControl labelId="l" param={plain} value={0} onCommit={onCommit} />);
-    expect(radios()).toHaveLength(3);
+    // Active middle segment hides BOTH adjacent dividers.
+    render(<SegmentedControl labelId="l" param={derivInt} value={1} onCommit={onCommit} />);
+    const midDividers = [
+      ...screen.getByRole("radiogroup").querySelectorAll<HTMLElement>("[data-segment-divider]"),
+    ];
+    expect(midDividers.map((d) => d.dataset["hidden"])).toEqual(["true", "true"]);
   });
 
   it("is one named radio group with one Tab stop", () => {

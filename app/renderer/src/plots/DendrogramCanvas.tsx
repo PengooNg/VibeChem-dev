@@ -3,9 +3,12 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { ElementActions } from "@/viewers/ElementActions";
+
 import { ChartReadout } from "./ChartReadout";
 import type { dendrogramGeometry } from "./explorationData";
-import { categoricalColour, registerThemeRedraw } from "./palette";
+import { categoricalColour, type PaletteName, registerThemeRedraw } from "./palette";
+import { usePalette } from "./PaletteSelect";
 import type { ReadoutData } from "./readout";
 import { formatValue } from "./units";
 
@@ -29,16 +32,27 @@ function token(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
 
-function clusterColour(cluster: string, muted: string): string {
+function clusterColour(
+  cluster: string,
+  muted: string,
+  palette: PaletteName,
+  count: number,
+): string {
   if (cluster === "") return muted;
   const numeric = Number(cluster);
-  if (Number.isFinite(numeric)) return categoricalColour(numeric - 1);
+  if (Number.isFinite(numeric)) return categoricalColour(numeric - 1, palette, count);
   let hash = 0;
   for (let i = 0; i < cluster.length; i++) hash = (hash * 31 + cluster.charCodeAt(i)) | 0;
-  return categoricalColour(hash);
+  return categoricalColour(hash, palette, count);
 }
 
-export function DendrogramCanvas({ model }: { model: DendrogramModel }) {
+export function DendrogramCanvas({
+  model,
+  viewKey,
+}: {
+  model: DendrogramModel;
+  viewKey?: string | undefined;
+}) {
   const { t } = useTranslation();
   const container = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -46,6 +60,7 @@ export function DendrogramCanvas({ model }: { model: DendrogramModel }) {
   const [readout, setReadout] = useState<ReadoutData | null>(null);
   const summaryId = useId();
   const { geometry } = model;
+  const { palette, select } = usePalette(viewKey, "categorical");
 
   useEffect(() => {
     const element = container.current;
@@ -83,15 +98,17 @@ export function DendrogramCanvas({ model }: { model: DendrogramModel }) {
       const yScale = geometry.maxDistance > 0 ? geometry.maxDistance : 1;
       const yPos = (y: number) => current.top + current.height - (y / yScale) * current.height;
       ctx.lineWidth = 1.25;
+      const clusters = new Set(geometry.leaves.map((leaf) => leaf.cluster)).size;
+      const colourOf = (cluster: string) => clusterColour(cluster, muted, palette, clusters);
       for (const segment of geometry.segments) {
-        ctx.strokeStyle = segment.cluster === null ? muted : clusterColour(segment.cluster, muted);
+        ctx.strokeStyle = segment.cluster === null ? muted : colourOf(segment.cluster);
         ctx.beginPath();
         ctx.moveTo(xPos(segment.x1), yPos(segment.y1));
         ctx.lineTo(xPos(segment.x2), yPos(segment.y2));
         ctx.stroke();
       }
       for (const leaf of geometry.leaves) {
-        ctx.fillStyle = clusterColour(leaf.cluster, muted);
+        ctx.fillStyle = colourOf(leaf.cluster);
         ctx.beginPath();
         ctx.arc(xPos(leaf.x), yPos(0), 2.5, 0, Math.PI * 2);
         ctx.fill();
@@ -146,11 +163,17 @@ export function DendrogramCanvas({ model }: { model: DendrogramModel }) {
       unregister();
       observer.disconnect();
     };
-  }, [geometry, model.xLabel, model.yLabel]);
+  }, [geometry, model.xLabel, model.yLabel, palette]);
 
   return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <ChartReadout readout={readout} />
+    <div data-element-key={viewKey} className="flex min-w-0 flex-col gap-1">
+      <div className="flex min-w-0 items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <ChartReadout readout={readout} />
+        </div>
+        {select}
+        <ElementActions targetRef={container} elementKey={viewKey} title={model.title} />
+      </div>
       <div
         ref={container}
         role="img"

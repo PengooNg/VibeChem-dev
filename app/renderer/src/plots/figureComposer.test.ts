@@ -96,6 +96,11 @@ describe("figure composer store", () => {
       shareY: false,
       sharedLegend: false,
       palette: "okabe_ito",
+      aspectRatio: "auto",
+      frameStyle: "open",
+      tickDirection: "out",
+      showGrid: false,
+      panelSpacing: "normal",
       journal: "generic",
       provenance: false,
       maxFileMb: null,
@@ -143,6 +148,13 @@ describe("figure composer store", () => {
     expect(panel).toMatchObject({ title: "Honey", x_label: null, y_label: "Y" });
     expect(samePanel(panel, linePanel("b"))).toBe(true);
     expect(samePanel(panel, { ...linePanel("b"), series: [{ x: [0, 1], y: [1, 3] }] })).toBe(false);
+    // Opening the composer adds the chart of the selected node, unless it is there, coloured or not.
+    const points = { ...linePanel("c"), kind: "scatter" as const };
+    const groups = [
+      { x: [1], y: [2], label: "A" },
+      { x: [0], y: [1], label: "B" },
+    ];
+    expect(samePanel(points, { ...points, series: groups })).toBe(true);
   });
 
   it("updates settings, keeps at least one file type and resets", () => {
@@ -228,6 +240,20 @@ describe("computeLivePreflight", () => {
       widthPx: 2835,
       heightPx: 1181,
     });
+  });
+
+  it("computes height from the selected aspect ratio when custom height is auto", () => {
+    const base = { ...initialFigureComposerState(), template: "double" as const };
+    expect(computeLivePreflight({ ...base, aspectRatio: "1:1" }).heightMm).toBeCloseTo(180, 6);
+    expect(computeLivePreflight({ ...base, aspectRatio: "16:9" }).heightMm).toBeCloseTo(
+      180 * (9 / 16),
+      6,
+    );
+    expect(computeLivePreflight({ ...base, aspectRatio: "3:2" }).heightMm).toBeCloseTo(120, 6);
+    expect(computeLivePreflight({ ...base, aspectRatio: "golden" }).heightMm).toBeCloseTo(
+      180 * (2 / (1 + Math.sqrt(5))),
+      6,
+    );
   });
 });
 
@@ -336,7 +362,15 @@ describe("combined plots", () => {
   it("gives the file the colours of the preview, as #rrggbb", () => {
     const state = { ...initialFigureComposerState(), panels: panels(1) };
     expect(figureColours(state)[0]).toBe("#0072B2");
-    for (const palette of ["okabe_ito", "tableau10", "viridis", "greys"] as const) {
+    for (const palette of [
+      "okabe_ito",
+      "tableau10",
+      "viridis",
+      "plasma",
+      "cividis",
+      "rdbu",
+      "greys",
+    ] as const) {
       const { colours } = buildFigureOptions({ ...state, palette }) as { colours: string[] };
       expect(colours.length).toBeLessThanOrEqual(12);
       for (const colour of colours) expect(colour).toMatch(/^#[0-9a-f]{6}$/i);
@@ -417,6 +451,24 @@ describe("specToFigurePanel", () => {
     });
   });
 
+  it("keeps the groups of coloured points, each with its name", () => {
+    const at = (row: number, colour?: number) => ({
+      row,
+      sampleId: "s",
+      x: row,
+      y: row * 2,
+      ...(colour === undefined ? {} : { colour }),
+    });
+    const points = [at(1, 1), at(2, 0), at(3, 1), at(4)];
+    const colour = { kind: "category" as const, name: "Cultivar", categories: ["A", "B"] };
+    const panel = specToFigurePanel(explorationSpec({ kind: "pca_scores", points, colour }), "s");
+    expect(panel?.series).toEqual([
+      { x: [2], y: [4], label: "A" },
+      { x: [1, 3], y: [2, 6], label: "B" },
+      { x: [4], y: [8] },
+    ]);
+  });
+
   it("uses scatter for point charts but keeps line-only kinds as lines", () => {
     const points = [{ row: 0, sampleId: "s1", x: 1, y: 2 }];
     expect(specToFigurePanel(explorationSpec({ kind: "pca_scores", points }), "s")?.kind).toBe(
@@ -494,6 +546,7 @@ describe("buildFigureOptions", () => {
       line_pt: 1,
       panel_labels: false,
       colours: figureColours(state),
+      palette: "okabe_ito",
       provenance: false,
       panels: [
         {
@@ -509,7 +562,33 @@ describe("buildFigureOptions", () => {
     expect(options).not.toHaveProperty("width_mm");
     expect(options).not.toHaveProperty("height_mm");
     expect(options).not.toHaveProperty("columns");
+    expect(options).not.toHaveProperty("aspect_ratio");
+    expect(options).not.toHaveProperty("frame_style");
+    expect(options).not.toHaveProperty("tick_direction");
+    expect(options).not.toHaveProperty("show_grid");
+    expect(options).not.toHaveProperty("panel_spacing");
     expect(JSON.stringify(options)).not.toContain('"id"');
+  });
+
+  it("includes framing, aspect ratio and palette fields when non-default", () => {
+    const state = {
+      ...initialFigureComposerState(),
+      panels: [linePanel("p1")],
+      palette: "cividis" as const,
+      aspectRatio: "golden" as const,
+      frameStyle: "box" as const,
+      tickDirection: "in" as const,
+      showGrid: true,
+      panelSpacing: "wide" as const,
+    };
+    expect(buildFigureOptions(state)).toMatchObject({
+      palette: "cividis",
+      aspect_ratio: "golden",
+      frame_style: "box",
+      tick_direction: "in",
+      show_grid: true,
+      panel_spacing: "wide",
+    });
   });
 
   it("includes custom width, height and columns only when set", () => {

@@ -9,15 +9,32 @@ import { cn } from "@/ui/utils";
 import type { NodeStatus } from "./nodeStatus";
 
 const LOOK = {
-  locked: { Icon: Lock, look: "border-state-error text-state-error" },
-  wait: { Icon: Play, look: "border-focus text-focus" },
-  warning: { Icon: TriangleAlert, look: "border-state-warning text-state-warning" },
+  locked: {
+    Icon: Lock,
+    look: "border-state-error text-state-error",
+    fill: "bg-state-error text-surface",
+  },
+  wait: { Icon: Play, look: "border-focus text-focus", fill: "bg-focus text-surface" },
+  warning: {
+    Icon: TriangleAlert,
+    look: "border-state-warning text-state-warning",
+    fill: "bg-state-warning text-surface",
+  },
 } as const;
 
 const TIP_DELAY_MS = 400;
 
-export function StatusBadge({ status, className }: { status: NodeStatus; className?: string }) {
-  const { Icon, look } = LOOK[status.kind];
+export function StatusBadge({
+  status,
+  className,
+  bold = false,
+}: {
+  status: NodeStatus;
+  className?: string;
+  /** Filled and larger, for a card drawn too small to read. */
+  bold?: boolean;
+}) {
+  const { Icon, look, fill } = LOOK[status.kind];
   return (
     <Tooltip.Provider delayDuration={TIP_DELAY_MS}>
       <Tooltip.Root>
@@ -33,6 +50,7 @@ export function StatusBadge({ status, className }: { status: NodeStatus; classNa
             className={cn(
               "nodrag bg-surface focus-visible:outline-focus relative grid size-5 shrink-0 place-items-center rounded-full border-[1.5px] after:absolute after:top-1/2 after:left-1/2 after:size-8 after:-translate-x-1/2 after:-translate-y-1/2 after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2",
               look,
+              bold && cn(fill, "scale-150"),
               status.onTrigger === undefined ? "cursor-help" : "cursor-pointer",
               className,
             )}

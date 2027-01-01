@@ -194,6 +194,7 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 );
 
 import { SkeletonCanvas } from "../SkeletonCanvas";
+import { CLEARANCE, OPEN_WIDTH } from "./pillLayout";
 
 async function showCanvas() {
   render(<SkeletonCanvas />, { wrapper });
@@ -310,7 +311,7 @@ const withValidation = (data = {}) => {
       node("nd_2", "model.pls", 200),
       node("nd_3", "validate.validation", 400, 0, data),
       node("nd_4", "preprocess.snv", 400, 100),
-      node("nd_5", "preprocess.snv", 520, 0),
+      node("nd_5", "preprocess.snv", 544, 0),
     ],
     [wire("nd_1", "nd_2"), wire("nd_2", "nd_3", "model")],
   );
@@ -350,7 +351,7 @@ describe("pills on the canvas", () => {
     }));
     await showCanvas();
     expect(pillsOf("nd_3")).toEqual(["5-foldRMSECV"]);
-    expect(pillsOf("nd_4")).toEqual(["window5, 15", "order1–3"]);
+    expect(pillsOf("nd_4")).toEqual(["Window5, 15", "order1–3"]);
   });
 
   it("makes room for open pills without saving it, and gives it back", async () => {
@@ -360,17 +361,17 @@ describe("pills on the canvas", () => {
     const card = within(drawn("nd_3")).getByRole("button", { name: /, 1 item$/ });
     fireEvent.click(card, { detail: 0 }); // Enter
     await waitFor(() => {
-      expect(at("nd_4")).toEqual([400, 102]); // 58 + 28 px of pills and 16 px clear
+      expect(at("nd_4")).toEqual([400, 112]); // 68 + 28 px of pills and 16 px clear
     });
     expect(at("nd_3")).toEqual([400, 0]);
-    expect(at("nd_5")?.[0]).toBe(572); // 156 px wide and 16 px clear
+    expect(at("nd_5")?.[0]).toBe(400 + OPEN_WIDTH + CLEARANCE); // 200 px wide and 16 px clear
     expect(JSON.stringify(state().nodes.map((n) => n.position))).toBe(before);
     expect(undoSteps()).toBe(0);
     fireEvent.click(card, { detail: 0 });
     await waitFor(() => {
       expect(at("nd_4")).toEqual([400, 100]);
     });
-    expect(at("nd_5")).toEqual([520, 0]);
+    expect(at("nd_5")).toEqual([544, 0]);
   });
 
   it("adds a test and folds inside one, each as one step of Undo", async () => {
@@ -469,7 +470,7 @@ describe("executable groups on the canvas", () => {
     await showCanvas();
     const [x = 0, y = 0] = at("grp_1") ?? [];
     expect(at("nd_2")).toEqual([x + 18, y + 36]);
-    expect(at("nd_3")).toEqual([x + 18 + 112 + 16, y + 36]);
+    expect(at("nd_3")).toEqual([x + 18 + 136 + 16, y + 36]);
     expect(find("nd_3")?.position).toEqual({ x: 200, y: 200 }); // only drawn there
     expect(screen.getByText("5 combinations")).toBeDefined(); // both orders, each alone, none
     // The second step is fed by the group: it does not ask for a wire of its own.
@@ -732,7 +733,7 @@ describe("the menu of a group", () => {
     expect(copy?.members).toHaveLength(2);
     expect(undoSteps()).toBe(1);
     await waitFor(() => {
-      expect(at(copy?.group_id ?? "")).toEqual([x, y + 112 + 60]);
+      expect(at(copy?.group_id ?? "")).toEqual([x, y + 122 + 60]);
     });
   });
 
@@ -768,12 +769,12 @@ describe("a frame", () => {
     await showCanvas();
     fireEvent.click(screen.getByRole("button", { name: "Tidy up" }));
     await waitFor(() => {
-      expect(at("nd_4")?.[0]).toBeGreaterThan((at("grp_1")?.[0] ?? 0) + 276);
+      expect(at("nd_4")?.[0]).toBeGreaterThan((at("grp_1")?.[0] ?? 0) + 324);
     });
-    expect((at("nd_1")?.[0] ?? 0) + 112).toBeLessThan(at("grp_1")?.[0] ?? 0);
+    expect((at("nd_1")?.[0] ?? 0) + 136).toBeLessThan(at("grp_1")?.[0] ?? 0);
     const [x = 0, y = 0] = at("grp_1") ?? [];
     expect(at("nd_2")).toEqual([x + 18, y + 36]);
-    expect(find("nd_3")?.position).toEqual({ x: x + 146, y: y + 36 }); // saved as drawn
+    expect(find("nd_3")?.position).toEqual({ x: x + 170, y: y + 36 }); // saved as drawn
     expect(undoSteps()).toBe(1);
   });
 
@@ -972,7 +973,7 @@ describe("dragging with groups and open pills", () => {
     usePills.setState({ views: { nd_3: "open" } });
     await showCanvas();
     await waitFor(() => {
-      expect(at("nd_4")).toEqual([400, 102]);
+      expect(at("nd_4")).toEqual([400, 112]);
     });
     drag("nd_4", 10, 200);
     expect(rounded(find("nd_4")?.position)).toEqual([410, 300]);
@@ -1318,7 +1319,7 @@ describe("finishing the canvas", () => {
   });
 
   it("makes room for the open pills of a folded group inside a group", async () => {
-    draw([...three, SNV("nd_6", 0, 90)], [], nested(true));
+    draw([...three, SNV("nd_6", 0, 100)], [], nested(true));
     await showCanvas();
     const before = at("nd_6");
     act(() => {

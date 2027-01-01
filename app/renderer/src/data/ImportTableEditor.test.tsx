@@ -162,7 +162,7 @@ describe("import table", () => {
       "Skip",
     ]);
     // Both marks stand in the same place, 24 px wide, and the words start after it.
-    const slots = boxes.map((box) => box.previousElementSibling?.className);
+    const slots = boxes.map((box) => box.closest("[data-mark-row]")?.firstElementChild?.className);
     expect(slots[0]).toContain("w-6");
     expect(slots[1]).toBe(slots[0]);
     expect(boxes[1]?.className).toBe(boxes[0]?.className);
@@ -239,9 +239,9 @@ describe("import table", () => {
   it("shows added ranges as folded preview columns on the right, and says nothing twice", () => {
     store.setState({ draft: addRange(suggestDraft(PREVIEW)) });
     render(<Host />);
-    expect(ranges()).toEqual(["Feature 1", "Feature 2"]);
+    expect(ranges()).toEqual(["Series 1", "Series 2"]);
     const primaryName = document.querySelector("[data-primary-range]");
-    expect(primaryName?.textContent).toBe("Feature 1");
+    expect(primaryName?.textContent).toBe("Series 1");
     const primary = within(screen.getByTitle("900 … 1700"));
     expect(primary.getByText("900 … 1700")).toBeTruthy();
     expect(primary.getByText("401 columns")).toBeTruthy();
@@ -249,26 +249,56 @@ describe("import table", () => {
     if (extraHeader === null) throw new Error("no extra range column");
     expect(extraHeader.style.borderTopColor).toBe("var(--role-features)");
     expect(extraHeader.className).toContain("border-t-2");
-    expect(within(extraHeader).getByText("Feature 2")).toBeTruthy();
-    expect(within(extraHeader).getByText("Feature")).toBeTruthy();
-    expect(within(extraHeader).getByText("Numerical")).toBeTruthy();
+    expect(within(extraHeader).getByText("Series 2")).toBeTruthy();
     expect(extraHeader.querySelector('[data-role-chip="features"]')?.textContent).toBe("X");
     expect(extraHeader.querySelector('[data-type-glyph="numerical"]')).toBeTruthy();
     expect(within(extraHeader).getByText("1300 … 1700")).toBeTruthy();
     expect(within(extraHeader).getByText("201 columns")).toBeTruthy();
-    expect(within(extraHeader).queryByRole("combobox")).toBeNull();
+    const extraBoxes = within(extraHeader).getAllByRole<HTMLSelectElement>("combobox");
+    expect(extraBoxes).toHaveLength(2);
+    expect(extraBoxes[0]?.value).toBe("numerical");
+    expect(extraBoxes[1]?.value).toBe("features");
+    // Changing Type on Series 2 updates dataType on [range.from..range.to].
+    fireEvent.change(extraBoxes[0] as HTMLElement, { target: { value: "ordinal" } });
+    expect(store.getState().draft.columns[204]?.dataType).toBe("ordinal");
+    expect(store.getState().draft.columns[404]?.dataType).toBe("ordinal");
+    // Reset back to numerical, then verify removing by button still works cleanly.
+    fireEvent.change(extraBoxes[0] as HTMLElement, { target: { value: "numerical" } });
     const images = screen.getAllByRole("img");
     expect(images).toHaveLength(4);
-    const extraLines = images.filter((img) =>
-      img.getAttribute("aria-label")?.includes("Feature 2"),
-    );
+    const extraLines = images.filter((img) => img.getAttribute("aria-label")?.includes("Series 2"));
     expect(extraLines).toHaveLength(2);
     for (const image of images) expect(image.querySelector("rect")).toBeNull();
-    fireEvent.click(within(extraHeader).getByRole("button", { name: "Remove range Feature 2" }));
-    expect(ranges()).toEqual(["900–1700"]);
+    fireEvent.click(within(extraHeader).getByRole("button", { name: "Remove range Series 2" }));
+    expect(ranges()).toEqual(["Series 1"]);
     expect(document.querySelector("[data-range-preview]")).toBeNull();
-    expect(document.querySelector("[data-primary-range]")?.textContent).toBe("Feature 1");
+    expect(document.querySelector("[data-primary-range]")?.textContent).toBe("Series 1");
     expect(screen.getAllByRole("img")).toHaveLength(2);
+  });
+
+  it("gives the columns of Series 2 the role chosen there; skipping it leaves Series 1 whole", () => {
+    store.setState({ draft: addRange(suggestDraft(PREVIEW)) });
+    render(<Host />);
+    const extraHeader = document.querySelector<HTMLElement>("[data-range-preview]");
+    if (extraHeader === null) throw new Error("no extra range column");
+    const roleBox = within(extraHeader).getByRole<HTMLSelectElement>("combobox", {
+      name: "Series 2",
+    });
+    const reach = () => store.getState().draft.ranges.map((r) => [r.from, r.to]);
+    fireEvent.change(roleBox, { target: { value: "y" } });
+    expect(reach()).toEqual([[4, 203]]);
+    expect(store.getState().draft.columns[204]?.role).toBe("y");
+    expect(store.getState().draft.columns[404]?.role).toBe("y");
+    expect(store.getState().draft.columns[4]?.role).toBe("features");
+    // The two share their columns: without the second, the first still has them.
+    act(() => {
+      store.setState({ draft: addRange(suggestDraft(PREVIEW)) });
+    });
+    fireEvent.change(screen.getByRole("combobox", { name: "Series 2" }), {
+      target: { value: "skip" },
+    });
+    expect(reach()).toEqual([[4, 404]]);
+    expect(document.querySelector("[data-range-preview]")).toBeNull();
   });
 
   it("gives every heading the same rows: name, data type, role, then what it holds", () => {
@@ -291,7 +321,7 @@ describe("import table", () => {
   it("names the only range in its heading, over its ends and their count", () => {
     render(<Host />);
     const header = screen.getByTitle("900 … 1700");
-    expect(header.querySelector("[data-primary-range]")?.textContent).toBe("Feature 1");
+    expect(header.querySelector("[data-primary-range]")?.textContent).toBe("Series 1");
     act(() => {
       store.setState(({ draft }) => ({ draft: moveRange(draft, 1, "to", 4 + 100) }));
     });
@@ -321,7 +351,7 @@ describe("import table", () => {
     // A second range has its own column, and leaves the first as it was.
     show(addRange);
     expect(curve("900 … 1700")).toBe(whole);
-    expect(reach(curve("Feature 2"))).toEqual([60, 120]);
+    expect(reach(curve("Series 2"))).toEqual([60, 120]);
 
     // The first range gets shorter from its right end; what is left of the curve does not move.
     const [first, second] = draft.ranges.map((r) => r.id) as [number, number];
@@ -329,14 +359,14 @@ describe("import table", () => {
     const cut = curve("900 … 1100");
     expect(reach(cut)).toEqual([0, 30]);
     expect(whole.startsWith(cut)).toBe(true);
-    expect(reach(curve("Feature 2"))).toEqual([60, 120]);
+    expect(reach(curve("Series 2"))).toEqual([60, 120]);
     // An end between two drawn points is drawn where it is.
     show((d) => moveRange(d, first, "to", 4 + 101));
     expect(reach(curve("900 … 1102"))).toEqual([0, 30.3]);
 
     // The second one gets longer again, and the first does not follow.
     show((d) => moveRange(d, second, "from", 4 + 40));
-    expect(reach(curve("Feature 2"))).toEqual([12, 120]);
+    expect(reach(curve("Series 2"))).toEqual([12, 120]);
     expect(reach(curve("900 … 1102"))).toEqual([0, 30.3]);
   });
 
@@ -434,7 +464,7 @@ describe("import table", () => {
     });
     render(<Host />);
     expect(role("2000 … 1997").value).toBe("features");
-    expect(ranges()).toEqual(["2000–1997"]);
+    expect(ranges()).toEqual(["Series 1"]);
   });
 
   it("folds the spectral columns into one, with a line per row, and unfolds them in parts", () => {
@@ -462,13 +492,13 @@ describe("import table", () => {
     render(<Host />);
     fireEvent.click(screen.getByRole("button", { name: "Show columns" }));
     choose("902", "skip");
-    expect(ranges()).toEqual(["Feature 1", "Feature 2"]);
+    expect(ranges()).toEqual(["Feature 1", "Series 1"]);
     expect(store.getState().draft.ranges.map((r) => [r.from, r.to])).toEqual([
       [4, 4],
       [6, 404],
     ]);
     choose("902", "features");
-    expect(ranges()).toEqual(["900–1700"]);
+    expect(ranges()).toEqual(["Series 1"]);
   });
 
   it("leaves out the whole run and takes it back, folded all the while", () => {
@@ -477,7 +507,7 @@ describe("import table", () => {
     expect(ranges()).toEqual([]);
     expect(role("900 … 1700").value).toBe("skip");
     choose("900 … 1700", "features");
-    expect(ranges()).toEqual(["900–1700"]);
+    expect(ranges()).toEqual(["Series 1"]);
   });
 
   it("sets the role of several ticked columns at once", () => {

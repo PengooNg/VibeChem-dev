@@ -38,7 +38,7 @@ const TYPE_GLYPH: Readonly<Record<DataType, ReactNode>> = {
     </>
   ),
   text: (
-    <text x={8} y={12.2} textAnchor="middle" fontSize={11.5} fontWeight={600}>
+    <text x={8} y={12.2} textAnchor="middle" fontSize={12} fontWeight={600}>
       {/* i18n-ignore: a drawing */}
       Aa
     </text>
@@ -85,7 +85,7 @@ export function RoleChip({ role }: { role: ColumnRole }) {
   return (
     <span
       data-role-chip={role}
-      className="inline-flex h-[19px] w-6 items-center justify-center rounded-[3.5px] font-mono text-[11px] leading-none font-medium"
+      className="inline-flex h-[19px] w-6 items-center justify-center rounded-[3.5px] font-mono text-xs leading-none font-medium"
       style={{
         background: ROLE[role].fill,
         color: role === "skip" ? "var(--role-skip-fg)" : "var(--role-fg)",

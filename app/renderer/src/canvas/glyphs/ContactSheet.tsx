@@ -185,7 +185,7 @@ function GlyphSection() {
         if (entries.length === 0) return null;
         return (
           <div key={cls} className="mb-6">
-            <h3 className="mb-2 flex items-center gap-2 text-[13px] font-semibold">
+            <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold">
               <span className="h-3 w-[3px]" style={{ background: `var(--block-${cls})` }} />
               {cls}
             </h3>
@@ -200,7 +200,7 @@ function GlyphSection() {
                       <Glyph name={id} size={16} stroke={STROKE} />
                     </span>
                   </div>
-                  <figcaption className="text-muted-foreground mt-1 truncate font-mono text-[10px]">
+                  <figcaption className="text-muted-foreground mt-1 truncate font-mono text-xs">
                     {id}
                     {g.provisional === true ? " *" : ""}
                   </figcaption>
@@ -222,7 +222,7 @@ function GlyphSection() {
 export function S3Sheet() {
   return (
     <main className="mx-auto max-w-3xl p-10">
-      <h1 className="text-xl font-semibold">Symbol study S3</h1>
+      <h1 className="text-base font-semibold">Symbol study S3</h1>
       <p className="text-muted-foreground mt-1 text-sm">
         Write what each symbol does in a pipeline of spectral data analysis. Guessing is fine.
       </p>
@@ -364,7 +364,7 @@ export function StressSheet() {
 export function ContactSheet() {
   return (
     <main className="p-8 pb-24">
-      <h1 className="text-xl font-semibold">VibeChem glyph and block widget contact sheet</h1>
+      <h1 className="text-base font-semibold">VibeChem glyph and block widget contact sheet</h1>
       <p className="text-muted-foreground mt-1 text-sm">
         Mark glyphs to redraw. URL: theme=daylight|golden-hour|moonlight|campfire (dark = campfire)
         · stroke=2 · s3 (study sheet) · stress (4-theme/width/scale stress sheet).

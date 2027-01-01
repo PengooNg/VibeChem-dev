@@ -469,8 +469,13 @@ def test_report_refusals(ran: Ran, tmp_path: Path) -> None:
     refused("body.options.node_id", options={"scope": "single_block", "node_id": "nd_gone"})
     refused("body.options.node_ids", options={"scope": "selected_blocks", "node_ids": ["nd_cv", "nd_gone"]})  # fmt: skip
     refused("body.pipeline_id", pipeline_id=None, options={"scope": "pipeline"})
-    refused("body.options.scope", pipeline_id=ran.plots, options={"scope": "pipeline"})
     assert not list(tmp_path.iterdir())
+
+    # plots alone are a report too (T7.12: any finished pipeline exports)
+    body = {"pipeline_id": ran.plots, "options": {"scope": "pipeline"}}
+    shown = ran.post("/exports/preview", body)
+    assert shown.status_code == 200, shown.text
+    assert "data:image/" in shown.json()["html"]
 
 
 def test_report_preview_is_the_html_and_writes_nothing(ran: Ran, tmp_path: Path) -> None:

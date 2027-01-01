@@ -44,8 +44,8 @@ function hundredNodes(seed: number): LayoutNode[] {
   return Array.from({ length: 100 }, (_, i) =>
     node(
       `n${String(i)}`,
-      (i % 10) * 150 + random() * 30,
-      Math.floor(i / 10) * 90 + random() * 25,
+      (i % 10) * 180 + random() * 30,
+      Math.floor(i / 10) * 105 + random() * 25,
       1 + Math.floor(random() * 6),
     ),
   );
@@ -111,10 +111,10 @@ describe("solvePillLayout", () => {
   it("leaves nodes alone that have room already, or sit left of or above the open one", () => {
     const nodes = [
       node("a", 500, 500, 1),
-      node("left", 383, 500),
-      node("above", 500, 440),
-      node("far", 700, 500),
-      node("under", 500, 610),
+      node("left", 363, 500),
+      node("above", 500, 430),
+      node("far", 500 + OPEN_WIDTH + CLEARANCE, 500),
+      node("under", 500, 620),
     ];
     expect(solvePillLayout(nodes, new Set(["a"]))).toEqual({
       a: NONE,
@@ -166,11 +166,11 @@ describe("solvePillLayout", () => {
 
   it("holds the node being opened still where a lower-left one would have to give way", () => {
     // `tall` reaches beside `low`; opening `low` makes it wider than the gap between them.
-    const nodes = [node("tall", 120, 0, 4), node("low", 0, 70, 1)];
+    const nodes = [node("tall", 150, 0, 4), node("low", 0, 80, 1)];
     const offsets = solvePillLayout(nodes, new Set(["tall", "low"]), { id: "low", ...NONE });
     expect(offsets).toEqual({
       low: NONE,
-      tall: { dx: OPEN_WIDTH + CLEARANCE - 120, dy: 0 },
+      tall: { dx: OPEN_WIDTH + CLEARANCE - 150, dy: 0 },
     });
   });
 
@@ -182,7 +182,7 @@ describe("solvePillLayout", () => {
   });
 
   it("keeps folded pills that peek over a node, but adds no such overlap", () => {
-    const peeking = [node("open", 0, 0, 1), node("a", 0, 80, 4), node("b", 0, 145)];
+    const peeking = [node("open", 0, 0, 1), node("a", 0, 80, 4), node("b", 0, 155)];
     const pushed = CARD_HEIGHT + PILL_HEIGHT + CLEARANCE - 80;
     expect(solvePillLayout(peeking, new Set(["open"]))).toEqual({
       open: NONE,
@@ -190,9 +190,9 @@ describe("solvePillLayout", () => {
       b: { dx: 0, dy: pushed },
     });
     // `side` is pushed over `low`, which was beside the folded pills of `side`, not under them.
-    const diagonal = [node("open", 0, 0, 1), node("side", 130, 0, 4), node("low", 250, 70)];
+    const diagonal = [node("open", 0, 0, 1), node("side", 150, 0, 4), node("low", 300, 80)];
     const offsets = solvePillLayout(diagonal, new Set(["open"]));
-    expect(offsets["side"]).toEqual({ dx: OPEN_WIDTH + CLEARANCE - 130, dy: 0 });
+    expect(offsets["side"]).toEqual({ dx: OPEN_WIDTH + CLEARANCE - 150, dy: 0 });
     expect(overlaps(diagonal, new Set(["open"]), offsets)).toEqual([]);
   });
 
@@ -232,9 +232,9 @@ describe("solvePillLayout", () => {
 describe("pillNodeSize", () => {
   it("is a card, a card with peeking pills, or the open node", () => {
     expect(pillNodeSize(0, true)).toEqual({ width: CARD_WIDTH, height: CARD_HEIGHT });
-    expect(pillNodeSize(3, false)).toEqual({ width: 112, height: 58 + 18 });
-    expect(pillNodeSize(3, true)).toEqual({ width: 156, height: 58 + 28 * 3 });
-    expect(pillNodeSize(9, true)).toEqual({ width: 156, height: 58 + 28 * 5 }); // 4 and "+5"
+    expect(pillNodeSize(3, false)).toEqual({ width: CARD_WIDTH, height: CARD_HEIGHT + 18 });
+    expect(pillNodeSize(3, true)).toEqual({ width: OPEN_WIDTH, height: CARD_HEIGHT + 28 * 3 });
+    expect(pillNodeSize(9, true)).toEqual({ width: OPEN_WIDTH, height: CARD_HEIGHT + 28 * 5 }); // 4 and "+5"
   });
 });
 

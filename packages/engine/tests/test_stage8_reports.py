@@ -209,7 +209,7 @@ def test_markdown_refuses_a_linked_picture_folder(tmp_path: Path) -> None:
     assert not (tmp_path / "r.md").exists()
 
 
-def test_text_holds_tables_and_numbers_only(tmp_path: Path) -> None:
+def test_text_holds_tables_numbers_and_references_only(tmp_path: Path) -> None:
     out = tmp_path / "r.txt"
     source = _source(canvas_png=_png())
     write_report(source, KEYS, _opts(include_canvas_image=True), "txt", out)
@@ -220,8 +220,9 @@ def test_text_holds_tables_and_numbers_only(tmp_path: Path) -> None:
     assert re.search(r"^s4 +3 +4 +4\.125$", text, re.MULTILINE)
     assert not re.search(r"<[a-zA-Z/!]", text)
     assert "![" not in text
-    for absent in ("plot_caption", "canvas_alt", "section_methods", "section_bibliography"):
+    for absent in ("plot_caption", "canvas_alt", "section_methods"):
         assert EN[absent] not in text
+    assert EN["section_bibliography"] in text  # every file type cites its methods (T7.12)
 
 
 def test_text_columns_line_up_with_wide_japanese_characters() -> None:
@@ -455,7 +456,9 @@ def test_seed_and_version_sentences_split_when_only_one_is_wanted() -> None:
 
 
 def test_a_leaky_result_warns_in_every_form_and_format() -> None:
-    leaky = _source(results=replace(_source().results, leakage_safe=False))
+    base_results = _source().results
+    assert base_results is not None
+    leaky = _source(results=replace(base_results, leakage_safe=False))
     for form in ("summary", "full", "methods_text"):
         options = _opts(form=form)
         assert EN["leakage_warning"] in render_report(leaky, KEYS, options)
@@ -465,7 +468,9 @@ def test_a_leaky_result_warns_in_every_form_and_format() -> None:
 
 
 def test_the_leak_alert_stays_when_the_other_warnings_are_left_out() -> None:
-    results = replace(_source().results, leakage_safe=False)
+    base_results = _source().results
+    assert base_results is not None
+    results = replace(base_results, leakage_safe=False)
     leaky = _source(results=results, warnings=("Kept 59 of 60 rows",))
     for form in ("summary", "full", "methods_text"):
         options = _opts(form=form, include_warnings=False)
@@ -543,6 +548,7 @@ def test_warnings_use_the_text_of_the_app() -> None:
 
 def test_a_wide_table_is_split_and_every_part_names_its_samples() -> None:
     results = _source().results
+    assert results is not None
     more = {f"score_{name}": np.zeros(4) for name in "abcdefgh"}
     source = _source(results=replace(results, predictions={**(results.predictions or {}), **more}))
     text = render_text(source, KEYS, _opts())
@@ -565,7 +571,9 @@ def test_every_tested_model_has_its_metrics() -> None:
     }
     tests = [{"id": "t1", "type": "kfold", "params": {"k": 5}}]
     models = [entry("nd_pls", 0.25), entry("nd_b", 0.5), failed]
-    results = replace(_source().results, details={"tests": tests, "models": models})
+    base_results = _source().results
+    assert base_results is not None
+    results = replace(base_results, details={"tests": tests, "models": models})
     html = render_report(_source(results=results), KEYS, _opts())
     first = html.partition('<section id="data">')[0]
     for row in (("PLS", "2", "0.250 %"), ("pls", "2", "0.500 %"), ("pcr", "", EN["failed"])):

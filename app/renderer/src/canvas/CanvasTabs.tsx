@@ -64,7 +64,7 @@ const DRAG_THRESHOLD = 5;
 
 const FOCUS =
   "focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus";
-const ITEM = `flex min-h-8 cursor-pointer items-center gap-2 rounded-sm px-2 text-[13px] break-words data-[highlighted]:bg-hover ${FOCUS}`;
+const ITEM = `flex min-h-8 cursor-pointer items-center gap-2 rounded-sm px-2 text-xs break-words data-[highlighted]:bg-hover ${FOCUS}`;
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 const tabElementId = (id: string) => `canvas-tab-${id}`;
@@ -242,7 +242,7 @@ function Rename({ tab, onDone }: { tab: Tab; onDone: (byKey: boolean) => void })
           event.currentTarget.blur();
         }
       }}
-      className="bg-background focus-visible:outline-focus mx-1 h-8 min-w-0 flex-1 rounded-md border px-2 text-[13px] focus-visible:outline-2"
+      className="bg-background focus-visible:outline-focus mx-1 h-8 min-w-0 flex-1 rounded-md border px-2 text-xs focus-visible:outline-2"
     />
   );
 }
@@ -284,7 +284,7 @@ function CloseDialog({
             <Dialog.Title className="text-sm font-semibold">
               {t("tabs.confirm.title", { name: tab.name })}
             </Dialog.Title>
-            <Dialog.Description className="text-[13px] break-words">
+            <Dialog.Description className="text-xs break-words">
               {t("tabs.confirm.message")}
               {running && (
                 <strong className="mt-2 block font-semibold">
@@ -347,7 +347,7 @@ function MoreTabs({
         <Button
           aria-label={label}
           title={label}
-          className="ml-2 w-12 shrink-0 justify-center gap-0.5 border-0 px-0"
+          className="ml-2 w-12 shrink-0 justify-center gap-0.5 border-0 bg-transparent px-0 shadow-none"
         >
           <ChevronDown aria-hidden size={16} />
           <span className="tabular-nums">{`+${String(tabs.length)}`}</span>
@@ -517,7 +517,7 @@ export function CanvasTabs() {
   };
 
   return (
-    <div ref={bar} className="bg-surface-2 relative flex h-10 min-w-0 shrink-0 items-center pl-2">
+    <div ref={bar} className="bg-chrome-bg relative flex h-10 min-w-0 shrink-0 items-center pl-2">
       <div aria-hidden className="absolute inset-x-0 bottom-0 h-px bg-(--chrome-divider)" />
       <div className="relative h-10 shrink-0" style={{ width: visible.length * tabWidth }}>
         {active !== null && visible.includes(active) && (
@@ -624,7 +624,7 @@ export function CanvasTabs() {
                           event.preventDefault();
                           reorderTabs(moved(visible, id, target(id, by * tabWidth)));
                         }}
-                        className={`flex h-8 min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md pl-2.5 text-[13px] font-medium ${
+                        className={`flex h-8 min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md pl-2.5 text-xs font-medium ${
                           closable ? "pr-8" : "pr-2.5"
                         } ${FOCUS} ${selected ? "" : "text-muted-foreground hover:bg-hover"}`}
                       >
@@ -737,7 +737,7 @@ export function CanvasTabs() {
           aria-label={t("tabs.new")}
           title={t("tabs.new")}
           onClick={() => void newTab()}
-          className="w-8 justify-center rounded-r-none border-0 px-0 focus-visible:z-10"
+          className="w-8 justify-center rounded-r-none border-0 bg-transparent px-0 shadow-none focus-visible:z-10"
         >
           <Plus aria-hidden size={16} />
         </Button>
