@@ -5,6 +5,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
+  ChevronDown,
   ChevronRight,
   FileText,
   Minus,
@@ -1001,20 +1002,27 @@ function AxisUnitSelect({ draft }: { draft: Draft }) {
   return (
     <label className="inline-flex items-center gap-1.5 text-xs">
       {t("import.axis_unit.label", { defaultValue: "Axis unit" })}
-      <select
-        className={cn(FIELD, "cursor-pointer")}
-        value={axisUnitOf(draft)}
-        onChange={(event) => {
-          const unit = event.target.value as AxisUnit;
-          editDraft((d) => setAxisUnit(d, unit));
-        }}
-      >
-        {AXIS_UNITS.map((unit) => (
-          <option key={unit} value={unit}>
-            {names[unit]}
-          </option>
-        ))}
-      </select>
+      <span className="relative inline-flex items-center">
+        <select
+          className={cn(FIELD, "hover:bg-hover cursor-pointer appearance-none pr-7")}
+          value={axisUnitOf(draft)}
+          onChange={(event) => {
+            const unit = event.target.value as AxisUnit;
+            editDraft((d) => setAxisUnit(d, unit));
+          }}
+        >
+          {AXIS_UNITS.map((unit) => (
+            <option key={unit} value={unit}>
+              {names[unit]}
+            </option>
+          ))}
+        </select>
+        <ChevronDown
+          aria-hidden
+          size={12}
+          className="text-muted-foreground pointer-events-none absolute right-2"
+        />
+      </span>
     </label>
   );
 }

@@ -114,20 +114,20 @@ describe("import table", () => {
     choose("Note", "group_id");
     choose("900 … 1700", "features");
     const expected = [
-      ["Sample", "sample_id", "ID", "var(--role-id)", "var(--role-id)"],
-      ["Octane", "y", "Y", "var(--block-model)", "var(--role-y)"],
-      ["Farm", "factor", "", "var(--block-explore)", "var(--role-factor)"],
-      ["Note", "group_id", "×n", "var(--role-replicate)", "var(--role-replicate)"],
-      ["900 … 1700", "features", "X", "var(--block-preprocess)", "var(--role-features)"],
+      ["Sample", "sample_id", "ID", "var(--role-id)"],
+      ["Octane", "y", "Y", "var(--role-y)"],
+      ["Farm", "factor", "", "var(--role-factor)"],
+      ["Note", "group_id", "×n", "var(--role-replicate)"],
+      ["900 … 1700", "features", "X", "var(--role-features)"],
     ] as const;
-    for (const [name, roleName, mark, line, fill] of expected) {
+    for (const [name, roleName, mark, colour] of expected) {
       expect(role(name).value).toBe(roleName);
       const header = screen.getByTitle(name);
       expect(header.className).toContain("border-t-2");
-      expect(header.style.borderTopColor).toBe(line);
+      expect(header.style.borderTopColor).toBe(colour);
       const chip = header.querySelector<HTMLElement>("[data-role-chip]");
       expect(chip?.textContent).toBe(mark);
-      expect(chip?.style.background).toBe(fill);
+      expect(chip?.style.background).toBe(colour);
     }
     // The factor is a drawing: a grid of two by two.
     expect(screen.getByTitle("Farm").querySelectorAll("[data-role-chip] rect")).toHaveLength(4);
@@ -247,7 +247,7 @@ describe("import table", () => {
     expect(primary.getByText("401 columns")).toBeTruthy();
     const extraHeader = document.querySelector<HTMLElement>("[data-range-preview]");
     if (extraHeader === null) throw new Error("no extra range column");
-    expect(extraHeader.style.borderTopColor).toBe("var(--block-preprocess)");
+    expect(extraHeader.style.borderTopColor).toBe("var(--role-features)");
     expect(extraHeader.className).toContain("border-t-2");
     expect(within(extraHeader).getByText("Feature 2")).toBeTruthy();
     expect(within(extraHeader).getByText("Feature")).toBeTruthy();

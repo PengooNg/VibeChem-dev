@@ -3283,7 +3283,7 @@
       "skip": "Skip"
     },
     "role_tip": {
-      "features": "Measured variables used as X, such as sensor readings or values at wavelengths.",
+      "features": "Measured variables used as X, such as sensor readings.",
       "y": "A number to predict from the features, such as protein content.",
       "sample_id": "The name of each sample.",
       "group_id": "The same entry in several rows means repeated measurements of one sample. They stay together in validation.",
@@ -3328,7 +3328,7 @@
     "folder_empty": "This folder has no data files that VibeChem can read. Choose the folder that holds the files themselves.",
     "paste_empty": "There is no table to paste. Copy the cells in Excel first, with the row of column names.",
     "type_tip": {
-      "numerical": "Measured numbers, such as protein content or absorbance.",
+      "numerical": "Measured numbers, such as protein content or temperature.",
       "ordinal": "Steps in an order, such as grade 1, 2, 3 or low, medium, high.",
       "categorical": "A few names without an order, such as variety, farm or yes/no.",
       "text": "Free text, such as a sample name or a remark.",
@@ -4151,7 +4151,7 @@
     "illustrative": "Illustrative",
     "general_table": {
       "title": "General table",
-      "hint": "Synthetic samples with numeric features, a group factor, and a target. Try regression or classification without spectra."
+      "hint": "Synthetic samples with numeric features, a group factor, and a target. Try regression or classification on general numeric features."
     },
     "olive_oil_ftir": {
       "title": "Olive oil FTIR",
