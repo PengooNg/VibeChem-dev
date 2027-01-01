@@ -195,10 +195,10 @@ describe("recent projects", () => {
     expect(openButtons.map((row) => row?.textContent)).toEqual(["Honey NIRC:/lab", "OilC:/lab"]);
     expect(openButtons[0]?.title).toBe("C:/lab/Honey NIR");
 
-    fireEvent.click(
-      within(list).getByRole("button", { name: "Remove Honey NIR from the list" }),
-    );
+    fireEvent.click(within(list).getByRole("button", { name: "Remove Honey NIR from the list" }));
     expect(useRecents.getState().projects).toEqual(["C:/lab/Oil"]);
+    // With a key (`detail` is 0) the focus stays in the list.
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Remove Oil from the list");
 
     cleanup();
     show();

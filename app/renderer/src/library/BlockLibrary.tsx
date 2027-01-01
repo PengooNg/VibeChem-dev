@@ -54,7 +54,7 @@ import { useShowTips } from "@/settings/appSettings";
 import { useLibraryPrefs } from "@/state/libraryPrefs";
 import { TEST_BLOCKS, VALIDATION_BLOCK } from "@/state/pipeline";
 import { Button } from "@/ui/Button";
-import { INSTANT_TRANSITION, SPRING_PANEL } from "@/ui/motion";
+import { EASE_OUT, INSTANT_TRANSITION } from "@/ui/motion";
 import { useEffectiveReducedMotion } from "@/ui/useEffectiveReducedMotion";
 import { useOutsidePointerDown } from "@/ui/useOutsidePointerDown";
 
@@ -108,6 +108,9 @@ const SECTION_VARIANTS = {
   open: (transition: Transition) => ({ height: "auto", transition }),
   collapsed: (transition: Transition) => ({ height: 0, transition }),
 };
+
+/** A fold of many rows: a spring of the panels would still creep after twice this time. */
+const GLIDE: Transition = { duration: 0.24, ease: EASE_OUT };
 
 const NO_IDS: readonly string[] = [];
 
@@ -416,7 +419,7 @@ export const BlockLibrary = memo(function BlockLibrary({
   // Sections glide only after a pointer click on a heading; the keyboard and searching are instant.
   const [glide, setGlide] = useState(false);
   const reducedMotion = useEffectiveReducedMotion();
-  const transition = glide && !reducedMotion ? SPRING_PANEL : INSTANT_TRANSITION;
+  const transition = glide && !reducedMotion ? GLIDE : INSTANT_TRANSITION;
   const { listed, byId } = useMemo(() => {
     const filtered = listedBlocks(blocks.data ?? []).map((block): LibraryItem => ({
       blockId: block.block_id,

@@ -38,6 +38,7 @@ const BLOCKS = vi.hoisted(() =>
     outputs: [{ port_id: "spectra", port_type: "Spectra" }],
   })),
 );
+vi.mock("@/inspector/useBlockDetail", () => ({ useBlockDetail: () => ({ data: undefined }) }));
 vi.mock("@/library/useBlocks", () => ({ useBlocks: () => ({ data: BLOCKS }) }));
 vi.mock("@/canvas/usePortTypes", () => ({
   usePortTypes: () => ({ data: { compatibility: [] }, error: null }),

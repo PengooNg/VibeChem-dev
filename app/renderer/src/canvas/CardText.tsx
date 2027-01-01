@@ -1,14 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// app/renderer/src/canvas/CardText.tsx — the full readable name of a block under its glyph,
-// wrapping cleanly with zero truncation (`cardLook.ts`). Compact parameter summaries render
-// outside the card (`BlockWidget` / `PillNodeShell`).
-import type { Zoom } from "./cardLook";
-
-export function CardText(props: { name: string; zoom: Zoom }) {
-  const { name, zoom } = props;
-  if (zoom === "far") return <span className="sr-only">{name}</span>;
+// app/renderer/src/canvas/CardText.tsx — the full name of a block under its glyph, at every zoom. It
+// wraps inside the card; only a name the user gave can be too long for three lines. The settings are
+// outside the card (`BlockWidget`, `PillNodeShell`).
+export function CardText({ name }: { name: string }) {
   return (
-    <span className="max-w-full text-center text-xs leading-[14px] font-medium [overflow-wrap:anywhere] text-balance">
+    <span className="line-clamp-3 max-w-full text-center text-xs leading-[13px] font-medium [overflow-wrap:anywhere] text-balance">
       {name}
     </span>
   );

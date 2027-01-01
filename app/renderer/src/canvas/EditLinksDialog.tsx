@@ -71,7 +71,7 @@ function PortButton(props: {
   onPointerUp: () => void;
 }) {
   const { side, label, type, detail } = props;
-  const subtitle = type !== label ? type : detail;
+  const subtitle = type !== label ? type : undefined;
   const hoverTitle =
     props.refused ??
     (detail !== undefined ? (type !== label ? `${type} — ${detail}` : detail) : undefined);

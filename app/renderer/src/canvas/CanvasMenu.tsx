@@ -143,7 +143,7 @@ export function CanvasMenu({
         <div
           ref={pane}
           tabIndex={-1}
-          className="h-full"
+          className="h-full outline-none"
           onContextMenu={(event) => {
             const active = document.activeElement;
             opener.current =

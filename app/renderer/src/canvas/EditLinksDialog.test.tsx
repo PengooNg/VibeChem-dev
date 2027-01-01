@@ -202,10 +202,10 @@ describe("EditLinksDialog", () => {
   it("works for two blocks with one pair of ports", () => {
     show("data", "snv", [wire("e1", "data", "spectra", "snv", "spectra")]);
     expect(lines()).toEqual(["Disconnect Features and target → Spectra"]);
-    // Ordered-axis detail is shown as subtitle on the SNV Spectra port.
-    expect(
-      side("SNV").getByRole("button", { name: /^SpectraNumeric variables in order/ }),
-    ).toBeDefined();
+    // What the port needs is a long text: it is in the tooltip, not cut off under the name.
+    expect(side("SNV").getByRole("button", { name: "Spectra" }).title).toContain(
+      "Numeric variables in order",
+    );
     fireEvent.click(button("Disconnect all"));
     expect(button("Disconnect all").hasAttribute("disabled")).toBe(true);
     done();
@@ -330,9 +330,7 @@ describe("EditLinksDialog", () => {
     );
     expect(lines()).toEqual(["Disconnect NIR [900, 1700] → Spectra"]);
     press("Dataset", "C–H [1300, 1700]Features and target");
-    fireEvent.click(
-      side("SNV").getByRole("button", { name: /^SpectraNumeric variables in order/ }),
-    );
+    fireEvent.click(side("SNV").getByRole("button", { name: "Spectra" }));
     done();
     expect(edges()).toEqual(["e1 data.ch>spectra"]);
   });

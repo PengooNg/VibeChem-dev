@@ -540,46 +540,53 @@ describe("LibraryNode states", () => {
     expect(screen.queryByText("Gasoline NIR")).toBeNull();
   });
 
-  it("shows full understandable titles (not Baseline/Clustering) and moves compact summary above when tuning pills appear", () => {
+  it("shows the full name and the settings below the card, above it when pills hang under it", () => {
+    details.mockReturnValue({
+      params: [
+        { param_id: "method", type: "enum", default: "polynomial" },
+        { param_id: "poly_order", type: "int", default: 5 },
+      ],
+    });
+    const summaryOf = (tryParams?: object) => {
+      usePipeline.setState({
+        nodes: [node("base", "preprocess.baseline", { tryParams: tryParams as never })],
+        edges: [],
+      });
+      cleanup();
+      show("base");
+      expect(screen.getByText("Baseline correction")).toBeDefined();
+      const summary = screen.getByTestId("node-summary");
+      return [summary.textContent, summary.dataset["summaryPosition"]];
+    };
+    expect(summaryOf()).toEqual(["Polynomial · p=5", "below"]);
+    expect(summaryOf({ poly_order: [1, 2, 3] })).toEqual(["Polynomial · p=1–3", "above"]);
+    details.mockReset();
+  });
+
+  it("says in the pill of a method what is tuned inside it, and forgets it with that pill", () => {
+    details.mockReturnValue({
+      params: [
+        { param_id: "method", type: "enum", default: "polynomial" },
+        { param_id: "lam", type: "float", default: 1e6 },
+        { param_id: "window", type: "int", default: 40 },
+      ],
+    });
+    const when = { method: { als: { lam: [1e4, 1e6] } } };
     usePipeline.setState({
       nodes: [
         node("base", "preprocess.baseline", {
-          params: { method: "polynomial", poly_order: 2 },
+          tryParams: { method: ["als", "airpls"], window: [20, 40], when } as never,
         }),
-        node("hier", "explore.hierarchical", { params: { cut_mode: "n_clusters", n_clusters: 3 } }),
       ],
       edges: [],
     });
     show("base");
-    expect(screen.getByText("Baseline correction")).toBeDefined();
-    expect(screen.queryByText("Baseline")).toBeNull();
-    const belowSummary = screen.getByTestId("node-summary");
-    expect(belowSummary.textContent).toBe("Poly · d=2");
-    expect(belowSummary.dataset["summaryPosition"]).toBe("below");
-    cleanup();
-
-    show("hier");
-    expect(screen.getByText("Hierarchical clustering")).toBeDefined();
-    expect(screen.queryByText("Clustering")).toBeNull();
-    expect(screen.getByTestId("node-summary").textContent).toBe("k=3");
-    cleanup();
-
-    // When tuning pills appear below the node, the compact parameter summary shifts ABOVE the card.
-    usePipeline.setState({
-      nodes: [
-        node("base", "preprocess.baseline", {
-          params: { method: "polynomial", poly_order: 2 },
-          tryParams: { poly_order: [1, 2, 3] },
-        }),
-      ],
-      edges: [],
-    });
-    show("base");
-    expect(screen.getByText("Baseline correction")).toBeDefined();
-    const aboveSummary = screen.getByTestId("node-summary");
-    expect(aboveSummary.textContent).toBe("Poly · d=2");
-    expect(aboveSummary.dataset["summaryPosition"]).toBe("above");
-    expect(aboveSummary.className).toContain("bottom-full");
+    const pills = [...document.querySelectorAll("[data-pill]")].map((el) => el.textContent);
+    expect(pills).toEqual(["Method2 choices (λ, w)", expect.stringContaining("20, 40")]);
+    fireEvent.click(document.querySelector('[data-remove="method"]') as HTMLElement);
+    const [base] = usePipeline.getState().nodes;
+    expect(base?.data.tryParams).toEqual({ window: [20, 40] });
+    details.mockReset();
   });
 
   it("treats the template placeholder 'dataset' as locked data (S1)", () => {
@@ -730,22 +737,21 @@ describe("many blocks (audit F21)", () => {
   });
 
   it("show more or less as the zoom passes 55 %", () => {
-    const own = node("snv", "preprocess.snv", { params: { ddof: 1 } });
+    details.mockReturnValue({ params: [{ param_id: "poly_order", type: "int", default: 5 }] });
+    const own = node("snv", "preprocess.baseline");
     const drawnAt = (scale: number) => {
       cleanup();
       xyflow.scale = scale;
       usePipeline.setState({ nodes: [own], edges: [] });
       show("snv");
-      return [
-        document.querySelector("[data-glyph]")?.getAttribute("width"),
-        screen.queryByTestId("node-summary")?.textContent,
-      ];
+      // The name is there at every zoom.
+      expect(screen.getByText("Baseline correction").className).not.toContain("sr-only");
+      return screen.queryByTestId("node-summary")?.textContent;
     };
-    expect(drawnAt(0.5)).toEqual(["28", undefined]);
-    expect(drawnAt(1)).toEqual(["24", "ddof=1"]);
-    const [size, line] = drawnAt(1.2);
-    expect(size).toBe("24");
-    expect(line).toMatch(/=1$/);
+    expect(drawnAt(0.5)).toBeUndefined();
+    expect(drawnAt(1)).toBe("p=5");
+    expect(drawnAt(1.2)).toBe("p=5");
+    details.mockReset();
   });
 
   it("follow the zoom after its frame, not in it", async () => {
@@ -948,7 +954,7 @@ describe("the + of a block", () => {
     render(<Shown id="snv" />);
     const name = "Tune values in SNV";
     expect(screen.queryByRole("button", { name })).toBeNull();
-    expect(details).not.toHaveBeenCalled();
+    expect(details).not.toHaveBeenCalledWith(expect.any(String));
     fireEvent.pointerEnter(screen.getByTestId("block-widget").parentElement as HTMLElement);
     expect(openMenu(name)).toEqual(["Robust", "Mode"]);
     pick("Mode");
@@ -964,7 +970,7 @@ describe("the + of a block", () => {
     details.mockReturnValue({ params: [] });
     show("data");
     fireEvent.pointerEnter(screen.getByTestId("block-widget").parentElement as HTMLElement);
-    expect(details).not.toHaveBeenCalled();
+    expect(details).not.toHaveBeenCalledWith(expect.any(String));
   });
 
   it("copies a test under a new id, and says which pill is pointed at until it is gone", () => {

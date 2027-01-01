@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/canvas/BlockWidget.tsx — the block card (plan_phase7.md §6.2, §6.4; UI_GUIDE.md §1.3).
 //
-// Presentational: a 112 × 58 px card with the glyph and the title, one arc on each side that has
+// Presentational: a 136 × 68 px card with the glyph and the full name, one arc on each side that has
 // ports, a dot on it per wired port, and one of four states: the running outline, or one corner
 // badge (Locked, Wait for Run, Warning). A finished block has no mark, one that never ran a paler
 // glyph. The canvas node (LibraryNode) puts its React Flow handles on the ports through `portSlot`.
-// The size never changes with the zoom, so wires stay where they are; what the card says does.
+// The size never changes with the zoom, so wires stay where they are.
 import * as Tooltip from "@radix-ui/react-tooltip";
 import type { XYPosition } from "@xyflow/react";
 import type { TFunction } from "i18next";
@@ -15,7 +15,7 @@ import { useTranslation } from "react-i18next";
 
 import { cn } from "@/ui/utils";
 
-import { DIM, glyphSize, PALE, type Zoom } from "./cardLook";
+import { DIM, GLYPH_SIZE, PALE, type Zoom } from "./cardLook";
 import { CardText } from "./CardText";
 import { portHoverDetail, portLabel } from "./connection";
 import { Glyph } from "./glyphs/Glyph";
@@ -72,8 +72,8 @@ export interface BlockWidgetProps {
   titleKey: string;
   /** Custom name from Block → Rename block, shown on the card instead of the block's name. */
   label?: string;
-  /** i18n key of the short name shown on the card; absent or unknown uses titleKey. */
-  shortTitleKey?: string;
+  /** An acronym everybody knows, shown instead of the full name. */
+  shortName?: string | undefined;
   state: RunState;
   /** Auto-runs only dim the glyph; manual runs draw the outline. */
   lane?: "manual" | "auto";
@@ -147,7 +147,6 @@ function GlyphMark(props: {
   name: string;
   state: RunState;
   opacity: number;
-  size: number;
   waitingFor?: string;
   runControl?: RingRunControl;
   t: TFunction;
@@ -174,7 +173,7 @@ function GlyphMark(props: {
         )}
         style={{ opacity: props.opacity }}
       >
-        <Glyph name={props.name} size={props.size} />
+        <Glyph name={props.name} size={GLYPH_SIZE} />
       </span>
       {runControl !== undefined && (
         <PressButton
@@ -388,7 +387,7 @@ function Arc({
 }
 
 export function BlockWidget(props: BlockWidgetProps) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { state, waitingFor, lane = "manual", zoom = "middle" } = props;
   const scale = props.scale ?? (props.zoom === undefined ? 1 : LEVEL_SCALE[props.zoom]);
   const selected = props.selected === true;
@@ -401,15 +400,10 @@ export function BlockWidget(props: BlockWidgetProps) {
   const dim = waitingFor !== undefined || (busy && lane === "auto");
   const opacity = dim ? DIM : (props.hasResult ?? state !== "idle") ? 1 : PALE;
   const title = t(props.titleKey);
-  const shortTitle =
-    props.shortTitleKey !== undefined && i18n.exists(props.shortTitleKey)
-      ? t(props.shortTitleKey)
-      : undefined;
-  const displayTitle = props.label ?? shortTitle ?? title;
-  const shown = truncateMiddle(displayTitle, CARD_NAME_MAX);
+  const shown = truncateMiddle(props.label ?? props.shortName ?? title, CARD_NAME_MAX);
   // Not what the card says already.
   const notes = [
-    ...[title, props.label].filter((name) => zoom === "far" || name !== shown),
+    ...[title, props.label].filter((name) => name !== shown),
     waitingFor,
     props.fitted === true ? t("canvas.fitted") : undefined,
   ];
@@ -442,17 +436,16 @@ export function BlockWidget(props: BlockWidgetProps) {
       className="block-card group/card relative"
       style={{ width: CARD_WIDTH, height: CARD_HEIGHT }}
     >
-      <div className="bg-surface absolute inset-0 flex flex-col items-center justify-center gap-0.5 rounded-[15px] px-2 py-1">
+      <div className="bg-surface absolute inset-0 flex flex-col items-center justify-center rounded-[15px] px-1.5">
         <GlyphMark
           name={props.glyph}
           state={state}
           opacity={opacity}
-          size={glyphSize(zoom)}
           waitingFor={waitingFor}
           runControl={props.runControl}
           t={t}
         />
-        <CardText name={shown} zoom={zoom} />
+        <CardText name={shown} />
       </div>
       <svg
         aria-hidden
@@ -492,7 +485,7 @@ export function BlockWidget(props: BlockWidgetProps) {
         <span
           data-testid="node-summary"
           data-summary-position="below"
-          className="text-muted-foreground pointer-events-none absolute top-full left-1/2 mt-1.5 -translate-x-1/2 text-xs leading-tight whitespace-nowrap tabular-nums empty:hidden"
+          className="text-muted-foreground pointer-events-none absolute top-full left-1/2 mt-2.5 w-max max-w-52 -translate-x-1/2 truncate text-xs leading-tight tabular-nums empty:hidden"
         >
           {props.summary}
         </span>

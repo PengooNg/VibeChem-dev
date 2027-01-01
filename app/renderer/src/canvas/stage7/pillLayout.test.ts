@@ -113,7 +113,7 @@ describe("solvePillLayout", () => {
       node("a", 500, 500, 1),
       node("left", 363, 500),
       node("above", 500, 430),
-      node("far", 700, 500),
+      node("far", 500 + OPEN_WIDTH + CLEARANCE, 500),
       node("under", 500, 620),
     ];
     expect(solvePillLayout(nodes, new Set(["a"]))).toEqual({

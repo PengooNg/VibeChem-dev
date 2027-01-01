@@ -25,6 +25,8 @@ import type { Schemas } from "@/api/client";
 import { issueText, nodeErrorText } from "@/api/errorText";
 import { type Dataset, useDatasets } from "@/drawer/useDatasets";
 import { WaitingBlockHint } from "@/hints/WaitingBlockHint";
+import type { ParamSpec } from "@/inspector/schema";
+import { useBlockDetail } from "@/inspector/useBlockDetail";
 import { formatGb, formatSeconds } from "@/jobs/format";
 import { type BlockSummary, useBlocks } from "@/library/useBlocks";
 import { usePanel } from "@/panel/panelState";
@@ -50,6 +52,7 @@ import {
   VALIDATION_BLOCK,
   type ValidationTest,
   WHEN_KEY,
+  whenMapOf,
   withInnerFolds,
 } from "@/state/pipeline";
 import { type NodeLimits, runsByItself, useProject } from "@/state/project";
@@ -72,8 +75,8 @@ import {
   type RingRunControl,
   type WidgetPort,
 } from "./BlockWidget";
-import { DIM, glyphSize, PALE, STANDARD_ACRONYM_BLOCKS, type Zoom, zoomTier } from "./cardLook";
-import { settingsText } from "./cardSummary";
+import { DIM, GLYPH_SIZE, PALE, STANDARD_ACRONYM_BLOCKS, type Zoom, zoomTier } from "./cardLook";
+import { choicesTried, readsSettings, settingsText, triedParams } from "./cardSummary";
 import { outputPorts, portHoverDetail, portLabel, refusal, toConnection } from "./connection";
 import { Glyph } from "./glyphs/Glyph";
 import {
@@ -251,10 +254,10 @@ function CardTags(props: {
   if (feeding === "[]" && !testPart) return null;
   const topSpace = props.lower
     ? props.belowSummary === true
-      ? "mt-13"
+      ? "mt-14"
       : "mt-9"
     : props.belowSummary === true
-      ? "mt-6"
+      ? "mt-7"
       : "mt-2";
   return (
     <div
@@ -305,6 +308,12 @@ const SHORT_NAMES: Readonly<Partial<Record<string, string>>> = {
   deriv: "Derivative",
   polyorder: "Degree",
 };
+function settingName(blockId: string, param: string, t: TFunction): string {
+  const short = SHORT_NAMES[param];
+  return short === undefined
+    ? t(`blocks.${blockId}.params.${param}`, { defaultValue: param })
+    : t(`canvas.pill.short.${param}`, { defaultValue: short });
+}
 /** Longer names of what is chosen do not fit beside the name of the test. */
 const NAMES_MAX = 16;
 
@@ -316,10 +325,7 @@ function choicesText(way: Way, t: TFunction): string | undefined {
     if (param === "alpha" && PENALTY_MODELS.has(blockId)) {
       return t("canvas.pill.penalty", { defaultValue: "Penalty" });
     }
-    const short = SHORT_NAMES[param];
-    return short === undefined
-      ? t(`blocks.${blockId}.params.${param}`, { defaultValue: param })
-      : t(`canvas.pill.short.${param}`, { defaultValue: short });
+    return settingName(blockId, param, t);
   });
   const names = [
     ...(way.lv && !settings.includes(lv) ? [lv] : []),
@@ -403,6 +409,9 @@ function withStatus(
   };
 }
 
+/** Longer names of the methods tried do not fit in a pill: they are counted. */
+const CHOICES_MAX = 16;
+
 /** "5, 15, 25", "5–25 (step 10)" or "On, Off": the values a setting tries, as the panel names them. */
 function triedText(raw: unknown, labelKey: string, t: TFunction): string {
   if (Array.isArray(raw)) {
@@ -428,7 +437,12 @@ function triedText(raw: unknown, labelKey: string, t: TFunction): string {
 }
 
 /** The pills of a block, what editing them does, and what its "+" adds. */
-function usePillEditor(id: string, data: PipelineNode["data"], blocks: readonly BlockSummary[]) {
+function usePillEditor(
+  id: string,
+  data: PipelineNode["data"],
+  blocks: readonly BlockSummary[],
+  specs: readonly ParamSpec[] = [],
+) {
   const { t } = useTranslation();
   const validates = data.blockId === VALIDATION_BLOCK;
   const way = usePipeline((s) => {
@@ -444,9 +458,7 @@ function usePillEditor(id: string, data: PipelineNode["data"], blocks: readonly 
       ),
       tried: s.nodes.flatMap((n) =>
         open.tried.includes(n.id)
-          ? Object.keys(n.data.tryParams ?? {})
-              .filter((param) => param !== WHEN_KEY)
-              .map((param): [string, string] => [n.data.blockId, param])
+          ? triedParams(n.data.tryParams).map((param): [string, string] => [n.data.blockId, param])
           : [],
       ),
       lv: from.some((blockId) => LV_MODELS.has(blockId ?? "")),
@@ -460,16 +472,25 @@ function usePillEditor(id: string, data: PipelineNode["data"], blocks: readonly 
         .filter(([param]) => param !== WHEN_KEY)
         .map(([param, raw]): ShellPill => {
           const labelKey = `blocks.${data.blockId}.params.${param}`;
+          const inside = param in whenMapOf(tried);
           return {
             id: param,
             type: "value",
-            label: t(labelKey, { defaultValue: param }),
-            value: triedText(raw, labelKey, t),
+            label: settingName(data.blockId, param, t),
+            // The settings tuned inside a method have no pill of their own: that of the method says it.
+            value: inside
+              ? choicesTried(data, param, specs, t, CHOICES_MAX)
+              : triedText(raw, labelKey, t),
           };
         }),
       onPillsChange: (pills: readonly ShellPill[]) => {
         const left = pills.flatMap((p) => (p.id in tried ? [[p.id, tried[p.id]] as const] : []));
-        if (WHEN_KEY in tried && left.length > 0) left.push([WHEN_KEY, tried[WHEN_KEY]] as const);
+        // What was tuned inside a method goes with the pill of the method.
+        const kept = new Set(pills.map((p) => p.id));
+        const when = Object.entries(whenMapOf(tried)).filter(
+          ([param]) => kept.has(param) || !(param in tried),
+        );
+        if (when.length > 0) left.push([WHEN_KEY, Object.fromEntries(when)] as never);
         usePipeline.getState().setTry(id, Object.fromEntries(left) as typeof tried);
       },
     };
@@ -610,8 +631,9 @@ const BlockCardView = memo(function BlockCardView({
   zoom,
   dataset,
 }: BlockCardProps & { dataset?: Dataset }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const blocks = useBlocks().data;
+  const specs = useBlockDetail(readsSettings(data) ? data.blockId : null).data?.params;
   const compatibility = usePortTypes().data?.compatibility;
   const block = blocks?.find((b) => b.block_id === data.blockId);
   const run = useRun((s) => s.nodes[id]);
@@ -654,7 +676,7 @@ const BlockCardView = memo(function BlockCardView({
   );
 
   const pillView = usePills((s) => s.views[id] ?? "auto");
-  const { adds, ...editor } = usePillEditor(id, data, blocks ?? []);
+  const { adds, ...editor } = usePillEditor(id, data, blocks ?? [], specs);
   const onOpenChange = useCallback(
     (open: boolean) => {
       setPillsOpen(id, open);
@@ -753,13 +775,9 @@ const BlockCardView = memo(function BlockCardView({
   const runnable = hasProject && !isData && lacks.length === 0 && waitingFor === undefined;
 
   const name = nameOf(data);
-  const shortTitleKey = STANDARD_ACRONYM_BLOCKS.has(block.block_id)
-    ? `${block.title_key.replace(/\.title$/, "")}.short_title`
+  const shortName = STANDARD_ACRONYM_BLOCKS.has(block.block_id)
+    ? t(`blocks.${block.block_id}.short_title`, { defaultValue: name })
     : undefined;
-  const pillDisplayTitle =
-    data.label ??
-    datasetName ??
-    (shortTitleKey !== undefined && i18n.exists(shortTitleKey) ? t(shortTitleKey) : name);
   const runHere = () => {
     void startRun({ targets: [id], lane: "manual" });
   };
@@ -816,7 +834,7 @@ const BlockCardView = memo(function BlockCardView({
   const hasResults =
     run?.stored === true && state === "done" && outputs.some((p) => p.port_type === "Results");
   const showSummary = zoom !== "far";
-  const settings = showSummary ? settingsText(data) : "";
+  const settings = showSummary ? settingsText(data, t, specs) : "";
   const dimensions =
     showSummary && data.blockId === "data.dataset" && dataset !== undefined
       ? `${String(dataset.n_samples)} × ${String(dataset.n_variables)}`
@@ -881,7 +899,7 @@ const BlockCardView = memo(function BlockCardView({
       >
         {tags}
         <PillNodeShell
-          title={pillDisplayTitle}
+          title={data.label ?? shortName ?? name}
           glyph={block.block_id}
           icon={
             <span
@@ -889,7 +907,7 @@ const BlockCardView = memo(function BlockCardView({
               className="block transition-opacity duration-(--dur-3) ease-(--ease-out) group-has-[[data-testid=ring-run-control]:focus-visible]/node:invisible group-has-[[data-testid=ring-run-control]:hover]/node:invisible motion-reduce:transition-none"
               style={{ opacity: pale ? DIM : hasResult ? 1 : PALE }}
             >
-              <Glyph name={block.block_id} size={glyphSize(zoom)} />
+              <Glyph name={block.block_id} size={GLYPH_SIZE} />
             </span>
           }
           view={pillView}
@@ -965,7 +983,7 @@ const BlockCardView = memo(function BlockCardView({
         glyph={block.block_id}
         titleKey={block.title_key}
         label={data.label ?? datasetName}
-        shortTitleKey={shortTitleKey}
+        shortName={shortName}
         state={state}
         lane={manual ? "manual" : "auto"}
         progress={run?.progress}

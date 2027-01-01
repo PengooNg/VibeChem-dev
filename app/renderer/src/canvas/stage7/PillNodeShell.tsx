@@ -44,7 +44,7 @@ import {
 } from "./pillLayout";
 import { PILL_INSET, rowsHeight, shellOutline, shellSeams, shellWidth } from "./pillShape";
 import { StatusBadge } from "./StatusBadge";
-import { glyphSize, type Zoom } from "@/canvas/cardLook";
+import { GLYPH_SIZE, type Zoom } from "@/canvas/cardLook";
 import { CardText } from "@/canvas/CardText";
 import { truncateMiddle } from "@/canvas/truncateMiddle";
 
@@ -231,7 +231,7 @@ function PillRow(props: {
           {pill.label}
         </span>
         <span
-          className="text-muted-foreground max-w-[65%] shrink-0 truncate font-mono text-xs tabular-nums"
+          className="text-muted-foreground max-w-[75%] shrink-0 truncate text-xs tabular-nums"
           title={value}
         >
           {value}
@@ -604,23 +604,23 @@ export function PillNodeShell(props: PillNodeShellProps) {
           openPanel();
         }}
         className={cn(
-          "absolute inset-x-0 top-0 flex cursor-[inherit] flex-col items-center justify-center gap-0.5 rounded-[15px] px-2 py-1 focus-visible:outline-offset-2",
+          "absolute inset-x-0 top-0 flex cursor-[inherit] flex-col items-center justify-center rounded-[15px] px-1.5 focus-visible:outline-offset-2",
           FOCUS_RING,
         )}
         style={{ height: CARD_HEIGHT }}
       >
         <span aria-hidden style={{ color: `var(--block-${cls})` }}>
-          {props.icon ?? <Glyph name={props.glyph ?? ""} size={glyphSize(zoom)} />}
+          {props.icon ?? <Glyph name={props.glyph ?? ""} size={GLYPH_SIZE} />}
         </span>
-        <CardText name={truncateMiddle(props.title, 38)} zoom={zoom} />
+        <CardText name={truncateMiddle(props.title, 38)} />
       </button>
       {zoom !== "far" && props.summary !== undefined && props.summary !== "" && (
         <span
           data-testid="node-summary"
           data-summary-position={rows > 0 ? "above" : "below"}
           className={cn(
-            "text-muted-foreground pointer-events-none absolute left-1/2 -translate-x-1/2 text-xs leading-tight whitespace-nowrap tabular-nums empty:hidden",
-            rows > 0 ? "bottom-full mb-2.5" : "top-full mt-1.5",
+            "text-muted-foreground pointer-events-none absolute left-1/2 w-max max-w-52 -translate-x-1/2 truncate text-xs leading-tight tabular-nums empty:hidden",
+            rows > 0 ? "bottom-full mb-2.5" : "top-full mt-2.5",
           )}
         >
           {props.summary}
@@ -703,7 +703,9 @@ export function PillNodeShell(props: PillNodeShellProps) {
         </motion.ul>
       )}
       {props.knob}
-      {status !== undefined && <StatusBadge status={status} className="absolute -top-2 -right-2" />}
+      {status !== undefined && (
+        <StatusBadge status={status} bold={zoom === "far"} className="absolute -top-2 -right-2" />
+      )}
       {props.children}
     </motion.div>
   );

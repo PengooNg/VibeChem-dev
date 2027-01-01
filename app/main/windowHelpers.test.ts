@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/main/windowHelpers.test.ts — unit tests for default window sizing and IPC validators.
 // @vitest-environment node
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -26,10 +27,13 @@ afterEach(async () => {
 
 describe("defaultWindowSize", () => {
   it("expands on 1080p and 1440p displays and clamps to workArea on small screens", () => {
-    expect(defaultWindowSize({ width: 2560, height: 1400 })).toEqual({ width: 1480, height: 940 });
-    expect(defaultWindowSize({ width: 1920, height: 1040 })).toEqual({ width: 1480, height: 915 });
-    expect(defaultWindowSize({ width: 1366, height: 728 })).toEqual({ width: 1202, height: 720 });
-    expect(defaultWindowSize({ width: 1024, height: 768 })).toEqual({ width: 1024, height: 720 });
+    expect(defaultWindowSize({ width: 2560, height: 1400 })).toEqual({ width: 1920, height: 1200 });
+    expect(defaultWindowSize({ width: 1920, height: 1040 })).toEqual({ width: 1728, height: 936 });
+    expect(defaultWindowSize({ width: 1366, height: 728 })).toEqual({ width: 1280, height: 728 });
+    // 1920 × 1080 at 125 % and at 150 %.
+    expect(defaultWindowSize({ width: 1536, height: 824 })).toEqual({ width: 1382, height: 800 });
+    expect(defaultWindowSize({ width: 1280, height: 680 })).toEqual({ width: 1280, height: 680 });
+    expect(defaultWindowSize({ width: 1024, height: 768 })).toEqual({ width: 1024, height: 768 });
     expect(defaultWindowSize({ width: 800, height: 600 })).toEqual({ width: 800, height: 600 });
   });
 });
@@ -59,6 +63,14 @@ describe("filterExistingProjectPaths", () => {
     expect(found).toEqual([valid]);
     expect(await filterExistingProjectPaths("not-an-array")).toEqual([]);
   });
+
+  it.runIf(process.platform === "win32")(
+    "keeps a project on a drive that is unplugged",
+    async () => {
+      const free = [..."ZYXWVUTSRQ"].find((letter) => !existsSync(`${letter}:\\`)) ?? "";
+      expect(await filterExistingProjectPaths([`${free}:\\lab\\Honey`])).toHaveLength(1);
+    },
+  );
 });
 
 describe("validatePngDataUrl", () => {

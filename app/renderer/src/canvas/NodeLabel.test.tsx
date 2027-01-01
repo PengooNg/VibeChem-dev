@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// app/renderer/src/canvas/NodeLabel.test.tsx — a renamed or short block name on the canvas card.
+// app/renderer/src/canvas/NodeLabel.test.tsx — a renamed block, and one with its own name, on the canvas card.
 import "@/i18n";
 
 import { cleanup, render, screen } from "@testing-library/react";
@@ -49,6 +49,7 @@ const BLOCKS: BlockSummary[] = [
 ];
 
 vi.mock("@/library/useBlocks", () => ({ useBlocks: () => ({ data: BLOCKS }) }));
+vi.mock("@/inspector/useBlockDetail", () => ({ useBlockDetail: () => ({ data: undefined }) }));
 vi.mock("./usePortTypes", () => ({ usePortTypes: () => ({ data: { compatibility: [] } }) }));
 
 import { LibraryNode } from "./LibraryNode";
@@ -87,7 +88,7 @@ describe("LibraryNode card name", () => {
     expect(screen.getByTestId("block-widget").title).toContain("PLS regression");
   });
 
-  it("shows the short title when defined and keeps the full block title in the tooltip", () => {
+  it("shows an acronym everybody knows, with the full name in the tooltip", () => {
     show();
     expect(screen.getByText("PLSR")).toBeDefined();
     expect(screen.getByTestId("block-widget").title).toContain("PLS regression");

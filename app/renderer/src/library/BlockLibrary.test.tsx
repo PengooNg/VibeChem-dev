@@ -15,7 +15,7 @@ import {
   useLibraryPrefs,
 } from "@/state/libraryPrefs";
 import { usePipeline } from "@/state/pipeline";
-import { INSTANT_TRANSITION, SPRING_PANEL } from "@/ui/motion";
+import { INSTANT_TRANSITION } from "@/ui/motion";
 
 import { BlockLibrary } from "./BlockLibrary";
 import { BLOCK_DRAG_TYPE } from "./dragType";
@@ -621,7 +621,7 @@ describe("BlockLibrary", () => {
     renderLibrary();
     const banner = await screen.findByRole("button", { name: "Model" });
     fireEvent.click(banner, { detail: 1 });
-    expect(motionSpy.transition).toBe(SPRING_PANEL);
+    expect(motionSpy.transition).toMatchObject({ duration: 0.24 });
     fireEvent.click(banner, { detail: 0 }); // Enter or Space
     expect(motionSpy.transition).toBe(INSTANT_TRANSITION);
     fireEvent.click(banner, { detail: 1 });
@@ -638,11 +638,11 @@ describe("BlockLibrary", () => {
     renderLibrary();
     await screen.findByRole("button", { name: "Model" });
     fireEvent.click(screen.getByRole("button", { name: "Collapse all" }), { detail: 1 });
-    expect(motionSpy.transition).toBe(SPRING_PANEL);
+    expect(motionSpy.transition).toMatchObject({ duration: 0.24 });
     fireEvent.click(screen.getByRole("button", { name: "Expand all" }), { detail: 0 });
     expect(motionSpy.transition).toBe(INSTANT_TRANSITION);
     fireEvent.click(screen.getByRole("button", { name: "Collapse all" }), { detail: 1 });
-    expect(motionSpy.transition).toBe(SPRING_PANEL);
+    expect(motionSpy.transition).toMatchObject({ duration: 0.24 });
     motionSpy.reduced = true;
     fireEvent.click(screen.getByRole("button", { name: "Expand all" }), { detail: 1 });
     expect(motionSpy.transition).toBe(INSTANT_TRANSITION);
@@ -653,7 +653,7 @@ describe("BlockLibrary", () => {
     renderLibrary();
     const banner = await screen.findByRole("button", { name: "Model" });
     fireEvent.click(banner, { detail: 1 });
-    expect(motionSpy.transition).toBe(SPRING_PANEL);
+    expect(motionSpy.transition).toMatchObject({ duration: 0.24 });
     act(() => {
       useAppPrefs.setState({ motion: "reduced" });
     });

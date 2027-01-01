@@ -269,8 +269,8 @@ describe("portLabel", () => {
       ],
       ["explore.pca", "Numeric features", "Numeric feature columns (X)"],
       ["preprocess.autoscale", "Numeric features", "Numeric feature columns (X)"],
-      ["split.kennard_stone", "Numeric features", "Numeric feature columns (X)"],
-      ["stats.describe", "Numeric features", "Numeric feature columns (X)"],
+      ["split.kennard_stone", "Samples", "Sample rows for splitting or cross-validation"],
+      ["stats.group_tests", "Grouped samples", "Samples with a group or replicate column"],
       ["plot.scatter", "Numeric features", "Numeric feature columns (X)"],
       ["model.pls", "Features & target", "Numeric features (X) with a numeric target (Y)"],
       ["select.vip", "Features & target", "Numeric features (X) with a numeric target (Y)"],
@@ -281,7 +281,7 @@ describe("portLabel", () => {
       ["validate.group_kfold", "Grouped samples", "Samples with a group or replicate column"],
       ["split.by_group", "Grouped samples", "Samples with a group or replicate column"],
       ["validate.kfold", "Samples", "Sample rows for splitting or cross-validation"],
-      ["validate.test_set", "Samples", "Sample rows for splitting or cross-validation"],
+      ["validate.test_set", "Test samples", "Samples the model has not seen"],
     ];
     for (const [blockId, expectedLabel, expectedDetail] of cases) {
       expect(portLabel(spectra, [spectra], t, blockId)).toBe(expectedLabel);
@@ -296,6 +296,14 @@ describe("portLabel", () => {
     expect(typeLabel(ref, t, "preprocess.normalise_reference")).toBe("Numeric features");
     expect(portHoverDetail(port("model", "Model"), "model.pls", t)).toBeUndefined();
     expect(spectraRoleOf("data.dataset")).toBeUndefined();
+    // These work on Y as much as on X.
+    expect(typeLabel(spectra, t, "stats.describe")).toBe("Features and target");
+    // Parts of the samples are what their name says, not what the block learns from.
+    for (const name of ["train", "test", "selected"]) {
+      const part = port(name, "Spectra");
+      expect(typeLabel(part, t, "split.spxy")).toBe("Features and target");
+      expect(portHoverDetail(part, "plot.spectra", t)).toBeUndefined();
+    }
   });
 
   it("classifies every Spectra-bearing block across all 86 blocks into its exact semantic role", () => {
@@ -332,17 +340,7 @@ describe("portLabel", () => {
       "explore.correlation",
       "data.impute",
       "data.average",
-      "data.transform_columns",
       "data.select",
-      "split.random",
-      "split.kennard_stone",
-      "split.duplex",
-      "split.by_column",
-      "stats.correlation",
-      "stats.describe",
-      "stats.group_tests",
-      "stats.normality",
-      "stats.rank_tests",
       "plot.bar",
       "plot.box",
       "plot.combine",
@@ -376,7 +374,12 @@ describe("portLabel", () => {
       "model.simca",
       "model.pca_lda",
     ];
-    const grouped = ["validate.group_kfold", "split.by_group"];
+    const grouped = [
+      "validate.group_kfold",
+      "split.by_group",
+      "stats.group_tests",
+      "stats.rank_tests",
+    ];
     const samples = [
       "validate.kfold",
       "validate.loo",
@@ -384,7 +387,10 @@ describe("portLabel", () => {
       "validate.contiguous_blocks",
       "validate.venetian_blinds",
       "validate.monte_carlo",
-      "validate.test_set",
+      "split.random",
+      "split.kennard_stone",
+      "split.duplex",
+      "split.by_column",
     ];
     for (const id of ordered) expect(spectraRoleOf(id)).toBe("spectra");
     for (const id of numeric) expect(spectraRoleOf(id)).toBe("numeric_features");

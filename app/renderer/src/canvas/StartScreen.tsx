@@ -131,9 +131,15 @@ function RecentProjects() {
                 type="button"
                 aria-label={removeLabel}
                 title={removeLabel}
-                onClick={() => {
+                onClick={(event) => {
+                  // A key press keeps its place in the list: the next ×, or the one before the end.
+                  const row = event.currentTarget.parentElement;
+                  const next = row?.nextElementSibling ?? row?.previousElementSibling;
+                  if (event.detail === 0)
+                    next?.querySelector<HTMLElement>("[data-forget]")?.focus();
                   forgetProject(path);
                 }}
+                data-forget
                 className="text-muted-foreground hover:text-foreground focus-visible:outline-focus inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md opacity-0 transition-opacity duration-(--dur-1) group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:-outline-offset-2 motion-reduce:transition-none"
               >
                 <X aria-hidden size={14} />

@@ -27,7 +27,7 @@ export function NodeMarkers({ validates, locked = false, lower = false }: NodeMa
       title={t("canvas.leakage_safe_tip")}
       className={cn(
         "bg-surface text-muted-foreground border-state-done absolute top-full left-1/2 inline-flex -translate-x-1/2 items-center gap-1 rounded-full border px-2 py-0.5 text-xs whitespace-nowrap",
-        lower ? "mt-6" : "mt-2",
+        lower ? "mt-7" : "mt-2",
       )}
     >
       {t("canvas.leakage_safe")}

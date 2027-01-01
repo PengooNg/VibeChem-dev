@@ -136,6 +136,7 @@ import { ArcEdge, type WireData } from "./ArcEdge";
 import { arrange } from "./arrange";
 import { autoLayout, type LayoutBox } from "./autoLayout";
 import { type Zoom, zoomTier } from "./cardLook";
+import { choiceText, triedParams } from "./cardSummary";
 import { BlockPicker, type PaletteCommand } from "./BlockPicker";
 import { CanvasMenu, type GroupMenu } from "./CanvasMenu";
 import { CanvasNotes } from "./CanvasNotes";
@@ -499,7 +500,12 @@ function useGroupWinner(group: ExecGroup) {
     const values =
       node === model
         ? []
-        : Object.keys(node.data.tryParams ?? {}).map((param) => String(step.params[param]));
+        : triedParams(node.data.tryParams, step.params).map((param) => {
+            const value = step.params[param];
+            return typeof value === "string"
+              ? choiceText(step.block_id, param, value, t) || value
+              : String(value);
+          });
     return [`${blockName(node, t)}${values.length === 0 ? "" : ` (${values.join(", ")})`}`];
   });
   return {

@@ -4,7 +4,8 @@
 import type { TFunction } from "i18next";
 
 import { comparisonOf } from "@/drawer/compareModels";
-import type { PipelineNode } from "@/state/pipeline";
+import { isVisible, type ParamSpec, resolvedValues } from "@/inspector/schema";
+import { type PipelineNode, WHEN_KEY, whenKey, whenMapOf } from "@/state/pipeline";
 
 const SUPERSCRIPTS: Readonly<Record<string, string>> = {
   "0": "⁰",
@@ -44,379 +45,359 @@ export function formatSci(value: number): string {
   return short(value);
 }
 
-const num = (value: unknown): number | undefined =>
-  typeof value === "number" && Number.isFinite(value) ? value : undefined;
+/** A setting of the text: its parameter, how it reads (`{}` is the value), and when it is left out. */
+type Item = readonly [param: string, form: string, only?: "changed"];
 
-const str = (value: unknown): string | undefined =>
-  typeof value === "string" && value !== "" ? value : undefined;
+const LAMBDA: Item = ["lam", "λ={}"];
+const WINDOW: Item = ["window", "w={}"];
+const PENALTY: Item = ["alpha", "α={}"];
+/** The level of a test: everybody knows 0.05. */
+const LEVEL: Item = ["alpha", "α={}", "changed"];
+const LV: Item = ["n_components", "{} LV"];
+const PC: Item = ["n_components", "{} PC"];
+const FOLDS: Item = ["k", "{}-fold"];
+const TARGET: Item = ["target", "{}", "changed"];
+const RULE: Item = ["lv_rule", "{}", "changed"];
+const TEST_SHARE = "Test {}";
+const SIZE: readonly Item[] = [
+  ["test_fraction", TEST_SHARE],
+  ["n_test", TEST_SHARE],
+];
+const TEST_OF: readonly Item[] = [["test", "{}"], ["column", "{}"], ["group_column", "{}"], LEVEL];
+const PRESET: Item = ["preset", "{}", "changed"];
+const VALUES: readonly Item[] = [PRESET, ["value", "{}"], ["group_by", "{}"]];
+const XY: readonly Item[] = [PRESET, ["x", "x={}"], ["y", "y={}"]];
 
-/** Blocks whose `n_components` counts Principal Components (`PC`), not Latent Variables (`LV`). */
-const PC_BLOCKS = new Set(["preprocess.pca_denoise", "explore.pca"]);
-
-/** Blocks whose `n_components` counts Latent Variables (`LV`). */
-const LV_SUMMARY_BLOCKS = new Set([
-  "model.pls",
-  "model.pcr",
-  "model.plsda",
-  "model.simca",
-  "model.pca_lda",
-]);
-
-/** Single-fold CV blocks formatted as `<k>-fold`. */
-const FOLD_BLOCKS = new Set([
-  "validate.kfold",
-  "validate.group_kfold",
-  "validate.contiguous_blocks",
-  "validate.venetian_blinds",
-]);
-
-/** Concise symbols for the generic fallback (never dumps verbose English labels). */
-const SYMBOLS: Readonly<Partial<Record<string, string>>> = {
-  alpha: "α",
-  lam: "λ",
-  sigma: "σ",
-  threshold: "thr",
-  t_threshold: "t",
-  window: "w",
-  degree: "d",
-  poly_order: "d",
-  polyorder: "d",
-  order: "d",
-  deriv: "d",
-  k: "k",
-  n_neighbors: "k",
-  n_clusters: "k",
-  reg_param: "reg",
-  l1_ratio: "l1",
-  height: "h",
-  p: "p",
-  ddof: "ddof",
-  confidence: "CI",
-  exponent: "exp",
-  offset: "off",
-  scale: "×",
+/**
+ * What the card of each block says, in the symbols of the field. A block without a row says nothing:
+ * it has no setting, or only ones that hardly anybody changes.
+ */
+const NOTATION: Readonly<Partial<Record<string, readonly Item[]>>> = {
+  "data.average": [["method", "{}", "changed"]],
+  "data.impute": [
+    ["action", "{}", "changed"],
+    ["strategy", "{}"],
+    ["fill_value", "= {}"],
+  ],
+  "data.interpolate": [
+    ["kind", "{}", "changed"],
+    ["n_points", "n={}"],
+  ],
+  "data.select": [
+    ["column_mode", "{}", "changed"],
+    ["column_ranges", "{}"],
+    ["filter_column", "{}"],
+  ],
+  "data.transform_columns": [
+    ["method", "{}"],
+    ["exponent", "n={}"],
+    ["columns", "{}"],
+  ],
+  "explore.correlation": [["method", "{}", "changed"]],
+  "explore.hierarchical": [
+    ["linkage", "{}"],
+    ["n_clusters", "k={}"],
+    ["height", "h={}"],
+  ],
+  "explore.integrate": [["ranges", "{}"]],
+  "explore.kmeans": [["n_clusters", "k={}"]],
+  "explore.pca": [PC],
+  "explore.snr": [["output", "{}", "changed"]],
+  "model.elastic_net": [PENALTY, ["l1_ratio", "L1={}"]],
+  "model.knn": [
+    ["n_neighbors", "k={}"],
+    ["weights", "{}", "changed"],
+    ["metric", "{}", "changed"],
+  ],
+  "model.lasso": [PENALTY],
+  "model.pca_lda": [PC],
+  "model.pcr": [PC],
+  "model.pls": [LV],
+  "model.plsda": [LV],
+  "model.qda": [["reg_param", "reg={}", "changed"]],
+  "model.ridge": [PENALTY],
+  "model.simca": [PC, LEVEL],
+  "plot.bar": VALUES,
+  "plot.box": VALUES,
+  "plot.distribution": [...VALUES, ["bins", "n={}"]],
+  "plot.heatmap": [["content", "{}", "changed"]],
+  "plot.line": XY,
+  "plot.linear_projection": [
+    ["x_component", "x=PC{}", "changed"],
+    ["y_component", "y=PC{}", "changed"],
+  ],
+  "plot.scatter": XY,
+  "plot.spectra": [
+    ["show", "{}", "changed"],
+    ["color_by", "{}"],
+    ["x_range", "{}"],
+  ],
+  "plot.spectral_map": [["ranges", "{}"]],
+  "plot.violin": VALUES,
+  "preprocess.autoscale": [TARGET],
+  "preprocess.baseline": [["method", "{}"], ["poly_order", "p={}"], LAMBDA, ["p", "p={}"], WINDOW],
+  "preprocess.convert": [["conversion", "{}"]],
+  "preprocess.cut": [["ranges", "{}"]],
+  "preprocess.despike": [
+    ["method", "{}"],
+    ["threshold", "z={}"],
+    ["width", "w={}"],
+  ],
+  "preprocess.detrend": [["degree", "p={}"]],
+  "preprocess.emsc": [["order", "p={}"]],
+  "preprocess.mean_centre": [TARGET],
+  "preprocess.normalise": [
+    ["method", "{}"],
+    ["attribute", "{}"],
+  ],
+  "preprocess.pareto": [TARGET],
+  "preprocess.pca_denoise": [PC],
+  "preprocess.range_scale": [TARGET],
+  "preprocess.savgol": [WINDOW, ["polyorder", "p={}"], ["deriv", "d={}", "changed"]],
+  "preprocess.scale": [
+    ["method", "{}"],
+    TARGET,
+    ["scale", "×{}", "changed"],
+    ["offset", "+{}", "changed"],
+  ],
+  "preprocess.shift_scale": [
+    ["scale", "×{}", "changed"],
+    ["offset", "+{}", "changed"],
+  ],
+  "preprocess.smooth": [["method", "{}"], ["sigma", "σ={}"], WINDOW],
+  "select.cars": [["n_runs", "N={}"]],
+  "select.ipls": [["n_intervals", "k={}"]],
+  "select.jackknife": [["t_threshold", "t ≥ {}"]],
+  "select.selectivity_ratio": [PENALTY, ["threshold", "SR ≥ {}"]],
+  "select.spa": [["max_variables", "n ≤ {}"]],
+  "select.vip": [["threshold", "VIP ≥ {}"]],
+  "split.by_column": [["column", "{}"]],
+  "split.by_group": [["group_column", "{}"], ...SIZE],
+  "split.duplex": SIZE,
+  "split.kennard_stone": SIZE,
+  "split.random": SIZE,
+  "split.spxy": SIZE,
+  "stats.correlation": [["method", "{}", "changed"], LEVEL],
+  "stats.describe": [
+    ["column", "{}"],
+    ["group_column", "{}"],
+  ],
+  "stats.group_tests": TEST_OF,
+  "stats.normality": TEST_OF,
+  "stats.rank_tests": TEST_OF,
+  "validate.compare": [LEVEL],
+  "validate.contiguous_blocks": [FOLDS],
+  "validate.cv": [RULE],
+  "validate.grid_search": [RULE],
+  "validate.group_kfold": [FOLDS, ["group_column", "{}"]],
+  "validate.iso12099": [LEVEL],
+  "validate.kfold": [FOLDS],
+  "validate.monte_carlo": [["n_splits", "{}×"], ...SIZE],
+  "validate.nested_cv": [RULE],
+  "validate.permutation": [["n_permutations", "n={}"]],
+  "validate.repeated_kfold": [["repeats", "{}×"], FOLDS],
+  "validate.validation": [RULE],
+  "validate.venetian_blinds": [FOLDS],
 };
 
-/** Parameters never shown in the compact card summary (shown elsewhere or noisy boilerplate). */
-const NOT_SHOWN = new Set([
-  "dataset_id",
-  "output_ports",
-  "y_column",
-  "seed",
-  "max_iter",
-  "n_jobs",
-  "selected_rows",
-  "tests",
-  "title",
-  "font",
-  "font_size",
-  "palette",
-  "legend_position",
-  "legend_size",
-  "x_title",
-  "y_title",
-  "title_distance",
-  "subplot_titles",
-]);
+/** Whether the text of a block needs its settings, which are read from the engine once per kind of block. */
+export const readsSettings = ({ blockId, tryParams }: PipelineNode["data"]): boolean =>
+  blockId in NOTATION || tryParams != null;
 
+/** Choices with a sign of their own; "" where the next setting says it. The others go by their name. */
+const SIGNS: Readonly<Partial<Record<string, string>>> = {
+  "column_mode.include": "",
+  "strategy.constant": "",
+  "method.log10": "log₁₀",
+  "method.ln": "ln",
+  "method.sqrt": "√x",
+  "method.power": "xⁿ",
+  "method.inverse": "1/x",
+  "conversion.transmittance_to_absorbance": "T → A",
+  "conversion.absorbance_to_transmittance": "A → T",
+  "conversion.reflectance_to_log_inverse": "R → log(1/R)",
+  "conversion.reflectance_to_kubelka_munk": "R → K–M",
+  "method.vector": "L2",
+  "method.min_max": "0–1",
+  "method.attribute": "",
+  "method.whitaker_hayes": "Whitaker–Hayes",
+  "method.coca_lopez": "Coca-López",
+  "method.shift_scale": "",
+  "target.y": "Y",
+  "lv_rule.one_se": "1 SE",
+};
+
+/** Settings shown at most. */
 const MOST = 3;
-const LONGEST = 12;
-/** Hard cap so no external parameter caption ever overflows into neighbouring nodes. */
-const MAX_LINE = 28;
+/** A longer name of a choice takes more room than it is worth: the panel has it. */
+const LONGEST_CHOICE = 24;
+/** Where the choices that are tried do not fit in so many characters, they are counted. */
+const MAX_LINE = 34;
 
-const CONVERT_SHORT: Readonly<Record<string, string>> = {
-  transmittance_to_absorbance: "T→A",
-  absorbance_to_transmittance: "A→T",
-  reflectance_to_log_inverse: "R→log(1/R)",
-  reflectance_to_kubelka_munk: "R→KM",
-};
+type NodeData = PipelineNode["data"];
+type Specs = readonly ParamSpec[];
 
-const NORMALISE_SHORT: Readonly<Record<string, string>> = {
-  vector: "L2",
-  min_max: "0–1",
-  area: "Area",
-  attribute: "Attr",
-};
-
-const SCALE_SHORT: Readonly<Record<string, string>> = {
-  mean_centre: "Mean",
-  autoscale: "Auto",
-  pareto: "Pareto",
-  range_scale: "Range",
-  shift_scale: "Shift",
-};
-
-function formatBaseline(params: Readonly<Record<string, unknown>>): string {
-  const method =
-    str(params["method"]) ??
-    (params["lam"] !== undefined && params["p"] !== undefined
-      ? "als"
-      : params["lam"] !== undefined
-        ? "airpls"
-        : params["window"] !== undefined
-          ? "snip"
-          : params["poly_order"] !== undefined
-            ? "polynomial"
-            : undefined);
-  const polyOrder = num(params["poly_order"]);
-  const lam = num(params["lam"]);
-  const p = num(params["p"]);
-  const window = num(params["window"]);
-  switch (method) {
-    case "polynomial":
-      return polyOrder !== undefined ? `Poly · d=${short(polyOrder)}` : "Poly";
-    case "als": {
-      const args = [
-        lam !== undefined ? `λ=${formatSci(lam)}` : "",
-        p !== undefined ? `p=${short(p)}` : "",
-      ].filter(Boolean);
-      return args.length > 0 ? `AsLS · ${args.join(", ")}` : "AsLS";
-    }
-    case "airpls":
-      return lam !== undefined ? `airPLS · λ=${formatSci(lam)}` : "airPLS";
-    case "snip":
-      return window !== undefined ? `SNIP · w=${short(window)}` : "SNIP";
-    case "rubberband":
-      return "Rubber band";
-    case "linear":
-      return "Linear";
-    default:
-      return "";
-  }
+/** The name of a choice as the panel has it, without the explanation in brackets. */
+export function choiceText(blockId: string, param: string, value: unknown, t: TFunction): string {
+  const id = String(value);
+  const name = t(`blocks.${blockId}.params.${param}.options.${id}`, { defaultValue: id });
+  return SIGNS[`${param}.${id}`] ?? name.replace(/\s*[(（].*$/, "");
 }
 
-function formatSavgol(params: Readonly<Record<string, unknown>>): string {
-  const w = num(params["window"]);
-  const p = num(params["polyorder"]);
-  const d = num(params["deriv"]);
-  const parts = [
-    w !== undefined ? `w=${short(w)}` : "",
-    p !== undefined ? `p=${short(p)}` : "",
-    d !== undefined ? `d${short(d)}` : "",
-  ].filter(Boolean);
-  if (parts.length > 0) return parts.join(", ");
-  const mode = str(params["mode"]);
-  return mode !== undefined && mode.length <= LONGEST ? mode : "";
+/**
+ * The settings a block tries values of, with those that are only tried inside a method: of every
+ * method, or with `params` of the one that is set there.
+ */
+export function triedParams(
+  tried: NodeData["tryParams"],
+  params?: Readonly<Record<string, unknown>>,
+): string[] {
+  const branches = Object.entries(whenMapOf(tried)).flatMap(([id, all]) =>
+    Object.entries(all).flatMap(([value, branch]) =>
+      params === undefined || whenKey(params[id]) === value ? [branch] : [],
+    ),
+  );
+  const own = Object.keys(tried ?? {}).filter((param) => param !== WHEN_KEY);
+  return [...new Set([...own, ...branches.flatMap((branch) => Object.keys(branch))])];
 }
 
-function formatSmooth(params: Readonly<Record<string, unknown>>): string {
-  const sigma = num(params["sigma"]);
-  const window = num(params["window"]);
-  const method =
-    str(params["method"]) ??
-    (sigma !== undefined ? "gaussian" : window !== undefined ? "moving_average" : undefined);
-  switch (method) {
-    case "gaussian":
-      return sigma !== undefined ? `Gauss · σ=${short(sigma)}` : "Gauss";
-    case "moving_average":
-      return window !== undefined ? `MA · w=${short(window)}` : "MA";
-    case "median":
-      return window !== undefined ? `Med · w=${short(window)}` : "Med";
-    default:
-      return "";
-  }
+/** "900–1700" and how many more; "" for the whole axis. */
+function rangesText(ranges: readonly (readonly [number, number])[]): string {
+  const [first, ...more] = ranges.filter(([from, to]) => from > -1e9 || to < 1e9);
+  if (first === undefined) return "";
+  const text = `${short(first[0])}–${short(first[1])}`;
+  return more.length === 0 ? text : `${text} +${String(more.length)}`;
 }
 
-function formatDespike(params: Readonly<Record<string, unknown>>): string {
-  const threshold = num(params["threshold"]);
-  const window = num(params["window"]);
-  const width = num(params["width"]) ?? num(params["max_width"]);
-  const method =
-    str(params["method"]) ??
-    (threshold !== undefined ? "whitaker_hayes" : width !== undefined ? "coca_lopez" : undefined);
-  if (method === "whitaker_hayes") {
-    const args = [
-      threshold !== undefined ? `z=${short(threshold)}` : "",
-      window !== undefined ? `w=${short(window)}` : "",
-    ].filter(Boolean);
-    return args.length > 0 ? `WH · ${args.join(", ")}` : "WH";
+/** A value, or what is tried instead of it: "0.01", "5–25", "Ward / Single"; "" when it says nothing. */
+function valueText(blockId: string, spec: ParamSpec, value: unknown, tried: unknown, t: TFunction) {
+  const param = spec.param_id;
+  const number = (x: number) => (param === "test_fraction" ? `${short(x * 100)}%` : formatSci(x));
+  const { from, to } = (tried ?? {}) as { from?: number; to?: number };
+  const list: readonly unknown[] = Array.isArray(tried)
+    ? tried
+    : [from, to].filter(Number.isFinite);
+  const all = list.length === 0 ? [value] : list;
+  if (spec.type === "int" || spec.type === "float") {
+    const numbers = all.filter((x) => typeof x === "number");
+    const ends = [Math.min(...numbers), Math.max(...numbers)].map(number);
+    return [...new Set(ends)].join("–");
   }
-  if (method === "coca_lopez") {
-    const w = width ?? window;
-    return w !== undefined ? `CL · w=${short(w)}` : "CL";
-  }
-  return "";
+  if (spec.type === "enum") return all.map((x) => choiceText(blockId, param, x, t)).join(" / ");
+  if (spec.type === "wavelength_ranges") return rangesText(value as [number, number][]);
+  if (spec.type !== "string") return "";
+  const [first = "", ...more] = String(value).split(",");
+  return more.length === 0 ? first.trim() : `${first.trim()} +${String(more.length)}`;
 }
 
-function formatSplit(params: Readonly<Record<string, unknown>>): string {
-  const sizeBy = str(params["size_by"]) ?? str(params["select_by"]);
-  const nTest = num(params["n_test"]);
-  const frac = num(params["test_fraction"]);
-  if (sizeBy === "count" || (sizeBy === undefined && nTest !== undefined && frac === undefined)) {
-    return nTest !== undefined ? `n=${short(nTest)}` : "";
-  }
-  if (frac !== undefined) {
-    const pct = Number((frac * 100).toPrecision(3));
-    return `${String(pct)}% test`;
-  }
-  const column = str(params["column"]);
-  return column !== undefined && column.length <= LONGEST ? column : "";
+/** A setting without its value: "λ", "LV". */
+const symbolOf = (form: string) => form.replace(/\s*[=≤≥]?\s*\{\}\s*/, "");
+
+/** The settings of a block that its text may hold: those of its row, then others that are tried. */
+function itemsOf({ blockId, tryParams }: NodeData, specs: Specs, t: TFunction): readonly Item[] {
+  const row = NOTATION[blockId] ?? [];
+  const tried = new Set(triedParams(tryParams));
+  const others = specs
+    .filter(({ param_id: id }) => tried.has(id) && !row.some(([param]) => param === id))
+    .map(({ param_id: id }): Item => {
+      const name = t(`blocks.${blockId}.params.${id}`, { defaultValue: id });
+      return [id, `${name}={}`];
+    });
+  return [...row, ...others];
 }
 
-function formatSpecialized(
-  blockId: string,
-  params: Readonly<Record<string, unknown>>,
-): string | null {
-  if (blockId === "preprocess.baseline") return formatBaseline(params);
-  if (blockId === "preprocess.savgol") return formatSavgol(params);
-  if (blockId === "preprocess.smooth") return formatSmooth(params);
-  if (blockId === "preprocess.detrend") {
-    const d = num(params["degree"]);
-    return d !== undefined ? `d=${short(d)}` : "";
-  }
-  if (blockId === "preprocess.emsc") {
-    const order = num(params["order"]);
-    const parts = [
-      order !== undefined ? `d=${short(order)}` : "",
-      params["scaling"] === true ? "scale" : "",
-    ].filter(Boolean);
-    return parts.join(" · ");
-  }
-  if (blockId === "preprocess.despike") return formatDespike(params);
-  if (PC_BLOCKS.has(blockId)) {
-    const n = num(params["n_components"]);
-    if (n !== undefined) return `${short(n)} PC`;
-    const ci = num(params["confidence"]);
-    return ci !== undefined ? `CI=${String(Math.round(ci * 100))}%` : "";
-  }
-  if (blockId === "explore.kmeans") {
-    const k = num(params["n_clusters"]) ?? num(params["k"]);
-    return k !== undefined ? `k=${short(k)}` : "";
-  }
-  if (blockId === "explore.hierarchical") {
-    const cutMode = str(params["cut_mode"]);
-    const h = num(params["height"]);
-    const k = num(params["n_clusters"]) ?? num(params["k"]);
-    if (cutMode === "height" || (cutMode === undefined && h !== undefined && k === undefined)) {
-      return h !== undefined ? `h=${short(h)}` : "";
-    }
-    if (k !== undefined) return `k=${short(k)}`;
-    const linkage = str(params["linkage"]);
-    return linkage !== undefined && linkage.length <= LONGEST ? linkage : "";
-  }
-  if (LV_SUMMARY_BLOCKS.has(blockId)) {
-    if (str(params["n_components_mode"]) === "search_max" || params["n_components"] === "auto") {
-      return "auto LV";
-    }
-    const n = num(params["n_components"]);
-    return n !== undefined ? `${short(n)} LV` : "";
-  }
-  if (blockId === "model.ridge" || blockId === "model.lasso" || blockId === "model.elastic_net") {
-    const alpha = num(params["alpha"]);
-    const l1 = blockId === "model.elastic_net" ? num(params["l1_ratio"]) : undefined;
-    const parts = [
-      alpha !== undefined ? `α=${formatSci(alpha)}` : "",
-      l1 !== undefined ? `l1=${short(l1)}` : "",
-    ].filter(Boolean);
-    return parts.join(", ");
-  }
-  if (blockId === "model.knn") {
-    const k = num(params["n_neighbors"]) ?? num(params["k"]);
-    const parts = [
-      k !== undefined ? `k=${short(k)}` : "",
-      str(params["weights"]) === "distance" ? "dist" : "",
-    ].filter(Boolean);
-    return parts.join(" · ");
-  }
-  if (blockId === "model.qda") {
-    const reg = num(params["reg_param"]);
-    return reg !== undefined ? `reg=${short(reg)}` : "";
-  }
-  if (blockId === "select.vip") {
-    const thr = num(params["threshold"]);
-    return thr !== undefined ? `VIP ≥ ${short(thr)}` : "";
-  }
-  if (blockId === "select.cars") {
-    const runs = num(params["n_runs"]);
-    return runs !== undefined ? `${short(runs)} runs` : "";
-  }
-  if (blockId === "select.ipls") {
-    const intervals = num(params["n_intervals"]);
-    return intervals !== undefined ? `${short(intervals)} int.` : "";
-  }
-  if (blockId === "select.spa") {
-    const maxVar = num(params["max_variables"]);
-    return maxVar !== undefined ? `≤ ${short(maxVar)} var` : "";
-  }
-  if (blockId === "select.jackknife") {
-    const thr = num(params["t_threshold"]);
-    return thr !== undefined ? `t ≥ ${short(thr)}` : "";
-  }
-  if (blockId === "select.selectivity_ratio") {
-    const criterion = str(params["criterion"]);
-    const alpha = num(params["alpha"]);
-    const thr = num(params["threshold"]);
-    if (
-      criterion === "threshold" ||
-      (criterion === undefined && thr !== undefined && alpha === undefined)
-    ) {
-      return thr !== undefined ? `SR ≥ ${short(thr)}` : "";
-    }
-    if (alpha !== undefined) return `α=${formatSci(alpha)}`;
-    return thr !== undefined ? `SR ≥ ${short(thr)}` : "";
-  }
-  if (blockId.startsWith("split.")) return formatSplit(params);
-  if (FOLD_BLOCKS.has(blockId)) {
-    const k = num(params["k"]);
-    return k !== undefined ? `${short(k)}-fold` : "";
-  }
-  if (blockId === "validate.repeated_kfold") {
-    const k = num(params["k"]);
-    const r = num(params["repeats"]);
-    if (k !== undefined && r !== undefined) return `${short(r)}×${short(k)}-fold`;
-    return k !== undefined ? `${short(k)}-fold` : "";
-  }
-  if (blockId === "validate.monte_carlo") {
-    const n = num(params["n_splits"]);
-    return n !== undefined ? `${short(n)} splits` : "";
-  }
-  if (blockId === "validate.permutation") {
-    const n = num(params["n_permutations"]);
-    return n !== undefined ? `${short(n)} perm` : "";
-  }
-  if (blockId === "preprocess.convert") {
-    const conv = str(params["conversion"]);
-    return conv !== undefined ? (CONVERT_SHORT[conv] ?? "") : "";
-  }
-  if (blockId === "preprocess.normalise") {
-    const m = str(params["method"]);
-    return m !== undefined ? (NORMALISE_SHORT[m] ?? "") : "";
-  }
-  if (blockId === "preprocess.scale") {
-    const m = str(params["method"]);
-    return m !== undefined ? (SCALE_SHORT[m] ?? "") : "";
-  }
-  return null;
+/**
+ * What a setting such as the method tries, with the settings that are tuned inside each choice:
+ * "AsLS (λ, p), airPLS (λ)", or "4 choices (λ, p)" where that takes more than `most` characters.
+ */
+export function choicesTried(
+  data: NodeData,
+  param: string,
+  specs: Specs,
+  t: TFunction,
+  most = MAX_LINE,
+): string {
+  const { blockId, tryParams } = data;
+  const raw = tryParams?.[param];
+  const values = resolvedValues(specs, data.params);
+  const items = itemsOf(data, specs, t).filter(([id]) => id !== param);
+  const inside = (symbols: readonly string[]) =>
+    symbols.length === 0 ? "" : ` (${[...new Set(symbols)].join(", ")})`;
+  const choices = (Array.isArray(raw) ? (raw as unknown[]) : []).map((value) => {
+    const tried = { ...tryParams, ...whenMapOf(tryParams)[param]?.[whenKey(value)] };
+    const at = { ...values, [param]: value };
+    const symbols = items.flatMap(([id, form]) => {
+      const spec = specs.find((p) => p.param_id === id);
+      return id in tried && spec !== undefined && isVisible(spec, at, specs)
+        ? [symbolOf(form)]
+        : [];
+    });
+    return { name: choiceText(blockId, param, value, t) || String(value), symbols };
+  });
+  const text = choices.map(({ name, symbols }) => name + inside(symbols)).join(", ");
+  if (text.length <= most) return text;
+  const count = t("canvas.pill.choices", {
+    count: choices.length,
+    defaultValue_one: "{{count, number}} choice",
+    defaultValue_other: "{{count, number}} choices",
+  });
+  return count + inside(choices.flatMap(({ symbols }) => symbols));
 }
 
-/** Compact scientific parameter summary for a node; `""` when no notable parameters are set. */
-export function settingsText({ blockId, params }: PipelineNode["data"]): string {
-  if (params === undefined || Object.keys(params).length === 0) return "";
-  const specialized = formatSpecialized(blockId, params);
-  if (specialized !== null) return specialized;
+/**
+ * The settings of a block as short notation: "AsLS · λ=10⁶, p=0.01". A setting that is tuned shows
+ * what it tries. `specs` are the block's settings, which hold the defaults; "" until they are read.
+ */
+export function settingsText(data: NodeData, t: TFunction, specs: Specs | undefined): string {
+  if (specs === undefined) return "";
+  const { blockId } = data;
+  const values = resolvedValues(specs, data.params);
+  const tried: Readonly<Record<string, unknown>> = data.tryParams ?? {};
+  const when = whenMapOf(data.tryParams);
+  const isTried = (id: string) => id in tried && id !== WHEN_KEY;
+  // Of several methods, the settings of one would be as good as wrong.
+  const method = specs.find(
+    ({ param_id: id, type }) => type === "enum" && Array.isArray(tried[id]) && id in when,
+  );
+  const several =
+    method ??
+    specs.find(
+      ({ param_id: id, type }) =>
+        type === "enum" && isTried(id) && specs.some((p) => p.visible_if?.param_id === id),
+    );
+  if (several !== undefined) return choicesTried(data, several.param_id, specs, t);
 
-  const parts: string[] = [];
-  for (const [id, value] of Object.entries(params)) {
-    if (NOT_SHOWN.has(id)) continue;
-    let item = "";
-    if (id === "n_components" && typeof value === "number" && Number.isFinite(value)) {
-      item = `${short(value)} ${PC_BLOCKS.has(blockId) ? "PC" : "LV"}`;
-    } else if (id === "test_fraction" && typeof value === "number" && Number.isFinite(value)) {
-      item = `${String(Number((value * 100).toPrecision(3)))}%`;
-    } else if (typeof value === "number" && Number.isFinite(value)) {
-      const sym = SYMBOLS[id] ?? (id.length <= 8 ? id : (id.split("_")[0] ?? id));
-      item = `${sym}=${formatSci(value)}`;
-    } else if (typeof value === "string" && value !== "" && value.length <= LONGEST) {
-      const sym = SYMBOLS[id];
-      item = sym !== undefined ? `${sym}=${value}` : value;
-    }
-    if (item === "") continue;
-    const candidate = parts.length === 0 ? item : `${parts.join(" · ")} · ${item}`;
-    if (parts.length > 0 && candidate.length > MAX_LINE) break;
-    parts.push(item);
-    if (parts.length >= MOST) break;
-  }
-  return parts.join(" · ");
+  // Values that are only tried with the choice that is set now.
+  const scoped = Object.assign(
+    {},
+    ...Object.entries(when).map(([id, branches]) => branches[whenKey(values[id])]),
+  ) as Record<string, unknown>;
+  const shown = itemsOf(data, specs, t).flatMap(([id, form, only]) => {
+    const spec = specs.find((p) => p.param_id === id);
+    if (spec === undefined || !isVisible(spec, values, specs)) return [];
+    const tuned = isTried(id) ? tried[id] : scoped[id];
+    if (only === "changed" && tuned === undefined && values[id] === spec.default) return [];
+    const value = valueText(blockId, spec, values[id], tuned, t);
+    const isNumber = spec.type === "int" || spec.type === "float";
+    if (value === "" || (spec.type === "enum" && value.length > LONGEST_CHOICE)) return [];
+    const most = values["n_components_mode"] === "search_max" && id === "n_components" ? "≤ " : "";
+    const text =
+      form === FOLDS[1]
+        ? t("canvas.pill.kfold", { k: value, defaultValue: "{{k, number}}-fold" })
+        : form === TEST_SHARE
+          ? t("canvas.pill.test_share", { share: value, defaultValue: "Test {{share}}" })
+          : form.replace("{}", most + value).replace("+-", "−");
+    return [{ text, isNumber, tuned: tuned !== undefined }];
+  });
+  // What is tuned comes before what is fixed when not all of it fits.
+  const first = [...shown].sort((a, b) => Number(b.tuned) - Number(a.tuned)).slice(0, MOST);
+  return shown
+    .filter((item) => first.includes(item))
+    .reduce((line, { text, isNumber }, i, all) => {
+      if (i === 0) return text;
+      const gap = line.endsWith("×") ? " " : isNumber && all[i - 1]?.isNumber ? ", " : " · ";
+      return line + gap + text;
+    }, "");
 }
 
 /**

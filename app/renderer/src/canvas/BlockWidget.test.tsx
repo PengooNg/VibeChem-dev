@@ -56,27 +56,21 @@ describe("BlockWidget card", () => {
     }
   });
 
-  it("shows glyph and badge far out, full wrapped title and external summary below at middle/near", () => {
-    const glyph = () => document.querySelector("[data-glyph]")?.getAttribute("width");
+  it("shows the full name and the badge at every zoom, and the settings below it up close", () => {
     const show = (props: Partial<BlockWidgetProps>) => {
       cleanup();
       render(<BlockWidget {...PLS} summary="4 LV" warning {...props} />);
     };
     show({ zoom: "far" });
-    expect(glyph()).toBe("28");
-    expect(screen.getByText("PLS regression").className).toBe("sr-only");
-    expect(screen.getByTestId("block-widget").title).toContain("PLS regression");
+    expect(screen.getByText("PLS regression").className).not.toContain("sr-only");
     expect(document.querySelector("[data-badge]")?.className).toContain("bg-state-warning");
     expect(screen.queryByText("4 LV")).toBeNull();
     show({ zoom: "middle" });
-    expect(glyph()).toBe("24");
     expect(screen.getByText("PLS regression").className).not.toContain("truncate");
-    expect(screen.getByText("PLS regression").className).not.toContain("line-clamp");
     expect(document.querySelector("[data-badge]")?.className).not.toContain("bg-state-warning");
     expect(screen.getByTestId("node-summary").textContent).toBe("4 LV");
     expect(screen.getByTestId("node-summary").dataset["summaryPosition"]).toBe("below");
     show({ zoom: "near" });
-    expect(glyph()).toBe("24");
     expect(screen.getByText("PLS regression").className).not.toContain("truncate");
     expect(screen.getByTestId("node-summary").textContent).toBe("4 LV");
     expect(screen.getByTestId("node-summary").dataset["summaryPosition"]).toBe("below");
@@ -123,24 +117,14 @@ describe("BlockWidget card", () => {
     }
   });
 
-  it("shows a custom rename, else a short title when defined, keeping the full name in its tooltip", () => {
-    render(<BlockWidget {...PLS} shortTitleKey="blocks.preprocess.snv.title" />);
-    expect(screen.getByText("SNV")).toBeDefined();
-    expect(screen.getByTestId("block-widget").title).toContain("PLS regression");
-    cleanup();
-
-    render(<BlockWidget {...PLS} shortTitleKey="blocks.model.pls.short_title" />);
-    expect(screen.getByText("PLSR")).toBeDefined();
-    expect(screen.getByTestId("block-widget").title).toContain("PLS regression");
-    cleanup();
-
-    render(<BlockWidget {...PLS} shortTitleKey="blocks.model.nonexistent.short_title" />);
-    expect(screen.getByText("PLS regression")).toBeDefined();
-    cleanup();
-
-    render(<BlockWidget {...PLS} label="Octane PLS" shortTitleKey="blocks.preprocess.snv.title" />);
+  it("shows the full name at every zoom, or the one the user gave, with the full name in its tooltip", () => {
+    for (const zoom of ["far", "middle", "near"] as const) {
+      render(<BlockWidget {...PLS} zoom={zoom} />);
+      expect(screen.getByText("PLS regression").className).not.toContain("sr-only");
+      cleanup();
+    }
+    render(<BlockWidget {...PLS} label="Octane PLS" />);
     expect(screen.getByText("Octane PLS")).toBeDefined();
-    expect(screen.queryByText("SNV")).toBeNull();
     const card = screen.getByTestId("block-widget");
     expect(card.title).toContain("PLS regression");
     expect(card.title).not.toContain("Octane PLS"); // the card says it

@@ -10,7 +10,8 @@ import { CARD_HEIGHT, CARD_WIDTH } from "./nodeGeometry";
 
 /** Block size used before React Flow has measured it. */
 const FALLBACK = { width: CARD_WIDTH, height: CARD_HEIGHT };
-const LAYOUT = { rankdir: "LR", nodesep: 48, ranksep: 80, marginx: 40, marginy: 40 } as const;
+/** Between two rows is room for the settings and a tag under one card and the settings over the next. */
+const LAYOUT = { rankdir: "LR", nodesep: 80, ranksep: 80, marginx: 40, marginy: 40 } as const;
 
 /** An outermost executable group: one box, whose blocks keep their places in it. */
 export interface LayoutBox {

@@ -194,6 +194,7 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 );
 
 import { SkeletonCanvas } from "../SkeletonCanvas";
+import { CLEARANCE, OPEN_WIDTH } from "./pillLayout";
 
 async function showCanvas() {
   render(<SkeletonCanvas />, { wrapper });
@@ -350,7 +351,7 @@ describe("pills on the canvas", () => {
     }));
     await showCanvas();
     expect(pillsOf("nd_3")).toEqual(["5-foldRMSECV"]);
-    expect(pillsOf("nd_4")).toEqual(["window5, 15", "order1–3"]);
+    expect(pillsOf("nd_4")).toEqual(["Window5, 15", "order1–3"]);
   });
 
   it("makes room for open pills without saving it, and gives it back", async () => {
@@ -363,7 +364,7 @@ describe("pills on the canvas", () => {
       expect(at("nd_4")).toEqual([400, 112]); // 68 + 28 px of pills and 16 px clear
     });
     expect(at("nd_3")).toEqual([400, 0]);
-    expect(at("nd_5")?.[0]).toBe(584); // 168 px wide and 16 px clear
+    expect(at("nd_5")?.[0]).toBe(400 + OPEN_WIDTH + CLEARANCE); // 200 px wide and 16 px clear
     expect(JSON.stringify(state().nodes.map((n) => n.position))).toBe(before);
     expect(undoSteps()).toBe(0);
     fireEvent.click(card, { detail: 0 });

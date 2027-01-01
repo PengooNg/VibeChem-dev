@@ -18,9 +18,12 @@ interface Recents {
   files: readonly string[];
 }
 
-/** Scratch, test, and OS temp folders that should never be recorded or shown in Recent projects. */
+/**
+ * Scratch, test, and OS temp folders that should never be recorded or shown in Recent projects. A
+ * folder of the user's own that is called "Temp" is not one.
+ */
 const TRANSIENT_PROJECT =
-  /[\\/]scratch[\\/]untitled-[0-9a-f-]{36}(?:[\\/]|$)|(?:^|[\\/])(?:vc-verify-|vibechem-e2e-)|[\\/]Temp[\\/]|(?:^|[\\/])tmp[\\/]/i;
+  /[\\/]scratch[\\/]untitled-[0-9a-f-]{36}(?:[\\/]|$)|(?:^|[\\/])(?:vc-verify-|vibechem-e2e-)|[\\/]AppData[\\/]Local[\\/]Temp[\\/]|^(?:\/private)?\/(?:tmp|var\/folders)\//i;
 
 /** Whether `path` points to a transient scratch, test, or OS temp project folder. */
 export function isTransientProjectPath(path: string): boolean {
@@ -134,6 +137,8 @@ export function bindRecentProjects(
       projects?.filter((path) => !isTransientProjectPath(path)).slice(0, MAX_RECENT_PATHS) ??
       read(RECENT_PROJECTS_KEY),
   });
+  // The start screen has looked already when the list of a profile comes.
+  void pruneRecentProjects();
 }
 
 /** The last part of a path, and the folder it is in. */

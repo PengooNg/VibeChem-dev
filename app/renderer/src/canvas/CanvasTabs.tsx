@@ -347,7 +347,7 @@ function MoreTabs({
         <Button
           aria-label={label}
           title={label}
-          className="ml-2 w-12 shrink-0 justify-center gap-0.5 border-0 px-0"
+          className="ml-2 w-12 shrink-0 justify-center gap-0.5 border-0 bg-transparent px-0 shadow-none"
         >
           <ChevronDown aria-hidden size={16} />
           <span className="tabular-nums">{`+${String(tabs.length)}`}</span>
@@ -737,7 +737,7 @@ export function CanvasTabs() {
           aria-label={t("tabs.new")}
           title={t("tabs.new")}
           onClick={() => void newTab()}
-          className="w-8 justify-center rounded-r-none border-0 px-0 focus-visible:z-10"
+          className="w-8 justify-center rounded-r-none border-0 bg-transparent px-0 shadow-none focus-visible:z-10"
         >
           <Plus aria-hidden size={16} />
         </Button>
