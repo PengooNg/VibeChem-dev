@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Component tests for ExecutionToolbar: the two halves of its pill, Auto and Run/Stop. The export menu
+// Component tests for ExecutionToolbar: the two segments of its tray, Auto and Run/Stop. The export menu
 // is tested with the top bar (ui/shell/TopBar.test.tsx).
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,6 +12,8 @@ import { useProject } from "@/state/project";
 import { EMPTY, useRun } from "@/state/run";
 
 import { ExecutionToolbar } from "./ExecutionToolbar";
+
+vi.mock("@/library/useBlocks", () => ({ useBlocks: () => ({ data: undefined }) }));
 
 const requestMock = vi.hoisted(() => vi.fn());
 vi.mock("@/api/client", async (importOriginal) => ({
@@ -61,17 +63,114 @@ describe("ExecutionToolbar", () => {
     expect(auto().getAttribute("aria-pressed")).toBe("true");
   });
 
-  it("is one pill that fills the half at work: Auto while it is on, else Run", () => {
+  it("is a recessed tray with a raised card on the segment in charge: Auto while on, else Run", () => {
     render(<ExecutionToolbar />);
     const run = screen.getByRole("button", { name: "Run" });
     const group = screen.getByRole("group");
     expect(group.contains(auto()) && group.contains(run)).toBe(true);
-    expect(group.classList).toContain("border-(--chrome-divider)");
-    expect(classes(auto())).toContain("bg-primary");
-    expect(classes(run)).toContain("bg-surface");
+    for (const name of ["h-9", "rounded-[8px]", "border-(--run-tray-border)", "bg-(--run-tray)"])
+      expect(classes(group)).toContain(name);
+    expect(group.children).toHaveLength(2); // no line between the segments
+    expect(auto().querySelector(".lucide-refresh-cw")).not.toBeNull();
+    const card = ["bg-(--run-card)", "border-(--run-card-border)", "text-(--run-active-fg)"];
+    expect(classes(auto())).toEqual(expect.arrayContaining(card));
+    expect(classes(run)).toContain("bg-transparent");
     fireEvent.click(auto());
-    expect(classes(auto())).toContain("bg-surface-2");
-    expect(classes(run)).toContain("bg-primary");
+    expect(classes(auto())).toContain("bg-transparent");
+    expect(classes(run)).toEqual(expect.arrayContaining(card));
+    // One weight and one border in every state: a click never moves anything.
+    for (const button of [auto(), run])
+      expect(classes(button)).toEqual(expect.arrayContaining(["font-semibold", "border"]));
+  });
+
+  describe("the number of nodes that wait for Run", () => {
+    const badge = () => screen.getByRole("button", { name: "Run" }).querySelector(".tabular-nums");
+    const isSolid = () =>
+      classes(screen.getByRole("button", { name: "Run" })).includes("bg-primary");
+    const named = (id: string, data: object = {}) => ({
+      ...node,
+      id,
+      data: { ...node.data, ...data },
+    });
+    const limits = (wait_reason: string | null) => ({ fits: 1, values: 1, wait_reason });
+    const show = (
+      nodes: readonly object[],
+      checked: object = {},
+      runs: Readonly<Record<string, string>> = {},
+    ) => {
+      useProject.setState({
+        project: { project_id: "prj_1" } as never,
+        checked: { leakageSafe: true, staleNodes: [], issues: [], ...checked } as never,
+      });
+      usePipeline.setState({ nodes: nodes as never });
+      useRun.setState({
+        ...EMPTY,
+        nodes: Object.fromEntries(
+          Object.entries(runs).map(([id, state]) => [id, { state, warning: false, stored: false }]),
+        ) as never,
+      });
+      render(<ExecutionToolbar />);
+    };
+
+    it("counts what never ran or is out of date, and fills Run, while Auto-run is off", () => {
+      useExecution.setState({ autoRun: false });
+      const nodes = [named("new"), named("edited"), named("listed"), named("fresh")];
+      show(nodes, { staleNodes: ["listed"] }, { edited: "stale", listed: "done", fresh: "done" });
+      expect(badge()?.textContent).toBe("3");
+      expect(isSolid()).toBe(true);
+      expect(screen.getByRole("button", { name: "Run" }).textContent).toBe("Run3");
+    });
+
+    it("shows none once all is done, and none while a run goes on", () => {
+      useExecution.setState({ autoRun: false });
+      show([named("a")]);
+      expect(badge()?.textContent).toBe("1");
+      act(() => {
+        useRun.setState({ nodes: { a: { state: "done", warning: false, stored: true } } });
+      });
+      expect(badge()).toBeNull();
+      expect(isSolid()).toBe(false);
+      act(() => {
+        useRun.setState({ nodes: {} });
+        useExecution.setState({ manualRunId: "run_1" });
+      });
+      const stop = screen.getByRole("button", { name: "Stop" });
+      expect(classes(stop)).toEqual(expect.arrayContaining(["bg-foreground", "text-surface"]));
+    });
+
+    it("counts only what Auto-run leaves, with all that is built from it, while it is on", () => {
+      usePipeline.setState({ edges: [{ id: "e", source: "big", target: "after" }] });
+      show([named("light"), named("big"), named("after"), named("pinned", { autoRun: false })], {
+        limits: { light: limits(null), big: limits("fits"), after: limits(null) },
+      });
+      expect(badge()?.textContent).toBe("3");
+    });
+
+    it("leaves out datasets, locked nodes and what they hold up, and a check that is not there", () => {
+      useExecution.setState({ autoRun: false });
+      usePipeline.setState({
+        edges: [
+          { id: "e1", source: "empty", target: "held" },
+          { id: "e2", source: "wrong", target: "held2" },
+        ],
+      });
+      show(
+        [
+          named("full", { blockId: "data.dataset", params: { dataset_id: "ds_1" } }),
+          named("empty", { blockId: "data.dataset", params: {} }),
+          named("held"),
+          named("wrong"),
+          named("held2"),
+          named("ready"),
+        ],
+        { issues: [{ severity: "error", code: "BLOCK_PARAM_INVALID", node_id: "wrong" }] },
+      );
+      expect(badge()?.textContent).toBe("1");
+      act(() => {
+        useProject.setState({ checked: null });
+      });
+      expect(badge()).toBeNull();
+    });
   });
 
   it("shows Run with its text, disabled until a project has blocks", () => {

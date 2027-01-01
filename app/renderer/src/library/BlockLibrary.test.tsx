@@ -582,6 +582,9 @@ describe("BlockLibrary", () => {
     request.mockResolvedValue({ blocks: BLOCKS });
     renderLibrary();
     const banner = await screen.findByRole("button", { name: "Preprocess" });
+    // 12 px and smaller: the tight spacing of headings is not for them.
+    for (const label of [banner, banner.querySelector(".tabular-nums")])
+      expect(label?.classList).toContain("tracking-normal");
     expect(banner.getAttribute("aria-expanded")).toBe("true");
     fireEvent.click(banner);
     expect(banner.getAttribute("aria-expanded")).toBe("false");

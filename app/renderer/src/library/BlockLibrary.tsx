@@ -346,7 +346,7 @@ const ClassSection = memo(function ClassSection({
           }}
           style={{ "--section": sectionColor(group.blockClass) } as CSSProperties}
           // The ring is white: the focus colour does not show on every header.
-          className="bg-(--section) not-aria-disabled:hover:bg-[color-mix(in_oklab,var(--section)_88%,black)] text-white flex min-h-8 w-full cursor-pointer items-center gap-2 px-2.5 py-1 text-left text-xs font-semibold transition-colors duration-(--dur-1) focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-white aria-disabled:cursor-default motion-reduce:transition-none"
+          className="bg-(--section) not-aria-disabled:hover:bg-[color-mix(in_oklab,var(--section)_88%,black)] text-white flex min-h-8 w-full cursor-pointer items-center gap-2 px-2.5 py-1 text-left text-xs font-semibold tracking-normal transition-colors duration-(--dur-1) focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-white aria-disabled:cursor-default motion-reduce:transition-none"
         >
           <span aria-hidden className={ICON_BOX}>
             {Icon !== undefined && <Icon size={16} />}
@@ -354,7 +354,7 @@ const ClassSection = memo(function ClassSection({
           <span className="min-w-0 flex-1 break-words">{group.classLabel}</span>
           <span
             aria-hidden
-            className="shrink-0 rounded-sm bg-black/20 px-1.5 font-mono text-[11px] leading-4 font-medium text-white tabular-nums"
+            className="shrink-0 rounded-sm bg-black/20 px-1.5 font-mono text-[11px] leading-4 font-medium tracking-normal text-white tabular-nums"
           >
             {group.items.length}
           </span>

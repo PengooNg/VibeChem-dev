@@ -35,7 +35,7 @@ const PAGE = 10;
 const HEAD =
   "bg-surface-2 sticky top-0 z-[2] h-[34px] border-b px-2 font-semibold whitespace-nowrap";
 const CELL = "px-2 py-[5px]";
-const NUMBER = `${CELL} text-right font-mono tabular-nums`;
+const NUMBER = `${CELL} font-numbers text-right text-[13px] tabular-nums`;
 /** A row with its plot box ticked is a selected row. */
 const ROW = `${LEDGER_ROW} has-checked:bg-selected! cursor-pointer`;
 /**

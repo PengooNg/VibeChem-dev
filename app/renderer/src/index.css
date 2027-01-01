@@ -90,7 +90,7 @@
   /* Headings have the display face; the 12 px ones are labels and stay in the UI face. */
   :is(h1, h2, h3):not(.text-xs) {
     font-family: var(--font-display);
-    letter-spacing: -0.02em;
+    letter-spacing: -0.015em;
   }
   /* Cursor map (plan_phase7.md §4): editable text only; disabled and read-only fields keep theirs. */
   input:read-write,
@@ -100,7 +100,7 @@
 }
 
 .font-display {
-  letter-spacing: -0.02em;
+  letter-spacing: -0.015em;
 }
 /* Numbers are in the UI face with digits of one width, so the columns of a table line up. `font-mono`
    alone is the code face: paths, names of files and columns. */

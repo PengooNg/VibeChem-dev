@@ -519,7 +519,8 @@ describe("the rest of the bar", () => {
     const raised = /shadow-\(--shadow-(control|solid)\)/;
     for (const name of ["Import data", "Open project", "Save & Export", "Settings"])
       expect(screen.getByRole("button", { name }).className, name).toMatch(raised);
-    expect(screen.getByRole("group", { name: "Run" }).className).toMatch(raised);
+    // Auto | Run is the other way round: a tray let into the bar.
+    expect(screen.getByRole("group", { name: "Run" }).classList).toContain("bg-(--run-tray)");
     const frame = screen.getByRole("button", { name: "Run" }).closest(".bg-surface-2");
     for (const name of ["border-b", "border-(--chrome-divider)"])
       expect(frame?.classList).toContain(name);
@@ -544,16 +545,23 @@ describe("the rest of the bar", () => {
     expect(onOpenJobs).toHaveBeenCalledTimes(1);
   });
 
-  it("always fills Import data in the data colour, and Run while Auto-run is off", () => {
+  it("always fills Import data in its own blue, and Run only while nodes wait for it", () => {
     const has = (name: string, color: string) =>
       screen.getByRole("button", { name }).className.split(" ").includes(color);
-    const filled = () => [has("Import data", "bg-(--block-data)"), has("Run", "bg-primary")];
+    const filled = () => [has("Import data", "bg-(--import-action)"), has("Run", "bg-primary")];
     useProject.setState({ project: PROJECT });
     useExecution.setState({ autoRun: true });
     renderBar();
     expect(filled()).toEqual([true, false]);
     act(() => {
       useExecution.setState({ autoRun: false });
+    });
+    expect(filled()).toEqual([true, false]);
+    act(() => {
+      useProject.setState({ checked: { leakageSafe: true, staleNodes: [], issues: [] } });
+      usePipeline.setState({
+        nodes: [{ id: "nd_1", type: "library", position: { x: 0, y: 0 }, data: { blockId: "x" } }],
+      });
     });
     expect(filled()).toEqual([true, true]);
   });

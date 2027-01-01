@@ -298,7 +298,7 @@ export function TableViewer({ data }: { data: TableData }) {
                       }
                       // The column's side, so a missing value stays under the digits.
                       className={`max-w-[18ch] truncate px-2 py-[5px] tabular-nums ${
-                        numeric[index] ? "text-right font-mono" : ""
+                        numeric[index] ? "font-numbers text-right text-[13px]" : ""
                       }`}
                     >
                       {cellText(cell, sig_figs, comma)}

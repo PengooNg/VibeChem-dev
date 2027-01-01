@@ -25,7 +25,7 @@ describe("SplitButton", () => {
   it("presses as one piece, and not at all for reduced motion", () => {
     button();
     const main = screen.getByRole("button", { name: "Import data" });
-    expect(main.classList).toContain("bg-(--block-data)");
+    expect(main.classList).toContain("bg-(--import-action)");
     expect(main.classList).not.toContain("active:scale-[0.98]");
     const whole = main.parentElement?.classList;
     for (const name of [

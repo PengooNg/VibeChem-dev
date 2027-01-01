@@ -49,22 +49,24 @@
     "Noto Sans CJK SC", "Noto Sans SC", serif;
 }
 
-/* Day, Studio frame: white surfaces and bars round a cool, darker canvas well. Default when no data-theme. */
+/* Day, Canvas A: cool slate bars round a clean paper canvas with white cards. Default when no data-theme. */
 :root,
 [data-theme="daylight"] {
   color-scheme: light;
-  --bg: #e6ebed;
+  --bg: #fcfdfd;
   --surface: #ffffff;
-  /* The bars and the block menu (the L-frame), headers of cards, resting fills. */
-  --surface-2: #fafcfc;
+  /* The bars, the block menu and the tab strip (the L-frame), headers of cards, resting fills. */
+  --surface-2: #eaf0f3;
   /* Under the pointer, and chosen: a breath of the accent, never grey on white. */
   --hover: #e4f0f2;
   --selected: #cde5e8;
   --slider-track: #d5dcde;
-  --border: #c5d1d6;
+  --border: #c3ced5;
   /* The seams of the L-frame: menu row, ribbon, block menu, tabs and canvas. Far stronger than `--border`. */
-  --chrome-divider: #52626a;
-  --node-border: #cdd2d3;
+  --chrome-divider: #64748b;
+  /* The dots of the canvas: about 1.7:1 on `--bg`. */
+  --canvas-dot: #bdc6cc;
+  --node-border: #b0bdc6;
   --node-border-done: #b5bbbc;
   --node-border-selected: #52525b;
   --state-ring: #a1a1aa;
@@ -72,6 +74,16 @@
   --text-muted: #52525b;
   --primary: #0f6e7a;
   --primary-fg: #ffffff;
+  /* Import data, wherever it is a filled button: brighter than the glyphs of the Data class. */
+  --import-action: #0369a1;
+  --import-action-fg: #ffffff;
+  /* The Auto | Run control (jobs/ExecutionToolbar.tsx): a recessed tray with a raised card in it. */
+  --run-tray: #e2e8ed;
+  --run-tray-border: #8a99a3;
+  --run-card: #ffffff;
+  --run-card-border: #c3ced5;
+  --run-active-fg: #0f6e7a;
+  --run-badge: rgb(0 0 0 / 0.24);
   --focus: #0f6e7a;
   --titlebar: #27272a;
   --titlebar-fg: #fafafa;
@@ -141,18 +153,19 @@
   --banner-deploy: #4a5058;
 }
 
-/* Night, Studio frame: charcoal cards and raised bars round a near-black canvas well. */
+/* Night, Canvas A: charcoal cards and bars round a near-black canvas. */
 [data-theme="moonlight"] {
   color-scheme: dark;
-  --bg: #08080a;
-  --surface: #18181c;
-  --surface-2: #1d1e22;
+  --bg: #0c0d10;
+  --surface: #1a1d23;
+  --surface-2: #16181e;
   --hover: #212a2e;
   --selected: #1a3338;
   --slider-track: #3f3f46;
-  --border: #373a42;
-  --chrome-divider: #737b88;
-  --node-border: #3a3a40;
+  --border: #353b46;
+  --chrome-divider: #64748b;
+  --canvas-dot: #353a43;
+  --node-border: #434b58;
   --node-border-done: #4a4a52;
   --node-border-selected: #a1a1aa;
   --state-ring: #52525b;
@@ -160,6 +173,14 @@
   --text-muted: #a1a1aa;
   --primary: #3fb2be;
   --primary-fg: #09090b;
+  --import-action: #38bdf8;
+  --import-action-fg: #09090b;
+  --run-tray: #111318;
+  --run-tray-border: #525a68;
+  --run-card: #252832;
+  --run-card-border: #4a5162;
+  --run-active-fg: #4fd1df;
+  --run-badge: rgb(0 0 0 / 0.2);
   --focus: #3fb2be;
   --titlebar: #111113;
   --titlebar-fg: #f4f4f5;
