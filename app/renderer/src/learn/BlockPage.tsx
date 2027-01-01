@@ -112,6 +112,7 @@ export function BlockPage({ blockId }: { blockId: string }) {
   const summary = blocks.data?.find((b) => b.block_id === blockId);
   const title = tCommon(summary?.title_key ?? `blocks.${blockId}.title`, { defaultValue: blockId });
   const classKey = summary?.block_class ?? GLYPHS[blockId]?.cls ?? "data";
+  const colorKey = classKey === "validate" ? "validation" : classKey;
   const classLabel = tCommon(`library.class.${classKey}`, { defaultValue: classKey });
   const animation = findLearnAnimation(content);
   // Defaults, bounds and units come from the engine's own schema, so they cannot go out of date.
@@ -133,7 +134,7 @@ export function BlockPage({ blockId }: { blockId: string }) {
       className="flex flex-col gap-4 break-words"
     >
       <header className="flex items-center gap-2 border-b pb-2">
-        <span className="shrink-0" style={{ color: `var(--block-${classKey})` }}>
+        <span className="shrink-0" style={{ color: `var(--block-${colorKey})` }}>
           <Glyph name={blockId} size={20} />
         </span>
         <h2 className="text-foreground min-w-0 flex-1 text-base font-semibold text-balance">

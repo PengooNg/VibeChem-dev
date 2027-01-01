@@ -105,6 +105,8 @@ export interface Pending {
   error: Error | null;
   /** Sheets of the workbook; empty when the file has no more than one. */
   sheets: readonly string[];
+  /** Optional initial axis unit supplied by the caller (e.g. bundled spectral examples). */
+  defaultAxisUnit?: AxisUnit;
   /** The tables read so far by sheet name; `""` for a file without sheets. */
   drafts: Readonly<Record<string, Draft>>;
   /** Tables to import, and the one on show (keys of `drafts`). */
@@ -756,8 +758,12 @@ function accept(p: Pending, asked: string | null, preview: Preview): Partial<Pen
   const old = p.drafts[key];
   const suggested = suggestDraft(preview);
   const setup = withPreset(suggested);
-  const next =
+  const base =
     setup === null ? suggested : { ...setup, ranges: nameRanges(setup.columns, setup.ranges) };
+  const next =
+    setup === null && p.defaultAxisUnit !== undefined
+      ? withAxisUnit(base, p.defaultAxisUnit)
+      : base;
   const draft =
     old?.touched === true && sameColumns(old.preview, preview)
       ? {
@@ -989,12 +995,14 @@ export async function openImportModal({
   purpose = "canvas",
   paths = [],
   targetNodeId = null,
+  axisUnit,
   opener,
 }: {
   projectId: string;
   purpose?: ImportPurpose;
   paths?: readonly string[];
   targetNodeId?: string | null;
+  axisUnit?: AxisUnit;
   /** Default: the element that has the focus now. */
   opener?: HTMLElement | null;
 }): Promise<void> {
@@ -1008,6 +1016,7 @@ export async function openImportModal({
       pipelineId: usePipeline.getState().meta?.pipeline_id ?? null,
       purpose,
       targetNodeId,
+      ...(axisUnit === undefined ? {} : { defaultAxisUnit: axisUnit }),
       preview: { import_id: `window_${String(windows)}` },
       name: nameOf(paths),
       named: false,

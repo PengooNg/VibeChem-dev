@@ -136,7 +136,7 @@ test("train, save model package, predict on a second file with one flagged sampl
     await expect(window.locator(".react-flow__node")).toHaveCount(3);
 
     // Wait for the newly imported dataset to be selected in the Predict dataset picker.
-    const datasetSelect = predictPanel.getByRole("combobox", { name: "Spectra to predict" });
+    const datasetSelect = predictPanel.getByRole("combobox", { name: "Data to predict" });
     await expect(datasetSelect).toContainText("unknowns (3 samples)");
 
     // Step 4: run prediction and verify the applicability flags are shown in text.

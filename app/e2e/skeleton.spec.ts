@@ -30,10 +30,10 @@ test("open a project, Run, the SNV spectra are drawn", async () => {
 
     // The Results tab of the Right drawer draws the selected block's output from the preview route.
     const results = await showResults(window, "nd_snv");
-    const chart = results.getByRole("img", { name: /^Line plot: .* Wavelength/ });
+    const chart = results.getByRole("img", { name: /^Line plot: .* Index/ });
     await expect(chart).toBeVisible({ timeout: 30_000 });
     await expect(chart.locator("canvas").first()).toBeVisible();
-    await expect(results.getByText(/^60 samples, Wavelength/)).toBeVisible();
+    await expect(results.getByText(/^60 samples, Index/)).toBeVisible();
     await mkdir(SHOTS, { recursive: true });
     await window.screenshot({ path: resolve(SHOTS, "t4-08b-snv-results.png") });
   });

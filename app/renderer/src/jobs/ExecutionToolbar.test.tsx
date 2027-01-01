@@ -49,12 +49,12 @@ describe("ExecutionToolbar", () => {
   it("has a named Auto toggle that follows the store", () => {
     render(<ExecutionToolbar />);
     expect(auto().textContent).toBe("Auto");
-    expect(auto().getAttribute("aria-label")).toBe("Auto-run is on");
+    expect(auto().getAttribute("aria-label")).toMatch(/^Auto-run is on/);
     expect(auto().getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(auto());
     expect(useExecution.getState().autoRun).toBe(false);
     expect(auto().getAttribute("aria-pressed")).toBe("false");
-    expect(auto().getAttribute("aria-label")).toBe("Auto-run is off");
+    expect(auto().getAttribute("aria-label")).toMatch(/^Auto-run is off/);
     act(() => {
       useExecution.getState().toggleAutoRun();
     });

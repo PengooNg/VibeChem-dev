@@ -93,15 +93,15 @@ describe("exampleCsv", () => {
     expect(EXAMPLE_DATASETS[0]?.id).toBe("general_table");
     expect(await exampleCsv()).toBe(await exampleCsv("general_table"));
     const { names, spectra, column } = await parse("general_table");
-    expect(names).toEqual(["sample_id", "Group", "Target"]);
+    expect(names).toEqual(["sample_id", "Class", "Target"]);
     expect(new Set(column("sample_id")).size).toBe(80);
-    expect(counts(column("Group"))).toEqual({ A: 27, B: 27, C: 26 });
+    expect(counts(column("Class"))).toEqual({ A: 27, B: 27, C: 26 });
     const target = column("Target").map(Number);
     const feature = (j: number) => spectra.map((row) => row[j] ?? Number.NaN);
     // Feature 2 carries the factor that `Target` follows most, Feature 1 the one of the groups.
     expect(correlation(feature(1), target)).toBeGreaterThan(0.6);
     // The groups sit in a triangle: Feature 1 tells A from B, Feature 2 tells C from both.
-    const where = (places: Record<string, number>) => column("Group").map((g) => places[g] ?? 0);
+    const where = (places: Record<string, number>) => column("Class").map((g) => places[g] ?? 0);
     expect(correlation(feature(0), where({ A: -1, B: 1, C: 0 }))).toBeGreaterThan(0.7);
     expect(correlation(feature(1), where({ A: -1, B: -1, C: 2 }))).toBeGreaterThan(0.5);
   });

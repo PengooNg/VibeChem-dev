@@ -118,7 +118,7 @@ export function useStopAutoRunHint(box: RefObject<HTMLElement | null>): void {
       useExecution.subscribe((now, before) => {
         if (now.stoppedAutoRunNotice && !before.stoppedAutoRunNotice) {
           stopped.current = true;
-          const anchor = box.current?.querySelector('[role="switch"]');
+          const anchor = box.current?.querySelector("[aria-pressed]");
           if (anchor) showHint("stop_autorun_off", anchor);
         }
         if (now.autoRun && !before.autoRun && stopped.current) {

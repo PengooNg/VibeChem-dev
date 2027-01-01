@@ -256,7 +256,7 @@ describe("reading rules", () => {
     engine = () =>
       preview({ orientation_reason: "strictly_monotonic_first_column", title_rows: ["a", "b"] });
     await open();
-    const reason = "The first column looks like the axis of the spectra.";
+    const reason = "The first column looks like the variable axis.";
     expect(screen.getByText(reason)).toBeTruthy();
     expect(screen.getByText("Skipped 2 title rows above the table.")).toBeTruthy();
     fireEvent.click(button("Samples in columns"));

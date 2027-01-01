@@ -184,7 +184,7 @@ it("stop_autorun_off: beside the switch after Stop, until Auto-run is on again",
     useExecution.setState({ autoRun: false, stoppedAutoRunNotice: true });
   });
   expect(active()).toBe("stop_autorun_off");
-  const autoRun = screen.getByRole("switch");
+  const autoRun = screen.getByRole("button", { name: /^Auto-run is/ });
   expect(useHints.getState().anchor).toBe(autoRun);
   fireEvent.click(autoRun);
   expect(seen()).toContain("stop_autorun_off");

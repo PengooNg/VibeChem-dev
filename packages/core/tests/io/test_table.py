@@ -674,3 +674,25 @@ def test_comment_with_as_many_cells_as_the_table_is_still_a_comment(
     text = f"x{sep}y\n1000{sep}0.1\n# by A{sep} B\n#{sep}B\n1002{sep}0.2\n"
     table = read_table(write(tmp_path, "xy.txt", text))
     assert table.columns["x"].tolist() == [1000.0, 1002.0]
+
+
+def test_named_feature_columns_auto_detect_as_index_features(tmp_path: Path) -> None:
+    text = (
+        "sample_id,Class,Target,Feature 1,Feature 2,Feature 3\n"
+        "S01,A,10.5,1.1,2.2,3.3\n"
+        "S02,B,12.0,1.4,2.5,3.6\n"
+    )
+    table = read_table(write(tmp_path, "general.csv", text))
+    assert table.suggested_roles == {
+        "sample_id": "sample_id",
+        "group_id": None,
+        "y": ["Target"],
+        "class_label": "Class",
+        "metadata": [],
+        "spectral_columns": {
+            "from": "Feature 1",
+            "to": "Feature 3",
+            "count": 3,
+            "axis_unit": "index",
+        },
+    }

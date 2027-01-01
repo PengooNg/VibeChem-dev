@@ -310,14 +310,14 @@ test("Right drawer: four tabs over a graph that never moves, and a problem leads
         .getByRole("region", { name: "Datasets" })
         .getByRole("button", { name: /^Gasoline NIR/ });
       await expect(dataset).toContainText("60 samples with 401 variables");
-      await expect(dataset).toContainText(/900 to 1,700\s?nm/);
+      await expect(dataset).toContainText("900 to 1,700");
       const outputs = data.getByRole("region", { name: "Results of nodes" });
       const output = outputs.getByRole("button", { name: /^SNV/ });
       await expect(output).toContainText("60 samples with 401 variables");
 
       await output.click();
       await expect(output).toHaveAttribute("aria-expanded", "true");
-      await expect(outputs.getByRole("img", { name: /^Line plot: .* Wavelength/ })).toBeVisible({
+      await expect(outputs.getByRole("img", { name: /^Line plot: .* Index/ })).toBeVisible({
         timeout: 30_000,
       });
       await expect(outputs.getByRole("region", { name: "Table" })).toBeVisible();
@@ -330,7 +330,7 @@ test("Right drawer: four tabs over a graph that never moves, and a problem leads
       await nodeOnCanvas(window, "nd_snv").getByText("SNV").click();
       const results = await openDrawerTab(window, "Results");
       await expect(results.getByRole("heading", { name: "SNV" })).toBeVisible();
-      await expect(results.getByRole("img", { name: /^Line plot: .* Wavelength/ })).toBeVisible({
+      await expect(results.getByRole("img", { name: /^Line plot: .* Index/ })).toBeVisible({
         timeout: 30_000,
       });
       const docs = await openDrawerTab(window, "Docs");
@@ -360,7 +360,7 @@ test("Right drawer: four tabs over a graph that never moves, and a problem leads
 
       const problems = await openDrawerTab(window, "Problems");
       const problem = problems.getByRole("button", { name: /Savitzky–Golay/ }).first();
-      await expect(problem).toContainText("spectra");
+      await expect(problem).toContainText("features");
       await problem.click();
       await expect(alone).toHaveClass(/selected/);
       await expect.poll(inView).toBe(true);

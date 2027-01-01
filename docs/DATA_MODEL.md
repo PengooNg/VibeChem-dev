@@ -487,7 +487,7 @@ Full pipeline document (exact schema in §6; this is its API shape):
   ]
 }
 ```
-Built-ins first (order: `tpl_nir_pls`, `tpl_explore_pca`, `tpl_classification_plsda`), then the open project's user templates sorted by file name (ULIDs sort by creation). With no project open only the built-ins are listed. A user template file that cannot be read or fails validation is skipped, logged (warning, naming the file), and reported in `warnings` (`[{ "file": "<file name>", "reason": "<reason>" }]`, default `[]`) so the UI can warn the user instead of hiding damaged files silently (U07 / R144); it never fails the list. `task` is `regression | classification | exploration | null`.
+Built-ins first (order: `tpl_general_pls`, `tpl_nir_pls`, `tpl_explore_pca`, `tpl_classification_plsda`), then the open project's user templates sorted by file name (ULIDs sort by creation). With no project open only the built-ins are listed. A user template file that cannot be read or fails validation is skipped, logged (warning, naming the file), and reported in `warnings` (`[{ "file": "<file name>", "reason": "<reason>" }]`, default `[]`) so the UI can warn the user instead of hiding damaged files silently (U07 / R144); it never fails the list. `task` is `regression | classification | exploration | null`.
 
 **`POST …/pipelines`** *(proposed T6.15)* body `{ "name": "…", "template_id": "tpl_…" | null, "dataset_id": "ds_…" | null }` → `201` pipeline. `template_id: null` creates a blank pipeline. `dataset_id` is optional (default `null`) and needs a `template_id` (`422 REQUEST_INVALID` at `body.dataset_id`). Unknown `template_id` → `404 TEMPLATE_NOT_FOUND` (`params.template_id`); unknown `dataset_id` → `404 DATASET_NOT_FOUND` (`params.dataset_id`). When `dataset_id` is given every `data.dataset` node of the template gets `params.dataset_id = dataset_id`; when not, those nodes keep the placeholder `"dataset"` (the block default). The new pipeline copies the template's nodes, edges, groups and frames unchanged otherwise (same node ids; ids are per pipeline), `revision 0`, `format_version 3`, `annotations: []`, a fresh `pipeline_id`, the given `name`, `created_at = updated_at = now`.
 
@@ -1219,7 +1219,7 @@ Format **1**; also the shape of the built-in templates in the engine package (`v
 | Field | Type | Notes |
 |---|---|---|
 | `format_version` | `1` | |
-| `template_id` | `tpl_` + `[0-9A-Za-z_]+` | built-ins: `tpl_nir_pls`, `tpl_explore_pca`, `tpl_classification_plsda` |
+| `template_id` | `tpl_` + `[0-9A-Za-z_]+` | built-ins: `tpl_general_pls`, `tpl_nir_pls`, `tpl_explore_pca`, `tpl_classification_plsda` |
 | `title_key` | str or null | i18n key of a built-in's title |
 | `name` | str, non-empty or null | user template name |
 | `description_key` | str or null | i18n key of a built-in's description |
@@ -1270,7 +1270,7 @@ Each code is defined in exactly one module (listed), so searching for a code fin
 | `PIPELINE_BLOCK_VERSION_CHANGED` | warning (validate issue) | `engine/pipeline` | Same MAJOR, other MINOR or PATCH, and a version in between changed what the block calculates (`results_version` of the block class); runs with the installed block. `POST …/validate` gives one issue for the whole pipeline: `node_id` null, `params.node_ids` the blocks concerned *(Quan 2026-12-25)*; a prediction gives one warning per block type (`params.block_id`, `found`, `installed`) *(R71 c)* |
 | `PIPELINE_NOT_FOUND` | 404 | `engine/api` | No pipeline with this id in the open project (`params.pipeline_id`) *(proposed T4.01b)* |
 | `TEMPLATE_NOT_FOUND` | 404 | `engine/api` | No built-in or user template with this id (`params.template_id`) *(proposed T6.15)* |
-| `IMPORT_NOT_FOUND` | 404 | `engine/api` | Commit of an `import_id` that was never inspected, was already committed, or belongs to a closed project (`params.import_id`) *(proposed T4.01b)* |
+| `IMPORT_NOT_FOUND` | 404 | `engine/api` | Commit of an `import_id` that was never inspected, was already committed, was evicted after inactivity/source-cap (4 sources / 30 min TTL), or belongs to a closed project (`params.import_id`) *(proposed T4.01b)* |
 | `DATASET_NOT_FOUND` | 404 | `engine/project` | No dataset with this id in the open project (`params.dataset_id`) *(proposed T4.01b)* |
 | `DATASET_DAMAGED` | 422 | `engine/project` | The files of a stored dataset (§6.2) are missing, cannot be parsed or do not fit together: `params.dataset_id`, `params.name` (its name, or its id when the name cannot be read), `params.detail` (English) *(audit 2, 2026-12-25)* |
 | `DATASET_VALUES_NOT_FINITE` | 422 | `engine/project` | Commit refused: a spectral `X` cell or a `y` cell is `±inf` (`params.role` ∈ `X`, `y`; `params.count` cells; `params.column` the first such column) — fix the file or leave the column out (RISKS R74; empty cells are allowed in `X` since D4, 2026-12-14, and in `y` since 2026-12-25) |
@@ -1361,7 +1361,7 @@ Source: `revise_261206` plan, approved by Quan 2026-12-06 (Q1, Q2). Each item is
 - Replaces §4.7 point 2's "no container nodes" for the *canvas* only (validation semantics via `refit_per_fold` are unchanged). Recorded as ADR-012 in ARCHITECTURE.md §7.
 
 ### 8.6 WebSocket event `system.usage` (T4.09c)
-- Sent about every 1 s while a client is connected (§3): `cpu_percent`, `cores_used`, `cores_total`, `ram_used_bytes`, `ram_total_bytes`, `gpus[]` (`name`, `util_percent`, `mem_used_bytes`, `mem_total_bytes`). Whole-machine numbers (psutil). GPUs from `nvidia-ml-py` (NVIDIA only, optional import); otherwise `gpus: []`.
+- Sent about every 1 s while a run, import or export is active and every 3 s when idle while a client is connected (§3): `cpu_percent`, `cores_used`, `cores_total`, `ram_used_bytes`, `ram_total_bytes`, `gpus[]` (`name`, `util_percent`, `mem_used_bytes`, `mem_total_bytes`). Whole-machine numbers (psutil). GPUs from `nvidia-ml-py` (NVIDIA only, optional import); otherwise `gpus: []`.
 
 ### 8.7 Learn content
 - Learn text lives in the renderer (`app/renderer/src/learn/`, i18n namespace `learn`), not in the API: no new route. References come from the block's `references` (F-75) only.
@@ -1370,7 +1370,7 @@ Source: `revise_261206` plan, approved by Quan 2026-12-06 (Q1, Q2). Each item is
 Each contract below lands in its named Phase 7 stage and supersedes the matching earlier section where noted.
 
 ### 9.1 Persistent settings (`userData/settings.json`, Stage 2.3 / R79)
-- Stored atomically by Electron main (`app/main/settings.ts`), schema-versioned (`schema_version: 1`, `profiles[name]`, default profile `"default"`), and replayed to `PUT /settings` on every engine start/restart (`cores_to_use`, `memory_budget_fraction`, `cache_cap_bytes`, `default_seed`).
+- Stored atomically by Electron main (`app/main/settings.ts`), schema-versioned (`schema_version: 1`, `profiles[name]`, default profile `"default"`, optional top-level `lowMemoryMode` boolean that calls `app.disableHardwareAcceleration()` on next launch), and replayed to `PUT /settings` on every engine start/restart (`cores_to_use`, `memory_budget_fraction`, `cache_cap_bytes`, `default_seed`).
 - Default cores (§2.2 / A10): `clamp(physical_cores // 3, 1, 8)`, capped further when machine/free RAM is low.
 
 ### 9.2 Import roles, multi-sheet Excel, and multi-output Data nodes (Stages 1.4, 2.2, 5.1)

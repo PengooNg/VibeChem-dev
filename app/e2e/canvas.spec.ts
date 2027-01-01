@@ -43,7 +43,7 @@ test("a compatible connection is drawn; an incompatible one is refused with its 
       port("Savitzky–Golay", "target", "spectra"),
     );
     await expect(window.getByRole("alert")).toHaveText(
-      "This output gives a model, but the input needs spectra. Connect a node that gives spectra.",
+      "This output gives a model, but the input needs features. Connect a node that gives features.",
     );
     await expect(edges).toHaveCount(0);
 

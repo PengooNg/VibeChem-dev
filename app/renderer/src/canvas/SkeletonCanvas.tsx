@@ -836,7 +836,7 @@ function drawnWire(
 function minimapColor(node: CanvasNode): string {
   if (node.type === "collapsedGroup") return "color-mix(in oklab, var(--primary) 35%, transparent)";
   if (node.type === "region") return "transparent";
-  if (node.type === "execGroup") return "color-mix(in oklab, var(--block-split) 20%, transparent)";
+  if (node.type === "execGroup") return "color-mix(in oklab, var(--block-groups) 20%, transparent)";
   const cls = GLYPHS[node.data.blockId]?.cls;
   return `color-mix(in oklab, var(--block-${cls ?? "data"}) 40%, transparent)`;
 }

@@ -79,9 +79,13 @@ def dataset_from_table(table: TableImport, dataset_id: str) -> SpectralDataset:
             raise ValueError("the Y columns have infinite cells")
         if empty := int(np.isnan(y).any(axis=1).sum()):  # as the import window does (N1)
             _log.warning("%d of %d rows have an empty Y cell", empty, n)
+    try:
+        axis_values = [float(name) for name in axis_names]
+    except ValueError:
+        axis_values = [float(i + 1) for i in range(len(axis_names))]
     return SpectralDataset(
         X,
-        Axis([float(name) for name in axis_names], axis_unit),  # pyright: ignore[reportArgumentType]
+        Axis(axis_values, axis_unit),  # pyright: ignore[reportArgumentType]
         signal_unit="arbitrary",
         sample_ids=sample_ids,
         row_index=np.arange(n),

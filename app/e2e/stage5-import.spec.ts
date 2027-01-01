@@ -224,7 +224,7 @@ test("the table edits the roles, and its spectral columns fold into sparklines",
     await octane.selectOption({ label: "Metadata" });
 
     // Folded: one column for 401, with a line per row that really has a path.
-    const spectra = panel.getByRole("img", { name: /^Spectrum of row \d+, 900 … 1700$/ });
+    const spectra = panel.getByRole("img", { name: /^Sample in row \d+, 900 … 1700$/ });
     const folded = panel.getByRole("combobox", { name: "900 … 1700", exact: true });
     await expect(folded).toHaveValue("features");
     await expect(spectra).toHaveCount(20);

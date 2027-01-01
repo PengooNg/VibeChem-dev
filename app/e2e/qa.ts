@@ -106,16 +106,16 @@ export async function clickNewProject(window: Page, options: ClickOptions = {}):
   await pickInMenu(window, "More project options", "New project", options);
 }
 
-/** The Auto-run switch of the top bar (Settings has another one). */
+/** The Auto-run toggle button of the top bar (Settings has another switch). */
 export const autoRunSwitch = (window: Page) =>
   window
     .getByRole("toolbar", { name: "Execution controls" })
-    .getByRole("switch", { name: "Auto-run" });
+    .getByRole("button", { name: /^Auto-run is/ });
 
 /** Switch Auto-run, which is on at every start, off. */
 export async function autoRunOff(window: Page): Promise<void> {
   await autoRunSwitch(window).click();
-  await expect(autoRunSwitch(window)).not.toBeChecked();
+  await expect(autoRunSwitch(window)).toHaveAttribute("aria-pressed", "false");
 }
 
 /** Click item `id` (a command id) of the native menu; it must be enabled. */
@@ -216,7 +216,7 @@ export async function expectOutputShape(
       .getByRole("region", { name: "Results of nodes" })
       .getByRole("button")
       .filter({ has: window.getByText(name, { exact: true }) })
-      .filter({ hasText: `${rows} spectra with ${variables} variables` }),
+      .filter({ hasText: `${rows} samples with ${variables} variables` }),
   ).toBeVisible({ timeout: 30_000 });
   await closeDrawer(window); // it lies over the blocks on the right
 }

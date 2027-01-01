@@ -127,7 +127,7 @@ function generalCsv(): string {
     weights: [0, 1, 2].map((factor) => (j % 3 === factor ? 1 : 0.15) + spread(0.1)),
   }));
   const rows: (string | number)[][] = [
-    ["sample_id", "Group", "Target", ...features.map((_, j) => `Feature ${String(j + 1)}`)],
+    ["sample_id", "Class", "Target", ...features.map((_, j) => `Feature ${String(j + 1)}`)],
   ];
   for (let i = 0; i < 80; i += 1) {
     const group = GROUPS[i % GROUPS.length] as (typeof GROUPS)[number];

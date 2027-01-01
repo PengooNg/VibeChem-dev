@@ -223,7 +223,7 @@ describe("import window", () => {
       columns: PREVIEW.columns.slice(0, 4),
       suggested_roles: { ...PREVIEW.suggested_roles, spectral_columns: null },
     });
-    expect(screen.getByRole("alert").textContent).toContain("No spectra found");
+    expect(screen.getByRole("alert").textContent).toContain("No variable columns found");
     expect(importButton().hasAttribute("disabled")).toBe(true);
   });
 

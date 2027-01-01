@@ -93,7 +93,7 @@ def test_inspect_previews_the_file_and_suggests_roles(project: Project) -> None:
     assert body["suggested_roles"] == {
         "sample_id": "sample", "group_id": None, "y": ["octane"], "class_label": None,
         "metadata": [],
-        "spectral_columns": {"from": "900", "to": "1700", "count": 401, "axis_unit": "nm"},
+        "spectral_columns": {"from": "900", "to": "1700", "count": 401, "axis_unit": "index"},
     }  # fmt: skip
     assert body["warnings"] == []
     assert body["needs_interpolation"] is False
@@ -114,7 +114,7 @@ def test_commit_writes_the_dataset_and_lists_it(project: Project) -> None:
         "y_columns": ["octane"], "class_columns": [], "metadata_columns": [],
         "has_groups": False, "n_groups": 0, "column_types": {},
     }  # fmt: skip
-    assert ds["axis"] == {"unit": "nm", "min": 900.0, "max": 1700.0, "step": 2.0}
+    assert ds["axis"] == {"unit": "index", "min": 900.0, "max": 1700.0, "step": 2.0}
     [source] = ds["source_files"]
     assert source["path"] == CSV.as_posix()
     assert len(source["sha256"]) == 64
@@ -196,7 +196,7 @@ def test_the_same_data_gives_the_same_result_key(project: Project) -> None:
     assert first["dataset_id"] != second["dataset_id"]
     assert first["result_key"] == second["result_key"]
     # same numbers, other axis unit: another dataset (a cache on the key must not mix them)
-    other = project.import_csv(axis_unit="index").json()
+    other = project.import_csv(axis_unit="nm").json()
     assert other["result_key"] != first["result_key"]
 
 

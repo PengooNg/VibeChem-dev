@@ -218,7 +218,7 @@ export function ExecutableGroupFrame(props: ExecutableGroupFrameProps) {
           title={name}
           summary={lacking ? undefined : countText}
           zoom={props.zoom ?? "near"}
-          icon={<Icon size={22} strokeWidth={1.5} className="text-(--block-split)" />}
+          icon={<Icon size={22} strokeWidth={1.5} className="text-(--block-groups)" />}
           pills={members.map((m) => ({
             id: m.id,
             type: "value",
@@ -264,7 +264,7 @@ export function ExecutableGroupFrame(props: ExecutableGroupFrameProps) {
     ? "var(--state-error)"
     : dropTarget === "joins"
       ? "var(--focus)"
-      : "var(--block-split)";
+      : "var(--block-groups)";
   const isStrong = highlighted || props.selected === true || dropTarget !== undefined;
   /** Share of the tint in the frame, %. */
   const fill = dropTarget !== undefined ? 14 : highlighted ? 12 : 6;

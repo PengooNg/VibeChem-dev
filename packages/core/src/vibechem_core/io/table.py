@@ -1186,6 +1186,39 @@ def _cue_unit(cell: str, *, is_axis_cell: bool) -> str | None:
     return "cm-1" if "wn" in names or (is_axis_cell and "shift" in names) else None
 
 
+_NAMED_FEATURE_COL = re.compile(
+    r"^(feature|var|variable|x|f|v|col|column|band|channel|sensor|attr|dim)[\s_-]*(\d+)$",
+    re.IGNORECASE,
+)
+
+
+def _named_feature_run(header: Sequence[str], columns: Mapping[str, np.ndarray]) -> range:
+    """Longest contiguous run (≥ 2) of numbered numeric feature columns (e.g. ``Feature 1..24``)."""
+    best = range(0)
+    start = 0
+    while start < len(header):
+        m0 = _NAMED_FEATURE_COL.fullmatch(header[start].strip())
+        if m0 is None or columns[header[start]].dtype.kind != "f":
+            start += 1
+            continue
+        prefix = m0.group(1).lower()
+        prev_num = int(m0.group(2))
+        stop = start + 1
+        while stop < len(header):
+            m = _NAMED_FEATURE_COL.fullmatch(header[stop].strip())
+            if m is None or m.group(1).lower() != prefix or columns[header[stop]].dtype.kind != "f":
+                break
+            num = int(m.group(2))
+            if num <= prev_num:
+                break
+            prev_num = num
+            stop += 1
+        if stop - start >= 2 and stop - start > len(best):
+            best = range(start, stop)
+        start = stop
+    return best
+
+
 def _suggest_roles(
     header: Sequence[str],
     spectral: range,
@@ -1194,6 +1227,8 @@ def _suggest_roles(
     axis_cell: str = "",
     spectroscopic: bool = False,
 ) -> SuggestedRoles:
+    if not spectral:
+        spectral = _named_feature_run(header, columns)
     other = [name for i, name in enumerate(header) if i not in spectral]
     texts = [name for name in other if columns[name].dtype.kind == "U"]
 

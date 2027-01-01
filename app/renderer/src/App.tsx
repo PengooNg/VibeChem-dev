@@ -117,12 +117,23 @@ function DataWindows({ projectId }: { projectId: string }) {
   );
 }
 
+const EXAMPLE_AXIS_UNIT: Partial<Record<ExampleDatasetId, "index" | "nm" | "cm-1">> = {
+  general_table: "index",
+  olive_oil_ftir: "cm-1",
+  wheat_nir: "nm",
+  polymer_raman: "cm-1",
+  nir_transfer: "nm",
+};
+
 /** Help → Example datasets: ensure a project (or scratch), write the example, then open Import. */
 async function openExample(id?: ExampleDatasetId): Promise<void> {
   const project = await ensureProject();
   const prepare = window.vibechem?.example?.prepare ?? window.vibechem?.exampleData;
   const path = await prepare?.(id);
-  if (path !== undefined) await openImportModal({ projectId: project.project_id, paths: [path] });
+  const axisUnit = EXAMPLE_AXIS_UNIT[id ?? "general_table"];
+  if (path !== undefined) {
+    await openImportModal({ projectId: project.project_id, paths: [path], axisUnit });
+  }
 }
 
 /** The Help menu's command, so the Import menu and the start screen do the same as it. */
