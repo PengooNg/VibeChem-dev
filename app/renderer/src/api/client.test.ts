@@ -3,7 +3,16 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { tableFromArrays, tableToIPC } from "apache-arrow";
+import {
+  Float16,
+  Int32,
+  Int64,
+  Table,
+  tableFromArrays,
+  tableFromIPC,
+  tableToIPC,
+  vectorFromArray,
+} from "apache-arrow";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -313,6 +322,20 @@ describe("decodeArrowTable", () => {
     expect(strings.kind === "string" && strings.values).toEqual(["a", "bb", "ccc"]);
     const booleans = columnOf(decoded, "flag");
     expect(booleans.kind === "boolean" && booleans.values).toEqual([true, false, true]);
+  });
+
+  it("reads nulls of every number type, half floats and a table already read", () => {
+    const sent = new Table({
+      whole: vectorFromArray([7, null, 9], new Int32()),
+      long: vectorFromArray([7n, null, 9n], new Int64()),
+      half: vectorFromArray([0.5, null, 2], new Float16()),
+    });
+    const read = tableFromIPC(tableToIPC(sent, "stream"));
+    for (const decoded of [decodeArrowTable(read), decodeArrowTable(tableToIPC(sent, "stream"))]) {
+      expect(numbers(decoded, "whole")).toEqual([7, Number.NaN, 9]);
+      expect(numbers(decoded, "long")).toEqual([7, Number.NaN, 9]);
+      expect(numbers(decoded, "half")).toEqual([0.5, Number.NaN, 2]);
+    }
   });
 
   it("maps numeric nulls to NaN", () => {

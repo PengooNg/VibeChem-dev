@@ -473,11 +473,12 @@ describe("separate windows", () => {
 });
 
 describe("height", () => {
-  it("follows the content up to 70 % until the user drags the bottom edge", () => {
+  it("follows the content from 55 % to 85 % until the user drags the bottom edge", () => {
     show();
     openTab("problems");
     const card = drawer();
-    expect(card.style.maxHeight).toBe("70%");
+    expect(card.style.minHeight).toBe("55%");
+    expect(card.style.maxHeight).toBe("85%");
     expect(card.style.height).toBe("");
     // jsdom lays nothing out: a 1000 px canvas with a 400 px card.
     vi.spyOn(card.parentElement as HTMLElement, "clientHeight", "get").mockReturnValue(1000);
@@ -489,10 +490,14 @@ describe("height", () => {
     pointer("pointerdown", 400);
     pointer("pointermove", 600);
     expect(card.style.height).toBe("60%");
+    expect(card.style.minHeight).toBe("");
     expect(card.style.maxHeight).toBe("");
+    expect(handle.getAttribute("aria-valuenow")).toBe("60");
+    expect(useDrawer.getState().resized).toBe(false); // the plots are not drawn again meanwhile
     pointer("pointermove", 1500);
     expect(card.style.height).toBe("85%");
     pointer("pointerup", 1500);
+    expect(useDrawer.getState()).toMatchObject({ heightPct: 85, resized: true });
     pointer("pointermove", 500);
     expect(card.style.height).toBe("85%");
   });

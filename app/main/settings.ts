@@ -15,6 +15,8 @@ const wholeFrom =
   (value: unknown): boolean =>
     Number.isSafeInteger(value) && (value as number) >= least;
 
+const isBoolean = (value: unknown): boolean => typeof value === "boolean";
+
 const oneOf =
   (...allowed: string[]) =>
   (value: unknown): boolean =>
@@ -38,13 +40,17 @@ const VALID = {
   density: oneOf("comfortable", "compact"),
   font_size: oneOf("small", "medium", "large"),
   motion: oneOf("system", "reduced"),
+  /** No GPU acceleration; the main process reads it before the app is ready. */
+  lowMemoryMode: isBoolean,
 };
 
 type TextSetting = "auto_run_limit" | "decimal_sign" | "density" | "font_size" | "motion";
 
 /** Only what the user chose; a missing setting stays at its default. */
 export type SavedSettings = Partial<
-  Record<Exclude<keyof typeof VALID, TextSetting>, number> & Record<TextSetting, string>
+  Record<Exclude<keyof typeof VALID, TextSetting | "lowMemoryMode">, number> &
+    Record<TextSetting, string> &
+    Record<"lowMemoryMode", boolean>
 >;
 
 function isObject(value: unknown): value is Record<string, unknown> {

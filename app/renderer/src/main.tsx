@@ -13,7 +13,10 @@ import { PopoutShell } from "./panel/PopoutShell";
 import { startTheme } from "./settings/theme";
 
 startTheme();
-const queryClient = new QueryClient();
+// The engine is on this machine and says itself what changed: coming back to the window asks nothing.
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { refetchOnWindowFocus: false } },
+});
 const popout = popoutTarget(window.location.search);
 
 const root = document.getElementById("root");

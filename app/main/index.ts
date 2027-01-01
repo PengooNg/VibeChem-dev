@@ -86,6 +86,11 @@ const singleInstance = app.isPackaged || process.env["VIBECHEM_SINGLE_INSTANCE"]
 const primary = !singleInstance || app.requestSingleInstanceLock();
 if (!primary) app.quit();
 
+const settings = createSettingsStore(join(app.getPath("userData"), "settings.json"));
+/** Low memory mode as this run started with it: the GPU can only be turned off before `ready`. */
+const lowMemoryActive = settings.read().lowMemoryMode === true;
+if (lowMemoryActive) app.disableHardwareAcceleration();
+
 /** The window with the canvas; the pop-out windows live and die with it. */
 let mainWindow: BrowserWindow | null = null;
 
@@ -251,7 +256,10 @@ const devServerUrl = app.isPackaged ? null : (process.env["ELECTRON_RENDERER_URL
 // `app:` behaves like https (standard + secure), so the page origin is `app://vibechem`.
 // Must be registered before the app is ready.
 protocol.registerSchemesAsPrivileged([
-  { scheme: APP_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } },
+  {
+    scheme: APP_SCHEME,
+    privileges: { standard: true, secure: true, supportFetchAPI: true, codeCache: true },
+  },
 ]);
 
 function windowIconPath(): string | undefined {
@@ -441,7 +449,6 @@ void app.whenReady().then(() => {
   const command = app.isPackaged
     ? packagedEngineCommand(process.resourcesPath, process.platform, env)
     : devEngineCommand(dirname(app.getAppPath()), process.platform, env);
-  const settings = createSettingsStore(join(app.getPath("userData"), "settings.json"));
   // A crashed or hung engine is started again; the windows are told so they can reopen the project
   // (F-84).
   engine = superviseEngine(
@@ -734,6 +741,21 @@ void app.whenReady().then(() => {
   ipcMain.handle("settings:read", (event) => {
     if (!trusted(event)) throw new Error("settings:read refused for an untrusted page");
     return settings.read();
+  });
+  /** `enabled`: the kept choice; `active`: what this run started with. */
+  const lowMemoryStatus = () => ({
+    enabled: settings.read().lowMemoryMode === true,
+    active: lowMemoryActive,
+  });
+  ipcMain.handle("settings:low-memory", (event) => {
+    if (!trusted(event)) throw new Error("settings:low-memory refused for an untrusted page");
+    return lowMemoryStatus();
+  });
+  ipcMain.handle("settings:set-low-memory", (event, enabled: unknown) => {
+    if (!trusted(event)) throw new Error("settings:set-low-memory refused for an untrusted page");
+    if (typeof enabled !== "boolean") throw new Error("settings:set-low-memory: not a boolean");
+    settings.save({ lowMemoryMode: enabled });
+    return lowMemoryStatus();
   });
   // The update check (ARCHITECTURE.md §3.9): the only request that leaves this computer.
   const updates = createUpdateCheck({

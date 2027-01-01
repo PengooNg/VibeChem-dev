@@ -124,6 +124,11 @@ contextBridge.exposeInMainWorld("vibechem", {
   saveSettings: (values: unknown): Promise<unknown> => ipcRenderer.invoke("settings:save", values),
   /** The settings kept on this machine, those of the app and of the engine. */
   readSettings: (): Promise<unknown> => ipcRenderer.invoke("settings:read"),
+  /** Low memory mode: the kept choice, and whether this run started with it. */
+  getLowMemoryMode: (): Promise<unknown> => ipcRenderer.invoke("settings:low-memory"),
+  /** Keeps low memory mode for the next start. */
+  setLowMemoryMode: (enabled: boolean): Promise<unknown> =>
+    ipcRenderer.invoke("settings:set-low-memory", enabled),
   /** Whether the update check is on, and the newer version it found (checks if a day passed). */
   updateStatus: (): Promise<unknown> => ipcRenderer.invoke("update:status"),
   /** Turns the daily update check on or off. */

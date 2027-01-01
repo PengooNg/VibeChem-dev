@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/drawer/ResultsTab.tsx — the results of the selected block, or the models compared;
 // also the content of the Results window.
-import { useState } from "react";
+import { memo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
@@ -17,7 +17,7 @@ import { ResultViewer } from "@/viewers/ResultViewer";
 
 import { CompareModelsView } from "./CompareModelsView";
 import { findSources, repeatChange, useValidationComparisons } from "./compareModels";
-import { blockName, showNode, useSelectedNode } from "./nodes";
+import { blockName, showNode, useBlockList, useSelectedNode } from "./nodes";
 import { useRoomForPlots } from "./useRoomForPlots";
 
 const VALIDATION = "validate.validation";
@@ -66,7 +66,7 @@ function wireIntoOne(): void {
 /** Repeat the folds of these validation blocks; `null` when one of them cannot. */
 function useRepeat() {
   const { t } = useTranslation();
-  const nodes = usePipeline((s) => s.nodes);
+  const nodes = useBlockList();
   const edges = usePipeline((s) => s.edges);
   return (validationNodeIds: readonly string[]) => {
     const changes = validationNodeIds.map((id) => repeatChange(nodes, edges, id));
@@ -169,7 +169,8 @@ function BlockResults({ node }: { node: PipelineNode }) {
 
 function ThisBlock() {
   const { t } = useTranslation();
-  const node = useSelectedNode();
+  const selectedId = useSelectedNode()?.id;
+  const node = useBlockList().find((n) => n.id === selectedId);
   if (node === undefined) {
     return (
       <p className="text-muted-foreground text-xs">
@@ -182,7 +183,7 @@ function ThisBlock() {
   return <BlockResults key={node.id} node={node} />;
 }
 
-export function ResultsTab() {
+export const ResultsTab = memo(function ResultsTab() {
   const { t } = useTranslation();
   const [view, setView] = useState<"block" | "compare">("block");
   const views = [
@@ -217,4 +218,4 @@ export function ResultsTab() {
       <div className="min-w-0 p-2">{view === "block" ? <ThisBlock /> : <Comparison />}</div>
     </div>
   );
-}
+});

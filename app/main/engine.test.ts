@@ -194,6 +194,23 @@ describe("a hung engine (alive, not answering; R100 b)", () => {
     supervised.stop();
   });
 
+  it("is asked again sooner after a missed check", async () => {
+    const health = { ...checking([true, false, false, false]), intervalMs: 200, retryMs: 1 };
+    const asked: number[] = [];
+    const { ping } = health;
+    health.ping = (...args) => {
+      asked.push(performance.now());
+      return ping(...args);
+    };
+    const { made, supervised } = setup(undefined, undefined, health);
+    made[0]?.up();
+    await vi.waitFor(() => expect(made).toHaveLength(2));
+    const [first = 0, second = 0, , fourth = 0] = asked;
+    expect(second - first).toBeGreaterThan(150);
+    expect(fourth - second).toBeLessThan(150);
+    supervised.stop();
+  });
+
   it("is left alone when it misses a check now and then", async () => {
     const answers = [false, false, true, false, false, true];
     const { made, supervised } = setup(undefined, undefined, checking(answers));

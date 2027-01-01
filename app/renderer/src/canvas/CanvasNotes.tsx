@@ -6,7 +6,7 @@
 // put a clear layer over the canvas for one note, then hand back to selecting. Notes and blocks are
 // not selected together: picking one kind lets go of the other. A new text box is in the pipeline
 // only once it holds text, so adding it is one undo step and a blank one never exists.
-import { useReactFlow, useViewport, ViewportPortal, type XYPosition } from "@xyflow/react";
+import { useReactFlow, useStore, ViewportPortal, type XYPosition } from "@xyflow/react";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
@@ -164,7 +164,7 @@ function Arrow({
 export function CanvasNotes() {
   const { t } = useTranslation();
   const flow = useReactFlow();
-  const { zoom } = useViewport();
+  const zoom = useStore((s) => s.transform[2]); // not the whole viewport: a pan changes nothing here
   const head = useId();
   const annotations = usePipeline((s) => s.annotations);
   const { addTextNote, addArrowNote, updateAnnotation } = usePipeline.getState();

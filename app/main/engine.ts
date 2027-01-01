@@ -265,13 +265,18 @@ export interface HealthCheck {
   /** `missed` gets the reason when there is no answer. */
   ping(connection: EngineConnection, missed?: (reason: string) => void): Promise<boolean>;
   intervalMs: number;
+  /** The wait after a missed check; without it `intervalMs`. */
+  retryMs?: number;
   /** Missed checks in a row before the engine is killed. */
   failures: number;
 }
 
 // shortcut: an engine that cannot answer for 30 s (3 × 10 s) while busy is killed too;
 // raise `failures` if a long computation ever blocks its API that long (RISKS.md).
-const HEALTH_INTERVAL_MS = 5_000;
+// A healthy engine is asked rarely; after a missed check it is asked more often, so that one that
+// hangs is still found within 40 s.
+const HEALTH_INTERVAL_MS = 15_000;
+const HEALTH_RETRY_MS = 5_000;
 const HEALTH_TIMEOUT_MS = 5_000;
 
 /** True when `GET /health` gets any answer in time (DATA_MODEL.md §2). */
@@ -296,6 +301,7 @@ export async function pingEngine(
 export const ENGINE_HEALTH: HealthCheck = {
   ping: (connection, missed) => pingEngine(connection, HEALTH_TIMEOUT_MS, missed),
   intervalMs: HEALTH_INTERVAL_MS,
+  retryMs: HEALTH_RETRY_MS,
   failures: 3,
 };
 
@@ -395,7 +401,8 @@ export function superviseEngine(
     const running = () => !stopped && !ended && current === engine;
     let missed = 0;
     while (running()) {
-      await new Promise((resolve) => setTimeout(resolve, health.intervalMs));
+      const wait = missed > 0 ? (health.retryMs ?? health.intervalMs) : health.intervalMs;
+      await new Promise((resolve) => setTimeout(resolve, wait));
       if (!running()) return;
       const asked = Date.now();
       let reason = "no reason given";

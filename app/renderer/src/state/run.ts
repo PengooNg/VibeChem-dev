@@ -97,7 +97,7 @@ export const EMPTY_HUD: HudState = {
 };
 
 export interface RunView {
-  /** `seq` of the last event seen; `null` before the first. */
+  /** `seq` of the last event applied; `null` before the first. */
   seq: number | null;
   nodes: Readonly<Record<string, NodeRun>>;
   jobs: Readonly<Record<string, JobRun>>;
@@ -586,6 +586,8 @@ export function useEngineEvents(): void {
   useEffect(() => {
     let socket: WebSocket | null = null;
     let closed = false;
+    // Not in the store: `system.usage` comes every second and would wake every reader of it.
+    let lastSeq: number | null = null;
     // A newly opened project starts with no run states (results are session-only).
     const unsubscribe = useProject.subscribe((s, before) => {
       if (s.project?.project_id !== before.project?.project_id) {
@@ -609,17 +611,14 @@ export function useEngineEvents(): void {
             return;
           }
           if (!("seq" in event)) return;
+          const last = lastSeq;
+          lastSeq = event.seq;
           if (event.type === "system.usage") {
             useSystemUsage.setState({ usage: event.data });
-            useRun.setState({ seq: event.seq });
             return;
           }
           const projectId = useProject.getState().project?.project_id;
-          const last = useRun.getState().seq;
-          if (projectId === undefined) {
-            useRun.setState({ seq: event.seq });
-            return;
-          }
+          if (projectId === undefined) return;
           useRun.setState((view) => applyEvent(view, event, projectId));
           if (event.type === "run.started" && event.project_id === projectId) {
             void queries.invalidateQueries({ queryKey: ["runs", projectId] });

@@ -36,6 +36,7 @@ import {
   type XYPosition,
 } from "@xyflow/react";
 import {
+  memo,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -67,7 +68,7 @@ import { errorText, nodeErrorText } from "@/api/errorText";
 import { importErrorText, openImportModal, useImport } from "@/data/importData";
 import { comparisonOf } from "@/drawer/compareModels";
 import { useDrawer } from "@/drawer/drawerState";
-import { blockName } from "@/drawer/nodes";
+import { blockName, useBlockList } from "@/drawer/nodes";
 import { useDatasets } from "@/drawer/useDatasets";
 import { markUsed } from "@/hints/hintsState";
 import { useCanvasHints } from "@/hints/useHintTriggers";
@@ -462,7 +463,7 @@ function GroupEnds(props: { folded: boolean; isEmpty: boolean; height: number })
 function useGroupWinner(group: ExecGroup) {
   const { t } = useTranslation();
   const blocks = useBlocks().data ?? [];
-  const nodes = usePipeline((s) => s.nodes);
+  const nodes = useBlockList();
   const edges = usePipeline((s) => s.edges);
   const execGroups = usePipeline((s) => s.execGroups);
   const id = group.group_id;
@@ -528,7 +529,7 @@ function ExecGroupNode({ id, data }: NodeProps<ExecGroupNodeType>) {
   const { group, sizes, picked } = data;
   const blocks = useBlocks().data;
   const zoom = useStore((s): Zoom => (zoomTier(s.transform[2]) === "far" ? "far" : "near"));
-  const nodes = usePipeline((s) => s.nodes);
+  const nodes = useBlockList();
   const edges = usePipeline((s) => s.edges);
   const execGroups = usePipeline((s) => s.execGroups);
   const view = usePills((s) => s.views[id] ?? "auto");
@@ -771,18 +772,18 @@ type StoredHandlers = Required<
  * handler into its store in a step of its own, and each step wakes all blocks: handlers made anew by
  * every render cost more than the change that was drawn.
  */
-function useStable(handlers: StoredHandlers): StoredHandlers {
+function useStable<H extends Record<keyof H, (...args: never[]) => unknown>>(handlers: H): H {
   const newest = useRef(handlers);
   useLayoutEffect(() => {
     newest.current = handlers;
   });
   const [stable] = useState(() => {
     const calling =
-      (name: keyof StoredHandlers) =>
+      (name: keyof H) =>
       (...args: never[]): unknown =>
-        (newest.current[name] as (...a: never[]) => unknown)(...args);
-    const names = Object.keys(handlers) as (keyof StoredHandlers)[];
-    return Object.fromEntries(names.map((name) => [name, calling(name)])) as StoredHandlers;
+        newest.current[name](...args);
+    const names = Object.keys(handlers) as (keyof H)[];
+    return Object.fromEntries(names.map((name) => [name, calling(name)])) as H;
   });
   return stable;
 }
@@ -937,7 +938,7 @@ const DIVIDER = <span aria-hidden className="bg-border mx-1 h-5 w-px" />;
 const TOGGLE = "aria-pressed:bg-selected aria-pressed:text-primary";
 
 /** The bar at the bottom left: zoom, fit, tidy up, and the canvas tools and modes. */
-function CanvasControls({
+const CanvasControls = memo(function CanvasControls({
   onFit,
   onTidy,
   canNote,
@@ -953,7 +954,14 @@ function CanvasControls({
 }) {
   const { t } = useTranslation();
   const { zoomIn, zoomOut } = useReactFlow();
-  const { tool, handMode, focusMode, minimapVisible } = useCanvasView();
+  const { tool, handMode, focusMode, minimapVisible } = useCanvasView(
+    useShallow(({ tool, handMode, focusMode, minimapVisible }) => ({
+      tool,
+      handMode,
+      focusMode,
+      minimapVisible,
+    })),
+  );
   const { setTool, toggleHandMode, toggleFocusMode, toggleMinimap } = useCanvasView.getState();
   const hasMap = useMinimapFits(useDrawerOverMinimap()) && !isEmpty;
   const [notesOpen, setNotesOpen] = useState(false);
@@ -1064,7 +1072,7 @@ function CanvasControls({
       </div>
     </Tooltip.Provider>
   );
-}
+});
 
 /** Where files may be let go: the whole canvas. */
 function FileDropHint() {
@@ -1126,11 +1134,36 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
     onEdgesChange,
     connect,
     setAutoRun,
-  } = usePipeline();
+  } = usePipeline(
+    useShallow((s) => ({
+      meta: s.meta,
+      nodes: s.nodes,
+      edges: s.edges,
+      groups: s.groups,
+      execGroups: s.execGroups,
+      frames: s.frames,
+      unplaced: s.unplaced,
+      add: s.add,
+      duplicate: s.duplicate,
+      place: s.place,
+      onNodesChange: s.onNodesChange,
+      onEdgesChange: s.onEdgesChange,
+      connect: s.connect,
+      setAutoRun: s.setAutoRun,
+    })),
+  );
   const project = useProject((s) => s.project);
   const manualRunId = useExecution((s) => s.manualRunId);
   const focusNodeRequest = useExecution((s) => s.focusNodeRequest);
-  const { entered, region, focusMode, handMode, pickedGroup } = useCanvasView();
+  const { entered, region, focusMode, handMode, pickedGroup } = useCanvasView(
+    useShallow(({ entered, region, focusMode, handMode, pickedGroup }) => ({
+      entered,
+      region,
+      focusMode,
+      handMode,
+      pickedGroup,
+    })),
+  );
   const { pickGroup } = useCanvasView.getState();
   const inGroup = groups.some((g) => g.group_id === entered) ? entered : null;
   const chosen = nodes.filter((n) => n.selected === true);
@@ -2553,7 +2586,7 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
   /** Groups count: an empty one is drawn too. */
   const isEmpty = nodes.length === 0 && execGroups.length === 0;
 
-  const stored = useStable({
+  const stored = useStable<StoredHandlers>({
     onNodesChange: onDrawnChange,
     // A drag, or a block deleted with its edges, is one undo entry (UI_GUIDE.md §8).
     onNodeDragStart: (_, __, dragged) => {
@@ -2601,6 +2634,19 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
       }) === null,
     onConnectEnd,
   });
+  const controls = useStable({ onFit: fitAll, onTidy: runAutoLayout, onZoom });
+  const onSelectionStart = useCallback(() => {
+    pickGroup(null);
+    useCanvasView.getState().select(null);
+  }, [pickGroup]);
+  const onPaneClick = useCallback(() => {
+    pickGroup(null);
+    useCanvasView.getState().select(null);
+    // The picked pill stays marked while the Block panel is open, so deselecting its block is not
+    // enough.
+    usePills.setState({ focus: null });
+    useDrawer.getState().close();
+  }, [pickGroup]);
   const ariaLabelConfig = useMemo(() => ({ "minimap.ariaLabel": t("canvas.minimap") }), [t]);
 
   return (
@@ -2685,18 +2731,8 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
         onEdgeDoubleClick={onEdgeDoubleClick}
         onNodeDoubleClick={onNodeDoubleClick}
         onNodeClick={onNodeClick}
-        onSelectionStart={() => {
-          pickGroup(null);
-          useCanvasView.getState().select(null);
-        }}
-        onPaneClick={() => {
-          pickGroup(null);
-          useCanvasView.getState().select(null);
-          // The picked pill stays marked while the Block panel is open, so deselecting its block is
-          // not enough.
-          usePills.setState({ focus: null });
-          useDrawer.getState().close();
-        }}
+        onSelectionStart={onSelectionStart}
+        onPaneClick={onPaneClick}
         // No `fitView` prop: on an empty canvas it would fit the first dropped block and move it
         // away from the drop point. Showing a tab fits its blocks (effect above).
         fitViewOptions={FIT}
@@ -2743,13 +2779,7 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
         {inGroup === null && <CanvasNotes key={`notes-${active ?? "none"}`} />}
         {drag?.kind === "files" && !importing && <FileDropHint />}
         <Overview hasNodes={nodes.length > 0} />
-        <CanvasControls
-          onFit={fitAll}
-          onTidy={runAutoLayout}
-          onZoom={onZoom}
-          canNote={inGroup === null}
-          isEmpty={isEmpty}
-        />
+        <CanvasControls {...controls} canNote={inGroup === null} isEmpty={isEmpty} />
         {sheet && (
           <ShortcutSheet
             onClose={() => {

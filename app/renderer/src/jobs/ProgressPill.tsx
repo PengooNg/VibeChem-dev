@@ -8,9 +8,9 @@ import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { useBlockList } from "@/drawer/nodes";
 import { useBlocks } from "@/library/useBlocks";
 import { useExecution } from "@/state/execution";
-import { usePipeline } from "@/state/pipeline";
 import { useRun } from "@/state/run";
 import { INSTANT_TRANSITION, SPRING_MORPH } from "@/ui/motion";
 import { cn } from "@/ui/utils";
@@ -70,7 +70,7 @@ interface ProgressPillProps {
 export function ProgressPill({ onFocusNode, onOpenJobs }: ProgressPillProps) {
   const { t, i18n } = useTranslation();
   const hud = useRun((s) => s.hud);
-  const nodes = usePipeline((s) => s.nodes);
+  const nodes = useBlockList();
   const runNodes = useRun((s) => s.nodes);
   const blocks = useBlocks().data;
   const stopped = useExecution((s) => s.stoppedAutoRunNotice);

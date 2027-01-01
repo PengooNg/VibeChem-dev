@@ -3,7 +3,7 @@
 // pipeline holds, one line each; also the content of the Data window.
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, ChevronRight } from "lucide-react";
-import { useId, useEffect, useState } from "react";
+import { memo, useId, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { EngineRequestError, getEngineConnection, request, type Schemas } from "@/api/client";
@@ -21,7 +21,7 @@ import type { LoadedTable, ResultSource } from "@/viewers/payloads";
 import { ResultViewer } from "@/viewers/ResultViewer";
 import { tableQuery } from "@/viewers/useResultPayloads";
 
-import { blockName } from "./nodes";
+import { blockName, useBlockList } from "./nodes";
 import { useDatasets } from "./useDatasets";
 import { useRoomForPlots } from "./useRoomForPlots";
 
@@ -51,7 +51,7 @@ function useDataItems() {
   const { t } = useTranslation();
   const projectId = useProject((s) => s.project?.project_id);
   const pipelineId = usePipeline((s) => s.meta?.pipeline_id);
-  const nodes = usePipeline((s) => s.nodes);
+  const nodes = useBlockList();
   const runs = useRun((s) => s.nodes);
   const stored = nodes.filter((n) => runs[n.id]?.stored === true);
 
@@ -225,7 +225,7 @@ function DamagedRow({ projectId, dataset }: { projectId: string; dataset: Damage
   );
 }
 
-export function DataTab() {
+export const DataTab = memo(function DataTab() {
   const { t } = useTranslation();
   const full = useRoomForPlots();
   const sortId = useId();
@@ -442,4 +442,4 @@ export function DataTab() {
       )}
     </div>
   );
-}
+});

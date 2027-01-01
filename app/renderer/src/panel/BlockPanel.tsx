@@ -25,6 +25,7 @@ import { Glyph } from "@/canvas/glyphs/Glyph";
 import { GLYPHS } from "@/canvas/glyphs/glyphs";
 import { ignoredKey } from "@/canvas/shortcuts";
 import { comparisonOf, type PredictionColumns, resultColumns } from "@/drawer/compareModels";
+import { useBlockList } from "@/drawer/nodes";
 import { ModelExport } from "@/inspector/ModelExport";
 import { ParamField } from "@/inspector/ParamField";
 import { NoteField } from "@/inspector/RegionPanel";
@@ -139,7 +140,7 @@ const ONE_HALF = "@max-lg:[@media(height<45rem)]:hidden";
 export function BlockPanel(props: BlockPanelProps) {
   const open = usePanel((s) => s.open && !s.poppedOut);
   const nodeId = usePanel((s) => s.nodeId);
-  const node = usePipeline((s) => s.nodes.find((n) => n.id === nodeId));
+  const node = useBlockList().find((n) => n.id === nodeId);
   return open && node !== undefined ? <Surface node={node} {...props} /> : null;
 }
 
@@ -1150,7 +1151,7 @@ function ValidationMap({ node, changed }: { node: PipelineNode; changed: () => v
   const tests = testsOf(node.data);
   const limits = useProject((s) => s.checked?.limits?.[nodeId]);
   const projectId = useProject((s) => s.project?.project_id);
-  const nodes = usePipeline((s) => s.nodes);
+  const nodes = useBlockList();
   const edges = usePipeline((s) => s.edges);
   const execGroups = usePipeline((s) => s.execGroups);
   const blocks = useBlocks().data ?? [];

@@ -11,8 +11,15 @@ export type PopOutTab = Extract<DrawerTab, "data" | "results">;
 export const MIN_HEIGHT_PCT = 25;
 export const MAX_HEIGHT_PCT = 85;
 export const DEFAULT_HEIGHT_PCT = 55;
-/** Until the user sets a height the card is as tall as its content, up to this share. */
-export const AUTO_MAX_HEIGHT_PCT = 70;
+/**
+ * Until the user sets a height the card follows its content, from `DEFAULT_HEIGHT_PCT` up to this
+ * share.
+ */
+export const AUTO_MAX_HEIGHT_PCT = 85;
+
+/** A height the card can have, whole percent. */
+export const clampHeightPct = (pct: number): number =>
+  Math.min(MAX_HEIGHT_PCT, Math.max(MIN_HEIGHT_PCT, Math.round(pct)));
 
 interface DrawerState {
   open: boolean;
@@ -50,10 +57,7 @@ export const useDrawer = create<DrawerState>()((set) => ({
   },
   setHeightPct: (pct) => {
     if (!Number.isFinite(pct)) return;
-    set({
-      heightPct: Math.min(MAX_HEIGHT_PCT, Math.max(MIN_HEIGHT_PCT, Math.round(pct))),
-      resized: true,
-    });
+    set({ heightPct: clampHeightPct(pct), resized: true });
   },
   markPoppedOut: (tab) => {
     set((s) => (s.poppedOut.includes(tab) ? s : { poppedOut: [...s.poppedOut, tab] }));
