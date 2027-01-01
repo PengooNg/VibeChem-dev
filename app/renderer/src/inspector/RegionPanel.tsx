@@ -15,6 +15,7 @@ import { readsValues } from "@/panel/pickers/settingKinds";
 import { useProject } from "@/state/project";
 import { markStale } from "@/state/run";
 import { Button } from "@/ui/Button";
+import { Select } from "@/ui/Select";
 
 import { ParamField } from "./ParamField";
 import { downstreamNodeIds, type Issue, issuesForField, resolvedValues } from "./schema";
@@ -228,15 +229,15 @@ function FramePanel({ frame }: { frame: Frame }) {
         <label htmlFor={colorId} className="text-xs font-medium">
           {t("inspector.frame_color")}
         </label>
-        <select
+        <Select
           id={colorId}
+          wrapperClassName="w-full"
           value={frame.color ?? ""}
           onChange={(event) => {
             setFrame(frame.frame_id, {
               color: event.target.value === "" ? null : (event.target.value as Frame["color"]),
             });
           }}
-          className={`${FIELD} h-8`}
         >
           <option value="">{t("inspector.frame_color_none")}</option>
           {COLORS.map((c) => (
@@ -244,7 +245,7 @@ function FramePanel({ frame }: { frame: Frame }) {
               {t(`library.class.${c}`)}
             </option>
           ))}
-        </select>
+        </Select>
       </div>
       <NoteField
         label={t("inspector.frame_note")}

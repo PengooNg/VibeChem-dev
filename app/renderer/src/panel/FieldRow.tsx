@@ -63,7 +63,8 @@ export function FieldRow({
   const helpId = useId();
   const [helpOpen, setHelpOpen] = useState(false);
   const tries = use(RowTryContext);
-  const previewing = tries?.previewing ?? null;
+  const morphed = tries?.morphed === true;
+  const previewing = morphed ? null : (tries?.previewing ?? null);
   const dim =
     previewing !== null &&
     "opacity-70 transition-opacity duration-(--dur-1) focus-within:opacity-100 hover:opacity-100 motion-reduce:transition-none";
@@ -73,12 +74,16 @@ export function FieldRow({
   const help = t("inspector.help_about", { name: label, defaultValue: "About {{name}}" });
   return (
     // One wrapping line: the name keeps 8rem, and a control that does not fit beside it goes below.
-    <div className="flex flex-wrap items-center gap-x-1.5" data-param-id={param.param_id}>
+    <div
+      className="flex flex-wrap items-center gap-x-1.5"
+      data-param-id={param.param_id}
+      data-morphed={morphed || undefined}
+    >
       <div className="contents">
         <div className="-order-2 flex min-h-8 min-w-0 flex-[1_1_8rem] items-center gap-1">
           <label
             id={labelId}
-            htmlFor={htmlFor}
+            htmlFor={morphed ? undefined : htmlFor}
             className="text-foreground min-w-0 text-[13px] font-medium break-words"
           >
             {label}
@@ -104,7 +109,7 @@ export function FieldRow({
             </button>
           )}
         </div>
-        {(aside !== undefined || previewing !== null) && (
+        {!morphed && (aside !== undefined || previewing !== null) && (
           <div className="ml-auto flex max-w-full min-w-0 items-center gap-1">
             {previewing !== null && (
               <span className="text-muted-foreground text-[13px]">{previewing}</span>
@@ -136,7 +141,9 @@ export function FieldRow({
           </div>
         </div>
       )}
-      {children !== undefined && <div className={cn("min-w-0 basis-full", dim)}>{children}</div>}
+      {!morphed && children !== undefined && (
+        <div className={cn("min-w-0 basis-full", dim)}>{children}</div>
+      )}
       {errors.map((message) => (
         <p key={message} role="alert" className="text-state-error basis-full pt-1 text-xs">
           {message}

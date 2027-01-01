@@ -1,8 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { describe, expect, it } from "vitest";
 
-import { limitOf, narrowerThanStep, rangeOf, segmentsOf, withUnits } from "./numberRanges";
-import { type NumberParam, sliderTrack } from "./paramUi";
+import {
+  isExactNumber,
+  isIntegerStepper,
+  limitOf,
+  MAX_SEGMENTS,
+  narrowerThanStep,
+  rangeOf,
+  segmentsOf,
+  stepperChipsOf,
+  withUnits,
+} from "./numberRanges";
+import { type EnumParam, type NumberParam, sliderTrack } from "./paramUi";
 
 const num = (block: string, id: string, rest: Partial<NumberParam> = {}): NumberParam =>
   ({
@@ -120,9 +130,48 @@ describe("withUnits", () => {
   });
 });
 
-describe("segmentsOf", () => {
-  it("gives buttons to a polynomial degree", () => {
-    expect(segmentsOf(num("preprocess.detrend", "degree"))).toEqual([1, 2, 3, 4, 5]);
-    expect(segmentsOf(num("preprocess.emsc", "order", { min: 0 }))).toEqual([0, 1, 2, 3, 4]);
+describe("segmentsOf and 6-Row Control Matrix", () => {
+  it("caps segmented enums at 4 choices (5+ use Select dropdown)", () => {
+    expect(MAX_SEGMENTS).toBe(4);
+    const enumParam = (choices: string[]): EnumParam =>
+      ({
+        param_id: "method",
+        label_key: "blocks.preprocess.baseline.params.method",
+        tooltip_key: "",
+        advanced: false,
+        type: "enum",
+        default: choices[0] ?? "",
+        choices,
+      }) as EnumParam;
+    expect(segmentsOf(enumParam(["a", "b"]))).toEqual(["a", "b"]);
+    expect(segmentsOf(enumParam(["a", "b", "c", "d"]))).toEqual(["a", "b", "c", "d"]);
+    expect(segmentsOf(enumParam(["a", "b", "c", "d", "e"]))).toBeNull();
+    expect(segmentsOf(enumParam(["poly", "als", "airpls", "arpls", "snip", "rubber"]))).toBeNull();
+  });
+
+  it("routes small discrete integers to IntegerStepper instead of segmented bars", () => {
+    for (const id of [
+      "poly_order",
+      "degree",
+      "order",
+      "polyorder",
+      "k",
+      "n_clusters",
+      "n_neighbors",
+      "repeats",
+    ]) {
+      const p = num("preprocess.baseline", id);
+      expect(isIntegerStepper(p), id).toBe(true);
+      expect(segmentsOf(p), id).toBeNull();
+      expect(stepperChipsOf(p, {}).length, id).toBeGreaterThan(0);
+    }
+    expect(segmentsOf(num("preprocess.savgol", "deriv", { min: 0 }))).toEqual([0, 1, 2]);
+  });
+
+  it("routes exact/unbounded numbers to plain NumberField without a slider", () => {
+    for (const id of ["seed", "iterations", "n_points", "offset", "scale"]) {
+      expect(isExactNumber(num("x.y", id)), id).toBe(true);
+    }
+    expect(isExactNumber(num("preprocess.savgol", "window"))).toBe(false);
   });
 });

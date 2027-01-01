@@ -49,6 +49,7 @@ import {
   usePipeline,
   VALIDATION_BLOCK,
   type ValidationTest,
+  WHEN_KEY,
   withInnerFolds,
 } from "@/state/pipeline";
 import { type NodeLimits, runsByItself, useProject } from "@/state/project";
@@ -443,10 +444,9 @@ function usePillEditor(id: string, data: PipelineNode["data"], blocks: readonly 
       ),
       tried: s.nodes.flatMap((n) =>
         open.tried.includes(n.id)
-          ? Object.keys(n.data.tryParams ?? {}).map((param): [string, string] => [
-              n.data.blockId,
-              param,
-            ])
+          ? Object.keys(n.data.tryParams ?? {})
+              .filter((param) => param !== WHEN_KEY)
+              .map((param): [string, string] => [n.data.blockId, param])
           : [],
       ),
       lv: from.some((blockId) => LV_MODELS.has(blockId ?? "")),
@@ -456,17 +456,20 @@ function usePillEditor(id: string, data: PipelineNode["data"], blocks: readonly 
   if (!validates) {
     const tried = data.tryParams ?? {};
     return {
-      pills: Object.entries(tried).map(([param, raw]): ShellPill => {
-        const labelKey = `blocks.${data.blockId}.params.${param}`;
-        return {
-          id: param,
-          type: "value",
-          label: t(labelKey, { defaultValue: param }),
-          value: triedText(raw, labelKey, t),
-        };
-      }),
+      pills: Object.entries(tried)
+        .filter(([param]) => param !== WHEN_KEY)
+        .map(([param, raw]): ShellPill => {
+          const labelKey = `blocks.${data.blockId}.params.${param}`;
+          return {
+            id: param,
+            type: "value",
+            label: t(labelKey, { defaultValue: param }),
+            value: triedText(raw, labelKey, t),
+          };
+        }),
       onPillsChange: (pills: readonly ShellPill[]) => {
         const left = pills.flatMap((p) => (p.id in tried ? [[p.id, tried[p.id]] as const] : []));
+        if (WHEN_KEY in tried && left.length > 0) left.push([WHEN_KEY, tried[WHEN_KEY]] as const);
         usePipeline.getState().setTry(id, Object.fromEntries(left) as typeof tried);
       },
     };

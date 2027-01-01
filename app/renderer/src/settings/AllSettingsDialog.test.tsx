@@ -384,9 +384,14 @@ describe("All settings", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "Default validation" }), {
       target: { value: "venetian" },
     });
-    const folds = screen.getByRole("spinbutton", { name: "Default folds" });
+    const folds = screen.getByRole<HTMLInputElement>("spinbutton", { name: "Default folds" });
     fireEvent.change(folds, { target: { value: "7" } });
     fireEvent.blur(folds);
+    // Invalid text like "5e" reverts cleanly to the previous saved value (7) instead of deleting it.
+    fireEvent.change(folds, { target: { value: "5e" } });
+    fireEvent.blur(folds);
+    expect(folds.value).toBe("7");
+    expect(current()?.validation?.folds).toBe(7);
     const seed = screen.getByRole("spinbutton", { name: "Default seed" });
     fireEvent.change(seed, { target: { value: "12" } });
     fireEvent.blur(seed);
