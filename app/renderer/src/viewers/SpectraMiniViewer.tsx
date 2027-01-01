@@ -139,6 +139,7 @@ export function SpectraMiniViewer({ data, dimmed = false, viewKey }: SpectraMini
 
   return (
     <div
+      ref={plotRef}
       aria-busy={dimmed}
       data-dimmed={dimmed || undefined}
       data-element-key={viewKey}
@@ -167,7 +168,6 @@ export function SpectraMiniViewer({ data, dimmed = false, viewKey }: SpectraMini
         <ElementActions targetRef={plotRef} elementKey={viewKey} title={data.yLabel} />
       </div>
       <div
-        ref={plotRef}
         className={`transition-opacity duration-(--dur-2) ease-(--ease-out) motion-reduce:transition-none ${dimmed ? "opacity-40" : ""}`}
       >
         <PlotFrame

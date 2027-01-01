@@ -21,6 +21,7 @@ function stubCanvas2d() {
     fillStyle: "",
     fillRect: vi.fn(),
     drawImage: vi.fn(),
+    translate: vi.fn(),
   };
   const origGetContext = HTMLCanvasElement.prototype.getContext;
   const origToDataURL = HTMLCanvasElement.prototype.toDataURL;
@@ -60,7 +61,7 @@ describe("ElementActions", () => {
       return true;
     });
 
-    render(<ElementActions getTsv={() => "a\tb\n1\t2"} showCopyText />);
+    render(<ElementActions getTsv={() => "a\tb\n1\t2"} />);
     fireEvent.click(screen.getByRole("button", { name: "Copy" }));
     expect(copied).toBe("a\tb\n1\t2");
     expect(screen.getByRole("button", { name: "Copied" })).toBeTruthy();

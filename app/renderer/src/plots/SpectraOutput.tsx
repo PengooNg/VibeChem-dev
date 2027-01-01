@@ -20,7 +20,8 @@ import { usePersistentViewState } from "@/state/viewState";
 import { Select } from "@/ui/Select";
 import { columnLabel } from "@/viewers/columns";
 
-import { type PaletteName, palettesForKind, resolveSpectraPalette } from "./palette";
+import { type PaletteName, resolveSpectraPalette } from "./palette";
+import { PaletteSelect } from "./PaletteSelect";
 import { compactRows, rowMeta } from "./spectraStats";
 import { usePlotSelection } from "./selectedRows";
 import { MAX_LINES, SpectraViewer, type ViewerMode } from "./SpectraViewer";
@@ -34,16 +35,6 @@ const MIN_WIDTH = 64;
 const MAX_WIDTH = 4096;
 /** Display resolutions offered besides "auto" (DATA_MODEL.md §2.8 `width` 64–4096). */
 const RESOLUTIONS = [512, 1024, 2048] as const;
-
-const PALETTE_LABELS: Record<PaletteName, string> = {
-  viridis: "Viridis",
-  plasma: "Plasma",
-  cividis: "Cividis",
-  rdbu: "RdBu",
-  okabe_ito: "Okabe–Ito",
-  tableau10: "Tableau 10",
-  greys: "Greys",
-};
 
 /** A multiple of 64 px inside the engine's range, so a resize asks for a new preview only now and then. */
 function quantize(width: number): number {
@@ -221,27 +212,14 @@ export function SpectraOutput({
               </label>
             )}
             {colourBy !== undefined && (
-              <label className="flex items-center gap-1 text-xs">
-                <span className="text-muted-foreground">
-                  {t("plots.viewer.palette", { defaultValue: "Palette" })}
-                </span>
-                <Select
-                  value={palette}
-                  onChange={(event) => {
-                    const next = event.target.value as PaletteName;
-                    setView({ paletteChoice: { variable: colourBy, palette: next } });
-                    onPaletteChange?.(next);
-                  }}
-                >
-                  {palettesForKind(selectedVariable?.kind).map((name) => (
-                    <option key={name} value={name}>
-                      {t(`plots.viewer.palettes.${name}`, {
-                        defaultValue: PALETTE_LABELS[name],
-                      })}
-                    </option>
-                  ))}
-                </Select>
-              </label>
+              <PaletteSelect
+                kind={selectedVariable?.kind}
+                value={palette}
+                onChange={(next) => {
+                  setView({ paletteChoice: { variable: colourBy, palette: next } });
+                  onPaletteChange?.(next);
+                }}
+              />
             )}
             <label className="flex items-center gap-1 text-xs">
               <span className="text-muted-foreground">

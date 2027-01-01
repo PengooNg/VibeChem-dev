@@ -247,8 +247,8 @@ function NumberField({
     onChange(Math.min(max, Math.max(min, parsed)));
   };
   return (
-    <label htmlFor={id} className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-xs">
-      <span className="shrink-0">{label}</span>
+    <label htmlFor={id} className="text-muted-foreground flex min-w-0 flex-col gap-1 text-xs">
+      {label}
       <input
         id={id}
         type="number"
@@ -799,7 +799,7 @@ export function FigureComposerTab() {
               ))}
             </Select>
           </Field>
-          <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
+          <div className="grid grid-cols-2 items-end gap-x-3 gap-y-2">
             {state.template === "custom" && (
               <NumberField
                 label={widthLabel}

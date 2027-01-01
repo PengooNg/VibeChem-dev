@@ -10,6 +10,7 @@ import { EngineRequestError, getEngineConnection, request, type Schemas } from "
 import { errorText } from "@/api/errorText";
 import { portLabel } from "@/canvas/connection";
 import { notifyDatasetsChanged, useDatasetsVersion } from "@/data/importData";
+import { repeatsInput } from "@/plots/selectedRows";
 import { unitSymbol } from "@/plots/units";
 import { useAppPrefs } from "@/settings/appSettings";
 import { usePipeline } from "@/state/pipeline";
@@ -102,7 +103,9 @@ function useDataItems() {
     },
   }));
   stored.forEach((node, i) => {
-    const all = outputs[i]?.data?.outputs ?? [];
+    const all = (outputs[i]?.data?.outputs ?? []).filter(
+      ({ port_id: port }) => !repeatsInput(port, node.data.params),
+    );
     const several = all.filter((o) => "shape" in o.summary).length > 1;
     for (const output of all) {
       const { port_id, port_type, result_key, summary } = output;

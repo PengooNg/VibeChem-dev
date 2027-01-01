@@ -190,10 +190,8 @@ export const ResultsTab = memo(function ResultsTab() {
   const projectId = useProject((s) => s.project?.project_id);
   const pipelineId = usePipeline((s) => s.meta?.pipeline_id);
   const selectedId = useSelectedNode()?.id;
-  const viewKey =
-    projectId === undefined
-      ? undefined
-      : `results:${pipelineId ?? "default"}:${selectedId ?? "none"}`;
+  // Not one per node: picking a model in the comparison selects its node, and must not close it.
+  const viewKey = projectId === undefined ? undefined : `results:${pipelineId ?? "default"}`;
   const [{ view }, setViewState] = usePersistentViewState(viewKey, {
     view: "block" as "block" | "compare",
   });

@@ -17,6 +17,7 @@ import { useRun } from "@/state/run";
 import { Button } from "@/ui/Button";
 import { Select } from "@/ui/Select";
 import { cn } from "@/ui/utils";
+import { copyText } from "@/viewers/format";
 
 import { OptionCheck } from "./PlotOptions";
 import {
@@ -158,7 +159,7 @@ function Choices({
     include_seed: true,
     include_bibliography: true,
   });
-  const [copiedCitations, setCopiedCitations] = useState(false);
+  const [copiedCitations, setCopiedCitations] = useState<"done" | "failed" | null>(null);
   const copyTimer = useRef<number | null>(null);
   useEffect(
     () => () => {
@@ -404,18 +405,13 @@ function Choices({
     setPrecision(Math.min(15, Math.max(precisionMin, Math.round(parsed))));
   };
 
-  const copyCitations = async () => {
+  const copyCitations = () => {
     if (citationsText === null) return;
-    try {
-      await navigator.clipboard?.writeText(citationsText);
-      setCopiedCitations(true);
-      if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
-      copyTimer.current = window.setTimeout(() => {
-        setCopiedCitations(false);
-      }, COPY_FEEDBACK_MS);
-    } catch {
-      setCopiedCitations(false);
-    }
+    setCopiedCitations(copyText(citationsText) ? "done" : "failed");
+    if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
+    copyTimer.current = window.setTimeout(() => {
+      setCopiedCitations(null);
+    }, COPY_FEEDBACK_MS);
   };
 
   return (
@@ -656,16 +652,12 @@ function Choices({
           </p>
         )}
         {canCopyCitations && (
-          <Button
-            className="text-xs"
-            disabled={saving}
-            onClick={() => {
-              void copyCitations();
-            }}
-          >
-            {copiedCitations
+          <Button className="text-xs" disabled={saving} onClick={copyCitations}>
+            {copiedCitations === "done"
               ? t("report_export.copied_citations", { defaultValue: "Copied" })
-              : t("report_export.copy_citations", { defaultValue: "Copy citations" })}
+              : copiedCitations === "failed"
+                ? t("viewers.table.copy_failed", { defaultValue: "Could not copy" })
+                : t("report_export.copy_citations", { defaultValue: "Copy citations" })}
           </Button>
         )}
         <Button className="text-xs" disabled={saving} onClick={onClose}>

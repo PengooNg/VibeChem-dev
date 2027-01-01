@@ -148,6 +148,13 @@ describe("figure composer store", () => {
     expect(panel).toMatchObject({ title: "Honey", x_label: null, y_label: "Y" });
     expect(samePanel(panel, linePanel("b"))).toBe(true);
     expect(samePanel(panel, { ...linePanel("b"), series: [{ x: [0, 1], y: [1, 3] }] })).toBe(false);
+    // Opening the composer adds the chart of the selected node, unless it is there, coloured or not.
+    const points = { ...linePanel("c"), kind: "scatter" as const };
+    const groups = [
+      { x: [1], y: [2], label: "A" },
+      { x: [0], y: [1], label: "B" },
+    ];
+    expect(samePanel(points, { ...points, series: groups })).toBe(true);
   });
 
   it("updates settings, keeps at least one file type and resets", () => {
@@ -442,6 +449,24 @@ describe("specToFigurePanel", () => {
       title: "Test chart",
       invert_x: true,
     });
+  });
+
+  it("keeps the groups of coloured points, each with its name", () => {
+    const at = (row: number, colour?: number) => ({
+      row,
+      sampleId: "s",
+      x: row,
+      y: row * 2,
+      ...(colour === undefined ? {} : { colour }),
+    });
+    const points = [at(1, 1), at(2, 0), at(3, 1), at(4)];
+    const colour = { kind: "category" as const, name: "Cultivar", categories: ["A", "B"] };
+    const panel = specToFigurePanel(explorationSpec({ kind: "pca_scores", points, colour }), "s");
+    expect(panel?.series).toEqual([
+      { x: [2], y: [4], label: "A" },
+      { x: [1, 3], y: [2, 6], label: "B" },
+      { x: [4], y: [8] },
+    ]);
   });
 
   it("uses scatter for point charts but keeps line-only kinds as lines", () => {

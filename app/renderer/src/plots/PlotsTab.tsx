@@ -24,6 +24,7 @@ import { type PipelineNode, usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 import { usePersistentViewState } from "@/state/viewState";
 import { Button } from "@/ui/Button";
+import { columnLabel } from "@/viewers/columns";
 
 import { DendrogramCanvas } from "./DendrogramCanvas";
 import {
@@ -59,6 +60,7 @@ import {
 } from "./plotAvailability";
 import { ChartToggle } from "./PlotButtons";
 import { OptionSelect } from "./PlotOptions";
+import { type RowMeta, rowLookup, rowMeta } from "./spectraStats";
 
 const RESULT = "/api/v1/projects/{project_id}/results/{result_key}" as const;
 const DATA = "/api/v1/projects/{project_id}/results/{result_key}/data" as const;
@@ -74,6 +76,23 @@ type SpectraSeries = "coefficients" | "vip" | "loadings";
 function upstreamAxisUnit(outputs: readonly ExplorationOutput[]): string {
   for (const { summary } of outputs) if ("axis" in summary) return summary.axis.unit;
   return "";
+}
+
+/** `table` with a variable of the samples its rows came from, which `meta` knows by row number. */
+function withVariable(table: DecodedTable, meta: RowMeta, name: string): DecodedTable {
+  const variable = meta.variables.find((item) => item.name === name);
+  if (variable === undefined) return table;
+  const at = rowLookup(meta);
+  const values = rowMeta(table).rows.map((row) => variable.values[at.get(row) ?? -1]);
+  const column: DecodedTable["columns"][number] =
+    variable.kind === "continuous"
+      ? {
+          name,
+          kind: "number",
+          values: Float64Array.from(values, (value) => Number(value ?? Number.NaN)),
+        }
+      : { name, kind: "string", values: values.map((value) => String(value ?? "")) };
+  return { ...table, columns: [...table.columns.filter((item) => item.name !== name), column] };
 }
 
 const upTo = (count: number) => Array.from({ length: count }, (_, i) => i + 1);
@@ -121,11 +140,14 @@ function Chart({
   kind,
   mode,
   outputs,
+  sourceId,
   viewKey,
 }: {
   kind: PlotKind;
   mode: unknown;
   outputs: readonly ExplorationOutput[];
+  /** The block this one gets its samples from. */
+  sourceId: string;
   viewKey?: string | undefined;
 }) {
   const { t } = useTranslation();
@@ -137,8 +159,10 @@ function Chart({
     yChoice: null as string | null,
     seriesChoice: null as SpectraSeries | null,
     componentChoice: 1,
+    colourBy: "",
   });
-  const { pcXChoice, pcYChoice, modeChoice, yChoice, seriesChoice, componentChoice } = view;
+  const { pcXChoice, pcYChoice, modeChoice, yChoice, seriesChoice, componentChoice, colourBy } =
+    view;
 
   const scores = outputPort(outputs, "scores") ?? outputs.find(isTableOutput);
   const model =
@@ -186,6 +210,24 @@ function Chart({
       query: { view },
     });
   const table = useQuery(tableOf(main, true));
+  // The scores have no variables of the samples; the spectra they were made from have.
+  const scored = kind === "pca_scores" || kind === "pca_biplot";
+  const samples = useNodeOutputs(scored ? sourceId : "").list.find(
+    (output) => output.port_type === "Spectra",
+  );
+  const sampleTable = useQuery({
+    // The same answer and cache as the spectra viewer.
+    queryKey: ["preview-table", projectId, samples?.result_key],
+    enabled: samples !== undefined && projectId !== undefined,
+    staleTime: Infinity,
+    queryFn: async () =>
+      decodeArrowTable(
+        await requestArrow(await getEngineConnection(), "get", PREVIEW, {
+          path: { project_id: projectId ?? "", result_key: samples?.result_key ?? "" },
+          query: { view: "table" },
+        }),
+      ),
+  });
   const loadings = useQuery(
     tableOf(model, kind === "pca_loadings" || kind === "pca_biplot", "loadings"),
   );
@@ -271,11 +313,27 @@ function Chart({
     }
     if (kind === "pca_variance") spec = pcaVarianceSpec(found, t);
     if (one && loadings.data !== undefined) spec = pcaLoadingsSpec(loadings.data, found, pcX, t);
-    if (kind === "pca_scores" && table.data !== undefined) {
-      spec = pcaScoresSpec(table.data, found, pcX, pcY, t);
+    const meta = sampleTable.data === undefined ? undefined : rowMeta(sampleTable.data);
+    const names = meta?.variables.map(({ name }) => name) ?? [];
+    const by = names.find((name) => name === colourBy);
+    if (scored && names.length > 0) {
+      const choices = [
+        { value: "", label: t("plots.viewer.colour_none") },
+        ...names.map((name) => ({ value: name, label: columnLabel(name, false, t) })),
+      ];
+      select("colour", t("plots.viewer.colour_by"), by ?? "", choices, (name) => {
+        setView({ colourBy: name });
+      });
     }
-    if (kind === "pca_biplot" && table.data !== undefined && loadings.data !== undefined) {
-      spec = pcaBiplotSpec(table.data, loadings.data, found, pcX, pcY, t);
+    const coloured =
+      table.data !== undefined && meta !== undefined && by !== undefined
+        ? withVariable(table.data, meta, by)
+        : table.data;
+    if (kind === "pca_scores" && coloured !== undefined) {
+      spec = pcaScoresSpec(coloured, found, pcX, pcY, t, by);
+    }
+    if (kind === "pca_biplot" && coloured !== undefined && loadings.data !== undefined) {
+      spec = pcaBiplotSpec(coloured, loadings.data, found, pcX, pcY, t, by);
     }
   } else if (kind === "correlation_matrix" && table.data !== undefined) {
     if (numericColumns(table.data).length > 0 && table.data.numRows > 0) {
@@ -366,12 +424,18 @@ function Chart({
 
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      {options.length > 0 && <div className="flex flex-wrap items-center gap-3">{options}</div>}
       {spec === null ? (
-        (drawn ?? <p className="text-muted-foreground text-xs">{t("plots.exploration.empty")}</p>)
+        <>
+          {options}
+          {drawn ?? <p className="text-muted-foreground text-xs">{t("plots.exploration.empty")}</p>}
+        </>
       ) : (
         <>
-          <ExplorationChart spec={spec} viewKey={viewKey} />
+          <ExplorationChart
+            spec={spec}
+            viewKey={viewKey}
+            options={options.length > 0 ? options : undefined}
+          />
           <AddToFigure spec={spec} />
         </>
       )}
@@ -385,6 +449,7 @@ export function PlotsTab({ node }: { node: PipelineNode }) {
   const pipelineId = usePipeline((s) => s.meta?.pipeline_id);
   const { list: outputs } = useNodeOutputs(node.id);
   const mode = node.data.params?.["mode"];
+  const sourceId = usePipeline((s) => s.edges.find((edge) => edge.target === node.id)?.source);
   const kinds = availablePlotKinds(node.data.blockId, mode, outputs);
   const tabKey =
     projectId === undefined ? undefined : `plots:${pipelineId ?? "default"}:${node.id}`;
@@ -419,6 +484,7 @@ export function PlotsTab({ node }: { node: PipelineNode }) {
           kind={open}
           mode={mode}
           outputs={outputs}
+          sourceId={sourceId ?? ""}
           viewKey={tabKey === undefined ? undefined : `${tabKey}:${open}`}
         />
       )}

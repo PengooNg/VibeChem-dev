@@ -172,13 +172,13 @@ describe("floating card", () => {
 });
 
 describe("closed", () => {
-  it("is a floating strip of four named buttons without a badge", () => {
+  it("is a floating strip: the toggle, and four named buttons without a badge", () => {
     show();
     expect(
       within(drawer())
         .getAllByRole("button")
         .map((b) => b.getAttribute("aria-label")),
-    ).toEqual(["Data", "Results", "Docs", "Problems"]);
+    ).toEqual(["Open the panel", "Data", "Results", "Docs", "Problems"]);
     expect(drawer().className).toContain("absolute");
     for (const name of CARD) expect(drawer().classList).toContain(name);
     expect(document.querySelector("[data-severity]")).toBeNull();

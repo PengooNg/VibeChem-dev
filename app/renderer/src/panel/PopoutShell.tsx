@@ -17,6 +17,9 @@ import { useViewState } from "@/state/viewState";
 import { BlockPanel } from "./BlockPanel";
 import { connectPopout, popoutFocusKey, type PopoutLink, type PopoutTarget } from "./popoutLink";
 
+/** How long what was popped out may take to load, ms. */
+const FOCUS_MS = 5000;
+const USER_EVENTS = ["wheel", "pointerdown", "keydown"] as const;
 const FOCUS_RING =
   "focus-visible:outline-focus focus-visible:outline-2 focus-visible:outline-offset-2";
 
@@ -67,24 +70,34 @@ export function PopoutShell({ target }: { target: PopoutTarget }) {
       : kind === "results"
         ? t("right_drawer.tab.results", { defaultValue: "Results" })
         : t("panel.window_title", { defaultValue: "Node settings" });
-  const title = focusTitle && focusTitle.trim() !== "" ? focusTitle : baseTitle;
+  // The window holds the whole tab and opens at this part of it.
+  const title = focusTitle && focusTitle.trim() !== "" ? `${baseTitle}: ${focusTitle}` : baseTitle;
 
   useEffect(() => {
     document.title = `${title} – VibeChem`;
   }, [title]);
 
-  // When popped out from an individual element, bring that element smoothly into view once rendered.
+  // Popped out from one element: bring it into view. Its data come from the engine, and what loads above
+  // it moves it, so the window keeps to it until the user does something or it has had time to load.
   useEffect(() => {
-    if (!ready || !focusElementKey) return;
-    const frame = requestAnimationFrame(() => {
-      const targetEl = bodyRef.current?.querySelector<HTMLElement>(
-        `[data-element-key="${CSS.escape(focusElementKey)}"]`,
-      );
-      targetEl?.scrollIntoView?.({ block: "nearest" });
-    });
-    return () => {
-      cancelAnimationFrame(frame);
+    const body = bodyRef.current;
+    if (!ready || !focusElementKey || body === null) return;
+    const show = () => {
+      body
+        .querySelector(`[data-element-key="${CSS.escape(focusElementKey)}"]`)
+        ?.scrollIntoView?.({ block: "start" });
     };
+    const observer = new MutationObserver(show);
+    const stop = () => {
+      observer.disconnect();
+      clearTimeout(timer);
+      for (const event of USER_EVENTS) body.removeEventListener(event, stop);
+    };
+    const timer = setTimeout(stop, FOCUS_MS);
+    observer.observe(body, { childList: true, subtree: true });
+    for (const event of USER_EVENTS) body.addEventListener(event, stop);
+    show();
+    return stop;
   }, [ready, focusElementKey]);
 
   const dockBackLabel = t("popout.dock_back", { defaultValue: "Dock back" });

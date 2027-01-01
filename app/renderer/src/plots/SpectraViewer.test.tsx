@@ -252,6 +252,9 @@ describe("SpectraViewer", () => {
     for (const name of ["Fit height", "Zoom in", "Zoom out", "Reset zoom"]) {
       expect(screen.getByRole("button", { name }).hasAttribute("disabled")).toBe(true);
     }
+    act(() => {
+      chartInput().onArea?.({ min: 1200, max: 1400, left: 60, width: 500 });
+    });
     chart.plot.setScale.mockClear();
     rerender(<Viewer preview={next} />);
     expect(chartInput().locked).toBe(true);
@@ -322,6 +325,23 @@ describe("SpectraViewer", () => {
       "true",
     );
     expect(chart.plot.setScale).toHaveBeenCalledWith("x", { min: 1300, max: 1800 });
+  });
+
+  it("writes down the height of a zoom and the lock too, for a pop-out window", () => {
+    const view = <SpectraViewer preview={lines} xUnit="nm" yLabel="A" viewKey="viewer:rk_lock" />;
+    const { unmount } = render(view);
+    act(() => {
+      chartInput().onArea?.({ min: 1300, max: 1800, y: [0.2, 0.4], left: 60, width: 500 });
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Lock view" }));
+    unmount();
+    chart.plot.setScale.mockClear();
+    render(view);
+    expect(chartInput().locked).toBe(true);
+    expect(screen.getByRole("button", { name: "Lock view" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    expect(chart.plot.setScale).toHaveBeenCalledWith("y", { min: 0.2, max: 0.4 });
   });
 
   it("repeats zoom steps while holding the Zoom in / Zoom out buttons", () => {

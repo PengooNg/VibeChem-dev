@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import { type BoxGroup, boxViolin, histogramKde, paddedRange } from "@/plots/explorationData";
 import { categoricalColour } from "@/plots/palette";
+import { usePalette } from "@/plots/PaletteSelect";
 import { boxReadout, reading, readoutText } from "@/plots/readout";
 import { nearestPointIndex } from "@/plots/scatterData";
 
@@ -217,9 +218,11 @@ function Bars({ data }: { data: PlotOf<"bar"> }) {
   );
 }
 
-function Scatter({ data }: { data: PlotOf<"scatter"> }) {
+function Scatter({ data, viewKey }: { data: PlotOf<"scatter">; viewKey: string | undefined }) {
   const { t } = useTranslation();
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
+  const several = new Set(data.points.map((p) => p.group ?? "")).size > 1;
+  const { palette, select } = usePalette(viewKey, several ? "categorical" : undefined);
   const drawn = useMemo(() => {
     const points = data.points.filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
     const xs = Float64Array.from(points, (p) => p.x);
@@ -233,14 +236,14 @@ function Scatter({ data }: { data: PlotOf<"scatter"> }) {
       name,
       // Colour and shape: never colour alone (C6).
       cap: i % 2 === 0 ? ("round" as const) : ("square" as const),
-      colour: names.length === 1 ? "var(--primary)" : categoricalColour(i),
+      colour: names.length === 1 ? "var(--primary)" : categoricalColour(i, palette, names.length),
       path: points
         .filter((p) => (p.group ?? "") === name)
         .map((p) => `M${toX(p.x, xRange).toFixed(1)} ${toY(p.y, yRange).toFixed(1)}h0`)
         .join(""),
     }));
     return { points, xs, ys, xRange, yRange, groups };
-  }, [data.points, data.reference]);
+  }, [data.points, data.reference, palette]);
 
   const { points, xs, ys, xRange, yRange, groups } = drawn;
   const at =
@@ -262,6 +265,11 @@ function Scatter({ data }: { data: PlotOf<"scatter"> }) {
   const zero = toY(0, yRange);
   return (
     <>
+      {select !== null && (
+        <div data-copy-skip className="mb-1">
+          {select}
+        </div>
+      )}
       {groups.length > 1 && (
         <ul className="text-muted-foreground mb-1 flex flex-wrap gap-x-3 text-xs">
           {groups.map((g) => (
@@ -344,7 +352,7 @@ function isEmpty(data: PlotSeriesData): boolean {
   }
 }
 
-function draw(data: PlotSeriesData): ReactNode {
+function draw(data: PlotSeriesData, viewKey: string | undefined): ReactNode {
   switch (data.plot) {
     case "box":
       return <BoxPlot data={data} />;
@@ -353,7 +361,7 @@ function draw(data: PlotSeriesData): ReactNode {
     case "bar":
       return <Bars data={data} />;
     case "scatter":
-      return <Scatter data={data} />;
+      return <Scatter data={data} viewKey={viewKey} />;
   }
 }
 
@@ -388,7 +396,7 @@ export function PlotViewer({
       {empty ? (
         <p className="text-muted-foreground text-xs">{t("plots.exploration.empty")}</p>
       ) : (
-        <div ref={plotRef}>{draw(data)}</div>
+        <div ref={plotRef}>{draw(data, viewKey)}</div>
       )}
     </figure>
   );

@@ -222,7 +222,8 @@ describe("Compare models, live", () => {
     expect(url).toHaveBeenCalled();
   });
 
-  it("uses the Electron save dialog for CSV when it is available", async () => {
+  // The save dialog of the app only names a file: this page cannot write to it.
+  it("writes the CSV in the app too, not only without it", async () => {
     twoCv();
     show();
     await screen.findByText(
@@ -230,14 +231,12 @@ describe("Compare models, live", () => {
     );
     const saveFile = vi.fn().mockResolvedValue("C:/out/model_comparison.csv");
     window.vibechem = { saveFile } as never;
+    Object.assign(URL, { createObjectURL: vi.fn(() => "blob:x"), revokeObjectURL: vi.fn() });
     const click = vi
       .spyOn(HTMLAnchorElement.prototype, "click")
       .mockImplementation(() => undefined);
     fireEvent.click(screen.getByRole("button", { name: "Save as CSV" }));
-    await waitFor(() => {
-      expect(saveFile).toHaveBeenCalledWith("Save as CSV", "model_comparison.csv", "csv");
-    });
-    expect(click).not.toHaveBeenCalled();
+    expect(click).toHaveBeenCalledTimes(1);
   });
 
   it("does not rank across Validation blocks, and wires the models into one", async () => {

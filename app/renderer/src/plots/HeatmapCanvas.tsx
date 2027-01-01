@@ -9,6 +9,7 @@ import type { ChartStyle } from "./explorationCharts";
 import type { TableMatrix } from "./explorationData";
 import { chartFont, titleGap } from "./figureStyle";
 import { registerThemeRedraw, scaleColour } from "./palette";
+import { usePalette } from "./PaletteSelect";
 import { type ReadoutData, reading } from "./readout";
 import { formatValue, local } from "./units";
 
@@ -45,6 +46,7 @@ export function HeatmapCanvas({
   const layout = useRef<Layout>({ left: 0, top: 0, width: 0, height: 0 });
   const [readout, setReadout] = useState<ReadoutData | null>(null);
   const summaryId = useId();
+  const { palette, select } = usePalette(viewKey, "continuous", model.style?.palette);
 
   useEffect(() => {
     const element = container.current;
@@ -61,7 +63,6 @@ export function HeatmapCanvas({
       if (ctx === null) return;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       const { style = {} } = model;
-      const { palette = "okabe_ito" } = style;
       const { font, em: rem } = chartFont(style, token);
       const gap = titleGap(style);
       const bar = style.legendPosition !== "none"; // the colour bar is the legend of a heat map
@@ -171,7 +172,7 @@ export function HeatmapCanvas({
       unregister();
       observer.disconnect();
     };
-  }, [model]);
+  }, [model, palette]);
 
   return (
     <div data-element-key={viewKey} className="flex min-w-0 flex-col gap-1">
@@ -179,6 +180,7 @@ export function HeatmapCanvas({
         <div className="min-w-0 flex-1">
           <ChartReadout readout={readout} />
         </div>
+        {select}
         <ElementActions targetRef={container} elementKey={viewKey} title={model.title} />
       </div>
       <div

@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Accessible, resizing React wrapper for the shared exploration uPlot renderer: read-out, legend, the
 // view buttons and, under long axes, the range slider.
-import { useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { useViewState } from "@/state/viewState";
 import { cn } from "@/ui/utils";
 import { ElementActions } from "@/viewers/ElementActions";
 
 import { ChartReadout } from "./ChartReadout";
-import { applyView, type ChartView, type PlotArea, readView } from "./chartView";
+import type { PlotArea } from "./chartView";
 import type { ExplorationChart as ChartHandle, ExplorationChartSpec } from "./explorationCharts";
 import { colourCount, legendFont } from "./figureStyle";
-import { paletteColour, rebuildChart, registerThemeRedraw } from "./palette";
+import { paletteColour, rebuildChart, registerThemeRedraw, scaleColour } from "./palette";
+import { type ColourKind, usePalette } from "./PaletteSelect";
 import { SelectionBar, ViewButtons } from "./PlotButtons";
 import { PlotRangeSlider } from "./PlotRangeSlider";
 import type { ReadoutData } from "./readout";
@@ -39,10 +39,50 @@ function sliderOverview(spec: ExplorationChartSpec) {
 const axesOf = (spec: ExplorationChartSpec): string =>
   [spec.kind, spec.xLabel, spec.yLabel, ...spec.xRange, ...spec.yRange].join("|");
 
+/** What the colours of a chart stand for; `undefined` when it has only one. */
+function colourKind({
+  colour,
+  lines = [],
+  boxes = [],
+  bars = [],
+  style,
+}: ExplorationChartSpec): ColourKind | undefined {
+  if (colour !== undefined) return colour.kind === "category" ? "categorical" : "continuous";
+  const groups = style?.colourGroups === true ? Math.max(boxes.length, bars.length) : 0;
+  return groups > 1 || new Set(lines.map((line) => line.colour)).size > 1
+    ? "categorical"
+    : undefined;
+}
+
+/** The scale of a variable that is a number, from its lowest to its highest value. */
+function ScaleLegend({ spec }: { spec: ExplorationChartSpec }) {
+  const { min = 0, max = 1, name = "" } = spec.colour ?? {};
+  const palette = spec.style?.palette ?? "viridis";
+  const ramp = Array.from({ length: 10 }, (_, i) => scaleColour(palette, i / 9, 0, 1)).join(", ");
+  const text = (value: number) => formatValue(value).replaceAll("-", "−");
+  return (
+    <div
+      data-colour-scale
+      className="text-muted-foreground flex min-w-0 items-center gap-2 text-xs"
+    >
+      {name !== "" && <span className="truncate">{name}</span>}
+      <span className="tabular-nums">{text(min)}</span>
+      <span
+        aria-hidden
+        className="h-2 max-w-48 min-w-12 flex-1 rounded-sm"
+        style={{ background: `linear-gradient(to right, ${ramp})` }}
+      />
+      <span className="tabular-nums">{text(max)}</span>
+    </div>
+  );
+}
+
 function Legend({ spec }: { spec: ExplorationChartSpec }) {
   const { legend = [], style = {} } = spec;
   const { palette = "okabe_ito", legendPosition: position = "top" } = style;
-  if (legend.length < 2 || position === "none") return null;
+  if (position === "none") return null;
+  if (spec.colour?.kind === "continuous") return <ScaleLegend spec={spec} />;
+  if (legend.length < 2) return null;
   const count = colourCount(spec);
   return (
     <ul
@@ -73,25 +113,32 @@ function Legend({ spec }: { spec: ExplorationChartSpec }) {
 }
 
 export function ExplorationChart({
-  spec,
+  spec: given,
   viewKey,
+  options,
 }: {
   spec: ExplorationChartSpec;
   viewKey?: string | undefined;
+  /** What the plot shows; the palette comes after it. */
+  options?: ReactNode;
 }) {
   const { t } = useTranslation();
+  const figure = useRef<HTMLDivElement>(null);
   const container = useRef<HTMLDivElement>(null);
+  const kind = colourKind(given);
+  const { palette, select } = usePalette(viewKey, kind, given.style?.palette);
+  const spec = useMemo(
+    () =>
+      kind === undefined || palette === given.style?.palette
+        ? given
+        : { ...given, style: { ...given.style, palette } },
+    [given, kind, palette],
+  );
   const chart = useRef<ChartHandle | null>(null);
-  const persisted =
-    viewKey === undefined
-      ? null
-      : ((useViewState.getState().views[viewKey]?.["chartView"] as
-          { axes: string; view: ChartView } | undefined) ?? null);
-  const before = useRef<{ axes: string; view: ChartView } | null>(persisted);
   const [readout, setReadout] = useState<ReadoutData | null>(null);
   const [area, setArea] = useState<PlotArea | null>(null);
   const [failed, setFailed] = useState(false);
-  const { locked, toggle, isLocked } = useLockView(chart);
+  const { locked, toggle, isLocked, saved, record, restore } = useLockView(chart, viewKey);
   const summaryId = useId();
   const down = useRef<{ x: number; y: number } | null>(null);
 
@@ -127,6 +174,7 @@ export function ExplorationChart({
     void import("./explorationCharts")
       .then(({ createExplorationChart }) => {
         if (cancelled) return;
+        const last = saved();
         const build = (): ChartHandle =>
           createExplorationChart(
             element,
@@ -135,7 +183,10 @@ export function ExplorationChart({
             setReadout,
             {
               locked: isLocked(),
-              onArea: setArea,
+              onArea: (next) => {
+                setArea(next);
+                record(axesOf(spec), next);
+              },
               selected: latest.current?.rows ?? [],
               onBrush: selectable
                 ? (rows) => {
@@ -149,12 +200,7 @@ export function ExplorationChart({
           );
         let current = build();
         built = chart.current = current;
-        const last = before.current;
-        const reaches =
-          last !== null && last.view.x[0] < spec.xRange[1] && last.view.x[1] > spec.xRange[0];
-        if (last !== null && (last.axes === axesOf(spec) || (isLocked() && reaches))) {
-          applyView(current.plot, last.view);
-        }
+        restore(last, current.plot, axesOf(spec), spec.xRange[0], spec.xRange[1]);
         unregister = registerThemeRedraw(() => {
           current = rebuildChart(current, build);
           built = chart.current = current;
@@ -175,17 +221,9 @@ export function ExplorationChart({
       unregister?.();
       observer?.disconnect();
       chart.current = null;
-      const view = built === null ? null : readView(built.plot);
-      if (view !== null) {
-        const snapshot = { axes: axesOf(spec), view };
-        before.current = snapshot;
-        if (viewKey !== undefined) {
-          useViewState.getState().setView(viewKey, { chartView: snapshot });
-        }
-      }
       built?.destroy();
     };
-  }, [spec, selectable, isLocked, viewKey]);
+  }, [spec, selectable, isLocked, saved, record, restore]);
 
   const overview = sliderOverview(spec);
   const legendPosition = spec.style?.legendPosition ?? "top";
@@ -195,8 +233,14 @@ export function ExplorationChart({
     spec.x.length;
 
   return (
-    <div data-element-key={viewKey} className="flex min-w-0 flex-col gap-1">
-      <div className="flex min-w-0 items-start gap-2">
+    <div ref={figure} data-element-key={viewKey} className="flex min-w-0 flex-col gap-1">
+      {(options !== undefined || select !== null) && (
+        <div data-copy-skip className="mb-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+          {options}
+          {select}
+        </div>
+      )}
+      <div data-copy-skip className="flex min-w-0 items-start gap-2">
         <div className="min-w-0 flex-1">
           <ChartReadout
             readout={readout}
@@ -209,12 +253,9 @@ export function ExplorationChart({
             locked={locked}
             onLock={toggle}
             onFitHeight={() => chart.current?.fitHeight()}
-            onReset={() => {
-              if (viewKey !== undefined) useViewState.getState().clearView(viewKey);
-              chart.current?.reset();
-            }}
+            onReset={() => chart.current?.reset()}
           />
-          <ElementActions targetRef={container} elementKey={viewKey} title={spec.title} />
+          <ElementActions targetRef={figure} elementKey={viewKey} title={spec.title} />
         </div>
       </div>
       {legendPosition === "top" && <Legend spec={spec} />}
@@ -265,24 +306,26 @@ export function ExplorationChart({
               }}
             />
             {overview !== undefined && (
-              <PlotRangeSlider
-                min={spec.xRange[0]}
-                max={spec.xRange[1]}
-                value={area === null ? spec.xRange : [area.min, area.max]}
-                onChange={([from, to]) => chart.current?.setRange(from, to)}
-                label={spec.xLabel}
-                valueText={(value) =>
-                  spec.categories === undefined
-                    ? formatValue(value).replaceAll("-", "−")
-                    : (spec.categories[
-                        Math.min(Math.max(Math.round(value), 0), spec.categories.length - 1)
-                      ] ?? "")
-                }
-                inverted={spec.xDirection === -1}
-                disabled={locked}
-                overview={overview}
-                {...(area === null ? {} : { area })}
-              />
+              <div data-copy-skip>
+                <PlotRangeSlider
+                  min={spec.xRange[0]}
+                  max={spec.xRange[1]}
+                  value={area === null ? spec.xRange : [area.min, area.max]}
+                  onChange={([from, to]) => chart.current?.setRange(from, to)}
+                  label={spec.xLabel}
+                  valueText={(value) =>
+                    spec.categories === undefined
+                      ? formatValue(value).replaceAll("-", "−")
+                      : (spec.categories[
+                          Math.min(Math.max(Math.round(value), 0), spec.categories.length - 1)
+                        ] ?? "")
+                  }
+                  inverted={spec.xDirection === -1}
+                  disabled={locked}
+                  overview={overview}
+                  {...(area === null ? {} : { area })}
+                />
+              </div>
             )}
           </div>
           {(legendPosition === "right" || legendPosition === "inside") && <Legend spec={spec} />}
@@ -290,13 +333,15 @@ export function ExplorationChart({
       )}
       {legendPosition === "bottom" && <Legend spec={spec} />}
       {selectable && (
-        <SelectionBar
-          count={selection.rows.length}
-          onClear={() => {
-            selection.select([]);
-          }}
-          hint={t("plots.view.brush_hint", { defaultValue: "Shift+drag on the plot to select." })}
-        />
+        <div data-copy-skip>
+          <SelectionBar
+            count={selection.rows.length}
+            onClear={() => {
+              selection.select([]);
+            }}
+            hint={t("plots.view.brush_hint", { defaultValue: "Shift+drag on the plot to select." })}
+          />
+        </div>
       )}
       <p id={summaryId} className="sr-only">
         {spec.summary}

@@ -286,6 +286,16 @@ describe("size", () => {
     expect(page().getAttribute("data-panel-spacing")).toBe("wide");
   });
 
+  it("numbers the axes as the saved file does", () => {
+    const series = [{ x: [1100, 2490], y: [-0.14, 0.21] }];
+    open({ ...panel("p0", "Loadings"), series }, { ...panel("p1", "Other"), series });
+    const page = screen.getByRole("img", { name: "Preview of the figure" });
+    const first = page.querySelector('[data-panel="p0"]');
+    const texts = [...(first?.querySelectorAll("text") ?? [])].map((text) => text.textContent);
+    // Read from a PNG that figures.py wrote for these ranges at 85 mm in two columns.
+    expect(texts).toEqual(["a", "1500", "2000", "2500", "0.0", "0.2"]);
+  });
+
   it("warns when the text or the height breaks a limit", () => {
     open(panel("p0", "Alpha"));
     slide("Text size", "5");

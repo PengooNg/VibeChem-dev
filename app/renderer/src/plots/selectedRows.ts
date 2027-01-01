@@ -27,6 +27,10 @@ export function parseRows(value: unknown): number[] {
   return [...new Set(items.filter((item) => /^-?\d+$/.test(item)).map(Number))];
 }
 
+/** The `selected` output of a plot block without a selection is its input once more: nothing new to show. */
+export const repeatsInput = (portId: string, params: Record<string, unknown> | undefined) =>
+  portId === "selected" && parseRows(params?.[SELECTED_ROWS]).length === 0;
+
 /** Write the selected rows of a block as one undo entry; what depends on them is out of date. */
 export function selectRows(nodeId: string, rows: readonly number[]): void {
   const { nodes, setParam, resetParam } = usePipeline.getState();

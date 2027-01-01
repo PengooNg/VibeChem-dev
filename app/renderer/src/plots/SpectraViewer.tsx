@@ -116,20 +116,19 @@ export function SpectraViewer({
   onSelectedRowsChange,
 }: SpectraViewerProps) {
   const { t } = useTranslation();
+  const figure = useRef<HTMLDivElement>(null);
   const container = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const chart = useRef<SpectraChart | null>(null);
   const [readout, setReadout] = useState<Readout | null>(null);
   const [area, setArea] = useState<PlotArea | null>(null);
-  const lock = useLockView(chart);
-  const { locked, isLocked, keep, restore } = lock;
+  const lock = useLockView(chart, viewKey);
+  const { locked, isLocked, saved, record, restore } = lock;
   const [view, setView] = usePersistentViewState(viewKey, {
     ownRows: [] as readonly number[],
     invertChoice: undefined as { unit: string; on: boolean } | undefined,
     showMeanSd: false,
     showPeaks: false,
-    palette: undefined as string | undefined,
-    xRange: null as readonly [number, number] | null,
   });
   const controlled = selectedIndices ?? rowsProp;
   const selectedRows = controlled ?? view.ownRows;
@@ -139,8 +138,8 @@ export function SpectraViewer({
     onSelectedRowsChange?.(rows);
   };
   // The default follows the axis unit; a choice is kept for the unit it was made for (UI_GUIDE §0 C15).
-  const { invertChoice, showMeanSd, showPeaks, xRange } = view;
-  const activePalette = resolvePalette(palette ?? view.palette);
+  const { invertChoice, showMeanSd, showPeaks } = view;
+  const activePalette = resolvePalette(palette);
   const invertX = invertChoice?.unit === xUnit ? invertChoice.on : defaultInvertX(xUnit);
   const xLabel = axisLabel(xUnit, t, invertX);
   const x = unitSymbol(xUnit);
@@ -214,23 +213,13 @@ export function SpectraViewer({
     current.select([...new Set([...current.selectedRows, ...rows])].sort((a, b) => a - b));
   }, []);
 
-  const savedRangeRef = useRef(xRange);
-  useEffect(() => {
-    savedRangeRef.current = xRange;
-  });
-  const handleArea = useCallback(
-    (nextArea: PlotArea | null) => {
-      setArea(nextArea);
-      if (viewKey !== undefined && nextArea !== null) {
-        setView({ xRange: [nextArea.min, nextArea.max] });
-      }
-    },
-    [viewKey, setView],
-  );
-
   useEffect(() => {
     const element = container.current;
     if (element === null) return;
+    const [dataMin, dataMax] = [preview.x[0] ?? 0, preview.x[preview.x.length - 1] ?? 0];
+    // Without a key to go by, only a locked view is carried over to other data.
+    const axes = viewKey === undefined ? null : `${String(dataMin)}|${String(dataMax)}`;
+    const last = saved();
     const build = (): SpectraChart => {
       const next = createSpectraChart(element, {
         preview,
@@ -243,7 +232,10 @@ export function SpectraViewer({
         onReadout: setReadout,
         onSelectRow: toggleRow,
         onBrushRows: addRows,
-        onArea: handleArea,
+        onArea: (next) => {
+          setArea(next);
+          record(axes, next);
+        },
         locked: isLocked(),
         formatPeak: (value) => local(`${formatValue(value, 5)}${x === "" ? "" : ` ${x}`}`),
       });
@@ -252,19 +244,7 @@ export function SpectraViewer({
     };
     let built = build();
     chart.current = built;
-    const dataMin = preview.x[0] ?? 0;
-    const dataMax = preview.x[preview.x.length - 1] ?? 0;
-    restore(built.plot, dataMin, dataMax);
-    const savedRange = savedRangeRef.current;
-    if (
-      !isLocked() &&
-      savedRange !== null &&
-      Number.isFinite(savedRange[0]) &&
-      Number.isFinite(savedRange[1]) &&
-      savedRange[0] < savedRange[1]
-    ) {
-      built.plot.setScale("x", { min: savedRange[0], max: savedRange[1] });
-    }
+    restore(last, built.plot, axes, dataMin, dataMax);
     // uPlot paints on a canvas: redraw with the new token colours when the theme changes (§2.4).
     const unregister = registerThemeRedraw(() => {
       built = rebuildChart(built, build);
@@ -279,7 +259,6 @@ export function SpectraViewer({
       unregister();
       observer.disconnect();
       chart.current = null;
-      keep(built.plot);
       built.destroy();
     };
   }, [
@@ -290,10 +269,11 @@ export function SpectraViewer({
     invertX,
     toggleRow,
     addRows,
-    handleArea,
     x,
+    viewKey,
     isLocked,
-    keep,
+    saved,
+    record,
     restore,
   ]);
 
@@ -410,8 +390,8 @@ export function SpectraViewer({
     }`;
 
   return (
-    <div data-element-key={viewKey} className="flex min-w-0 flex-col gap-1.5">
-      <div className="flex flex-wrap items-center gap-1.5">
+    <div ref={figure} data-element-key={viewKey} className="flex min-w-0 flex-col gap-1.5">
+      <div data-copy-skip className="flex flex-wrap items-center gap-1.5">
         {onModeChange !== undefined && linesPossible && densityPossible && (
           <div role="group" aria-label={t("plots.viewer.mode")} className="flex rounded-md border">
             {modes.map((mode) => (
@@ -472,23 +452,22 @@ export function SpectraViewer({
             onLock={lock.toggle}
             onZoom={(factor) => chart.current?.zoomBy(factor)}
             onFitHeight={() => chart.current?.fitHeight()}
-            onReset={() => {
-              if (viewKey !== undefined) setView({ xRange: null });
-              chart.current?.reset();
-            }}
+            onReset={() => chart.current?.reset()}
           />
           <ElementActions
-            targetRef={container}
+            targetRef={figure}
             elementKey={viewKey}
             title={t("plots.viewer.label", { x: xLabel, y: yLabel })}
           />
         </div>
       </div>
-      <ChartReadout
-        readout={readoutData}
-        values={preview.mode === "density" ? 4 : 2}
-        hint={t("plots.viewer.hover_hint")}
-      />
+      <div data-copy-skip>
+        <ChartReadout
+          readout={readoutData}
+          values={preview.mode === "density" ? 4 : 2}
+          hint={t("plots.viewer.hover_hint")}
+        />
+      </div>
       <div
         ref={container}
         role="img"
@@ -498,18 +477,20 @@ export function SpectraViewer({
         onKeyDown={onKeyDown}
         className="focus-visible:outline-focus w-full focus-visible:outline-2 focus-visible:outline-offset-2"
       />
-      <PlotRangeSlider
-        min={range.xFrom}
-        max={range.xTo}
-        value={area === null ? [range.xFrom, range.xTo] : [area.min, area.max]}
-        onChange={([from, to]) => chart.current?.setRange(from, to)}
-        label={xLabel}
-        valueText={(value) => `${xText(value)}${x === "" ? "" : ` ${x}`}`}
-        inverted={invertX}
-        disabled={locked}
-        overview={overview}
-        {...(area === null ? {} : { area })}
-      />
+      <div data-copy-skip>
+        <PlotRangeSlider
+          min={range.xFrom}
+          max={range.xTo}
+          value={area === null ? [range.xFrom, range.xTo] : [area.min, area.max]}
+          onChange={([from, to]) => chart.current?.setRange(from, to)}
+          label={xLabel}
+          valueText={(value) => `${xText(value)}${x === "" ? "" : ` ${x}`}`}
+          inverted={invertX}
+          disabled={locked}
+          overview={overview}
+          {...(area === null ? {} : { area })}
+        />
+      </div>
       {colours !== undefined &&
         (colours.kind === "categorical" ? (
           <ul
@@ -554,7 +535,7 @@ export function SpectraViewer({
           max: formatValue(range.yMax),
         })}
       </p>
-      <div className="flex min-w-0 flex-col gap-1">
+      <div data-copy-skip className="flex min-w-0 flex-col gap-1">
         <SelectionBar
           count={selectedRows.length}
           onClear={() => {

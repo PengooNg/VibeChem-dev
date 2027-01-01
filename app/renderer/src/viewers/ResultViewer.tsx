@@ -10,7 +10,9 @@ import { useTranslation } from "react-i18next";
 import { errorText } from "@/api/errorText";
 import { portLabel } from "@/canvas/connection";
 import { useNodeOutputs } from "@/inspector/useNodeOutputs";
+import { repeatsInput } from "@/plots/selectedRows";
 import { signalLabel } from "@/plots/units";
+import { usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 import { useRun } from "@/state/run";
 
@@ -159,6 +161,7 @@ function NodeView({
   const { list, error, fetching } = useNodeOutputs(nodeId);
   const done = useRun((s) => s.nodes[nodeId]?.state === "done");
   const running = useRun((s) => s.hud.kind === "running");
+  const params = usePipeline((s) => s.nodes.find((node) => node.id === nodeId)?.data.params);
   // `validate` lists nodes a change on the canvas made out of date (e.g. a rewired input).
   const listedStale = useProject((s) => s.checked?.staleNodes.includes(nodeId) === true);
   // A node is `done` before its run ends, and its new outputs are fetched only after that.
@@ -176,7 +179,9 @@ function NodeView({
   }
   // The merges of a tree are drawn as its dendrogram; as a table they are only row numbers. A
   // non-projection Model or Transform is still a real output and must not vanish beside siblings.
-  const own = list.filter(({ port_id: port }) => port !== "dendrogram");
+  const own = list.filter(
+    ({ port_id: port }) => port !== "dendrogram" && !repeatsInput(port, params),
+  );
   const shown = own.length > 0 ? own : list.slice(0, 1);
   return (
     <div className="flex min-w-0 flex-col gap-4">

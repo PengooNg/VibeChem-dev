@@ -109,6 +109,12 @@ function valueReadouts(series: XYSeries, xLabel: string, yLabel: string): Readou
   }));
 }
 
+/** The colours of points and the names of their groups, for the legend. */
+function colourOf({ colour }: XYSeries): Pick<ExplorationChartSpec, "colour" | "legend"> {
+  if (colour === undefined) return {};
+  return { colour, ...(colour.categories === undefined ? {} : { legend: colour.categories }) };
+}
+
 function xySpec(
   kind: "scatter" | "line" | "pca_scores",
   series: XYSeries,
@@ -125,7 +131,7 @@ function xySpec(
     x: series.x,
     y: series.y,
     points: series.points,
-    ...(series.colour === undefined ? {} : { colour: series.colour }),
+    ...colourOf(series),
     readouts: xyReadouts(series, xLabel, yLabel, t),
     xRange: series.xRange,
     yRange: series.yRange,
@@ -401,10 +407,11 @@ export function pcaScoresSpec(
   pcX: number,
   pcY: number,
   t: TFunction,
+  colourBy?: string,
 ): ExplorationChartSpec {
   return xySpec(
     "pca_scores",
-    buildXYSeries(scores, `pc_${String(pcX + 1)}`, `pc_${String(pcY + 1)}`),
+    buildXYSeries(scores, `pc_${String(pcX + 1)}`, `pc_${String(pcY + 1)}`, colourBy),
     pcAxis(projection, pcX, t),
     pcAxis(projection, pcY, t),
     t,
@@ -455,8 +462,9 @@ export function pcaBiplotSpec(
   pcX: number,
   pcY: number,
   t: TFunction,
+  colourBy?: string,
 ): ExplorationChartSpec {
-  const series = buildXYSeries(scores, `pc_${String(pcX + 1)}`, `pc_${String(pcY + 1)}`);
+  const series = buildXYSeries(scores, `pc_${String(pcX + 1)}`, `pc_${String(pcY + 1)}`, colourBy);
   const loadX = column(loadings, `pc_${String(pcX + 1)}`);
   const loadY = column(loadings, `pc_${String(pcY + 1)}`);
   const axis = column(loadings, "axis");
@@ -488,6 +496,7 @@ export function pcaBiplotSpec(
     x: series.x,
     y: series.y,
     points: series.points,
+    ...colourOf(series),
     vectors,
     readouts: xyReadouts(series, xLabel, yLabel, t),
     xRange,

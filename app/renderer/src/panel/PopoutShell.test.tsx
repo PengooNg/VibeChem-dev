@@ -55,6 +55,53 @@ describe("PopoutShell header", () => {
     }
   });
 
+  it("scrolls to the element it was opened for, also when that loads later", async () => {
+    const shown: unknown[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      shown.push(this.getAttribute("data-element-key"));
+    };
+    const host = new BroadcastChannel("vibechem.popout");
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    useViewState.getState().setView(popoutFocusKey("data"), { elementKey: "viewer:rk_1" });
+    try {
+      const { container } = render(
+        <QueryClientProvider client={client}>
+          <PopoutShell target={{ kind: "data", projectId: "prj_1", nodeId: null }} />
+        </QueryClientProvider>,
+      );
+      host.postMessage({
+        type: "state",
+        ack: 0,
+        shared: {
+          project: { project_id: "prj_1" },
+          checked: null,
+          meta: null,
+          nodes: [],
+          edges: [],
+          groups: [],
+          execGroups: [],
+          runs: {},
+          hud: { kind: "idle" },
+          panelNodeId: null,
+          datasetsVersion: 0,
+          engine: 0,
+        },
+      });
+      await waitFor(() => {
+        expect(screen.queryByText("Waiting for the main window…")).toBeNull();
+      });
+      expect(shown).toEqual([]);
+      const late = document.createElement("div");
+      late.dataset["elementKey"] = "viewer:rk_1";
+      container.querySelector("main > div")?.append(late);
+      await waitFor(() => {
+        expect(shown).toContain("viewer:rk_1");
+      });
+    } finally {
+      host.close();
+    }
+  });
+
   it("shows focused element title when opened for a specific element", () => {
     useViewState.getState().setView(popoutFocusKey("data"), {
       elementKey: "viewer:rk_1",
@@ -66,6 +113,6 @@ describe("PopoutShell header", () => {
         <PopoutShell target={{ kind: "data", projectId: "prj_1", nodeId: null }} />
       </QueryClientProvider>,
     );
-    expect(screen.getByRole("heading", { name: "Honey spectra" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Data: Honey spectra" })).toBeTruthy();
   });
 });

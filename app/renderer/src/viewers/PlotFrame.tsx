@@ -46,7 +46,11 @@ export function PlotFrame({
   const comma = useAppPrefs((s) => s.decimal_sign === "comma");
   return (
     <div className="text-muted-foreground min-w-0 text-xs">
-      {readout !== undefined && <ChartReadout readout={readout} values={values} />}
+      {readout !== undefined && (
+        <div data-copy-skip>
+          <ChartReadout readout={readout} values={values} />
+        </div>
+      )}
       <p className="mb-1 break-words">{yLabel}</p>
       <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-1.5 gap-y-1">
         <div className="flex min-w-[5ch] flex-col justify-between text-right font-mono tabular-nums">

@@ -47,7 +47,7 @@ export function ScatterPlot({
   const container = useRef<HTMLDivElement>(null);
   const chart = useRef<ScatterChart | null>(null);
   const [point, setPoint] = useState<ScatterPoint | null>(null);
-  const { locked, toggle, isLocked, keep, restore } = useLockView(chart);
+  const { locked, toggle, isLocked, saved, record, restore } = useLockView(chart, viewKey);
   const selectable = onSelectionChange !== undefined;
   const [loadFailed, setLoadFailed] = useState(false);
   const summaryId = useId();
@@ -100,6 +100,8 @@ export function ScatterPlot({
     void import("./scatterChart")
       .then(({ createScatterChart }) => {
         if (cancelled) return;
+        const axes = [kind, xLabel, yLabel, ...series.xRange, ...series.yRange].join("|");
+        const last = saved();
         const build = (): ScatterChart =>
           createScatterChart(element, {
             kind,
@@ -109,6 +111,9 @@ export function ScatterPlot({
             width: element.clientWidth,
             height: HEIGHT,
             onReadout: setPoint,
+            onArea: (area) => {
+              record(axes, area);
+            },
             locked: isLocked(),
             selected: latest.current.selectedIndices,
             ...(selectable
@@ -126,7 +131,7 @@ export function ScatterPlot({
           });
         let current = build();
         built = chart.current = current;
-        restore(current.plot, series.xRange[0], series.xRange[1]);
+        restore(last, current.plot, axes, series.xRange[0], series.xRange[1]);
         unregister = registerThemeRedraw(() => {
           current = rebuildChart(current, build);
           built = chart.current = current;
@@ -147,10 +152,9 @@ export function ScatterPlot({
       unregister?.();
       observer?.disconnect();
       chart.current = null;
-      if (built !== null) keep(built.plot);
       built?.destroy();
     };
-  }, [kind, series, xLabel, yLabel, selectable, isLocked, keep, restore]);
+  }, [kind, series, xLabel, yLabel, selectable, isLocked, saved, record, restore]);
 
   if (loadFailed) {
     return (

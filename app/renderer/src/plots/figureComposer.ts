@@ -407,15 +407,24 @@ export function specToFigurePanel(spec: ExplorationChartSpec, id: string): Figur
     const primary = finitePairs(spec.x, spec.y);
     if (primary !== null) series.push(primary);
   } else if (spec.points !== undefined && spec.points.length > 0) {
-    const x: number[] = [];
-    const y: number[] = [];
-    for (const point of spec.points) {
-      if (Number.isFinite(point.x) && Number.isFinite(point.y)) {
-        x.push(point.x);
-        y.push(point.y);
-      }
-    }
-    if (x.length > 0) series.push({ x, y });
+    const primary = finitePairs(
+      spec.points.map((point) => point.x),
+      spec.points.map((point) => point.y),
+    );
+    if (primary !== null) series.push(primary);
+  }
+  // Points coloured by group stay groups, each with its name in the legend.
+  const { points = [], colour } = spec;
+  if (colour?.kind === "category" && points.length > 0) {
+    series.length = 0;
+    [...(colour.categories ?? []), undefined].forEach((label, i) => {
+      const own = points.filter((point) => point.colour === (label === undefined ? undefined : i));
+      const group = finitePairs(
+        own.map((point) => point.x),
+        own.map((point) => point.y),
+      );
+      if (group !== null) series.push({ ...group, ...(label === undefined ? {} : { label }) });
+    });
   }
   for (const line of spec.extraLines ?? []) {
     if (series.length >= MAX_PANEL_SERIES) break;
@@ -436,10 +445,16 @@ export function specToFigurePanel(spec: ExplorationChartSpec, id: string): Figur
   };
 }
 
-/** The same data in the same axes; texts typed in the composer do not count. */
+/** The same data in the same axes; typed texts and the groups that points are coloured by do not count. */
 export function samePanel(a: FigurePanel, b: FigurePanel): boolean {
   const content = ({ kind, series, invert_x }: FigurePanel) =>
-    JSON.stringify([kind, series.map(({ x, y }) => [x, y]), invert_x]);
+    JSON.stringify([
+      kind,
+      kind === "scatter"
+        ? series.flatMap(({ x, y }) => x.map((at, i) => `${String(at)} ${String(y[i])}`)).sort()
+        : series.map(({ x, y }) => [x, y]),
+      invert_x,
+    ]);
   return content(a) === content(b);
 }
 

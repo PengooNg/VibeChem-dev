@@ -186,7 +186,6 @@ export function TableViewer({ data, viewKey }: { data: TableData; viewKey?: stri
           copyHint={t("viewers.table.copy_hint", {
             defaultValue: "Copy these rows for a spreadsheet",
           })}
-          showCopyText
           elementKey={viewKey}
           title={t("viewers.table.label", { defaultValue: "Table" })}
         />

@@ -244,11 +244,14 @@ describe("the preview", () => {
       }
       return Promise.resolve({});
     }) as never);
-    const writeText = vi.fn(() => Promise.resolve());
-    Object.defineProperty(navigator, "clipboard", {
-      value: { writeText },
-      configurable: true,
-    });
+    // The app refuses `navigator.clipboard` (main/security.ts), so the copy event has to do it.
+    const writeText = vi.fn<(text: string) => void>();
+    Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+    document.execCommand = () => {
+      const clipboardData = { setData: (_type: string, text: string) => writeText(text) };
+      document.dispatchEvent(Object.assign(new Event("copy"), { clipboardData }));
+      return true;
+    };
 
     await open();
     expect(
