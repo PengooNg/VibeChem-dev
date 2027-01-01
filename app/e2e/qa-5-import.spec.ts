@@ -4,7 +4,7 @@
 // sample id, octane, 900–1700 nm). Only the system file dialogs are answered by the test.
 import { expect, test } from "@playwright/test";
 
-import { clickNewProject, expectOutputShape, withApp } from "./qa";
+import { clickNewProject, withApp } from "./qa";
 import { GASOLINE_CSV, projectDatasets } from "./seed";
 
 test("the reference CSV gets the right suggested roles and runs in the app", async () => {

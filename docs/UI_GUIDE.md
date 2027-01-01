@@ -255,6 +255,7 @@ Spacing unit 4px. Radius 6 px (cards), 4 px (controls), 2 px inner (§0 C2). Ele
 - **Pop-out windows** (Quan, 2027-01-02; `panel/PopoutShell.tsx`): the header has **Dock back**, in words, which returns the content to the main window, and **×**, which closes the window. Search, sort, zoom, colours and open rows are the same after a pop-out, a Dock back and a change of tab (`state/viewState.ts`).
 - **Copy and Pop out** (Quan, 2027-01-02; `viewers/ElementActions.tsx`): every figure, plot, table and number card has the same two buttons. Copy gives a picture at twice the size, or the columns of a table.
 - **Canvas tabs** above the canvas, one per pipeline of the project (T4.06g).
+- **Node menu** (Quan, 2027-01-02; `library/BlockLibrary.tsx`): 252 px wide, so that "Baseline correction" and 77 of the 86 English names take one line; below a window of 1,050 px it shrinks to 208 px. A longer name takes two lines of equal length.
 - Canvas controls (zoom, fit, tidy up, hand tool, minimap, notes) bottom left, minimap bottom right (layer §0 C10).
 - Empty state: the start card with Import data, the example datasets and recent projects. A first start shows no recent projects, and a deleted folder leaves the list (`state/recents.ts`).
 - **Import data** (Stage 5, `plan_phase7.md` §7.1–§7.4; modal exception in §0 C11): a centred, fluid modal window inside the canvas (leaving the block menu visible at `>= 1,000 px`, Esc closes and returns focus to opener). Shows file list with reading progress/Cancel/Retry/Remove, summary line, reading-rule guesses (orientation, decimal, delimiter, encoding), multi-sheet Excel selection, Stack/Join toggle, overlapping spectral ranges, each one line that reads as the axis does (first value with − and +, slider, last value with − and +, unit; no number twice, so an automatic name stays a placeholder), and a table-is-the-editor preview (first 10–20 rows, folded spectral sparklines, no unit/signal-type question). Each column heading has a 2 px line on top, its name, its **data type** and below that its **role** (Quan, 2026-12-30). Data types have a monochrome glyph and no colour: Numerical, Ordinal, Categorical (yes/no too), Text, Date / Time; a small `Auto` stands beside the name while the type is the detected one, and just goes away when the user picks another. Roles have a 24 × 19 px chip: only Feature `X`, Target `Y` and Factor, a 2 × 2 grid, have a hue; Replicate `×n`, Sample ID `ID`, Metadata `i` and Skip `—` are greys, Skip the lightest (`--role-*`). Glyph and chip share one 24 px slot, so type and role text start at the same pixel. A skipped column is grey from its line to its last cell. Import fills empty Dataset blocks or adds Dataset block(s) in a column.
@@ -291,10 +292,10 @@ Spacing unit 4px. Radius 6 px (cards), 4 px (controls), 2 px inner (§0 C2). Ele
 | Setting | Control | With Tune on |
 |---|---|---|
 | Yes or no | Switch | Off and On to tick |
-| 2–4 choices | Segmented control | The same segments, several at once |
+| 2–4 choices | Segmented control, or a dropdown where they do not fit on one line | Choices to tick |
 | 5 choices or more | Dropdown (`ui/Select`) | Choices to tick |
 | Small whole number (folds, neighbours, polynomial degree) | Stepper `− value +` | Numbers to tick, and a box for one more |
-| Number with a usual range | Slider with − and +; a click on the value lets you type it | Two thumbs, with From, To and Step; a list of your own values instead |
+| Number with a usual range | Slider with − and +; a click on the value lets you type it | Two thumbs, with From, To and Step; a range by factors stops at powers of ten; a list of your own values instead |
 | Number without a usual range (random seed, offset) | Number box | From, To and Step; the seed is not tuned |
 
 - **Segmented control S3:** a track without a border and a raised pill that glides to the choice in 180 ms (at once with the keyboard and with reduced motion); thin lines part the other choices and fade beside the pill. It never wraps.
