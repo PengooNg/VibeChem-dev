@@ -107,7 +107,8 @@
         "features_target": "Đặc trưng dạng số (X) cùng biến mục tiêu dạng số (Y)",
         "features_class": "Đặc trưng dạng số (X) cùng nhãn lớp",
         "grouped_samples": "Mẫu có cột nhóm hoặc cột mẫu lặp",
-        "samples": "Các hàng mẫu để chia tập hoặc kiểm định chéo"
+        "samples": "Các hàng mẫu để chia tập hoặc kiểm định chéo",
+        "test_samples": "Mẫu mà mô hình chưa thấy"
       }
     },
     "lock": {
@@ -136,7 +137,8 @@
         "window": "Cửa sổ",
         "deriv": "Đạo hàm",
         "polyorder": "Bậc"
-      }
+      },
+      "test_share": "Kiểm tra {{share}}"
     },
     "exec_group": {
       "best_of": "Tốt nhất trong",
@@ -2504,7 +2506,9 @@
         "no_y_left": "Không mẫu nào có đủ giá trị Y nên sẽ không còn mẫu nào. Hãy kiểm tra các cột Y.",
         "all_missing": "Mẫu nào hoặc biến nào cũng có khoảng trống nên sẽ không còn gì. Hãy chọn cách xử lý khoảng trống khác.",
         "class_conflict": "Các dòng của một mẫu có lớp khác nhau. Hãy sửa dữ liệu, hoặc chọn phương án khác ở đây.",
-        "overwrite": "Đã có cột mang tên mới này. Hãy bật thiết lập này để thay các cột."
+        "overwrite": "Đã có cột mang tên mới này. Hãy bật thiết lập này để thay các cột.",
+        "try_together": "Hãy tinh chỉnh thiết lập này chung cho mọi phương pháp, không phải trong một phương pháp.",
+        "try_fewer": "Các lựa chọn này tạo ra hơn {{max}} tổ hợp. Hãy chọn ít giá trị hơn."
       },
       "stats": {
         "too_few_samples": "Cần ít nhất {{minimum}} mẫu nhưng chỉ có {{found}}. Hãy nối dữ liệu có nhiều mẫu hơn.",
@@ -3701,7 +3705,8 @@
       "repeat_manual_auto_off": "Tự động chạy đang tắt. Hãy bấm Chạy để lặp lại các fold.",
       "repeat_manual_limit": "So sánh này vượt quá giới hạn Tự động chạy. Hãy bấm Chạy để lặp lại các fold.",
       "repeat_busy": "Đang có một lần chạy khác. Hãy chạy lại khi lần đó kết thúc."
-    }
+    },
+    "open": "Mở bảng"
   },
   "viewers": {
     "loading": "Đang tải kết quả…",

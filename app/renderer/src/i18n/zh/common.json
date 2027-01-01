@@ -107,7 +107,8 @@
         "features_target": "数值特征 (X) 与数值目标 (Y)",
         "features_class": "数值特征 (X) 与类别标签",
         "grouped_samples": "带有分组列或重复测定列的样品",
-        "samples": "用于划分或交叉验证的样品行"
+        "samples": "用于划分或交叉验证的样品行",
+        "test_samples": "模型未见过的样品"
       }
     },
     "lock": {
@@ -136,7 +137,8 @@
         "window": "窗口",
         "deriv": "导数",
         "polyorder": "次数"
-      }
+      },
+      "test_share": "测试 {{share}}"
     },
     "exec_group": {
       "best_of": "择优",
@@ -2504,7 +2506,9 @@
         "no_y_left": "没有样品具备全部 Y 值，因此不会剩下任何样品。请检查 Y 列。",
         "all_missing": "每个样品或每个变量都有缺失，处理后将什么都不剩。请选择其他缺失处理方式。",
         "class_conflict": "同一样品的行属于不同类别。请更正数据，或在此选择其他选项。",
-        "overwrite": "已有使用新名称的列。如要替换这些列，请开启此设置。"
+        "overwrite": "已有使用新名称的列。如要替换这些列，请开启此设置。",
+        "try_together": "请对所有方法统一调优此设置，而不是在单个方法内调优。",
+        "try_fewer": "这些选择会产生超过 {{max}} 种组合。请减少勾选的值。"
       },
       "stats": {
         "too_few_samples": "至少需要 {{minimum}} 个样品，但只有 {{found}} 个。请连接样品更多的数据。",
@@ -3701,7 +3705,8 @@
       "repeat_manual_auto_off": "自动运行已关闭。请点击“运行”重复分折。",
       "repeat_manual_limit": "此比较超出自动运行上限。请点击“运行”重复分折。",
       "repeat_busy": "已有一次运行正在进行。请在完成后再次运行。"
-    }
+    },
+    "open": "打开面板"
   },
   "viewers": {
     "loading": "正在加载结果…",

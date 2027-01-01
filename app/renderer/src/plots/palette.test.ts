@@ -18,7 +18,7 @@ function parseRgb(colour: string): [number, number, number] {
 }
 
 describe("PALETTES", () => {
-  it("exposes all 7 colour-blind-safe scientific palettes", () => {
+  it("exposes all 7 scientific palettes", () => {
     expect(PALETTES).toEqual([
       "okabe_ito",
       "tableau10",
@@ -48,6 +48,17 @@ describe("paletteStops", () => {
 });
 
 describe("continuousColour and perceptual endpoints", () => {
+  it("gives no group a colour close to white paper", () => {
+    for (const palette of ["viridis", "plasma", "cividis", "rdbu", "greys"] as const) {
+      for (const count of [2, 3, 4, 5, 7, 9]) {
+        for (let i = 0; i < count; i++) {
+          const rgb = parseRgb(categoricalColour(i, palette, count));
+          expect(Math.min(...rgb), `${palette} ${String(i)} of ${String(count)}`).toBeLessThan(215);
+        }
+      }
+    }
+  });
+
   it("maps viridis, plasma, cividis, rdbu and greys accurately across [min, max]", () => {
     // Viridis: deep purple -> yellow
     expect(continuousColour(0, 0, 10, "viridis")).toBe("rgba(68, 1, 84, 1)");

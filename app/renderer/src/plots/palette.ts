@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Colour-blind-safe categorical colours and a viridis-family sequential ramp (UI_GUIDE §2.4), and
-// the registry that repaints the canvas plots when the theme changes (plan_phase7.md §4).
+// The palettes of the plots: colours for groups, of which Okabe–Ito is safe for colour-blind readers, and
+// ramps for scales (UI_GUIDE §2.4),
+// and the registry that repaints the canvas plots when the theme changes (plan_phase7.md §4).
 import type uPlot from "uplot";
 
 import { useAppPrefs } from "@/settings/appSettings";
@@ -208,7 +209,9 @@ export function categoricalColour(
   }
   const total = Math.max(1, Math.round(count ?? 8));
   const mod = ((rounded % total) + total) % total;
-  const at = total > 1 ? mod / (total - 1) : 0;
+  const even = total > 1 ? mod / (total - 1) : 0;
+  // The middle of this ramp is white, where a group would not be seen (`figures.py` does the same).
+  const at = palette !== "rdbu" ? even : even < 0.5 ? 0.56 * even : 0.44 + 0.56 * even;
   const [lo, hi] = RAMP_BOUNDS[palette];
   return interpolateRamp(RAMPS[palette], lo + (hi - lo) * at);
 }

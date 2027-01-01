@@ -107,7 +107,8 @@
         "features_target": "Numeric features (X) with a numeric target (Y)",
         "features_class": "Numeric features (X) with class labels",
         "grouped_samples": "Samples with a group or replicate column",
-        "samples": "Sample rows for splitting or cross-validation"
+        "samples": "Sample rows for splitting or cross-validation",
+        "test_samples": "Samples the model has not seen"
       }
     },
     "lock": {
@@ -136,7 +137,8 @@
         "window": "Window",
         "deriv": "Derivative",
         "polyorder": "Degree"
-      }
+      },
+      "test_share": "Test {{share}}"
     },
     "exec_group": {
       "best_of": "Best of",
@@ -2504,7 +2506,9 @@
         "no_y_left": "No sample has all its Y values, so none would be left. Check the Y columns.",
         "all_missing": "Every sample or every variable has a gap, so nothing would be left. Choose another way to handle the gaps.",
         "class_conflict": "The rows of one sample have different classes. Correct the data, or choose another option here.",
-        "overwrite": "A column with the new name exists already. Turn this setting on to replace the columns."
+        "overwrite": "A column with the new name exists already. Turn this setting on to replace the columns.",
+        "try_together": "Tune this setting for all methods together, not inside one method.",
+        "try_fewer": "These choices make more than {{max}} combinations. Tick fewer values."
       },
       "stats": {
         "too_few_samples": "At least {{minimum}} samples are needed, but there are only {{found}}. Connect data with more samples.",
@@ -3701,7 +3705,8 @@
       "repeat_manual_auto_off": "Auto-run is off. Press Run to repeat the folds.",
       "repeat_manual_limit": "This comparison is over the Auto-run limit. Press Run to repeat the folds.",
       "repeat_busy": "A run is already in progress. Run again when it finishes."
-    }
+    },
+    "open": "Open the panel"
   },
   "viewers": {
     "loading": "Loading the result…",
