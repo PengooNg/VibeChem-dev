@@ -88,6 +88,10 @@
   --run-card-border: #c3ced5;
   --run-active-fg: #0f6e7a;
   --run-badge: rgb(0 0 0 / 0.24);
+  /* The segmented control (panel/NumberControls.tsx): track, raised pill, line between two choices. */
+  --segment-track: #f3f4f6;
+  --segment-pill: #ffffff;
+  --segment-line: #d4d4d8;
   --focus: #0f6e7a;
   --titlebar: #27272a;
   --titlebar-fg: #fafafa;
@@ -188,6 +192,9 @@
   --run-card-border: #4a5162;
   --run-active-fg: #4fd1df;
   --run-badge: rgb(0 0 0 / 0.2);
+  --segment-track: #111318;
+  --segment-pill: #2c313c;
+  --segment-line: #353b46;
   --focus: #3fb2be;
   --titlebar: #111113;
   --titlebar-fg: #f4f4f5;

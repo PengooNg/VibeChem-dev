@@ -49,6 +49,7 @@ import {
   snapNumber,
   unitText,
 } from "./paramUi";
+import { useUndoHold } from "./undoHold";
 import { useInputFacts } from "./useInputFacts";
 
 export interface NumberFieldProps {
@@ -237,6 +238,7 @@ export function IntegerStepper({
   const label = paramLabel(param, t);
   const unit = unitText(param, facts, t);
 
+  const undo = useUndoHold();
   const stepBy = (direction: -1 | 1) => {
     const base = liveValue.current;
     const raw = base + direction * step;
@@ -244,6 +246,7 @@ export function IntegerStepper({
     const next = snapNumber(param, clamped);
     if (next === base) return;
     liveValue.current = next;
+    undo.begin();
     onCommit(next);
   };
 
@@ -251,12 +254,14 @@ export function IntegerStepper({
     onStep: () => {
       stepBy(-1);
     },
+    onEnd: undo.end,
     disabled: atMin,
   });
   const incHold = useHoldRepeat({
     onStep: () => {
       stepBy(1);
     },
+    onEnd: undo.end,
     disabled: atMax,
   });
 
@@ -364,6 +369,7 @@ export function SliderTrack({
   "aria-labelledby"?: string;
 }) {
   const { t } = useTranslation();
+  const undo = useUndoHold();
   const track = sliderTrack(param, facts);
   if (track === null) return null;
   const shown = dragged ?? value;
@@ -394,6 +400,7 @@ export function SliderTrack({
           );
     if (next === shown) return;
     onDrag(null);
+    undo.begin();
     onCommit(next);
   };
   return (
@@ -403,6 +410,7 @@ export function SliderTrack({
       atMin={atMin}
       atMax={atMax}
       onStep={stepBy}
+      onStepEnd={undo.end}
     >
       <Slider
         {...aria}
@@ -692,7 +700,7 @@ export function SegmentedControl({
       aria-invalid={hasError}
       data-segmented="s3"
       className={cn(
-        "relative inline-flex w-fit max-w-full flex-nowrap items-center rounded-[7px] bg-[#f3f4f6] p-[2px] dark:bg-[#111318]",
+        "relative inline-flex w-fit max-w-full flex-nowrap items-center rounded-[7px] bg-(--segment-track) p-[2px]",
         hasError && "ring-state-error ring-1",
       )}
     >
@@ -705,7 +713,7 @@ export function SegmentedControl({
             width: `${String(indicator.width)}px`,
           }}
           className={cn(
-            "bg-surface pointer-events-none absolute top-[2px] bottom-[2px] left-[2px] rounded-[5px] shadow-xs dark:bg-[#2c313c]",
+            "pointer-events-none absolute top-[2px] bottom-[2px] left-[2px] rounded-[5px] bg-(--segment-pill) shadow-xs",
             !indicator.instant &&
               "transition-[transform,width] duration-(--dur-2) ease-(--ease-out) motion-reduce:transition-none in-data-[motion=reduced]:transition-none",
           )}
@@ -738,7 +746,7 @@ export function SegmentedControl({
                 // Fallback highlight before layout measurement (e.g. jsdom with zero offsetWidth).
                 on &&
                   (indicator === null || indicator.width === 0) &&
-                  "bg-surface shadow-xs dark:bg-[#2c313c]",
+                  "bg-(--segment-pill) shadow-xs",
               )}
             >
               {optionText(param, choice, t)}
@@ -749,7 +757,7 @@ export function SegmentedControl({
                 data-segment-divider
                 data-hidden={hideDividerAfter ? "true" : "false"}
                 className={cn(
-                  "pointer-events-none h-3.5 w-px shrink-0 bg-[#d4d4d8] transition-opacity duration-(--dur-1) dark:bg-[#353b46] motion-reduce:transition-none in-data-[motion=reduced]:transition-none",
+                  "pointer-events-none h-3.5 w-px shrink-0 bg-(--segment-line) transition-opacity duration-(--dur-1) motion-reduce:transition-none in-data-[motion=reduced]:transition-none",
                   hideDividerAfter ? "opacity-0" : "opacity-100",
                 )}
               />

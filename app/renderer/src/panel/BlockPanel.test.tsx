@@ -402,7 +402,7 @@ describe("BlockPanel", () => {
     expect(editor).not.toBeNull();
     expect(scrolled).toHaveBeenCalled();
     expect(editor?.contains(document.activeElement)).toBe(true);
-    expect((document.activeElement as HTMLInputElement).value).toBe("1");
+    expect(document.activeElement?.textContent).toBe("1");
   });
 
   it("leaves the keyboard on a pill that was only clicked", async () => {
@@ -1202,13 +1202,13 @@ describe("macro-level grouped method tuning and panel resizing", () => {
     expect(alsCard.textContent).toContain("2 candidates");
     expect(airCard.textContent).toContain("3 candidates");
 
-    // Misclick Stop tune on controller stashes BOTH methods and when branches, and re-opening restores them!
+    // Stopping the method keeps what the one in use tries; opening it again brings back the rest.
     const methodEditor = document.querySelector('[data-try-editor="method"]') as HTMLElement;
     fireEvent.click(within(methodEditor).getByRole("button", { name: "Use one value" }));
     await tick(20);
-    expect(
-      usePipeline.getState().nodes.find((n) => n.id === "nd_bl")?.data.tryParams,
-    ).toBeUndefined();
+    expect(usePipeline.getState().nodes.find((n) => n.id === "nd_bl")?.data.tryParams).toEqual({
+      lam: [1e4, 1e5],
+    });
     fireEvent.click(within(methodRow()).getByRole("button", { name: /^Tune: / }));
     await tick(20);
     expect(usePipeline.getState().nodes.find((n) => n.id === "nd_bl")?.data.tryParams).toEqual({
@@ -1219,6 +1219,63 @@ describe("macro-level grouped method tuning and panel resizing", () => {
           airpls: { lam: [1e6, 1e7, 1e8] },
         },
       },
+    });
+  });
+
+  describe("tuning a method", () => {
+    const tried = () =>
+      usePipeline.getState().nodes.find((n) => n.id === "nd_bl")?.data.tryParams as unknown;
+    const box = (name: string) => screen.getByRole("checkbox", { name });
+    const row = () => document.querySelector('[data-param-id="method"]') as HTMLElement;
+    const open = async (data: object = {}) => {
+      const block = node("nd_bl", "preprocess.baseline");
+      usePipeline.setState((s) => ({
+        nodes: [...s.nodes, { ...block, data: { ...block.data, ...data } }],
+        edges: [...s.edges, wire("nd_bl")],
+      }));
+      await show("nd_bl");
+    };
+    const LAM = { lam: [1e4, 1e5] };
+
+    it("keeps the values of a method that is unticked by mistake", async () => {
+      await open({ tryParams: { method: ["als", "airpls"], when: { method: { als: LAM } } } });
+      fireEvent.click(box("airPLS"));
+      await tick(20);
+      // One method left: its own values are still tried, and for that method.
+      expect(tried()).toEqual({ method: ["als"], when: { method: { als: LAM } } });
+      fireEvent.click(box("AsLS"));
+      await tick(20);
+      expect(tried()).toBeUndefined();
+      fireEvent.click(box("AsLS"));
+      fireEvent.click(box("airPLS"));
+      await tick(20);
+      expect(tried()).toEqual({ method: ["als", "airpls"], when: { method: { als: LAM } } });
+    });
+
+    it("takes along what the method in use already tried, and gives it back", async () => {
+      await open({ params: { method: "als" }, tryParams: LAM });
+      fireEvent.click(within(row()).getByRole("button", { name: /^Tune: / }));
+      await tick(20);
+      expect(tried()).toBeUndefined(); // nothing is ticked, so nothing is tried out of sight
+      fireEvent.click(box("AsLS"));
+      fireEvent.click(box("airPLS"));
+      await tick(20);
+      expect(tried()).toEqual({ method: ["als", "airpls"], when: { method: { als: LAM } } });
+      const editor = document.querySelector('[data-try-editor="method"]') as HTMLElement;
+      fireEvent.click(within(editor).getByRole("button", { name: "Use one value" }));
+      await tick(20);
+      expect(tried()).toEqual(LAM);
+    });
+
+    it("shows values shared by all methods in each of them, and splits them on a change", async () => {
+      await open({ tryParams: { method: ["als", "airpls"], ...LAM } });
+      const card = (name: string) =>
+        document.querySelector(`[data-when-branch="method:${name}"]`) as HTMLElement;
+      expect(card("als").textContent).toContain("2 candidates");
+      expect(card("airpls").textContent).toContain("2 candidates");
+      fireEvent.click(within(card("als")).getByRole("button", { name: "Use one value" }));
+      await tick(20);
+      expect(tried()).toEqual({ method: ["als", "airpls"], when: { method: { airpls: LAM } } });
     });
   });
 

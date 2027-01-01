@@ -712,7 +712,11 @@ function Body({
       if (editor === undefined) return;
       editor.scrollIntoView({ block: "nearest" });
       if (!asked && document.activeElement?.closest("[data-pill]") != null) return;
-      (editor.querySelector<HTMLElement>("input") ?? editor.querySelector("button"))?.focus({
+      (
+        editor.querySelector<HTMLElement>("[aria-checked=true]") ??
+        editor.querySelector<HTMLElement>("input") ??
+        editor.querySelector("button")
+      )?.focus({
         preventScroll: true,
       });
     });
@@ -792,9 +796,9 @@ function Body({
     const storedTry =
       whenScope === undefined
         ? tried[param.param_id]
-        : whenMapOf(tried)[whenScope.parentParamId]?.[whenKey(whenScope.parentValue)]?.[
+        : (whenMapOf(tried)[whenScope.parentParamId]?.[whenKey(whenScope.parentValue)]?.[
             param.param_id
-          ];
+          ] ?? tried[param.param_id]);
     const isTried = storedTry !== undefined;
     const isTuning = isTried || tryOpen[memKey] === true;
     const isCtrl = whenScope === undefined && controllerIds.has(param.param_id);
@@ -814,7 +818,16 @@ function Body({
                 allValues={values}
                 label={t("panel.try_several")}
                 whenScope={whenScope}
-                isController={isCtrl}
+                {...(isCtrl
+                  ? {
+                      branch: {
+                        value: values[param.param_id],
+                        params: branchParamsFor(param, values[param.param_id]).map(
+                          (sub) => sub.param_id,
+                        ),
+                      },
+                    }
+                  : {})}
                 onChanged={changed}
               />
             ),

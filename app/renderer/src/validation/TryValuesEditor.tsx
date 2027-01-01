@@ -7,7 +7,7 @@
 //       * Segmented (2–4) → S3 multi-select segmented bar
 //       * Boolean → `[Off] [On]` multi-select toggle
 //       * Dropdown (5+) → multi-select toggle pills/chips
-//       * Integer stepper → quick selectable integer chips + inline From/To/Step
+//       * Integer stepper → numbers to tick, and one box for another number
 //       * Continuous/bounded slider → dual-thumb `RangeSlider` + inline From/To/Step + Custom values
 //       * Exact/unbounded number → inline From/To/Step + Custom values
 //   - Supports both flat `node.try[paramId]` and scoped `node.try.when[ctrl][val][subParam]`.
@@ -22,6 +22,7 @@ import {
   type ParamSpec,
   type ParamValues,
   sameValue,
+  validateParam,
 } from "@/inspector/schema";
 import { FIELD, FOCUS } from "@/panel/FieldRow";
 import { NumberField } from "@/panel/NumberControls";
@@ -45,6 +46,7 @@ import {
 } from "@/panel/paramUi";
 import { rangeOver, singlesOf, spelledRange } from "@/panel/tryHelpers";
 import { type TuneChoice, tryMemoryKey, useTryMemory } from "@/panel/tryMemory";
+import { useUndoHold } from "@/panel/undoHold";
 import { useInputFacts } from "@/panel/useInputFacts";
 import {
   endBatch,
@@ -62,6 +64,8 @@ import { cn } from "@/ui/utils";
 import {
   asLogProgression,
   asRange,
+  autoFactor,
+  autoStep,
   canTry,
   formatTry,
   logSpacedValues,
@@ -75,6 +79,19 @@ import {
 /** Up to how many values are written out one by one. */
 const LISTED = 8;
 const LINK = `text-muted-foreground hover:text-foreground hover:bg-hover inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-md px-1.5 text-xs ${FOCUS}`;
+
+type Branches = Readonly<Record<string, Readonly<Record<string, TryValues>>>>;
+
+const listOf = (values: unknown): readonly TuneChoice[] =>
+  Array.isArray(values) ? (values as readonly TuneChoice[]) : [];
+
+/** The values to tick, `null` for a number with a range. */
+function choicesOf(param: ParamSpec): readonly TuneChoice[] | null {
+  if (param.type === "bool") return [false, true];
+  if (param.type === "enum") return param.choices as readonly TuneChoice[];
+  if (controlOf(param) !== "segmented") return null;
+  return segmentsOf(param) as readonly TuneChoice[] | null;
+}
 
 export interface TryWhenScope {
   parentParamId: string;
@@ -90,8 +107,9 @@ export interface TryValuesEditorProps {
   label: string;
   /** Optional `try["when"]` scope when tuning a sub-parameter under a macro controller branch. */
   whenScope?: TryWhenScope;
-  /** Whether this parameter is a macro controller (referenced by other params' `visible_if`). */
-  isController?: boolean;
+  /** For a setting that decides which others there are, such as a method: the value in use, and the
+   * settings that belong to it. */
+  branch?: { value: unknown; params: readonly string[] };
   /** After a change: what depends on the block is out of date. */
   onChanged?: () => void;
 }
@@ -106,7 +124,7 @@ function Editor({
   allValues,
   label,
   whenScope,
-  isController = false,
+  branch,
   onChanged,
 }: TryValuesEditorProps) {
   const { t } = useTranslation();
@@ -119,7 +137,8 @@ function Editor({
   const stored = usePipeline((s) => {
     const tp = s.nodes.find((n) => n.id === nodeId)?.data.tryParams;
     if (whenScope === undefined) return tp?.[paramId] as TryValues | undefined;
-    return whenMapOf(tp)[whenScope.parentParamId]?.[whenKey(whenScope.parentValue)]?.[paramId];
+    const own = whenMapOf(tp)[whenScope.parentParamId]?.[whenKey(whenScope.parentValue)];
+    return own?.[paramId] ?? (tp?.[paramId] as TryValues | undefined);
   });
   const isOpen = useTryMemory((s) => s.open[memKey] === true);
   const draftChoices = useTryMemory((s) => s.draftChoices[memKey]);
@@ -153,33 +172,68 @@ function Editor({
         values,
       );
     }
-    if (values !== null) {
-      const prev = useTryMemory.getState().memory[memKey];
-      useTryMemory.getState().stash(memKey, {
-        values,
-        ...(prev?.whenBranches === undefined ? {} : { whenBranches: prev.whenBranches }),
-      });
+    if (values !== null && branch === undefined) {
+      useTryMemory.getState().stash(memKey, { values });
     }
     onChanged?.();
+  };
+
+  const triedNow = () =>
+    usePipeline.getState().nodes.find((n) => n.id === nodeId)?.data.tryParams ?? {};
+
+  /** What each method tries: as the block has it, and for an unticked one as it last was. */
+  const branchesNow = (): Branches => {
+    const ticked = new Set(listOf(triedNow()[paramId]).map(whenKey));
+    const last = Object.entries(useTryMemory.getState().memory[memKey]?.whenBranches ?? {});
+    return {
+      ...Object.fromEntries(last.filter(([key]) => !ticked.has(key))),
+      ...whenMapOf(triedNow())[paramId],
+    };
+  };
+
+  /** Ticks these values of a method, each with what it tries, in one undo step. */
+  const saveChoices = (
+    next: readonly TuneChoice[],
+    whenBranches: Branches,
+    moved: readonly string[] = [],
+  ) => {
+    const mem = useTryMemory.getState();
+    const values = next.length === 0 ? null : next;
+    mem.setDraftChoices(memKey, values === null ? [] : null);
+    const keep = new Set(next.map(whenKey));
+    startBatch(); // a batch inside another one would close it
+    for (const id of moved) usePipeline.getState().setTryParam(nodeId, id, null);
+    save(values);
+    usePipeline
+      .getState()
+      .setWhenBranches(
+        nodeId,
+        paramId,
+        Object.fromEntries(Object.entries(whenBranches).filter(([key]) => keep.has(key))),
+      );
+    endBatch();
+    mem.stash(memKey, { values: values ?? mem.memory[memKey]?.values ?? [], whenBranches });
   };
 
   const startTune = () => {
     const mem = useTryMemory.getState();
     const stashed = mem.memory[memKey];
     mem.setOpen(memKey, true);
-    if (stashed !== undefined) {
-      // Misclick recovery: restore previous tune configuration immediately.
-      const store = usePipeline.getState();
-      const shouldRestoreWhen =
-        isController && whenScope === undefined && stashed.whenBranches !== undefined;
-      if (shouldRestoreWhen) startBatch();
+    if (branch !== undefined) {
+      // What the method in use already tries moves to its card; it is not tried out of sight.
+      const flat = Object.entries(triedNow()).filter(([id]) => branch.params.includes(id));
+      const now = { ...stashed?.whenBranches };
+      if (flat.length > 0)
+        now[whenKey(branch.value)] = Object.fromEntries(flat) as Branches[string];
+      saveChoices(
+        listOf(stashed?.values),
+        now,
+        flat.map(([id]) => id),
+      );
+    } else if (stashed !== undefined) {
       save(stashed.values);
-      if (shouldRestoreWhen && stashed.whenBranches !== undefined) {
-        store.setWhenBranches(nodeId, paramId, stashed.whenBranches);
-      }
-      if (shouldRestoreWhen) endBatch();
     } else {
-      // First entry: EMPTY / DESELECTED (0 selected), never pre-populate guessed values.
+      // Nothing is chosen at first: guessed values would be tried unnoticed.
       mem.setDraftChoices(memKey, []);
     }
     refocus('input, button[role="checkbox"], [role="slider"]');
@@ -187,16 +241,23 @@ function Editor({
 
   const stopTune = () => {
     const mem = useTryMemory.getState();
-    if (stored !== undefined) {
-      const tp = usePipeline.getState().nodes.find((n) => n.id === nodeId)?.data.tryParams;
-      const whenBranches =
-        isController && whenScope === undefined ? whenMapOf(tp)[paramId] : undefined;
+    if (branch !== undefined) {
+      const whenBranches = branchesNow();
+      const back = whenBranches[whenKey(branch.value)] ?? {};
+      startBatch();
+      save(null);
+      for (const [id, values] of Object.entries(back)) {
+        usePipeline.getState().setTryParam(nodeId, id, values);
+      }
+      endBatch();
       mem.stash(memKey, {
-        values: stored,
-        ...(whenBranches === undefined ? {} : { whenBranches }),
+        values: stored ?? mem.memory[memKey]?.values ?? [],
+        whenBranches,
       });
+    } else {
+      if (stored !== undefined) mem.stash(memKey, { values: stored });
+      save(null);
     }
-    save(null);
     mem.setOpen(memKey, false);
     refocus("button");
   };
@@ -228,8 +289,6 @@ function Editor({
 
   const hasSelection =
     stored !== undefined || (draftChoices !== undefined && draftChoices.length > 0);
-  const controlKind = controlOf(param);
-  const isSegmented = controlKind === "segmented";
   const isStepper = isIntegerStepper(param);
 
   const toggleChoice = (choices: readonly TuneChoice[], choice: TuneChoice) => {
@@ -238,6 +297,10 @@ function Editor({
       : (draftChoices ?? []);
     const on = !current.includes(choice);
     const next = choices.filter((c) => (c === choice ? on : current.includes(c)));
+    if (branch !== undefined) {
+      saveChoices(next, branchesNow());
+      return;
+    }
     const mem = useTryMemory.getState();
     if (next.length >= 2) {
       mem.setDraftChoices(memKey, null);
@@ -249,112 +312,37 @@ function Editor({
   };
 
   let body: ReactNode;
-  if (param.type === "bool") {
-    const choices: readonly boolean[] = [false, true];
-    const ticked = Array.isArray(stored) ? (stored as readonly TuneChoice[]) : (draftChoices ?? []);
+  const choices = choicesOf(param);
+  if (choices !== null) {
+    const ticked = stored === undefined ? (draftChoices ?? []) : listOf(stored);
+    const bar = param.type === "bool" || controlOf(param) === "segmented";
     body = (
-      <div className="flex min-w-0 flex-col gap-1.5" data-tune-morph="bool">
-        <div className="inline-flex w-fit max-w-full flex-nowrap items-center gap-0.5 rounded-[7px] bg-[#f3f4f6] p-[2px] dark:bg-[#111318]">
-          {choices.map((choice) => {
-            const on = ticked.includes(choice);
-            return (
-              <button
-                key={String(choice)}
-                type="button"
-                role="checkbox"
-                aria-checked={on}
-                onClick={() => {
-                  toggleChoice(choices, choice);
-                }}
-                className={cn(
-                  "inline-flex min-h-7 min-w-12 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-[5px] border px-2.5 text-xs whitespace-nowrap transition-colors duration-(--dur-1) motion-reduce:transition-none in-data-[motion=reduced]:transition-none",
-                  FOCUS,
-                  on
-                    ? "border-primary/60 bg-selected text-foreground font-medium shadow-2xs"
-                    : "text-muted-foreground hover:text-foreground hover:bg-surface/60 border-transparent",
-                )}
-              >
-                {on && <Check aria-hidden size={12} className="text-primary shrink-0" />}
-                {t(choice ? "inspector.on" : "inspector.off")}
-              </button>
-            );
-          })}
-        </div>
-        {ticked.length < 2 && (
-          <p role="status" className="text-muted-foreground text-xs">
-            {t("inspector.try_two_prompt", { defaultValue: "Pick 2 or more values to tune" })}
-          </p>
-        )}
-      </div>
-    );
-  } else if (isSegmented && (param.type === "enum" || param.type === "int")) {
-    const choices = (segmentsOf(param) ?? []) as readonly TuneChoice[];
-    const ticked = Array.isArray(stored) ? (stored as readonly TuneChoice[]) : (draftChoices ?? []);
-    body = (
-      <div className="flex min-w-0 flex-col gap-1.5" data-tune-morph="segmented">
-        <div className="inline-flex w-fit max-w-full flex-nowrap items-center gap-0.5 overflow-x-auto rounded-[7px] bg-[#f3f4f6] p-[2px] dark:bg-[#111318]">
-          {choices.map((choice) => {
-            const on = ticked.includes(choice);
-            return (
-              <button
-                key={String(choice)}
-                type="button"
-                role="checkbox"
-                aria-checked={on}
-                onClick={() => {
-                  toggleChoice(choices, choice);
-                }}
-                className={cn(
-                  "inline-flex min-h-7 min-w-8 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-[5px] border px-2.5 text-xs whitespace-nowrap transition-colors duration-(--dur-1) motion-reduce:transition-none in-data-[motion=reduced]:transition-none",
-                  FOCUS,
-                  on
-                    ? "border-primary/60 bg-selected text-foreground font-medium shadow-2xs"
-                    : "text-muted-foreground hover:text-foreground hover:bg-surface/60 border-transparent",
-                )}
-              >
-                {on && <Check aria-hidden size={12} className="text-primary shrink-0" />}
-                {optionText(param, choice, t)}
-              </button>
-            );
-          })}
-        </div>
-        {ticked.length < 2 && (
-          <p role="status" className="text-muted-foreground text-xs">
-            {t("inspector.try_two_prompt", { defaultValue: "Pick 2 or more values to tune" })}
-          </p>
-        )}
-      </div>
-    );
-  } else if (param.type === "enum") {
-    const choices = param.choices as readonly TuneChoice[];
-    const ticked = Array.isArray(stored) ? (stored as readonly TuneChoice[]) : (draftChoices ?? []);
-    body = (
-      <div className="flex min-w-0 flex-col gap-1.5" data-tune-morph="chips">
-        <div className="flex min-w-0 flex-wrap gap-1.5">
-          {choices.map((choice) => {
-            const on = ticked.includes(choice);
-            return (
-              <button
-                key={String(choice)}
-                type="button"
-                role="checkbox"
-                aria-checked={on}
-                onClick={() => {
-                  toggleChoice(choices, choice);
-                }}
-                className={cn(
-                  "inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-md border px-2.5 text-xs transition-colors duration-(--dur-1) motion-reduce:transition-none in-data-[motion=reduced]:transition-none",
-                  FOCUS,
-                  on
-                    ? "border-primary bg-selected text-foreground font-medium"
-                    : "border-border bg-surface text-muted-foreground hover:text-foreground hover:bg-hover",
-                )}
-              >
-                {on && <Check aria-hidden size={12} className="text-primary shrink-0" />}
-                {optionText(param, choice, t)}
-              </button>
-            );
-          })}
+      <div
+        className="flex min-w-0 flex-col gap-1.5"
+        data-tune-morph={param.type === "bool" ? "bool" : bar ? "segmented" : "chips"}
+      >
+        <div
+          className={cn(
+            "flex max-w-full min-w-0",
+            bar
+              ? "w-fit items-center gap-0.5 rounded-[7px] bg-(--segment-track) p-[2px]"
+              : "flex-wrap gap-1.5",
+          )}
+        >
+          {choices.map((choice) => (
+            <Tick
+              key={String(choice)}
+              on={ticked.includes(choice)}
+              inBar={bar}
+              onToggle={() => {
+                toggleChoice(choices, choice);
+              }}
+            >
+              {param.type === "bool"
+                ? t(choice === true ? "inspector.on" : "inspector.off")
+                : optionText(param, choice, t)}
+            </Tick>
+          ))}
         </div>
         {ticked.length < 2 && (
           <p role="status" className="text-muted-foreground text-xs">
@@ -372,7 +360,6 @@ function Editor({
         draftChoices={draftChoices}
         allValues={allValues}
         facts={facts}
-        unit={unitText(param, facts, t)}
         onSave={save}
       />
     );
@@ -384,6 +371,7 @@ function Editor({
         allValues={allValues}
         facts={facts}
         unit={unitText(param, facts, t)}
+        isFree={isFree}
         onSave={save}
       />
     );
@@ -431,7 +419,47 @@ function Editor({
   );
 }
 
-/** Integer stepper morph: quick selectable integer chips + inline From / To / Step inputs. */
+/** A choice that can be ticked beside others. */
+function Tick({
+  on,
+  inBar = false,
+  onToggle,
+  children,
+}: {
+  on: boolean;
+  /** One of a segmented row, which has a ground of its own. */
+  inBar?: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={on}
+      onClick={onToggle}
+      className={cn(
+        "inline-flex min-h-7 min-w-8 shrink-0 cursor-pointer items-center justify-center gap-1 border px-2.5 text-xs whitespace-nowrap tabular-nums",
+        "transition-colors duration-(--dur-1) motion-reduce:transition-none in-data-[motion=reduced]:transition-none",
+        FOCUS,
+        inBar ? "rounded-[5px]" : "rounded-md",
+        on
+          ? "border-primary bg-selected text-foreground font-medium"
+          : cn(
+              "text-muted-foreground hover:text-foreground",
+              inBar
+                ? "border-transparent hover:bg-(--segment-pill)"
+                : "border-border bg-surface hover:bg-hover",
+            ),
+      )}
+    >
+      {on && <Check aria-hidden size={12} className="text-primary shrink-0" />}
+      {children}
+    </button>
+  );
+}
+
+/** A stepper becomes a row of numbers to tick, and one box for a number that is not among them. */
 function StepperNumberTune({
   memKey,
   param,
@@ -439,7 +467,6 @@ function StepperNumberTune({
   draftChoices,
   allValues,
   facts,
-  unit,
   onSave,
 }: {
   memKey: string;
@@ -448,154 +475,70 @@ function StepperNumberTune({
   draftChoices: readonly TuneChoice[] | undefined;
   allValues: ParamValues;
   facts: InputFacts;
-  unit: string;
   onSave: (values: TryValues | null) => void;
 }) {
   const { t } = useTranslation();
-  const id = useId();
-  const chips = stepperChipsOf(param, facts);
+  const [error, setError] = useState<TryError | null>(null);
   const storedRange = asRange(stored);
-  const activeNums: readonly number[] =
-    storedRange !== null
-      ? numbersOf(storedRange, MAX_TRY_VALUES)
-      : Array.isArray(stored)
-        ? (stored as readonly number[])
-        : (draftChoices ?? []).filter((v): v is number => typeof v === "number");
+  const ticked = (
+    storedRange === null
+      ? stored === undefined
+        ? (draftChoices ?? [])
+        : listOf(stored)
+      : numbersOf(storedRange, MAX_TRY_VALUES)
+  ).filter((v): v is number => typeof v === "number");
+  const chips = [...new Set([...stepperChipsOf(param, facts), ...ticked])].sort((a, b) => a - b);
 
-  const [draftRange, setDraftRange] = useState<{
-    from: number | null;
-    to: number | null;
-    step: number | null;
-    over: string;
-  } | null>(null);
-  const [refused, setRefused] = useState<{ error: TryError; over: string } | null>(null);
-
-  const storedSig = formatTry(stored);
-  const activeDraft = draftRange?.over === storedSig ? draftRange : null;
-  const error = refused?.over === storedSig ? refused.error : null;
-
-  const fromVal = activeDraft !== null ? activeDraft.from : (storedRange?.from ?? null);
-  const toVal = activeDraft !== null ? activeDraft.to : (storedRange?.to ?? null);
-  const stepVal =
-    activeDraft !== null ? activeDraft.step : (storedRange?.step ?? (storedRange ? 1 : null));
-
-  const toggleChip = (chip: number) => {
-    setRefused(null);
-    setDraftRange(null);
-    const has = activeNums.includes(chip);
-    const next = has
-      ? activeNums.filter((n) => n !== chip)
-      : [...activeNums, chip].sort((a, b) => a - b);
-    const mem = useTryMemory.getState();
-    if (next.length >= 2) {
-      mem.setDraftChoices(memKey, null);
-      onSave(next);
-    } else {
-      mem.setDraftChoices(memKey, next);
-      onSave(null);
-    }
+  const keep = (next: readonly number[]) => {
+    setError(null);
+    const enough = next.length >= 2;
+    useTryMemory.getState().setDraftChoices(memKey, enough ? null : next);
+    onSave(enough ? [...next].sort((a, b) => a - b) : null);
   };
-
-  const commitPart = (part: "from" | "to" | "step", value: number | null) => {
-    const next = {
-      from: part === "from" ? value : fromVal,
-      to: part === "to" ? value : toVal,
-      step: part === "step" ? value : (stepVal ?? 1),
-    };
-    setDraftRange({ ...next, over: storedSig });
-    if (next.from === null || next.to === null) {
-      setRefused(null);
-      return;
-    }
-    const step = next.step ?? 1;
-    const result = parseTry(formatTry({ from: next.from, to: next.to, step }), param, allValues);
-    if ("error" in result) {
-      setRefused({ error: result.error, over: storedSig });
-      return;
-    }
-    setRefused(null);
-    setDraftRange(null);
-    useTryMemory.getState().setDraftChoices(memKey, null);
-    if (result.values !== null) onSave(result.values);
+  const add = (value: number) => {
+    const wrong = validateParam(param, value, { ...allValues, [param.param_id]: value });
+    if (wrong !== null) setError(wrong);
+    else if (!ticked.includes(value)) keep([...ticked, value]);
   };
-
-  const errorText = (wrong: TryError) =>
-    wrong.reason === "order"
-      ? t("inspector.try_order")
-      : wrong.reason === "count"
-        ? t("inspector.try_count", { max: MAX_TRY_VALUES })
-        : fieldErrorText(wrong, param, t);
 
   return (
-    <div className="flex min-w-0 flex-col gap-2" data-tune-morph="stepper">
-      <div className="flex min-w-0 flex-wrap gap-1.5">
+    <div className="flex min-w-0 flex-col gap-1.5" data-tune-morph="stepper">
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
         {chips.map((chip) => {
-          const on = activeNums.includes(chip);
+          const on = ticked.includes(chip);
           return (
-            <button
+            <Tick
               key={chip}
-              type="button"
-              role="checkbox"
-              aria-checked={on}
-              onClick={() => {
-                toggleChip(chip);
+              on={on}
+              onToggle={() => {
+                keep(on ? ticked.filter((n) => n !== chip) : [...ticked, chip]);
               }}
-              className={cn(
-                "inline-flex h-7 min-w-8 cursor-pointer items-center justify-center gap-1 rounded-md border px-2 text-xs tabular-nums transition-colors duration-(--dur-1) motion-reduce:transition-none in-data-[motion=reduced]:transition-none",
-                FOCUS,
-                on
-                  ? "border-primary bg-selected text-foreground font-medium"
-                  : "border-border bg-surface text-muted-foreground hover:text-foreground hover:bg-hover",
-              )}
             >
-              {on && <Check aria-hidden size={11} className="text-primary shrink-0" />}
               {formatNumber(chip)}
-            </button>
+            </Tick>
           );
         })}
-      </div>
-      <div className="flex min-w-0 items-end gap-2">
-        <div className="grid min-w-0 flex-1 grid-cols-3 gap-2">
-          {(
-            [
-              ["from", fromVal],
-              ["to", toVal],
-              ["step", stepVal],
-            ] as const
-          ).map(([part, val]) => (
-            <div key={part} className="min-w-0">
-              <label htmlFor={`${id}-${part}`} className="text-muted-foreground text-xs">
-                {t(`inspector.try_${part}`)}
-              </label>
-              <NumberField
-                id={`${id}-${part}`}
-                value={val}
-                allowEmpty
-                placeholder={part === "step" ? "1" : "—"}
-                hasError={error !== null}
-                onCommit={(next) => {
-                  commitPart(part, next);
-                }}
-              />
-            </div>
-          ))}
-        </div>
-        {unit !== "" && (
-          <span className="text-muted-foreground shrink-0 text-xs leading-8">{unit}</span>
-        )}
+        <NumberField
+          value={null}
+          allowEmpty
+          aria-label={t("inspector.try_add")}
+          placeholder={t("inspector.try_add")}
+          hasError={error !== null}
+          className="w-28"
+          onCommit={(next) => {
+            if (next !== null) add(next);
+          }}
+        />
       </div>
       {error !== null && (
         <p role="alert" className="text-state-error text-xs">
-          {errorText(error)}
+          {fieldErrorText(error, param, t)}
         </p>
       )}
-      {stored === undefined && error === null && (
+      {ticked.length < 2 && error === null && (
         <p role="status" className="text-muted-foreground text-xs">
           {t("inspector.try_two_prompt", { defaultValue: "Pick 2 or more values to tune" })}
         </p>
-      )}
-      {storedRange !== null && error === null && (
-        <p className="text-muted-foreground text-xs tabular-nums">{triesText(storedRange, t)}</p>
       )}
     </div>
   );
@@ -611,6 +554,7 @@ function NumberTune({
   allValues,
   facts,
   unit,
+  isFree,
   onSave,
 }: {
   param: NumberParam;
@@ -618,14 +562,18 @@ function NumberTune({
   allValues: ParamValues;
   facts: InputFacts;
   unit: string;
+  /** More values cost nothing, so a range goes through all of them. */
+  isFree: boolean;
   onSave: (values: TryValues | null) => void;
 }) {
   const { t } = useTranslation();
   const id = useId();
+  const undo = useUndoHold();
   const track = isExactNumber(param) ? null : sliderTrack(param, facts);
   const isLog = track?.log === true;
 
   const storedRange = asRange(stored);
+  const byFactor = isLog && storedRange === null;
   const storedLog = isLog ? asLogProgression(stored) : null;
   const storedList: readonly number[] = Array.isArray(stored) ? (stored as readonly number[]) : [];
 
@@ -680,14 +628,20 @@ function NumberTune({
   const rangeStep =
     activeDraft !== null
       ? activeDraft.step
-      : isLog && storedRange === null
+      : byFactor
         ? (storedLog?.factor ?? (stored !== undefined ? 10 : null))
         : (storedRange?.step ?? null);
 
-  const defaultLinearStep = (tSpec: Track | null): number => {
-    if (tSpec !== null && tSpec.log !== true) return tSpec.step;
-    return param.type === "int" ? (param.odd_only === true ? 2 : 1) : 0.1;
-  };
+  const smallest =
+    track !== null && !isLog ? track.step : param.type === "int" ? (param.odd_only ? 2 : 1) : 0.1;
+  const stepFor = (from: number, to: number) =>
+    byFactor ? autoFactor(from, to) : isFree ? smallest : autoStep(from, to, smallest);
+  /** The step somebody typed; one that was worked out follows the ends of the range. */
+  const typedStep =
+    rangeStep === null ||
+    (rangeFrom !== null && rangeTo !== null && rangeStep === stepFor(rangeFrom, rangeTo))
+      ? null
+      : rangeStep;
 
   const commitRange = (from: number | null, to: number | null, step: number | null) => {
     setDraftRange({ from, to, step, over: storedSig });
@@ -695,8 +649,8 @@ function NumberTune({
       setRefused(null);
       return;
     }
-    if (isLog && storedRange === null) {
-      const factor = step ?? 10;
+    if (byFactor) {
+      const factor = step ?? stepFor(from, to);
       if (!(from > 0 && to > from && factor > 1)) {
         setRefused({ error: { reason: "order" }, over: storedSig });
         return;
@@ -709,8 +663,7 @@ function NumberTune({
       storeText(list.join(", "));
       return;
     }
-    const useStep = step ?? defaultLinearStep(track);
-    storeText(formatTry({ from, to, step: useStep }));
+    storeText(formatTry({ from, to, step: step ?? stepFor(from, to) }));
   };
 
   const addCustom = () => {
@@ -755,20 +708,14 @@ function NumberTune({
             const fallbackTo = rangeTo ?? tSpec.ends[1];
             const nextFrom = end === "from" ? moved : Math.min(fallbackFrom, moved);
             const nextTo = end === "to" ? moved : Math.max(fallbackTo, moved);
-            if (isLog && storedRange === null) {
-              const factor = rangeStep ?? 10;
-              if (nextTo > nextFrom) {
-                commitRange(nextFrom, nextTo, factor);
-              }
-            } else {
-              const rawStep = rangeStep ?? defaultLinearStep(tSpec);
-              const snappedFrom = snapNumber(param, nextFrom);
-              const snappedTo = snapNumber(param, nextTo);
-              if (snappedTo > snappedFrom) {
-                commitRange(snappedFrom, snappedTo, rawStep);
-              }
-            }
+            const [low, high] = byFactor
+              ? [nextFrom, nextTo]
+              : [snapNumber(param, nextFrom), snapNumber(param, nextTo)];
+            if (high <= low) return;
+            undo.begin();
+            commitRange(low, high, typedStep);
           }}
+          onMoveEnd={undo.end}
         />
         <div
           aria-hidden
@@ -798,7 +745,7 @@ function NumberTune({
                   [
                     "step",
                     rangeStep,
-                    isLog && storedRange === null
+                    byFactor
                       ? t("inspector.try_factor", { defaultValue: "Factor (×)" })
                       : t("inspector.try_step"),
                   ],
@@ -812,19 +759,13 @@ function NumberTune({
                     id={`${id}-${part}`}
                     value={val}
                     allowEmpty
-                    placeholder={
-                      part === "step"
-                        ? isLog && storedRange === null
-                          ? "10"
-                          : plainNumber(defaultLinearStep(track))
-                        : "—"
-                    }
+                    placeholder={part === "step" ? plainNumber(byFactor ? 10 : smallest) : "—"}
                     hasError={error !== null}
                     onCommit={(next) => {
                       commitRange(
                         part === "from" ? next : rangeFrom,
                         part === "to" ? next : rangeTo,
-                        part === "step" ? next : rangeStep,
+                        part === "step" ? next : typedStep,
                       );
                     }}
                   />

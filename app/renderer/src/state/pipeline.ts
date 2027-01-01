@@ -613,9 +613,13 @@ export function branchTryCount(
   subParams?: readonly ParamSpec[],
 ): number {
   const isLv = LV_MODELS.has(blockId);
-  const branch = whenMapOf(tryParams)[parentParamId]?.[whenKey(parentValue)] ?? {};
   const allowed =
     subParams === undefined ? null : new Set(subParams.map((param) => param.param_id));
+  const shared = Object.entries(tryParams ?? {}).filter(([id]) => allowed?.has(id) === true);
+  const branch: Readonly<Record<string, unknown>> = {
+    ...Object.fromEntries(shared),
+    ...whenMapOf(tryParams)[parentParamId]?.[whenKey(parentValue)],
+  };
   let product = 1;
   for (const [subId, raw] of Object.entries(branch)) {
     if (subId === "n_components" && isLv) continue;
@@ -1504,10 +1508,24 @@ export const usePipeline = create<PipelineState>()(
         const omitKey = <T>(obj: Readonly<Record<string, T>>, key: string): Record<string, T> =>
           Object.fromEntries(Object.entries(obj).filter(([k]) => k !== key));
         const tried = get().nodes.find((n) => n.id === nodeId)?.data.tryParams ?? {};
+        const own = omitKey(tried, subParamId);
         const none = values === null || (Array.isArray(values) && values.length === 0);
         const valKey = whenKey(parentValue);
         const when = whenMapOf(tried);
-        const parentBranches = when[parentParamId] ?? {};
+        const shared = tried[subParamId] as TryValues | undefined;
+        // Values that all branches share become values of each of them, so that one can differ.
+        const parentBranches: TryWhenBranches =
+          shared === undefined
+            ? (when[parentParamId] ?? {})
+            : {
+                ...when[parentParamId],
+                ...Object.fromEntries(
+                  expandTryValues(tried[parentParamId]).map((value) => {
+                    const branch = when[parentParamId]?.[whenKey(value)];
+                    return [whenKey(value), { [subParamId]: shared, ...branch }];
+                  }),
+                ),
+              };
         const currentBranch = parentBranches[valKey] ?? {};
 
         const nextBranch = none
@@ -1523,8 +1541,8 @@ export const usePipeline = create<PipelineState>()(
             : { ...when, [parentParamId]: nextParentBranches };
         const next =
           Object.keys(nextWhen).length === 0
-            ? omitKey(tried, WHEN_KEY)
-            : { ...tried, [WHEN_KEY]: nextWhen };
+            ? omitKey(own, WHEN_KEY)
+            : { ...own, [WHEN_KEY]: nextWhen };
         get().setTry(nodeId, next as NonNullable<NodeFile["try"]>);
       },
       setWhenBranches: (nodeId, parentParamId, branches) => {

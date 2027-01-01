@@ -326,17 +326,16 @@ describe("TryValuesEditor", () => {
     expect(box("mirror").getAttribute("aria-checked")).toBe("true");
   });
 
-  it("morphs IntegerStepper into quick integer chips + inline From/To/Step", () => {
-    show(
-      spec({
-        param_id: "poly_order",
-        label_key: "blocks.preprocess.baseline.params.poly_order",
-        type: "int",
-        default: 2,
-        min: 1,
-        max: 6,
-      }),
-    );
+  const DEGREE = spec({
+    param_id: "poly_order",
+    label_key: "blocks.preprocess.baseline.params.poly_order",
+    type: "int",
+    default: 2,
+    min: 1,
+    max: 20,
+  });
+  it("turns a stepper into number chips and one box for other numbers, not a second way to type them", () => {
+    show(DEGREE);
     start();
     expect(document.querySelector('[data-tune-morph="stepper"]')).not.toBeNull();
     expect(tried()).toBeUndefined();
@@ -344,6 +343,37 @@ describe("TryValuesEditor", () => {
     expect(tried()).toBeUndefined();
     fireEvent.click(screen.getByRole("checkbox", { name: "3" }));
     expect(tried()).toEqual({ poly_order: [1, 3] });
+    expect(screen.queryByRole("textbox", { name: "From" })).toBeNull();
+
+    enter("Add a value", "9");
+    expect(tried()).toEqual({ poly_order: [1, 3, 9] });
+    expect(screen.getByRole("checkbox", { name: "9" }).getAttribute("aria-checked")).toBe("true");
+    enter("Add a value", "50");
+    expect(screen.getByRole("alert").textContent).not.toBe("");
+    expect(tried()).toEqual({ poly_order: [1, 3, 9] });
+  });
+
+  it("shows a stored range of a stepper as chips", () => {
+    show(DEGREE);
+    act(() => {
+      state().setTryParam("nd_1", "poly_order", { from: 2, to: 8, step: 3 });
+    });
+    const on = screen
+      .getAllByRole("checkbox")
+      .filter((chip) => chip.getAttribute("aria-checked") === "true")
+      .map((chip) => chip.textContent);
+    expect(on).toEqual(["2", "5", "8"]);
+  });
+
+  it("gives a dragged range a step of about ten values, and one undo step for the whole drag", () => {
+    show(spec({ param_id: "threshold", type: "float", min: 0, max: 100, label_key: "blocks.preprocess.despike.params.threshold" })); // prettier-ignore
+    start();
+    const thumb = screen.getByRole("slider", { name: "To" });
+    for (let i = 0; i < 5; i++) fireEvent.keyDown(thumb, { key: "ArrowLeft" });
+    fireEvent.keyUp(thumb, { key: "ArrowLeft" });
+    const range = tried()?.["threshold"] as { from: number; to: number; step: number };
+    expect((range.to - range.from) / range.step).toBeLessThanOrEqual(10);
+    expect(undoSteps()).toBe(1);
   });
 });
 

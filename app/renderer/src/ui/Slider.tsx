@@ -327,6 +327,7 @@ export function RangeSlider({
   labels,
   valueText,
   onMove,
+  onMoveEnd,
   variant = "capsule",
   descending = false,
   className,
@@ -340,6 +341,8 @@ export function RangeSlider({
   /** The value at a place, as a reader says it. */
   valueText: (value: number) => string;
   onMove: (end: RangeEndName, value: number) => void;
+  /** A drag or a key press is over. */
+  onMoveEnd?: (() => void) | undefined;
   variant?: SliderVariant;
   /**
    * The values `valueText` gives fall from left to right, as wavenumbers do. Places still count from
@@ -426,6 +429,7 @@ export function RangeSlider({
     held.current = null;
     direct.current = false;
     setDragging(null);
+    onMoveEnd?.();
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>, end: RangeEndName) => {
@@ -450,6 +454,7 @@ export function RangeSlider({
   };
   const settle = () => {
     direct.current = false;
+    onMoveEnd?.();
   };
 
   return (

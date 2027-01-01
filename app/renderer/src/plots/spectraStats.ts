@@ -5,12 +5,7 @@
 import type { DecodedColumn, DecodedTable } from "@/api/client";
 
 import { closestIndex, indexRange, valueRange } from "./lineTrace";
-import {
-  categoricalColour,
-  defaultPaletteForKind,
-  type PaletteName,
-  scaleColour,
-} from "./palette";
+import { categoricalColour, defaultPaletteForKind, type PaletteName, scaleColour } from "./palette";
 
 /** A numeric column with at most this many distinct finite values is categorical (UI_GUIDE §2.4: ≤ 8 classes). */
 export const MAX_CATEGORIES = 8;

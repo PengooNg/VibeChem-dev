@@ -56,7 +56,11 @@ export const useTryMemory = create<TryMemoryState>()((set) => ({
         if (!(key in s.draftChoices)) return s;
         return { draftChoices: omit(s.draftChoices, key) };
       }
-      return { draftChoices: { ...s.draftChoices, [key]: choices } };
+      // Too few values to store: the row stays open, also when its values came from a file.
+      return {
+        open: { ...s.open, [key]: true },
+        draftChoices: { ...s.draftChoices, [key]: choices },
+      };
     });
   },
   stash: (key, entry) => {

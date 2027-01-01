@@ -104,6 +104,21 @@ export const numbersOf = (range: TryRange, most: number): number[] =>
     plain(range.from + i * range.step),
   );
 
+/** A step that gives about ten values, for a range whose step nobody typed. */
+export function autoStep(from: number, to: number, unit: number): number {
+  const units = (to - from) / unit;
+  if (!(units > 10)) return unit;
+  const power = 10 ** Math.floor(Math.log10(units / 10));
+  const nice = [1, 2, 5, 10].find((n) => n * power >= units / 10 - 1e-9) ?? 10;
+  return plain(unit * Math.round(nice * power));
+}
+
+/** The same for a range that grows by a factor: powers of ten, or smaller factors in a short range. */
+export function autoFactor(from: number, to: number): number {
+  const ratio = to / from;
+  return ratio >= 10 ? 10 : ratio >= 4 ? 2 : Number(Math.sqrt(ratio).toPrecision(2));
+}
+
 /**
  * Geometric (log-decade) values from `from` to `to` stepping by multiplicative `factor` (> 1),
  * e.g. `(1e4, 1e7, 10)` -> `[1e4, 1e5, 1e6, 1e7]`. Capped at `MAX_TRY_VALUES`.
