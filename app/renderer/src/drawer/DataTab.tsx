@@ -106,7 +106,9 @@ function useDataItems() {
       items.push({
         id: `${node.id}:${port_id}`,
         origin: "output",
-        name: several ? `${name}: ${portLabel(output as NamedPort, all as NamedPort[], t)}` : name,
+        name: several
+          ? `${name}: ${portLabel(output as NamedPort, all as NamedPort[], t, node.data.blockId)}`
+          : name,
         rows: summary.shape[0] ?? 0,
         columns: summary.shape[1] ?? 0,
         ...("axis" in summary ? { axis: summary.axis } : {}),

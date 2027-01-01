@@ -604,7 +604,7 @@ export function PillNodeShell(props: PillNodeShellProps) {
           openPanel();
         }}
         className={cn(
-          "absolute inset-x-0 top-0 flex cursor-[inherit] flex-col items-center justify-center gap-0.5 rounded-[15px] px-2 focus-visible:outline-offset-2",
+          "absolute inset-x-0 top-0 flex cursor-[inherit] flex-col items-center justify-center gap-0.5 rounded-[15px] px-2 py-1 focus-visible:outline-offset-2",
           FOCUS_RING,
         )}
         style={{ height: CARD_HEIGHT }}
@@ -612,8 +612,20 @@ export function PillNodeShell(props: PillNodeShellProps) {
         <span aria-hidden style={{ color: `var(--block-${cls})` }}>
           {props.icon ?? <Glyph name={props.glyph ?? ""} size={glyphSize(zoom)} />}
         </span>
-        <CardText name={truncateMiddle(props.title, 32)} zoom={zoom} summary={props.summary} />
+        <CardText name={truncateMiddle(props.title, 38)} zoom={zoom} />
       </button>
+      {zoom !== "far" && props.summary !== undefined && props.summary !== "" && (
+        <span
+          data-testid="node-summary"
+          data-summary-position={rows > 0 ? "above" : "below"}
+          className={cn(
+            "text-muted-foreground pointer-events-none absolute left-1/2 -translate-x-1/2 text-[10.5px] leading-tight whitespace-nowrap tabular-nums empty:hidden",
+            rows > 0 ? "bottom-full mb-2.5" : "top-full mt-1.5",
+          )}
+        >
+          {props.summary}
+        </span>
+      )}
       {rows > 0 && (
         <motion.ul
           inert={!open}

@@ -7,6 +7,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { CARD_HEIGHT, CARD_WIDTH } from "../nodeGeometry";
 import { ExecutableGroupFrame } from "./ExecutableGroupFrame";
 import {
   countGroupCombinations,
@@ -173,7 +174,7 @@ describe("countGroupCombinations", () => {
 });
 
 describe("groupLayout", () => {
-  const card = { width: 112, height: 58 };
+  const card = { width: CARD_WIDTH, height: CARD_HEIGHT };
   it("makes an empty frame as high as one with a card, to drop one into", () => {
     expect(groupLayout("best_of", []).height).toBe(groupLayout("best_of", [card]).height);
   });

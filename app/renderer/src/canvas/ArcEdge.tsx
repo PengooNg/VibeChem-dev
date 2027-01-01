@@ -22,6 +22,8 @@ const LEAVE_MS = 200;
 export interface WireData extends Record<string, unknown> {
   /** What the wires between the two blocks carry, one line each. */
   channels?: readonly string[];
+  /** Optional node-specific scientific requirement details shown beneath the channels. */
+  channelDetails?: readonly string[];
   /** How far this wire's ends stand from the handles, canvas px: several share one end of a group. */
   fan?: readonly [source: number, target: number];
   /** Open "Edit links" for the wire; without it the label only says something. */
@@ -33,10 +35,11 @@ function WireLabel(props: {
   x: number;
   y: number;
   lines: readonly string[];
+  details: readonly string[];
   onHover: (over: boolean) => void;
   onPress: (() => void) | undefined;
 }) {
-  const { x, y, lines, onPress } = props;
+  const { x, y, lines, details, onPress } = props;
   const { t } = useTranslation();
   const zoom = useStore((s) => s.transform[2]);
   return (
@@ -71,6 +74,15 @@ function WireLabel(props: {
         {lines.map((line) => (
           <span key={line} className="block truncate">
             {line}
+          </span>
+        ))}
+        {details.map((detail) => (
+          <span
+            key={detail}
+            data-testid="wire-detail"
+            className="text-muted-foreground mt-0.5 block text-[11px] leading-snug whitespace-normal"
+          >
+            {detail}
           </span>
         ))}
       </button>
@@ -127,6 +139,7 @@ export function ArcEdge({
   const [fromY, toY] = [sourceY + (data?.fan?.[0] ?? 0), targetY + (data?.fan?.[1] ?? 0)];
   const ends = [sourceX, fromY, targetX, toY] as const;
   const lines = data?.channels ?? [];
+  const details = data?.channelDetails ?? [];
   return (
     <>
       <path
@@ -154,6 +167,7 @@ export function ArcEdge({
           x={(sourceX + targetX) / 2}
           y={(fromY + toY) / 2}
           lines={lines}
+          details={details}
           onHover={hover}
           onPress={
             onEdit === undefined

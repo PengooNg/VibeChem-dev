@@ -7,21 +7,28 @@ import { useTranslation } from "react-i18next";
 
 import { useProject } from "@/state/project";
 
+import { cn } from "@/ui/utils";
+
 interface NodeMarkersProps {
   /** A validation block with a `Results` output. */
   validates: boolean;
   /** Suppress the badge while the block itself is locked (missing input / error). */
   locked?: boolean;
+  /** A compact parameter/metric summary occupies the first line below the card. */
+  lower?: boolean;
 }
 
-export function NodeMarkers({ validates, locked = false }: NodeMarkersProps) {
+export function NodeMarkers({ validates, locked = false, lower = false }: NodeMarkersProps) {
   const { t } = useTranslation();
   const safe = useProject((s) => validates && !locked && s.checked?.leakageSafe === true);
   if (!safe) return null;
   return (
     <span
       title={t("canvas.leakage_safe_tip")}
-      className="bg-surface text-muted-foreground border-state-done absolute top-full left-1/2 mt-2 inline-flex -translate-x-1/2 items-center gap-1 rounded-full border px-2 py-0.5 text-xs whitespace-nowrap"
+      className={cn(
+        "bg-surface text-muted-foreground border-state-done absolute top-full left-1/2 inline-flex -translate-x-1/2 items-center gap-1 rounded-full border px-2 py-0.5 text-xs whitespace-nowrap",
+        lower ? "mt-6" : "mt-2",
+      )}
     >
       {t("canvas.leakage_safe")}
       <Check aria-hidden size={12} strokeWidth={2.5} className="text-state-done shrink-0" />

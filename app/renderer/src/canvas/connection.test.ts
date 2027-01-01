@@ -13,10 +13,13 @@ import {
   type KnownDataset,
   matchingPort,
   outputPorts,
+  portHoverDetail,
   portLabel,
   refusal,
   refusalText,
+  spectraRoleOf,
   toConnection,
+  typeLabel,
 } from "./connection";
 
 const block = (
@@ -244,6 +247,151 @@ describe("portLabel", () => {
   it("adds the port's name where two other ports of a side carry the same", () => {
     const side = [port("a", "Table"), port("b", "Table")];
     expect(side.map((p) => portLabel(p, side, t))).toEqual(["Table (a)", "Table (b)"]);
+  });
+
+  it("uses semantic node-specific labels and hover details for all 6 Spectra role categories", () => {
+    const spectra = port("spectra", "Spectra");
+    const cases: [string, string, string][] = [
+      [
+        "preprocess.baseline",
+        "Spectra",
+        "Ordered numeric variables along a shared axis (e.g., wavelength, wavenumber, time)",
+      ],
+      [
+        "preprocess.snv",
+        "Spectra",
+        "Ordered numeric variables along a shared axis (e.g., wavelength, wavenumber, time)",
+      ],
+      [
+        "plot.spectral_map",
+        "Spectra",
+        "Ordered numeric variables along a shared axis (e.g., wavelength, wavenumber, time)",
+      ],
+      ["explore.pca", "Numeric features", "Numeric feature columns (X)"],
+      ["preprocess.autoscale", "Numeric features", "Numeric feature columns (X)"],
+      ["split.kennard_stone", "Numeric features", "Numeric feature columns (X)"],
+      ["stats.describe", "Numeric features", "Numeric feature columns (X)"],
+      ["plot.scatter", "Numeric features", "Numeric feature columns (X)"],
+      ["model.pls", "Features & target", "Numeric features (X) with a numeric target (Y)"],
+      ["select.vip", "Features & target", "Numeric features (X) with a numeric target (Y)"],
+      ["split.spxy", "Features & target", "Numeric features (X) with a numeric target (Y)"],
+      ["model.plsda", "Features & class", "Numeric features (X) with class labels"],
+      ["model.pca_lda", "Features & class", "Numeric features (X) with class labels"],
+      ["model.simca", "Features & class", "Numeric features (X) with class labels"],
+      ["validate.group_kfold", "Grouped samples", "Samples with a group or replicate column"],
+      ["split.by_group", "Grouped samples", "Samples with a group or replicate column"],
+      ["validate.kfold", "Samples", "Sample rows for splitting or cross-validation"],
+      ["validate.test_set", "Samples", "Sample rows for splitting or cross-validation"],
+    ];
+    for (const [blockId, expectedLabel, expectedDetail] of cases) {
+      expect(portLabel(spectra, [spectra], t, blockId)).toBe(expectedLabel);
+      expect(typeLabel(spectra, t, blockId)).toBe(expectedLabel);
+      expect(portHoverDetail(spectra, blockId, t)).toBe(expectedDetail);
+    }
+    // Named ports keep their specific role name, while typeLabel and hover detail reflect the block.
+    const ref = port("reference", "Spectra");
+    expect(portLabel(ref, [spectra, ref], t, "preprocess.msc")).toBe("Reference");
+    expect(typeLabel(ref, t, "preprocess.msc")).toBe("Spectra");
+    expect(portHoverDetail(ref, "preprocess.msc", t)).toContain("Ordered numeric variables");
+    expect(typeLabel(ref, t, "preprocess.normalise_reference")).toBe("Numeric features");
+    expect(portHoverDetail(port("model", "Model"), "model.pls", t)).toBeUndefined();
+    expect(spectraRoleOf("data.dataset")).toBeUndefined();
+  });
+
+  it("classifies every Spectra-bearing block across all 86 blocks into its exact semantic role", () => {
+    const ordered = [
+      "preprocess.baseline",
+      "preprocess.savgol",
+      "preprocess.smooth",
+      "preprocess.detrend",
+      "preprocess.despike",
+      "preprocess.snv",
+      "preprocess.msc",
+      "preprocess.emsc",
+      "preprocess.convert",
+      "preprocess.cut",
+      "data.interpolate",
+      "explore.integrate",
+      "explore.snr",
+      "plot.spectra",
+      "plot.spectral_map",
+    ];
+    const numeric = [
+      "preprocess.scale",
+      "preprocess.autoscale",
+      "preprocess.mean_centre",
+      "preprocess.pareto",
+      "preprocess.range_scale",
+      "preprocess.shift_scale",
+      "preprocess.normalise",
+      "preprocess.normalise_reference",
+      "preprocess.pca_denoise",
+      "explore.pca",
+      "explore.kmeans",
+      "explore.hierarchical",
+      "explore.correlation",
+      "data.impute",
+      "data.average",
+      "data.transform_columns",
+      "data.select",
+      "split.random",
+      "split.kennard_stone",
+      "split.duplex",
+      "split.by_column",
+      "stats.correlation",
+      "stats.describe",
+      "stats.group_tests",
+      "stats.normality",
+      "stats.rank_tests",
+      "plot.bar",
+      "plot.box",
+      "plot.combine",
+      "plot.distribution",
+      "plot.heatmap",
+      "plot.line",
+      "plot.linear_projection",
+      "plot.scatter",
+      "plot.violin",
+    ];
+    const regression = [
+      "model.pls",
+      "model.pcr",
+      "model.mlr",
+      "model.ridge",
+      "model.lasso",
+      "model.elastic_net",
+      "select.vip",
+      "select.cars",
+      "select.ipls",
+      "select.jackknife",
+      "select.selectivity_ratio",
+      "select.spa",
+      "split.spxy",
+    ];
+    const classification = [
+      "model.plsda",
+      "model.lda",
+      "model.qda",
+      "model.knn",
+      "model.simca",
+      "model.pca_lda",
+    ];
+    const grouped = ["validate.group_kfold", "split.by_group"];
+    const samples = [
+      "validate.kfold",
+      "validate.loo",
+      "validate.repeated_kfold",
+      "validate.contiguous_blocks",
+      "validate.venetian_blinds",
+      "validate.monte_carlo",
+      "validate.test_set",
+    ];
+    for (const id of ordered) expect(spectraRoleOf(id)).toBe("spectra");
+    for (const id of numeric) expect(spectraRoleOf(id)).toBe("numeric_features");
+    for (const id of regression) expect(spectraRoleOf(id)).toBe("features_target");
+    for (const id of classification) expect(spectraRoleOf(id)).toBe("features_class");
+    for (const id of grouped) expect(spectraRoleOf(id)).toBe("grouped_samples");
+    for (const id of samples) expect(spectraRoleOf(id)).toBe("samples");
   });
 });
 

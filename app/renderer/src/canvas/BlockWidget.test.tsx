@@ -47,38 +47,40 @@ const badge = () => document.querySelector<HTMLElement>("[data-badge]")?.dataset
 const progress = () => document.querySelector("[data-run-outline]");
 
 describe("BlockWidget card", () => {
-  it("is 112 × 58 px at every zoom, so that wires stay where they are", () => {
+  it("is 136 × 68 px at every zoom, so that wires stay where they are", () => {
     for (const zoom of ["far", "middle", "near", undefined] as const) {
       render(<BlockWidget {...PLS} zoom={zoom} />);
       const { width, height } = screen.getByTestId("block-widget").style;
-      expect([width, height]).toEqual(["112px", "58px"]);
+      expect([width, height]).toEqual(["136px", "68px"]);
       cleanup();
     }
   });
 
-  it("shows more the nearer it is: glyph and badge, then the name, then one line of detail", () => {
+  it("shows glyph and badge far out, full wrapped title and external summary below at middle/near", () => {
     const glyph = () => document.querySelector("[data-glyph]")?.getAttribute("width");
     const show = (props: Partial<BlockWidgetProps>) => {
       cleanup();
-      render(<BlockWidget {...PLS} summary="LV=4" warning {...props} />);
+      render(<BlockWidget {...PLS} summary="4 LV" warning {...props} />);
     };
     show({ zoom: "far" });
     expect(glyph()).toBe("28");
     expect(screen.getByText("PLS regression").className).toBe("sr-only");
     expect(screen.getByTestId("block-widget").title).toContain("PLS regression");
     expect(document.querySelector("[data-badge]")?.className).toContain("bg-state-warning");
-    expect(screen.queryByText("LV=4")).toBeNull();
+    expect(screen.queryByText("4 LV")).toBeNull();
     show({ zoom: "middle" });
     expect(glyph()).toBe("24");
-    expect(screen.getByText("PLS regression").className).toContain("line-clamp-2");
+    expect(screen.getByText("PLS regression").className).not.toContain("truncate");
+    expect(screen.getByText("PLS regression").className).not.toContain("line-clamp");
     expect(document.querySelector("[data-badge]")?.className).not.toContain("bg-state-warning");
-    expect(screen.queryByText("LV=4")).toBeNull();
+    expect(screen.getByTestId("node-summary").textContent).toBe("4 LV");
+    expect(screen.getByTestId("node-summary").dataset["summaryPosition"]).toBe("below");
     show({ zoom: "near" });
     expect(glyph()).toBe("24");
-    expect(screen.getByText("PLS regression").className).toContain("truncate");
-    expect(screen.getByText("LV=4")).toBeDefined();
-    show({ zoom: "near", summary: "" }); // nothing to add: the name keeps both lines
-    expect(screen.getByText("PLS regression").className).toContain("line-clamp-2");
+    expect(screen.getByText("PLS regression").className).not.toContain("truncate");
+    expect(screen.getByTestId("node-summary").textContent).toBe("4 LV");
+    expect(screen.getByTestId("node-summary").dataset["summaryPosition"]).toBe("below");
+    show({ zoom: "near", summary: "" });
     expect(screen.queryByTestId("node-summary")).toBeNull();
   });
 
@@ -176,7 +178,7 @@ describe("BlockWidget arcs and dots", () => {
   it("puts the 7.8 px dot of one wire at the exact centre; free ports show none until hover", () => {
     render(<BlockWidget {...wired} />);
     const [input] = dots("in");
-    expect(placeOf(input)).toBe("translate(-6px, 29px)");
+    expect(placeOf(input)).toBe("translate(-6px, 34px)");
     expect(input?.getAttribute("r")).toBe("3.9");
     expect(input?.classList.contains("free-dot")).toBe(false);
     expect(dots("out").every((d) => d.classList.contains("free-dot"))).toBe(true);
@@ -208,9 +210,9 @@ describe("BlockWidget arcs and dots", () => {
     expect([...places.keys()]).toEqual(["in:spectra", "out:predictions", "out:model"]);
     const [first, second] = [places.get("out:predictions"), places.get("out:model")];
     expect(first?.hit?.width).toBe(38); // not 48: that would reach the next block's zone
-    // 16 px on screen each (R149 (e)): the two meet in the middle and reach past the card.
-    expect([first?.hit?.height, second?.hit?.height]).toEqual([32, 32]);
-    expect((first?.hit?.top ?? 0) + 32).toBe(second?.hit?.top);
+    // At least 16 px on screen each (R149 (e)): the two meet in the middle of the 68 px card.
+    expect([first?.hit?.height, second?.hit?.height]).toEqual([34, 34]);
+    expect((first?.hit?.top ?? 0) + 34).toBe(second?.hit?.top);
     expect(first?.y).toBeLessThan(second?.y ?? 0);
   });
 
@@ -231,10 +233,10 @@ describe("BlockWidget arcs and dots", () => {
       cleanup();
       return found;
     };
-    expect(hits([false, true])).toEqual([null, { left: -18, top: 0, width: 130, height: 58 }]);
+    expect(hits([false, true])).toEqual([null, { left: -18, top: 0, width: 154, height: 68 }]);
     const [a, b, c] = hits([true, false, true]);
     expect(b).toBeNull();
-    expect((a?.height ?? 0) + (c?.height ?? 0)).toBe(58);
+    expect((a?.height ?? 0) + (c?.height ?? 0)).toBe(68);
     expect(a?.width).toBe(24);
   });
 });
@@ -262,7 +264,7 @@ describe("BlockWidget running", () => {
 
   it("fills the outline clockwise with the known share of the work", () => {
     render(<BlockWidget {...PLS} state="running" progress={0.25} />);
-    expect(bar()?.getAttribute("d")).toMatch(/^M 56 0 H/);
+    expect(bar()?.getAttribute("d")).toMatch(/^M 68 0 H/);
     expect(bar()?.getAttribute("stroke-width")).toBe("3");
     expect(bar()?.getAttribute("stroke-dasharray")).toBe("100 100");
     expect(bar()?.getAttribute("stroke-dashoffset")).toBe("75");
@@ -446,6 +448,20 @@ describe("ArcEdge", () => {
     show({ fan: [-4, 8] });
     expect(paths()[0]?.getAttribute("d")).toBe("M 0 6 C 100 6, 100 98, 200 98");
   });
+
+  it("shows node-specific hover details below the channel line without truncation", async () => {
+    show({
+      channels: ["Spectra → Spectra"],
+      channelDetails: [
+        "Ordered numeric variables along a shared axis (e.g., wavelength, wavenumber, time)",
+      ],
+    });
+    const [, hit] = paths();
+    fireEvent.mouseEnter(hit as Element);
+    const detail = await screen.findByTestId("wire-detail");
+    expect(detail.textContent).toContain("Ordered numeric variables along a shared axis");
+    expect(detail.className).not.toContain("truncate");
+  });
 });
 
 describe("PortPickerPopover", () => {
@@ -506,5 +522,25 @@ describe("PortPickerPopover", () => {
     fireEvent.keyDown(items[0] as HTMLElement, { key: "Escape" });
     expect(onClose).toHaveBeenCalled();
     expect(onPick).not.toHaveBeenCalled();
+  });
+
+  it("shows node-specific semantic port labels and ordered-axis detail when blockIds are provided", async () => {
+    render(
+      <PortPickerPopover
+        at={{ x: 5, y: 6 }}
+        sourceBlockId="preprocess.snv"
+        targetBlockId="preprocess.msc"
+        pairs={[
+          { sourcePort, targetPort: input("spectra") },
+          { sourcePort, targetPort: input("reference") },
+        ]}
+        onPick={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    const items = await screen.findAllByRole("menuitemradio");
+    expect(items[0]?.textContent).toContain("Spectra");
+    expect(items[0]?.textContent).toContain("Ordered numeric variables along a shared axis");
+    expect(items[1]?.textContent).toContain("Reference");
   });
 });
