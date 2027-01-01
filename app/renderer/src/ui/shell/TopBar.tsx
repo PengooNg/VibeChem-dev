@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/ui/shell/TopBar.tsx — the bar under the title bar (DC-14, plan_phase7.md §2.2):
 // the menu bar, then Import data, Open, Save & Export; the progress pill, which also says that Stop
-// has switched Auto-run off; the Auto | Run pill, CPU and RAM, Settings (which has Day and Night).
-// Import data is always filled in its own colour, as on the start screen.
+// has switched Auto-run off; the Auto | Run control, CPU and RAM, Settings (which has Day and Night).
+// Import data is always filled in its own blue (`--import-action`), as on the start screen.
 // It also autosaves the canvas and shows what went wrong with a project or import action.
 import { useMutation } from "@tanstack/react-query";
 import { FileUp, FolderOpen, Save } from "lucide-react";

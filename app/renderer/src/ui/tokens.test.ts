@@ -84,6 +84,15 @@ describe("theme tokens", () => {
       "--selected",
       "--border",
       "--chrome-divider",
+      "--canvas-dot",
+      "--import-action",
+      "--import-action-fg",
+      "--run-tray",
+      "--run-tray-border",
+      "--run-card",
+      "--run-card-border",
+      "--run-active-fg",
+      "--run-badge",
       "--node-border",
       "--node-border-done",
       "--node-border-selected",
@@ -239,13 +248,44 @@ describe("theme tokens", () => {
     }
   });
 
-  it.each(THEMES)("%s draws the seams of the frame and the Auto | Run pill at >= 3:1", (theme) => {
+  it.each(THEMES)("%s draws the seams of the frame at >= 3:1", (theme) => {
     const of = (name: string) => token(`[data-theme="${theme}"]`, name);
     for (const ground of ["--bg", "--surface", "--surface-2"]) {
       const line = contrast(of("--chrome-divider"), of(ground));
       expect(line, `${theme}: divider on ${ground}`).toBeGreaterThanOrEqual(3);
     }
     expect(contrast(of("--primary-fg"), of("--primary"))).toBeGreaterThanOrEqual(5);
+  });
+
+  it.each(THEMES)("%s keeps Import data and the Auto | Run control at >= 4.5:1", (theme) => {
+    const of = (name: string) => token(`[data-theme="${theme}"]`, name);
+    for (const [text, ground] of [
+      ["--import-action-fg", "--import-action"],
+      ["--run-active-fg", "--run-card"],
+      ["--text", "--run-tray"],
+    ] as const) {
+      expect(
+        contrast(of(text), of(ground)),
+        `${theme}: ${text} on ${ground}`,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+    // The number of waiting nodes, on its translucent badge over the solid Run.
+    const badge = /^rgb\(0 0 0 \/ (0\.\d+)\)$/.exec(of("--run-badge"))?.[1];
+    const ground = over("#000000", of("--primary"), Number(badge));
+    expect(contrast(of("--primary-fg"), ground), theme).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(THEMES)("%s draws the dots of the canvas crisp but quiet", (theme) => {
+    const of = (name: string) => token(`[data-theme="${theme}"]`, name);
+    const dots = contrast(of("--canvas-dot"), of("--bg"));
+    expect(dots).toBeGreaterThanOrEqual(1.6);
+    expect(dots).toBeLessThan(3);
+  });
+
+  it("sets headings a little tighter, never by more than 0.015 em", () => {
+    const index = readFileSync(resolve(import.meta.dirname, "../index.css"), "utf8");
+    const spacings = [...index.matchAll(/letter-spacing:\s*([^;]+);/g)].map((m) => m[1]);
+    expect(spacings).toEqual(["-0.015em", "-0.015em"]);
   });
 
   it.each(THEMES)("%s keeps text readable on --hover and --selected", (theme) => {

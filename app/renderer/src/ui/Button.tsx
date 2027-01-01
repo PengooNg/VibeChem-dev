@@ -10,7 +10,8 @@ import { cn } from "./utils";
 const VARIANT = {
   primary:
     "bg-primary shadow-(--shadow-solid) text-primary-foreground min-w-10 justify-center enabled:hover:bg-[color-mix(in_oklab,var(--primary)_88%,var(--foreground))]",
-  data: "bg-(--block-data) shadow-(--shadow-solid) text-primary-foreground min-w-10 justify-center enabled:hover:bg-[color-mix(in_oklab,var(--block-data)_88%,var(--foreground))]",
+  /** Import data: its own blue, brighter than the glyphs of the Data class. */
+  data: "bg-(--import-action) shadow-(--shadow-solid) text-(--import-action-fg) min-w-10 justify-center enabled:hover:bg-[color-mix(in_oklab,var(--import-action)_88%,var(--foreground))]",
   outline:
     "bg-surface border-border shadow-(--shadow-control) hover:bg-hover hover:border-node-border disabled:hover:border-border border disabled:hover:bg-surface",
 } as const;

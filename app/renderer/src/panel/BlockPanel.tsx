@@ -257,7 +257,7 @@ function Surface({
         </span>
         <h2
           id={titleId}
-          className="font-display text-foreground min-w-0 flex-1 truncate text-sm font-semibold"
+          className="font-display text-foreground min-w-0 flex-1 truncate text-base font-semibold tracking-[-0.015em]"
         >
           {node.data.label ?? t(`blocks.${blockId}.title`, { defaultValue: blockId })}
         </h2>

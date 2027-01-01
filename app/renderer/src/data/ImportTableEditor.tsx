@@ -49,11 +49,11 @@ const MENU_ROLES = [
   "skip",
 ] as const satisfies readonly ColumnRole[];
 
-/** The thin line over a column, in the colour of its chip; the hues are the brighter ones at night. */
+/** The thin line over a column, in exactly the colour of its role chip (`ColumnMarks`). */
 const ROLE_LINE: Readonly<Record<ColumnRole, string>> = {
-  features: "var(--block-preprocess)",
-  y: "var(--block-model)",
-  factor: "var(--block-explore)",
+  features: "var(--role-features)",
+  y: "var(--role-y)",
+  factor: "var(--role-factor)",
   group_id: "var(--role-replicate)",
   sample_id: "var(--role-id)",
   info: "var(--role-info)",
@@ -61,7 +61,7 @@ const ROLE_LINE: Readonly<Record<ColumnRole, string>> = {
 };
 
 /** What a skipped column looks like: its text and its lines step back, its role stays readable. */
-const DIMMED = "opacity-60 dark:opacity-50"; // the least that keeps 4.5:1
+const DIMMED = "opacity-70 dark:opacity-60"; // the least that keeps 4.5:1 on --surface-2
 
 /**
  * One line of a heading: a 24 px place for the mark, then the words. The data type and the role

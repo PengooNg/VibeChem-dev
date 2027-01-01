@@ -2774,7 +2774,7 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
           });
         }}
       >
-        <Background gap={16} size={1} color="var(--border)" />
+        <Background gap={16} size={1.2} color="var(--canvas-dot)" />
         <RenameBlockDialog key={`rename-${active ?? "none"}`} />
         {inGroup === null && <CanvasNotes key={`notes-${active ?? "none"}`} />}
         {drag?.kind === "files" && !importing && <FileDropHint />}

@@ -3283,7 +3283,7 @@
       "skip": "Bỏ qua"
     },
     "role_tip": {
-      "features": "Các biến đo được dùng làm X, ví dụ số đo cảm biến hoặc giá trị tại các bước sóng.",
+      "features": "Các biến đo được dùng làm X, ví dụ số đo cảm biến.",
       "y": "Một con số cần dự đoán từ đặc trưng, ví dụ hàm lượng protein.",
       "sample_id": "Tên của từng mẫu.",
       "group_id": "Các hàng có cùng nội dung là các lần đo lặp của một mẫu. Chúng luôn đi cùng nhau khi kiểm định.",
@@ -3328,7 +3328,7 @@
     "folder_empty": "Thư mục này không có tệp dữ liệu nào mà VibeChem đọc được. Hãy chọn đúng thư mục chứa các tệp.",
     "paste_empty": "Không có bảng nào để dán. Trước hết hãy sao chép các ô trong Excel, gồm cả hàng tên cột.",
     "type_tip": {
-      "numerical": "Con số đo được, ví dụ hàm lượng protein hoặc độ hấp thụ.",
+      "numerical": "Con số đo được, ví dụ hàm lượng protein hoặc nhiệt độ.",
       "ordinal": "Các bậc có thứ tự, ví dụ hạng 1, 2, 3 hoặc thấp, vừa, cao.",
       "categorical": "Một số ít tên không có thứ tự, ví dụ giống, trang trại hoặc có/không.",
       "text": "Văn bản tự do, ví dụ tên mẫu hoặc ghi chú.",
@@ -4151,7 +4151,7 @@
     "illustrative": "Minh họa",
     "general_table": {
       "title": "Bảng dữ liệu chung",
-      "hint": "Mẫu tổng hợp với các đặc trưng dạng số, một yếu tố nhóm và một biến mục tiêu. Thử hồi quy hoặc phân loại mà không cần phổ."
+      "hint": "Mẫu tổng hợp với các đặc trưng dạng số, một yếu tố nhóm và một biến mục tiêu. Thử hồi quy hoặc phân loại trên các đặc trưng dạng số thông thường."
     },
     "olive_oil_ftir": {
       "title": "FTIR dầu ô liu",

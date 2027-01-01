@@ -134,6 +134,14 @@ afterEach(async () => {
 });
 
 describe("notch", () => {
+  it("opens the cool strip of the L-frame into the canvas, with a line round it", () => {
+    show(2);
+    expect(screen.getByRole("tablist").closest(".bg-surface-2")).not.toBeNull();
+    const [fill, line] = screen.getByTestId("tab-notch").querySelectorAll("path");
+    expect(fill?.classList).toContain("fill-background");
+    expect(line?.classList).toContain("stroke-(--chrome-divider)");
+  });
+
   it("sits under the active tab and glides when another is clicked", () => {
     show(3);
     expect(notch()?.dataset["x"]).toBe("0%");

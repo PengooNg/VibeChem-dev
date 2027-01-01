@@ -171,7 +171,7 @@ describe("SplitButton", () => {
       expect.arrayContaining(["border-l", "border-primary-foreground/30"]),
     );
     expect(screen.getByRole("button", { name: "Import data" }).classList).toContain(
-      "bg-(--block-data)",
+      "bg-(--import-action)",
     );
     cleanup();
     render(
@@ -203,15 +203,15 @@ describe("Button", () => {
     }
   });
 
-  it("has a filled data variant in the WCAG AA data colour", () => {
+  it("has a filled data variant in the blue of Import data", () => {
     render(<Button variant="data">Import data</Button>);
     const classes = screen.getByRole("button").className.split(" ");
     for (const name of [
-      "bg-(--block-data)",
-      "text-primary-foreground",
+      "bg-(--import-action)",
+      "text-(--import-action-fg)",
       "min-w-10",
       "justify-center",
-      "enabled:hover:bg-[color-mix(in_oklab,var(--block-data)_88%,var(--foreground))]",
+      "enabled:hover:bg-[color-mix(in_oklab,var(--import-action)_88%,var(--foreground))]",
     ]) {
       expect(classes).toContain(name);
     }
