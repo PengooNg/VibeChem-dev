@@ -1311,6 +1311,19 @@ describe("macro-level grouped method tuning and panel resizing", () => {
     expect(usePanel.getState().customSize).toBeNull();
     expect(usePanel.getState().expanded).toBe(true);
 
+    // A click alone sets no size, and a side leaves the height to the content of each node.
+    act(() => {
+      usePanel.setState({ expanded: false });
+    });
+    const side = card.querySelector('[data-resize-handle="right"]') as HTMLElement;
+    fireEvent.pointerDown(side, { button: 0, pointerId: 1, clientX: 900, clientY: 300 });
+    fireEvent.pointerUp(side, { pointerId: 1 });
+    expect(usePanel.getState().customSize).toBeNull();
+    fireEvent.pointerDown(side, { button: 0, pointerId: 1, clientX: 900, clientY: 300 });
+    fireEvent.pointerMove(side, { pointerId: 1, clientX: 880, clientY: 300 });
+    fireEvent.pointerUp(side, { pointerId: 1 });
+    expect(usePanel.getState().customSize).toEqual({ widthPx: 760, heightPx: null });
+
     // Vertical split handle supports keyboard resize & double-click reset.
     const split = screen.getByTestId("panel-split-handle");
     fireEvent.keyDown(split, { key: "ArrowRight" });

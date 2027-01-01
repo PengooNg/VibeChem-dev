@@ -218,6 +218,12 @@ export const INTEGER_STEPPER_PARAMS: ReadonlySet<string> = new Set([
   "n_clusters",
   "n_neighbors",
   "repeats",
+  "n_segments",
+  "n_bins",
+  "rows",
+  "cols",
+  "x_component",
+  "y_component",
 ]);
 
 /** Whether a parameter renders as a compact `IntegerStepper` under the 6-Row Control Matrix. */
@@ -238,6 +244,7 @@ const QUICK_CHIPS: Readonly<Record<string, readonly number[]>> = {
   n_clusters: [2, 3, 4, 5, 6, 8, 10],
   n_neighbors: [1, 3, 5, 7, 9, 11],
   repeats: [1, 2, 3, 5, 10],
+  n_segments: [3, 5, 7, 10],
 };
 
 /** Quick integer chip options for tuning an `IntegerStepper` parameter. */

@@ -13,6 +13,7 @@ import { RoleChip, TypeGlyph } from "./ColumnMarks";
 import {
   allowsType,
   autoDataType,
+  autoNameRange,
   axisLabel,
   type ColumnRole,
   columnType,
@@ -298,11 +299,9 @@ export function ImportTableEditor({
     return indices.map((i) => effectiveRole(draft, i)).find((r) => r !== "skip") ?? "skip";
   };
   const [primary] = ranges;
-  /** One range that the user did not name is what several would call the first. */
+  /** While its name field is empty, the range has its automatic name. */
   const primaryName =
-    primary === undefined || (ranges.length === 1 && !primary.named) || primary.name.trim() === ""
-      ? "Feature 1" // the name is data, the same in every language (`nameRanges`)
-      : primary.name;
+    primary?.name.trim() === "" ? autoNameRange(draft, primary.id).ranges[0]?.name : primary?.name;
 
   /** Select a column, or with Shift everything from the last one clicked to it. */
   const select = (cell: Cell, shift: boolean) => {

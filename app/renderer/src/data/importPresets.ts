@@ -12,7 +12,6 @@ import {
   DATA_TYPES,
   type DataType,
   type Draft,
-  rangeName,
   setAxisUnit,
 } from "./importData";
 
@@ -125,7 +124,7 @@ export function withPreset(draft: Draft): Draft | null {
   });
   const ranges = preset.ranges.map(({ name, from, to }, i) => ({
     id: i + 1,
-    name: name ?? rangeName(from, to),
+    name: name ?? "", // the automatic one: `nameRanges`
     named: name !== null,
     from: names.indexOf(from),
     to: names.indexOf(to),

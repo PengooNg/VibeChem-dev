@@ -4,8 +4,8 @@
 // Keyed by `${nodeId}:${scopeKey}:${paramId}` (where `scopeKey` is "" for flat params or
 // `${parentParamId}=${parentValue}` for scoped `try["when"]` sub-params):
 // - `open`: whether the row is currently morphed into Tune mode (even with 0 or 1 selections).
-// - `draftChoices`: partial (< 2) multi-select choices while Tune is open, so macro sub-groups and
-//   toggles stay reactive without writing invalid 1-value sweeps into `node.try`.
+// - `draftChoices`: too few (< 2) choices to try, and `draftRanges`: a range as it was typed or
+//   dragged. Kept apart from `node.try`, which takes neither; closing Tune leaves them for the next time.
 // - `memory`: last non-empty `TryValues` (plus optional `when` sub-branches for controller params)
 //   stashed when the user clicks `× Stop tune`, so a misclick followed by `+ Tune` restores it
 //   immediately instead of losing work.
@@ -21,6 +21,14 @@ export interface StashedTune {
   whenBranches?: Readonly<Record<string, Readonly<Record<string, TryValues>>>>;
 }
 
+export interface DraftRange {
+  from: number | null;
+  to: number | null;
+  step: number | null;
+  /** The stored values it belongs to, as text: with others stored it does not count. */
+  over: string;
+}
+
 export function tryMemoryKey(nodeId: string, scopeKey: string, paramId: string): string {
   return `${nodeId}:${scopeKey}:${paramId}`;
 }
@@ -28,9 +36,11 @@ export function tryMemoryKey(nodeId: string, scopeKey: string, paramId: string):
 interface TryMemoryState {
   open: Readonly<Record<string, boolean>>;
   draftChoices: Readonly<Record<string, readonly TuneChoice[]>>;
+  draftRanges: Readonly<Record<string, DraftRange>>;
   memory: Readonly<Record<string, StashedTune>>;
   setOpen: (key: string, isOpen: boolean) => void;
   setDraftChoices: (key: string, choices: readonly TuneChoice[] | null) => void;
+  setDraftRange: (key: string, range: DraftRange | null) => void;
   stash: (key: string, entry: StashedTune) => void;
   forget: (key: string) => void;
   resetAll: () => void;
@@ -42,13 +52,15 @@ const omit = <T>(record: Readonly<Record<string, T>>, key: string): Record<strin
 export const useTryMemory = create<TryMemoryState>()((set) => ({
   open: {},
   draftChoices: {},
+  draftRanges: {},
   memory: {},
   setOpen: (key, isOpen) => {
-    set((s) => {
-      if (isOpen) return { open: { ...s.open, [key]: true } };
-      if (!(key in s.open) && !(key in s.draftChoices)) return s;
-      return { open: omit(s.open, key), draftChoices: omit(s.draftChoices, key) };
-    });
+    set((s) => ({ open: isOpen ? { ...s.open, [key]: true } : omit(s.open, key) }));
+  },
+  setDraftRange: (key, range) => {
+    set((s) => ({
+      draftRanges: range === null ? omit(s.draftRanges, key) : { ...s.draftRanges, [key]: range },
+    }));
   },
   setDraftChoices: (key, choices) => {
     set((s) => {
@@ -73,6 +85,6 @@ export const useTryMemory = create<TryMemoryState>()((set) => ({
     });
   },
   resetAll: () => {
-    set({ open: {}, draftChoices: {}, memory: {} });
+    set({ open: {}, draftChoices: {}, draftRanges: {}, memory: {} });
   },
 }));

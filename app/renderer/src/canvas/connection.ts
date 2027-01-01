@@ -44,8 +44,11 @@ export type KnownDataset = Pick<Schemas["DatasetInfo"], "dataset_id"> &
 /** The port of a dataset that names no ranges: its first one (DATA_MODEL.md §4.3). */
 const DATASET_PORT = "spectra";
 const crisp = (value: number) => String(Number(value.toPrecision(6)));
-/** The name of a range whose dataset is not known: `feature_1` was made from the automatic name. */
-const nameOfId = (portId: string) => portId.replace(/^feature_(\d+)$/, "Feature $1");
+/** The name of a range whose dataset is not known: `series_1` was made from the automatic name. */
+const nameOfId = (portId: string) =>
+  portId.replace(/^(series|feature)_(\d+)$/, (_, kind: string, n: string) =>
+    kind === "series" ? `Series ${n}` : `Feature ${n}`,
+  );
 
 /** `port` of the dataset `datasetId` with the name and the ends of its range. */
 export function withRange(

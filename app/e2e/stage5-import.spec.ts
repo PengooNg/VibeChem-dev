@@ -347,8 +347,8 @@ test("two overlapping named ranges become two ports that feed a cross-validated 
     await expect(names).toHaveCount(0); // one range is one output: it needs no name
     await ranges.getByRole("button", { name: "Add range" }).click();
     await expect(names).toHaveCount(2);
-    await expect(names.first()).toHaveValue(""); // its automatic name is the two ends beside it
-    await expect(names.first()).toHaveAttribute("placeholder", "Feature 1");
+    await expect(names.first()).toHaveValue(""); // its automatic name shows instead
+    await expect(names.first()).toHaveAttribute("placeholder", "Series 1");
     await names.first().fill("NIR full");
 
     // Two ranges of one name cannot be told apart.

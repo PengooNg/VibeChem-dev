@@ -142,7 +142,7 @@ export function NumberField({
   return (
     <span
       className={cn(
-        "bg-surface text-foreground has-[:focus-visible]:outline-focus flex h-8 min-w-0 cursor-text items-center rounded-md border text-sm has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2",
+        "bg-surface text-foreground has-[:focus-visible]:outline-focus flex h-8 min-w-0 cursor-text items-center rounded-md border text-xs has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2",
         (hasError || invalid) && "border-state-error",
         className,
       )}
@@ -713,7 +713,7 @@ export function SegmentedControl({
             width: `${String(indicator.width)}px`,
           }}
           className={cn(
-            "pointer-events-none absolute top-[2px] bottom-[2px] left-[2px] rounded-[5px] bg-(--segment-pill) shadow-xs",
+            "pointer-events-none absolute top-[2px] bottom-[2px] left-[2px] rounded-[5px] bg-(--segment-pill) shadow-(--thumb-shadow)",
             !indicator.instant &&
               "transition-[transform,width] duration-(--dur-2) ease-(--ease-out) motion-reduce:transition-none in-data-[motion=reduced]:transition-none",
           )}
@@ -740,13 +740,15 @@ export function SegmentedControl({
                 onKeyDown(event, index);
               }}
               className={cn(
-                "relative z-[1] min-h-7 min-w-8 shrink-0 cursor-pointer rounded-[5px] px-2.5 text-xs whitespace-nowrap transition-colors duration-(--dur-1) motion-reduce:transition-none in-data-[motion=reduced]:transition-none",
+                "relative z-[1] min-h-7 min-w-8 shrink-0 cursor-pointer rounded-[5px] px-3 text-xs whitespace-nowrap transition-colors duration-(--dur-1) motion-reduce:transition-none in-data-[motion=reduced]:transition-none",
                 FOCUS,
-                on ? "text-foreground font-medium" : "text-muted-foreground hover:text-foreground",
+                on
+                  ? "text-foreground font-semibold"
+                  : "text-muted-foreground hover:text-foreground font-medium",
                 // Fallback highlight before layout measurement (e.g. jsdom with zero offsetWidth).
                 on &&
                   (indicator === null || indicator.width === 0) &&
-                  "bg-(--segment-pill) shadow-xs",
+                  "bg-(--segment-pill) shadow-(--thumb-shadow)",
               )}
             >
               {optionText(param, choice, t)}

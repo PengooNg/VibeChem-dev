@@ -121,6 +121,7 @@ describe("import window", () => {
           metadata: ["sample"],
           info: ["sample"],
           spectral_columns: { from: "900", to: "1700" },
+          ranges: [{ name: "Series 1", from: "900", to: "1700", role: "features" }],
           axis_unit: "nm",
           signal_unit: "arbitrary",
         },

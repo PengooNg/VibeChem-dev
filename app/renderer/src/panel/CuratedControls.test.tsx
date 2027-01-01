@@ -126,7 +126,9 @@ describe("parseNumber", () => {
 describe("curation metadata", () => {
   it("ignores a hint that does not fit the type and enforces 4-choice segmented cap", () => {
     expect(controlOf(windowParam)).toBe("slider");
-    expect(controlOf({ ...deriv, control: "slider" })).toBeNull();
+    // Two to four choices stand side by side whatever the hint says.
+    expect(controlOf({ ...deriv, control: "slider" })).toBe("segmented");
+    expect(controlOf({ ...deriv, control: null })).toBe("segmented");
     expect(controlOf({ ...deriv, choices: [1, 2, 3, 4] })).toBe("segmented");
     expect(controlOf({ ...deriv, choices: [1, 2, 3, 4, 5] })).toBeNull();
     expect(controlOf({ ...windowParam, control: null })).toBeNull();
@@ -235,6 +237,34 @@ describe("NumberRow", () => {
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(document.activeElement).toBe(readout());
     expect(onCommit).not.toHaveBeenCalled();
+  });
+
+  it("turns choices that are too long for one line of the panel into a dropdown", () => {
+    const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(370);
+    const show = (choices: (string | number)[]) =>
+      render(
+        <CuratedField
+          nodeId={null}
+          param={{ ...deriv, label_key: "x.choice", choices, default: choices[0] ?? "" }}
+          value={choices[0]}
+          allValues={{}}
+          engineErrors={[]}
+          engineWarnings={[]}
+          spectrum={null}
+          onPreview={onPreview}
+          onCommit={onCommit}
+          onReset={vi.fn()}
+        />,
+      );
+    show([0, 1, 2]);
+    expect(screen.getByRole("radiogroup")).toBeTruthy();
+    cleanup();
+    const long = ["Transmittance to absorbance", "Absorbance to transmittance", "Reflectance"];
+    show(long);
+    expect(screen.queryByRole("radiogroup")).toBeNull();
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "1" } });
+    expect(onCommit).toHaveBeenLastCalledWith(long[1]);
+    width.mockRestore();
   });
 
   it("renders a compact IntegerStepper for small discrete integers with click-to-type and no slider", () => {

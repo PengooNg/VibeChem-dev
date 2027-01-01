@@ -11,7 +11,7 @@ import { useTryMemory } from "@/panel/tryMemory";
 import { type ExecGroup, usePipeline } from "@/state/pipeline";
 
 import { GroupSettingsEditor } from "./GroupSettingsEditor";
-import { canTry, formatTry, logSpacedValues, parseTry, proposeTry } from "./tryValues";
+import { canTry, formatTry, logSpacedValues, parseTry, powersOfTen, proposeTry } from "./tryValues";
 import { TryValuesEditor } from "./TryValuesEditor";
 
 const spec = (rest: object) =>
@@ -128,6 +128,10 @@ describe("the text of several values", () => {
     // Not alternatives to compare: how the model finds its size, and the random numbers.
     expect(canTry({ ...MODE, param_id: "n_components_mode" })).toBe(false);
     expect(canTry({ ...ALPHA, param_id: "seed" })).toBe(false);
+  });
+  it("stops at the powers of ten of a range by factors, and at its ends", () => {
+    expect(powersOfTen(1, 1e4)).toEqual([1, 10, 100, 1000, 1e4]);
+    expect(powersOfTen(1e-4, 0.5)).toEqual([1e-4, 1e-3, 0.01, 0.1, 0.5]);
   });
   it("generates clean log-spaced values for logarithmic sliders", () => {
     expect(logSpacedValues(1e4, 1e7, 10)).toEqual([1e4, 1e5, 1e6, 1e7]);
@@ -374,6 +378,65 @@ describe("TryValuesEditor", () => {
     const range = tried()?.["threshold"] as { from: number; to: number; step: number };
     expect((range.to - range.from) / range.step).toBeLessThanOrEqual(10);
     expect(undoSteps()).toBe(1);
+  });
+
+  const LAM = spec({ param_id: "lam", type: "float", min: 1e-8, max: undefined, label_key: "x" });
+  const text = (name: string) => screen.getByRole<HTMLInputElement>("textbox", { name }).value;
+
+  it("leaves the other end of a range by factors where it is, while one end is dragged", () => {
+    show(LAM);
+    start();
+    const from = screen.getByRole("slider", { name: "From" });
+    const to = screen.getByRole("slider", { name: "To" });
+    const end = to.getAttribute("aria-valuetext");
+    for (let i = 0; i < 7; i++) fireEvent.keyDown(from, { key: "ArrowRight" });
+    expect(to.getAttribute("aria-valuetext")).toBe(end);
+    expect(tried()?.["lam"]).toEqual([1e7, 1e8, 1e9]); // one press, one power of ten
+    enter("From", "50");
+    // 50, 500, … do not end at 10⁹, which is still what "To" says.
+    expect(to.getAttribute("aria-valuetext")).toBe(end);
+    expect(tried()?.["lam"]).toHaveLength(8);
+    expect(text("Factor (×)")).toBe("10");
+  });
+
+  it("shows no range while none is set", () => {
+    show(LAM);
+    start();
+    const filled = () => document.querySelectorAll("[data-slider] .bg-primary").length;
+    expect(filled()).toBe(0);
+    fireEvent.keyDown(screen.getByRole("slider", { name: "From" }), { key: "ArrowRight" });
+    expect(filled()).toBeGreaterThan(0);
+  });
+
+  const again = () => {
+    fireEvent.click(screen.getByRole("button", { name: "Use one value" }));
+    start();
+  };
+  it("keeps one tick, half a range and a first value when it is closed and opened again", () => {
+    show({ ...MODE, control: "segmented" } as ParamSpec);
+    start();
+    fireEvent.click(screen.getByRole("checkbox", { name: "mirror" }));
+    again();
+    const mirror = screen.getByRole("checkbox", { name: "mirror" });
+    expect(mirror.getAttribute("aria-checked")).toBe("true");
+    cleanup();
+
+    show(WINDOW);
+    start();
+    enter("From", "7");
+    again();
+    expect(text("From")).toBe("7");
+    cleanup();
+
+    show(ALPHA);
+    start();
+    fireEvent.click(screen.getByRole("button", { name: "Custom values" }));
+    enter("Add a value", "3");
+    expect(tried()).toBeUndefined();
+    again();
+    expect(screen.getByRole("button", { name: "Remove 3" })).toBeDefined();
+    enter("Add a value", "4");
+    expect(tried()).toEqual({ alpha: [3, 4] });
   });
 });
 

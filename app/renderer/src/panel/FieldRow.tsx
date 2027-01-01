@@ -13,7 +13,7 @@ import { RowTryContext } from "./rowTry";
 
 export const FOCUS =
   "focus-visible:outline-focus focus-visible:outline-2 focus-visible:outline-offset-2";
-export const FIELD = `bg-surface text-foreground h-8 rounded-md border px-2 text-sm ${FOCUS}`;
+export const FIELD = `bg-surface text-foreground h-8 rounded-md border px-2 text-xs ${FOCUS}`;
 export const ICON_BUTTON =
   "text-muted-foreground hover:text-foreground hover:bg-hover inline-flex size-8 shrink-0 " +
   `cursor-pointer items-center justify-center rounded-md disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS}`;

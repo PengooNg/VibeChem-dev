@@ -7,6 +7,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { usePipeline } from "@/state/pipeline";
+
 import { ParamField } from "./ParamField";
 
 const param = (id: string, block: string, rest: object) => ({
@@ -78,6 +80,24 @@ describe("ParamField", () => {
     expect(select.closest(".contents")).not.toBeNull();
     fireEvent.change(select, { target: { value: "1" } });
     expect(onChange).toHaveBeenCalledWith("b");
+  });
+
+  it("makes one undo step of a typed text, not one per letter", () => {
+    const at = (title: string) => ({
+      nodes: [
+        { id: "nd_1", type: "library" as const, position: { x: 0, y: 0 }, data: { blockId: "plot.bar", params: { title } } },
+      ],
+    }); // prettier-ignore
+    usePipeline.setState(at(""));
+    usePipeline.temporal.getState().clear();
+    show(param("title", "plot.bar", { type: "string", default: "" }), "", (text) => {
+      usePipeline.getState().setParam("nd_1", "title", text);
+    });
+    const field = screen.getByRole("textbox");
+    for (const text of ["P", "Pr", "Pro"]) fireEvent.change(field, { target: { value: text } });
+    fireEvent.blur(field);
+    expect(usePipeline.getState().nodes[0]?.data.params).toEqual({ title: "Pro" });
+    expect(usePipeline.temporal.getState().pastStates).toHaveLength(1);
   });
 
   it("keeps a higher seed typed by hand without clamping it to the dice range", () => {

@@ -483,6 +483,7 @@ describe("outputs of a Dataset block", () => {
 
     it("keep the name without the ends while the dataset is not known", () => {
       expect(labels(several, "feature_1,nir", "other")).toEqual(["Feature 1", "nir"]);
+      expect(labels(several, "series_2,nir", "other")).toEqual(["Series 2", "nir"]);
       expect(labels(several, undefined, "other")).toEqual(["Features and target"]);
     });
 

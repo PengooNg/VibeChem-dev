@@ -16,7 +16,7 @@ import { useProject } from "@/state/project";
 import { recordFiles } from "@/state/recents";
 import { markStale } from "@/state/run";
 
-import { withPreset } from "./importPresets";
+import { savePreset, withPreset } from "./importPresets";
 
 export type ColumnStat = Schemas["ColumnStat"];
 /** One entry of `roles.ranges`: a named run of numeric columns, first and last column by name. */
@@ -293,10 +293,6 @@ export function classFactor(
   return factors[0];
 }
 
-/** The automatic name of a range, from its first and last column. */
-export const rangeName = (from: string, to: string): string =>
-  `${axisLabel(from)}–${axisLabel(to)}`;
-
 /** A typed range value; a comma is a decimal mark only when unambiguous or the file uses one. */
 export function parseRangeValue(text: string, decimal: "." | "," | null = null): number | null {
   const value = text.trim();
@@ -366,20 +362,24 @@ export function snapRangeIndex(
 }
 
 /**
- * Names of ranges the user did not name. One alone is `900–1700`; several are `Feature 1`,
- * `Feature 2` … by their place, or the next number the user did not take. The name is data: the
- * engine stores it and makes the port id from it, so it is the same in every language.
+ * Names of ranges the user did not name. Neighbouring columns are a series: `Series 1`, `Series 2` …;
+ * a single column is `Feature 1`, `Feature 2` …, and alone it has its own name. A number that the
+ * user took is left out. The name is data: the engine stores it and makes the port id from it, so it
+ * is the same in every language.
  */
 function nameRanges(columns: readonly Column[], ranges: readonly Range[]): Range[] {
   const taken = new Set(ranges.filter((r) => r.named).map((r) => r.name.trim()));
-  return ranges.map((range, i) => {
+  const place = { Series: 0, Feature: 0 };
+  return ranges.map((range) => {
+    const kind = range.to > range.from ? "Series" : "Feature";
+    place[kind] += 1; // one with the user's name counts: naming it leaves the others as they are
     if (range.named) return range;
-    let name = rangeName(columns[range.from]?.name ?? "", columns[range.to]?.name ?? "");
-    if (ranges.length > 1) {
-      let n = i + 1;
-      while (taken.has(`Feature ${String(n)}`)) n += 1;
-      name = `Feature ${String(n)}`;
+    if (kind === "Feature" && ranges.length === 1) {
+      return { ...range, name: axisLabel(columns[range.from]?.name ?? "") };
     }
+    let n = place[kind];
+    while (taken.has(`${kind} ${String(n)}`)) n += 1;
+    const name = `${kind} ${String(n)}`;
     taken.add(name);
     return { ...range, name };
   });
@@ -568,7 +568,11 @@ export function addRange(draft: Draft): Draft {
   const start = draft.ranges.at(-1)?.from ?? draft.columns.findIndex((c) => c.role === "features");
   if (start < 0) return draft;
   const [lo, to] = featureRun(draft, start);
-  const from = draft.ranges.length === 0 ? lo : Math.floor((lo + to) / 2);
+  let from = draft.ranges.length === 0 ? lo : Math.floor((lo + to) / 2);
+  // Not the same columns twice: a further one takes half of those.
+  while (from < to && draft.ranges.some((r) => r.from === from && r.to === to)) {
+    from = Math.ceil((from + to) / 2);
+  }
   const range = { id: nextId(draft.ranges), name: "", named: false, from, to };
   return edited(draft, draft.columns, [...draft.ranges, range]);
 }
@@ -580,12 +584,20 @@ export const removeRange = (draft: Draft, id: number): Draft =>
     draft.ranges.filter((r) => r.id !== id),
   );
 
-/** Change the role of a feature range's columns; leaving `features` removes that range cleanly. */
+/**
+ * Change the role of a feature range's columns; leaving `features` removes that range. Skipping it
+ * leaves the columns it shares with another range to that one, which would else be cut.
+ */
 export function setRangeRole(draft: Draft, rangeId: number, role: ColumnRole): Draft {
   const range = draft.ranges.find((r) => r.id === rangeId);
   if (range === undefined || role === "features") return draft;
+  const rest = removeRange(draft, rangeId);
   const indices = Array.from({ length: range.to - range.from + 1 }, (_, i) => range.from + i);
-  return setRoles(removeRange(draft, rangeId), indices, role);
+  return setRoles(
+    rest,
+    role === "skip" ? indices.filter((i) => !isCovered(rest.ranges, i)) : indices,
+    role,
+  );
 }
 
 /** Columns from `from` to `to`; the reader's own count for the run it found. */
@@ -898,8 +910,16 @@ export const addPaths = (paths: readonly string[]): void => {
   setPaths([...new Set([...(useImport.getState().pending?.paths ?? []), ...paths])]);
 };
 export const removePath = (path: string): void => {
-  setPaths((useImport.getState().pending?.paths ?? []).filter((p) => p !== path));
+  const left = (useImport.getState().pending?.paths ?? []).filter((p) => p !== path);
+  if (left.length === 0) keepSetups();
+  setPaths(left);
 };
+/** A wrong click must not cost the roles and ranges: the same columns get them again. */
+function keepSetups(): void {
+  for (const draft of Object.values(useImport.getState().pending?.drafts ?? {})) {
+    if (draft.touched) savePreset(draft);
+  }
+}
 export const cancelRead = (): void => {
   activeRead?.abort();
   patch({ status: "cancelled" });
@@ -977,6 +997,12 @@ export const closeImport = (): void => {
   activeRead?.abort();
   activeRead = null;
   useImport.setState({ pending: null });
+};
+
+/** The user closes the window without an import. */
+export const cancelImport = (): void => {
+  keepSetups();
+  closeImport();
 };
 
 /** The element that opens the import: Esc and Cancel give it focus back. */
@@ -1104,7 +1130,7 @@ export interface Settings {
   columns: readonly Column[];
   /** At least one; `columns` with the role `features` count only through them. */
   ranges: readonly NamedRange[];
-  /** The one range kept its automatic name, which the engine need not be told. */
+  /** The one range is a single column the user did not name: the engine need not be told. */
   plainRange?: boolean;
   axisUnit: Schemas["Roles"]["axis_unit"];
   /** The reader's own class suggestion; preferred when several columns are Factor. */
@@ -1117,6 +1143,7 @@ export function settingsOf({ name, sheets, ticked, drafts }: Pending): Settings[
     const draft = drafts[key];
     if (draft === undefined) return [];
     const { preview, columns, ranges } = draft;
+    const [first] = ranges;
     return [
       {
         importId: preview.import_id,
@@ -1128,7 +1155,7 @@ export function settingsOf({ name, sheets, ticked, drafts }: Pending): Settings[
           to: columns[r.to]?.name ?? "",
           role: "features" as const,
         })),
-        plainRange: ranges.length === 1 && ranges[0]?.named === false,
+        plainRange: ranges.length === 1 && first?.named === false && first.from === first.to,
         axisUnit: axisUnitOf(draft),
         preferredClassLabel: preview.suggested_roles.class_label ?? null,
       },

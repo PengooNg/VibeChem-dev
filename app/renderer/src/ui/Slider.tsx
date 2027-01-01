@@ -82,10 +82,13 @@ function Track({
   left,
   right,
   className,
+  unset = false,
 }: {
   variant: SliderVariant;
   left: string;
   right: string;
+  /** Nothing is chosen: the line stays bare. */
+  unset?: boolean;
   /** How far the line reaches past the middle of the thumb at both ends. */
   className: string;
 }) {
@@ -96,7 +99,7 @@ function Track({
   return (
     <span aria-hidden className="pointer-events-none absolute inset-0">
       <span className={cn(line, "bg-(--slider-track)", className)} />
-      <span className={cn(line, "bg-primary")} style={{ left, right }} />
+      {!unset && <span className={cn(line, "bg-primary")} style={{ left, right }} />}
       {variant === "ruler" && (
         <span
           data-testid="slider-scale"
@@ -330,6 +333,7 @@ export function RangeSlider({
   onMoveEnd,
   variant = "capsule",
   descending = false,
+  unset = false,
   className,
 }: {
   /** The places on the track, counted from the left. */
@@ -349,6 +353,8 @@ export function RangeSlider({
    * the left and ← and → follow the picture; ↑ and Page Up go to the higher value.
    */
   descending?: boolean;
+  /** No range is chosen yet: a grey line with the thumbs waiting at `from` and `to`. */
+  unset?: boolean;
   className?: string;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -483,6 +489,7 @@ export function RangeSlider({
           left="calc(var(--from) * 100%)"
           right="calc((1 - var(--to)) * 100%)"
           className={variant === "capsule" ? "-inset-x-1.5" : "inset-x-0"}
+          unset={unset}
         />
         {(["from", "to"] as const).map((end) => (
           <div
@@ -516,7 +523,10 @@ export function RangeSlider({
             <SliderThumb
               ref={end === "from" ? fromThumb : toThumb}
               variant={variant}
-              className="group-focus-visible/thumb:outline-focus group-focus-visible/thumb:outline-2 group-focus-visible/thumb:outline-offset-3"
+              className={cn(
+                "group-focus-visible/thumb:outline-focus group-focus-visible/thumb:outline-2 group-focus-visible/thumb:outline-offset-3",
+                unset && "bg-muted-foreground",
+              )}
             />
           </div>
         ))}

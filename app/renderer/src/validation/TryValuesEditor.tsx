@@ -4,9 +4,7 @@
 //   - Misclick state memory (`tryMemory.ts`): `× Stop tune` stashes the last non-empty config so
 //     re-clicking `+ Tune` restores it immediately; explicit `Clear` resets to 0.
 //   - Control-specific in-place morphs:
-//       * Segmented (2–4) → S3 multi-select segmented bar
-//       * Boolean → `[Off] [On]` multi-select toggle
-//       * Dropdown (5+) → multi-select toggle pills/chips
+//       * Segmented (2–4), Boolean `[Off] [On]`, Dropdown (5+) → chips to tick
 //       * Integer stepper → numbers to tick, and one box for another number
 //       * Continuous/bounded slider → dual-thumb `RangeSlider` + inline From/To/Step + Custom values
 //       * Exact/unbounded number → inline From/To/Step + Custom values
@@ -38,6 +36,7 @@ import {
   endText,
   optionText,
   paramLabel,
+  parseNumber,
   plainNumber,
   sliderTrack,
   snapNumber,
@@ -45,7 +44,7 @@ import {
   unitText,
 } from "@/panel/paramUi";
 import { rangeOver, singlesOf, spelledRange } from "@/panel/tryHelpers";
-import { type TuneChoice, tryMemoryKey, useTryMemory } from "@/panel/tryMemory";
+import { type DraftRange, type TuneChoice, tryMemoryKey, useTryMemory } from "@/panel/tryMemory";
 import { useUndoHold } from "@/panel/undoHold";
 import { useInputFacts } from "@/panel/useInputFacts";
 import {
@@ -72,8 +71,8 @@ import {
   MAX_TRY_VALUES,
   numbersOf,
   parseTry,
+  powersOfTen,
   type TryError,
-  type TryRange,
 } from "./tryValues";
 
 /** Up to how many values are written out one by one. */
@@ -107,9 +106,9 @@ export interface TryValuesEditorProps {
   label: string;
   /** Optional `try["when"]` scope when tuning a sub-parameter under a macro controller branch. */
   whenScope?: TryWhenScope;
-  /** For a setting that decides which others there are, such as a method: the value in use, and the
-   * settings that belong to it. */
-  branch?: { value: unknown; params: readonly string[] };
+  /** For a setting that decides which others there are, such as a method: the value in use, the
+   * settings that belong to it, and how many combinations the ticked ones make together. */
+  branch?: { value: unknown; params: readonly string[]; count: number };
   /** After a change: what depends on the block is out of date. */
   onChanged?: () => void;
 }
@@ -230,11 +229,10 @@ function Editor({
         now,
         flat.map(([id]) => id),
       );
-    } else if (stashed !== undefined) {
-      save(stashed.values);
-    } else {
+    } else if (draftChoices === undefined) {
       // Nothing is chosen at first: guessed values would be tried unnoticed.
-      mem.setDraftChoices(memKey, []);
+      if (stashed === undefined) mem.setDraftChoices(memKey, []);
+      else save(stashed.values);
     }
     refocus('input, button[role="checkbox"], [role="slider"]');
   };
@@ -255,7 +253,10 @@ function Editor({
         whenBranches,
       });
     } else {
-      if (stored !== undefined) mem.stash(memKey, { values: stored });
+      if (stored !== undefined) {
+        mem.stash(memKey, { values: stored });
+        mem.setDraftChoices(memKey, null);
+      }
       save(null);
     }
     mem.setOpen(memKey, false);
@@ -266,6 +267,7 @@ function Editor({
     const mem = useTryMemory.getState();
     mem.forget(memKey);
     mem.setDraftChoices(memKey, []);
+    mem.setDraftRange(memKey, null);
     save(null);
   };
 
@@ -321,19 +323,11 @@ function Editor({
         className="flex min-w-0 flex-col gap-1.5"
         data-tune-morph={param.type === "bool" ? "bool" : bar ? "segmented" : "chips"}
       >
-        <div
-          className={cn(
-            "flex max-w-full min-w-0",
-            bar
-              ? "w-fit items-center gap-0.5 rounded-[7px] bg-(--segment-track) p-[2px]"
-              : "flex-wrap gap-1.5",
-          )}
-        >
+        <div className="flex min-w-0 flex-wrap gap-1.5">
           {choices.map((choice) => (
             <Tick
               key={String(choice)}
               on={ticked.includes(choice)}
-              inBar={bar}
               onToggle={() => {
                 toggleChoice(choices, choice);
               }}
@@ -366,8 +360,10 @@ function Editor({
   } else if (isNumber) {
     body = (
       <NumberTune
+        memKey={memKey}
         param={param}
         stored={stored}
+        draftChoices={draftChoices}
         allValues={allValues}
         facts={facts}
         unit={unitText(param, facts, t)}
@@ -383,7 +379,11 @@ function Editor({
       data-try-editor={paramId}
       role="group"
       aria-label={heading}
-      className="bg-surface-2 flex min-w-0 flex-col gap-1.5 rounded-md px-2.5 py-2"
+      className={cn(
+        "flex min-w-0 flex-col gap-1.5",
+        // The card of a method is frame enough; `!`: index.css draws the frame of the others.
+        whenScope === undefined ? "bg-surface-2 rounded-md px-2.5 py-2" : "border-0!",
+      )}
     >
       <div className="flex items-center justify-between gap-2">
         <span aria-hidden className="text-primary text-xs font-medium">
@@ -396,10 +396,12 @@ function Editor({
           >
             {isFree
               ? t("inspector.try_free", { defaultValue: "1 fit tests all LV" })
-              : t("inspector.try_times", {
-                  n: tryCount(stored),
-                  defaultValue: "×{{n, number}} values",
-                })}
+              : branch !== undefined
+                ? t("panel.macro.candidates", { count: branch.count })
+                : t("inspector.try_times", {
+                    n: tryCount(stored),
+                    defaultValue: "×{{n, number}} values",
+                  })}
           </span>
         )}
         <div className="ml-auto flex items-center gap-1">
@@ -422,13 +424,10 @@ function Editor({
 /** A choice that can be ticked beside others. */
 function Tick({
   on,
-  inBar = false,
   onToggle,
   children,
 }: {
   on: boolean;
-  /** One of a segmented row, which has a ground of its own. */
-  inBar?: boolean;
   onToggle: () => void;
   children: ReactNode;
 }) {
@@ -439,18 +438,12 @@ function Tick({
       aria-checked={on}
       onClick={onToggle}
       className={cn(
-        "inline-flex min-h-7 min-w-8 shrink-0 cursor-pointer items-center justify-center gap-1 border px-2.5 text-xs whitespace-nowrap tabular-nums",
+        "inline-flex min-h-7 min-w-8 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-md border px-2.5 text-xs whitespace-nowrap tabular-nums",
         "transition-colors duration-(--dur-1) motion-reduce:transition-none in-data-[motion=reduced]:transition-none",
         FOCUS,
-        inBar ? "rounded-[5px]" : "rounded-md",
         on
           ? "border-primary bg-selected text-foreground font-medium"
-          : cn(
-              "text-muted-foreground hover:text-foreground",
-              inBar
-                ? "border-transparent hover:bg-(--segment-pill)"
-                : "border-border bg-surface hover:bg-hover",
-            ),
+          : "text-muted-foreground hover:text-foreground border-border bg-surface hover:bg-hover",
       )}
     >
       {on && <Check aria-hidden size={12} className="text-primary shrink-0" />}
@@ -549,16 +542,21 @@ function StepperNumberTune({
  * toggle) and exact/unbounded number morph (inline From/To/Step + Custom values toggle).
  */
 function NumberTune({
+  memKey,
   param,
   stored,
+  draftChoices,
   allValues,
   facts,
   unit,
   isFree,
   onSave,
 }: {
+  memKey: string;
   param: NumberParam;
   stored: TryValues | undefined;
+  /** A single value that waits for another one to be compared with. */
+  draftChoices: readonly TuneChoice[] | undefined;
   allValues: ParamValues;
   facts: InputFacts;
   unit: string;
@@ -575,7 +573,9 @@ function NumberTune({
   const storedRange = asRange(stored);
   const byFactor = isLog && storedRange === null;
   const storedLog = isLog ? asLogProgression(stored) : null;
-  const storedList: readonly number[] = Array.isArray(stored) ? (stored as readonly number[]) : [];
+  const storedList = (stored === undefined ? (draftChoices ?? []) : listOf(stored)).filter(
+    (v): v is number => typeof v === "number",
+  );
 
   // Default to range mode unless stored is a non-log discrete list; explicit user toggle overrides
   // until the stored value changes from outside.
@@ -584,12 +584,10 @@ function NumberTune({
     over: string;
   } | null>(null);
   const [typed, setTyped] = useState("");
-  const [draftRange, setDraftRange] = useState<{
-    from: number | null;
-    to: number | null;
-    step: number | null;
-    over: string;
-  } | null>(null);
+  const draftRange = useTryMemory((s) => s.draftRanges[memKey]);
+  const setDraftRange = (range: DraftRange | null) => {
+    useTryMemory.getState().setDraftRange(memKey, range);
+  };
   const [refused, setRefused] = useState<{ error: TryError; over: string } | null>(null);
   const [shortened, setShortened] = useState<{ from: number; over: string } | null>(null);
 
@@ -597,7 +595,7 @@ function NumberTune({
   const inCustomMode =
     modeOverride?.over === storedSig
       ? modeOverride.mode === "custom"
-      : stored !== undefined && storedRange === null && storedLog === null;
+      : storedList.length > 0 && storedLog === null;
   const activeDraft = draftRange?.over === storedSig ? draftRange : null;
   const error = refused?.over === storedSig ? refused.error : null;
 
@@ -616,6 +614,7 @@ function NumberTune({
     }
     setRefused(null);
     setDraftRange(null);
+    useTryMemory.getState().setDraftChoices(memKey, null);
     if (result.values !== null) onSave(result.values);
     return true;
   };
@@ -660,7 +659,10 @@ function NumberTune({
         setRefused({ error: { reason: "count" }, over: storedSig });
         return;
       }
-      storeText(list.join(", "));
+      // The values need not reach "To": the ends stay where they were put, else the slider jumps.
+      if (storeText(list.join(", "))) {
+        setDraftRange({ from, to, step: factor, over: formatTry(list) });
+      }
       return;
     }
     storeText(formatTry({ from, to, step: step ?? stepFor(from, to) }));
@@ -672,27 +674,54 @@ function NumberTune({
     const result = parseTry(text, param, allValues);
     const added = "values" in result ? asRange(result.values ?? undefined) : null;
     const more = added === null ? [text] : numbersOf(added, MAX_TRY_VALUES);
+    const first = stored === undefined && storedList.length === 0 ? parseNumber(text) : null;
     if (added === null && text.includes("..") && "error" in result) {
       setRefused({ error: result.error, over: storedSig });
+    } else if (first !== null) {
+      // The first of several: kept until there is another one to compare it with.
+      const wrong = validateParam(param, first, { ...allValues, [param.param_id]: first });
+      if (wrong !== null) {
+        setRefused({ error: wrong, over: storedSig });
+        return;
+      }
+      useTryMemory.getState().setDraftChoices(memKey, [first]);
+      setTyped("");
     } else if (storeText([...storedList, ...more].join(", "))) {
       setTyped("");
     }
   };
 
   const renderDualSlider = (tSpec: Track) => {
-    // Discretise track into integer ticks for RangeSlider.
-    const tickCount = Math.max(1, Math.round((tSpec.max - tSpec.min) / tSpec.step));
+    // A range by factors stops at the powers of ten: 100 to 1e6, not 63 to 1.3e6. Others can be typed.
+    const powers = byFactor ? powersOfTen(...tSpec.ends) : [];
+    const tickCount =
+      powers.length > 0
+        ? powers.length - 1
+        : Math.max(1, Math.round((tSpec.max - tSpec.min) / tSpec.step));
     const toTick = (val: number) =>
-      Math.min(tickCount, Math.max(0, Math.round((tSpec.toTrack(val) - tSpec.min) / tSpec.step)));
-    const fromTick = (tick: number) => tSpec.fromTrack(tSpec.min + tick * tSpec.step);
+      powers.length > 0
+        ? powers.reduce(
+            (near, stop, i) =>
+              Math.abs(Math.log10(stop / val)) < Math.abs(Math.log10((powers[near] ?? stop) / val))
+                ? i
+                : near,
+            0,
+          )
+        : Math.min(
+            tickCount,
+            Math.max(0, Math.round((tSpec.toTrack(val) - tSpec.min) / tSpec.step)),
+          );
+    const fromTick = (tick: number) =>
+      powers[tick] ?? tSpec.fromTrack(tSpec.min + tick * tSpec.step);
 
     const hasRange = rangeFrom !== null && rangeTo !== null && rangeTo >= rangeFrom;
     const fromTickVal = hasRange ? toTick(rangeFrom) : 0;
     const toTickVal = hasRange ? toTick(rangeTo) : tickCount;
 
     return (
-      <div className={cn("flex min-w-0 flex-col", !hasRange && "opacity-75")}>
+      <div className="flex min-w-0 flex-col">
         <RangeSlider
+          unset={!hasRange}
           min={0}
           max={tickCount}
           from={fromTickVal}
@@ -787,10 +816,14 @@ function NumberTune({
               {formatNumber(value)}
               <button
                 type="button"
-                disabled={storedList.length <= 2}
-                title={storedList.length <= 2 ? t("inspector.try_two") : undefined}
+                disabled={storedList.length === 2}
+                title={storedList.length === 2 ? t("inspector.try_two") : undefined}
                 aria-label={t("inspector.try_remove", { value: formatNumber(value) })}
                 onClick={() => {
+                  if (storedList.length === 1) {
+                    useTryMemory.getState().setDraftChoices(memKey, []);
+                    return;
+                  }
                   storeText(storedList.filter((v) => v !== value).join(", "));
                 }}
                 className={cn(
@@ -852,17 +885,12 @@ function NumberTune({
         </p>
       )}
       {!inCustomMode && storedRange !== null && error === null && (
-        <p className="text-muted-foreground text-xs tabular-nums">{triesText(storedRange, t)}</p>
+        <p className="text-muted-foreground text-xs tabular-nums">
+          {listText(numbersOf(storedRange, MAX_TRY_VALUES), t)}
+        </p>
       )}
       {!inCustomMode && storedLog !== null && error === null && (
-        <p className="text-muted-foreground text-xs tabular-nums">
-          {t("inspector.try_list", {
-            values: storedList
-              .slice(0, LISTED)
-              .map((v) => formatNumber(v))
-              .join(", "),
-          })}
-        </p>
+        <p className="text-muted-foreground text-xs tabular-nums">{listText(storedList, t)}</p>
       )}
       <button
         type="button"
@@ -902,13 +930,14 @@ function NumberTune({
   );
 }
 
-/** "Tries 3, 5, 7, 9", or for many values how many and between which. */
-function triesText(range: TryRange, t: ReturnType<typeof useTranslation>["t"]): string {
-  const count = tryCount(range);
-  const text = (value: number | undefined) => formatNumber(value ?? 0);
-  if (count <= LISTED) {
-    return t("inspector.try_list", { values: numbersOf(range, LISTED).map(text).join(", ") });
-  }
-  const last = Number((range.from + (count - 1) * range.step).toPrecision(10));
-  return t("inspector.try_many", { n: count, first: text(range.from), last: text(last) });
+/** "Tries 3, 5, 7, 9", or for many values how many and between which. Numbers as the boxes show them. */
+function listText(values: readonly number[], t: ReturnType<typeof useTranslation>["t"]): string {
+  const text = (value = 0) => formatNumber(value).replace(/\d.*/, plainNumber(Math.abs(value)));
+  return values.length <= LISTED
+    ? t("inspector.try_list", { values: values.map(text).join(", ") })
+    : t("inspector.try_many", {
+        n: values.length,
+        first: text(values[0]),
+        last: text(values.at(-1)),
+      });
 }

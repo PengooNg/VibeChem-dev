@@ -94,7 +94,7 @@ import { ResultViewer } from "@/viewers/ResultViewer";
 import { addValidation } from "./addValidation";
 import { CuratedField } from "./CuratedControls";
 import { ICON_BUTTON } from "./FieldRow";
-import { usePanel } from "./panelState";
+import { type PanelSize, usePanel } from "./panelState";
 import { controlOf, optionText, paramLabel, splitParams } from "./paramUi";
 import { usePillEdit } from "./pillEdit";
 import { PickerInputContext, useBlockInput } from "./pickers/pickerInput";
@@ -230,8 +230,8 @@ function Surface({
     startH: number;
     maxW: number;
     maxH: number;
-    widthPx: number;
-    heightPx: number;
+    /** The size so far; `null` before the first move, so that a mere click sets none. */
+    size: PanelSize | null;
   } | null>(null);
 
   const onResizeDown = (edge: ResizeEdge, event: ReactPointerEvent<HTMLDivElement>) => {
@@ -263,8 +263,7 @@ function Surface({
       startH,
       maxW,
       maxH,
-      widthPx: startW,
-      heightPx: startH,
+      size: null,
     };
   };
 
@@ -282,11 +281,17 @@ function Surface({
     if (d.edge === "top" || d.edge === "top-left" || d.edge === "top-right") {
       nextH = d.startH - dy;
     }
-    d.widthPx = Math.round(Math.min(d.maxW, Math.max(MIN_PANEL_W, nextW)));
-    d.heightPx = Math.round(Math.min(d.maxH, Math.max(MIN_PANEL_H, nextH)));
+    const widthPx = Math.round(Math.min(d.maxW, Math.max(MIN_PANEL_W, nextW)));
+    // A side does not fix the height: another node may need more of it, or less.
+    const sideways = (d.edge === "left" || d.edge === "right") && !expanded;
+    const heightPx = sideways
+      ? (customSize?.heightPx ?? null)
+      : Math.round(Math.min(d.maxH, Math.max(MIN_PANEL_H, nextH)));
+    d.size = { widthPx, heightPx };
     // Direct style mutation avoids re-rendering plots on every drag frame.
-    el.style.width = `${String(d.widthPx)}px`;
-    el.style.height = `${String(d.heightPx)}px`;
+    el.style.width = `${String(widthPx)}px`;
+    if (heightPx === null) return;
+    el.style.height = `${String(heightPx)}px`;
     el.style.maxHeight = "calc(100% - var(--clear) - 0.75rem)";
   };
 
@@ -294,7 +299,7 @@ function Surface({
     const d = dragRef.current;
     if (d === null) return;
     dragRef.current = null;
-    usePanel.getState().setCustomSize({ widthPx: d.widthPx, heightPx: d.heightPx });
+    if (d.size !== null) usePanel.getState().setCustomSize(d.size);
   };
 
   const close = () => {
@@ -329,9 +334,13 @@ function Surface({
     !windowed && customSize !== null
       ? {
           width: `${String(customSize.widthPx)}px`,
-          height: `${String(customSize.heightPx)}px`,
           maxWidth: "calc(100% - 1.5rem)",
-          maxHeight: "calc(100% - var(--clear) - 0.75rem)",
+          ...(customSize.heightPx === null
+            ? {}
+            : {
+                height: `${String(customSize.heightPx)}px`,
+                maxHeight: "calc(100% - var(--clear) - 0.75rem)",
+              }),
         }
       : undefined;
 
@@ -354,14 +363,12 @@ function Surface({
           ? "h-full"
           : "border-border shadow-float rounded-lg border transition-[opacity,translate] duration-(--dur-2) ease-(--ease-out) motion-reduce:transition-none in-data-[motion=reduced]:transition-none starting:translate-y-2 starting:opacity-0 absolute inset-x-0 bottom-(--clear) z-(--z-panel) mx-auto [--clear:3.5rem] @max-md/canvas:[--clear:6rem]",
         !windowed &&
-          customSize === null &&
+          (customSize === null || customSize.heightPx === null) &&
           (expanded
             ? "h-[calc(100%-var(--clear)-0.75rem)] w-[min(100%-1.5rem,96rem)]"
-            : cn(
-                "max-h-[min(100%-var(--clear)-0.75rem,max(68%,24rem),32rem)] w-[min(100%-1.5rem,60rem)]",
-                // In a low window the two halves need a fixed height to scroll each on its own.
-                "@2xl/canvas:[@media(height<45rem)]:h-[min(100%-var(--clear)-0.75rem,max(68%,24rem))]",
-              )),
+            : // One height for every node. The panel stands on its lower edge: as high as its content,
+              // it moved up under the pointer when a preview came or Tune opened.
+              "h-[min(100%-var(--clear)-0.75rem,max(68%,24rem),32rem)] w-[min(100%-1.5rem,60rem)]"),
       )}
     >
       {!windowed &&
@@ -825,6 +832,18 @@ function Body({
                         params: branchParamsFor(param, values[param.param_id]).map(
                           (sub) => sub.param_id,
                         ),
+                        count: selectedControllerChoices(param).reduce<number>(
+                          (sum, choice) =>
+                            sum +
+                            branchTryCount(
+                              node.data.tryParams,
+                              param.param_id,
+                              choice,
+                              blockId,
+                              branchParamsFor(param, choice),
+                            ),
+                          0,
+                        ),
                       },
                     }
                   : {})}
@@ -877,10 +896,7 @@ function Body({
     const picked = selectedControllerChoices(ctrl);
     if (picked.length === 0) return null;
     return (
-      <div
-        data-macro-groups={ctrl.param_id}
-        className="border-primary ml-1 flex min-w-0 flex-col gap-2 border-l-2 pl-3"
-      >
+      <div data-macro-groups={ctrl.param_id} className="flex min-w-0 flex-col gap-2">
         {picked.map((choice) => {
           const valKey = whenKey(choice);
           const subParams = branchParamsFor(ctrl, choice);
@@ -899,23 +915,6 @@ function Body({
             count: candidates,
             defaultValue: candidates === 1 ? "1 candidate" : "{{count, number}} candidates",
           });
-          if (subParams.length === 0) {
-            return (
-              <div
-                key={valKey}
-                data-when-branch={`${ctrl.param_id}:${valKey}`}
-                className="border-border bg-surface-2/50 flex items-center justify-between gap-2 rounded-md border px-2.5 py-2 text-xs"
-              >
-                <span className="text-foreground min-w-0 truncate font-medium">
-                  {choiceLabel}
-                  <span className="text-muted-foreground font-normal tabular-nums">
-                    {" · "}
-                    {candidateText}
-                  </span>
-                </span>
-              </div>
-            );
-          }
           return (
             <div
               key={valKey}
@@ -930,11 +929,9 @@ function Body({
                   {candidateText}
                 </span>
               </div>
-              <div className="flex min-w-0 flex-col gap-2.5">
-                {subParams.map((sub) =>
-                  renderField(sub, { parentParamId: ctrl.param_id, parentValue: choice }),
-                )}
-              </div>
+              {subParams.map((sub) =>
+                renderField(sub, { parentParamId: ctrl.param_id, parentValue: choice }),
+              )}
             </div>
           );
         })}

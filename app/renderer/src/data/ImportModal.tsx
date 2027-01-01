@@ -35,7 +35,7 @@ import {
   type AxisUnit,
   axisUnitOf,
   cancelRead,
-  closeImport,
+  cancelImport,
   type ColumnRole,
   commitImport,
   countColumns,
@@ -154,18 +154,23 @@ function Choice<T extends string>({
   onChange: (value: T) => void;
 }) {
   return (
-    <div role="group" aria-label={label} className="inline-flex rounded-md border">
+    // The look of `SegmentedControl` (panel/NumberControls.tsx).
+    <div
+      role="group"
+      aria-label={label}
+      className="inline-flex rounded-[7px] bg-(--segment-track) p-[2px]"
+    >
       {options.map(([option, text]) => (
         <button
           key={option}
           type="button"
           aria-pressed={option === value}
           className={cn(
-            "min-h-8 cursor-pointer px-2.5 text-xs font-medium first:rounded-l-md last:rounded-r-md",
+            "min-h-7 cursor-pointer rounded-[5px] px-3 text-xs",
             RING,
             option === value
-              ? "bg-selected text-foreground outline-primary outline-1 -outline-offset-1"
-              : "text-muted-foreground hover:bg-hover",
+              ? "text-foreground bg-(--segment-pill) font-semibold shadow-(--thumb-shadow)"
+              : "text-muted-foreground hover:text-foreground font-medium",
           )}
           onClick={() => {
             if (option !== value) onChange(option);
@@ -1246,7 +1251,7 @@ export function ImportModal({ pending }: { pending: Pending }) {
       open
       onOpenChange={(open) => {
         // Not while the dataset is being made: it would land on the canvas unannounced.
-        if (!open && !commit.isPending) closeImport();
+        if (!open && !commit.isPending) cancelImport();
       }}
     >
       <Dialog.Portal>
@@ -1381,7 +1386,7 @@ export function ImportModal({ pending }: { pending: Pending }) {
                   />
                 </label>
                 <div className="ml-auto flex gap-2">
-                  <Button onClick={closeImport} disabled={commit.isPending}>
+                  <Button onClick={cancelImport} disabled={commit.isPending}>
                     {t("import.cancel")}
                   </Button>
                   <Button

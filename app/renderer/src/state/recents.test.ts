@@ -93,7 +93,7 @@ describe("recent projects", () => {
       "C:\\lab\\Honey NIR",
       "/data/templates/NIR",
       "/home/u/attempts/oil",
-      "C:\\Users\\u\\temp_control\\run1",
+      "D:\\Temp\\run1",
     ];
     for (const path of real) {
       expect(isTransientProjectPath(path), path).toBe(false);
@@ -114,6 +114,16 @@ describe("recent projects", () => {
     expect(pathsExist).toHaveBeenCalledWith(["/lab/kept", "/lab/gone"]);
     expect(useRecents.getState().projects).toEqual(["/lab/kept"]);
     expect(kept()).toEqual(["/lab/kept"]);
+  });
+
+  it("prunes the list of a profile, which comes after the start screen", async () => {
+    const pathsExist = vi.fn().mockResolvedValue(["/lab/kept"]);
+    window.vibechem = { pathsExist } as unknown as NonNullable<Window["vibechem"]>;
+    const keep = vi.fn();
+    bindRecentProjects(["/lab/gone", "/lab/kept"], keep);
+    await vi.waitFor(() => {
+      expect(keep).toHaveBeenCalledWith(["/lab/kept"]);
+    });
   });
 });
 

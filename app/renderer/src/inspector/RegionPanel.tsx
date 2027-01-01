@@ -12,6 +12,7 @@ import { type Frame, type Group, NOTE_MAX, usePipeline } from "@/state/pipeline"
 import { paramLabel } from "@/panel/paramUi";
 import { PickerInputContext, useBlockInput } from "@/panel/pickers/pickerInput";
 import { readsValues } from "@/panel/pickers/settingKinds";
+import { useUndoHold } from "@/panel/undoHold";
 import { useProject } from "@/state/project";
 import { markStale } from "@/state/run";
 import { Button } from "@/ui/Button";
@@ -76,6 +77,7 @@ export function NoteField({
   onChange: (text: string) => void;
 }) {
   const id = useId();
+  const undo = useUndoHold(); // one undo step for the text, not one per letter
   return (
     <div className="flex flex-col gap-1">
       <label htmlFor={id} className="text-xs font-medium">
@@ -87,8 +89,10 @@ export function NoteField({
         maxLength={NOTE_MAX}
         rows={3}
         onChange={(event) => {
+          undo.begin();
           onChange(event.target.value);
         }}
+        onBlur={undo.end}
         className={`${FIELD} resize-y py-1`}
       />
     </div>

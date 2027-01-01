@@ -441,7 +441,7 @@ describe("ranges", () => {
   it("picks the first and last column with a dual-thumb slider, and sends overlapping ranges with their ports", async () => {
     engine = (c) =>
       isCommit(c)
-        ? { dataset_id: "ds_1", outputs: [{ port_id: "nir_low" }, { port_id: "feature_2" }] }
+        ? { dataset_id: "ds_1", outputs: [{ port_id: "nir_low" }, { port_id: "series_2" }] }
         : preview();
     await open();
     const name = () => screen.queryAllByRole<HTMLInputElement>("textbox", { name: "Range name" });
@@ -472,11 +472,11 @@ describe("ranges", () => {
     // The fields stay empty and show the automatic names.
     const fields = () => name().map((n) => [n.value, n.placeholder]);
     expect(fields()).toEqual([
-      ["", "Feature 1"],
-      ["", "Feature 2"],
+      ["", "Series 1"],
+      ["", "Series 2"],
     ]);
-    expect(document.querySelector("[data-primary-range]")?.textContent).toBe("Feature 1");
-    expect(document.querySelector("[data-range-preview]")?.textContent).toContain("Feature 2");
+    expect(document.querySelector("[data-primary-range]")?.textContent).toBe("Series 1");
+    expect(document.querySelector("[data-range-preview]")?.textContent).toContain("Series 2");
     // As wide as its value: a fixed width cut "2000–1000".
     expect(name()[0]?.className).toContain("field-sizing-content");
     fireEvent.change(name()[0] as HTMLInputElement, { target: { value: "NIR low" } });
@@ -485,8 +485,8 @@ describe("ranges", () => {
     fireEvent.change(name()[0] as HTMLInputElement, { target: { value: "" } });
     fireEvent.blur(name()[0] as HTMLInputElement);
     expect(fields()).toEqual([
-      ["", "Feature 1"],
-      ["", "Feature 2"],
+      ["", "Series 1"],
+      ["", "Series 2"],
     ]);
     expect(screen.queryByRole("alert")).toBeNull();
     fireEvent.change(name()[0] as HTMLInputElement, { target: { value: "NIR low" } });
@@ -501,12 +501,12 @@ describe("ranges", () => {
       spectral_columns: { from: "900", to: "1500" },
       ranges: [
         { name: "NIR low", from: "900", to: "1500", role: "features" },
-        { name: "Feature 2", from: "1300", to: "1700", role: "features" },
+        { name: "Series 2", from: "1300", to: "1700", role: "features" },
       ],
     });
     expect(usePipeline.getState().nodes[0]?.data.params).toEqual({
       dataset_id: "ds_1",
-      output_ports: "nir_low,feature_2",
+      output_ports: "nir_low,series_2",
     });
   });
 
@@ -835,5 +835,16 @@ describe("axis unit", () => {
     expect(unit().value).toBe("um");
     fireEvent.click(button(/Use the suggested/));
     expect(unit().value).toBe("index");
+  });
+
+  it("is there again after a wrong click on Cancel", async () => {
+    engine = () => general();
+    await open();
+    fireEvent.change(unit(), { target: { value: "um" } });
+    fireEvent.click(button("Cancel"));
+    expect(useImport.getState().pending).toBeNull();
+    cleanup();
+    await open();
+    expect(unit().value).toBe("um");
   });
 });

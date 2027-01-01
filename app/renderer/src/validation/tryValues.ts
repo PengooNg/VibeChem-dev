@@ -113,6 +113,16 @@ export function autoStep(from: number, to: number, unit: number): number {
   return plain(unit * Math.round(nice * power));
 }
 
+/** The powers of ten from `low` to `high`, and these two ends themselves. */
+export function powersOfTen(low: number, high: number): number[] {
+  const first = Math.floor(Math.log10(low) + 1e-9) + 1;
+  const last = Math.ceil(Math.log10(high) - 1e-9) - 1;
+  const inner = Array.from({ length: Math.max(0, last - first + 1) }, (_, i) =>
+    Number((10 ** (first + i)).toPrecision(2)),
+  );
+  return [low, ...inner, high];
+}
+
 /** The same for a range that grows by a factor: powers of ten, or smaller factors in a short range. */
 export function autoFactor(from: number, to: number): number {
   const ratio = to / from;

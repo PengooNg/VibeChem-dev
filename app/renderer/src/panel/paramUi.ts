@@ -20,6 +20,8 @@ export type Range = readonly [number, number];
 /** The control to draw, or `null` when the hint is missing or does not fit the parameter's type. */
 export function controlOf(param: UiParam): ControlKind | null {
   if (isIntegerStepper(param)) return "stepper";
+  // Two to four choices stand side by side, whether the block asks for it or not.
+  if (param.type === "enum") return segmentsOf(param) === null ? null : "segmented";
   switch (param.control) {
     case "slider":
       return param.type === "int" || param.type === "float" ? "slider" : null;

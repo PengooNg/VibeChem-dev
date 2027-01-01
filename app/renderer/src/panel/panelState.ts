@@ -5,7 +5,8 @@ import { create } from "zustand";
 
 export interface PanelSize {
   widthPx: number;
-  heightPx: number;
+  /** `null` until the top is dragged: the panel is then as high as its content, as without a size. */
+  heightPx: number | null;
 }
 
 interface PanelState {

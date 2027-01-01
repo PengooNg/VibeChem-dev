@@ -14,6 +14,7 @@ import { NumberRow } from "@/panel/NumberControls";
 import { optionText } from "@/panel/paramUi";
 import { SettingPicker } from "@/panel/pickers/SettingPicker";
 import { pickerOf } from "@/panel/pickers/settingKinds";
+import { useUndoHold } from "@/panel/undoHold";
 import { useCanvasView } from "@/state/canvasView";
 import { endBatch, setDataSource, startBatch, usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
@@ -32,7 +33,7 @@ import {
 } from "./schema";
 
 const INPUT =
-  "bg-surface text-foreground h-8 w-full cursor-text rounded-md border px-2 text-sm " +
+  "bg-surface text-foreground h-8 w-full cursor-text rounded-md border px-2 text-xs " +
   "focus-visible:outline-focus focus-visible:outline-2 focus-visible:outline-offset-2";
 
 type Dataset = Schemas["DatasetInfo"];
@@ -312,7 +313,7 @@ function DatasetIdSelect({
           );
         }}
         wrapperClassName="w-full"
-        className={cn("text-sm tabular-nums", hasError && "border-state-error")}
+        className={cn("tabular-nums", hasError && "border-state-error")}
       >
         <option value="">{t("inspector.dataset_none")}</option>
         {!known && value !== "" && <option value={value}>{value}</option>}
@@ -448,6 +449,44 @@ function DatasetIdSelect({
   );
 }
 
+/** The choices of a setting as a dropdown. */
+export function ChoiceSelect({
+  param,
+  value,
+  hasError,
+  onChange,
+  ...rest
+}: {
+  id?: string;
+  "aria-labelledby"?: string;
+  param: Extract<ParamSpec, { type: "enum" }>;
+  value: unknown;
+  hasError: boolean;
+  onChange: (value: unknown) => void;
+}) {
+  const { t } = useTranslation();
+  const index = param.choices.findIndex((c) => Object.is(c, value));
+  return (
+    <Select
+      {...rest}
+      aria-invalid={hasError}
+      value={index >= 0 ? String(index) : ""}
+      onChange={(event) => {
+        const choice = param.choices[Number(event.target.value)];
+        if (choice !== undefined) onChange(choice);
+      }}
+      wrapperClassName="max-w-full min-w-0"
+      className={cn("w-auto tabular-nums", hasError && "border-state-error")}
+    >
+      {param.choices.map((choice, i) => (
+        <option key={String(choice)} value={String(i)}>
+          {optionText(param, choice, t)}
+        </option>
+      ))}
+    </Select>
+  );
+}
+
 export interface ParamFieldProps {
   /** The block the setting belongs to. */
   nodeId: string | null;
@@ -472,6 +511,7 @@ export function ParamField({
   const { t } = useTranslation();
   const fieldId = useId();
   const labelId = `${fieldId}-label`;
+  const undo = useUndoHold(); // one undo step for a typed text, not one per letter
 
   // Local raw drafts keep invalid user input in the field without silently correcting it.
   const [jsonDraft, setJsonDraft] = useState<string | null>(null);
@@ -516,30 +556,16 @@ export function ParamField({
       );
     }
     switch (param.type) {
-      case "enum": {
-        const idx = param.choices.findIndex(
-          (c) => typeof c === typeof value && Object.is(c, value),
-        );
+      case "enum":
         return (
-          <Select
+          <ChoiceSelect
             id={fieldId}
-            aria-invalid={hasError}
-            value={idx >= 0 ? String(idx) : ""}
-            onChange={(event) => {
-              const choice = param.choices[Number(event.target.value)];
-              if (choice !== undefined) onChange(choice);
-            }}
-            wrapperClassName="max-w-full min-w-0"
-            className={cn("w-auto text-sm tabular-nums", hasError && "border-state-error")}
-          >
-            {param.choices.map((choice, i) => (
-              <option key={String(choice)} value={String(i)}>
-                {optionText(param, choice, t)}
-              </option>
-            ))}
-          </Select>
+            param={param}
+            value={value}
+            hasError={hasError}
+            onChange={onChange}
+          />
         );
-      }
       case "string":
         if (param.param_id === "dataset_id") {
           return (
@@ -560,8 +586,10 @@ export function ParamField({
             aria-invalid={hasError}
             value={typeof value === "string" ? value : ""}
             onChange={(event) => {
+              undo.begin();
               onChange(event.target.value);
             }}
+            onBlur={undo.end}
             className={cn(INPUT, hasError && "border-state-error")}
           />
         );
