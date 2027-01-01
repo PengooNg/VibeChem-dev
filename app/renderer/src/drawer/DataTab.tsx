@@ -252,7 +252,8 @@ export const DataTab = memo(function DataTab() {
   );
   const { filter, sort, descending, choice } = view;
   const damaged = useDamagedDatasets();
-  const opened = choice === undefined && items.length === 1 ? items[0]?.id : choice;
+  // Once the list is complete: the first of several must not open and shut by itself.
+  const opened = choice === undefined && !loading && items.length === 1 ? items[0]?.id : choice;
   // A filter typed for a longer list must not stay when the list is gone (nothing left to show).
   useEffect(() => {
     if (loading || items.length > 0 || filter === "") return;

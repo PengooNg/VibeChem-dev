@@ -174,7 +174,7 @@ export async function toggleJobs(window: Page): Promise<Locator> {
   return window.getByRole("region", { name: "Runs" });
 }
 
-/** The Right drawer: a strip of four icons while it is closed, else a card with four tabs. */
+/** The Right drawer: a strip with a toggle and four icons while it is closed, else a card with four tabs. */
 export const rightDrawer = (window: Page) =>
   window.getByRole("complementary", { name: "Data and results" });
 

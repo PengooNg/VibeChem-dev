@@ -320,8 +320,9 @@ export function IntegerStepper({
       ) : (
         <button
           ref={readoutRef}
+          id={`${id}-value`}
           type="button"
-          aria-labelledby={labelId}
+          aria-labelledby={`${labelId} ${id}-value`} // "Polynomial degree 2"
           title={t("inspector.click_to_edit", { defaultValue: "Click to type a value" })}
           onClick={() => {
             setEditing(true);

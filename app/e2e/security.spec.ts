@@ -109,6 +109,7 @@ test("the packaged page follows the Electron security checklist (TECH_STACK.md Â
         "openReport",
         "pasteTable",
         "pathForFile",
+        "pathsExist",
         "pickDataFile",
         "pickDataFolder",
         "pickFolder",
@@ -133,6 +134,7 @@ test("the packaged page follows the Electron security checklist (TECH_STACK.md Â
         "syncMenuState",
         "trashPipelineFile",
         "updateStatus",
+        "writeClipboardImage",
       ]);
       // The two that are groups of methods hold these and no more.
       const groups = await page.evaluate(() => {

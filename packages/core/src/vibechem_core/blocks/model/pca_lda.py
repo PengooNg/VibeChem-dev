@@ -68,7 +68,7 @@ class PCALDA(Block):
     block_id = "model.pca_lda"
     version = "1.0.0"
     icon = "glyph-pca-lda"
-    references = ("pedregosa2011sklearn",)
+    references = ("fisher1936lda", "pedregosa2011sklearn")
     fitted = True
     cost = "heavy"
     inputs = (

@@ -37,7 +37,7 @@ def test_parse_count_matches_entry_lines() -> None:
     ]
     refs = parse_bib(text)
     assert len(refs) == len(entry_lines) == 75
-    assert len(load_references()) == 75
+    assert len(load_references()) == 78
 
 
 def test_barnes_fields_parsed() -> None:

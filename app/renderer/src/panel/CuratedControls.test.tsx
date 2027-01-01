@@ -280,6 +280,7 @@ describe("NumberRow", () => {
     expect(screen.queryByRole("slider")).toBeNull();
     expect(screen.queryByRole("radiogroup")).toBeNull();
     expect(screen.getByTestId("integer-stepper")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^(?!In|De).+ 2$/ })).toBeTruthy(); // its name says the value
     fireEvent.click(screen.getByRole("button", { name: /^Increase / }));
     expect(onCommit).toHaveBeenLastCalledWith(3);
     fireEvent.click(screen.getByRole("button", { name: /^Decrease / }));

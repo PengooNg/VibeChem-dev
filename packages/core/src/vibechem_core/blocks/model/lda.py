@@ -59,7 +59,7 @@ class LDA(Block):
     block_id = "model.lda"
     version = "1.0.1"
     icon = "glyph-lda"
-    references = ("pedregosa2011sklearn",)
+    references = ("fisher1936lda", "pedregosa2011sklearn")
     fitted = True
     cost = "heavy"
     inputs = (
