@@ -33,7 +33,14 @@ import {
   type Reading,
   reading,
 } from "./readout";
-import { axisLabel, columnFormatter, formatValue, unitSymbol, withUnit } from "./units";
+import {
+  axisLabel,
+  columnFormatter,
+  defaultInvertX,
+  formatValue,
+  unitSymbol,
+  withUnit,
+} from "./units";
 
 export type Projection = NonNullable<Schemas["StateSummary"]["projection"]>;
 export type GeneralChartKind = Exclude<
@@ -427,7 +434,7 @@ export function pcaLoadingsSpec(
   const pcName = `pc_${String(pc + 1)}`;
   const series = buildXYSeries(loadings, "axis", pcName);
   const unit = projection.axis_unit;
-  const xLabel = axisLabel(unit, t, unit === "cm-1");
+  const xLabel = axisLabel(unit, t, defaultInvertX(unit));
   const yLabel = t("plots.exploration.pc_loading_axis", { component: pc + 1 });
   const yRange = paddedRange(series.y, 0.08, true);
   return {
@@ -451,7 +458,7 @@ export function pcaLoadingsSpec(
     xRange: series.xRange,
     yRange,
     zero: "y",
-    xDirection: unit === "cm-1" ? -1 : 1,
+    xDirection: defaultInvertX(unit) ? -1 : 1,
   };
 }
 

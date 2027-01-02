@@ -806,11 +806,19 @@ describe("axis unit", () => {
     engine = (c) => (isCommit(c) ? { dataset_id: "ds_1" } : general());
     await open();
     expect(unit().value).toBe("index");
-    expect([...unit().options].map((o) => o.textContent)).toEqual([
-      "Index (general)",
-      "nm",
-      "cm⁻¹",
-      "µm",
+    expect([...unit().options].map((o) => [o.value, o.textContent])).toEqual([
+      ["index", "Index (general)"],
+      ["cm-1", "Wavenumber (cm⁻¹, descending)"],
+      ["ppm", "Chemical shift (ppm, descending)"],
+      ["raman_cm-1", "Raman shift (Δcm⁻¹)"],
+      ["nm", "Wavelength (nm)"],
+      ["um", "Wavelength (µm)"],
+      ["min", "Retention time (min)"],
+      ["s", "Retention time (s)"],
+      ["mz", "Mass-to-charge (m/z)"],
+      ["2theta", "Diffraction angle (2θ, °)"],
+      ["degC", "Temperature (°C)"],
+      ["eV", "Energy (eV)"],
     ]);
     const summary = () => screen.getByTestId("import-summary").textContent;
     expect(summary()).toContain("from 900 to 1700.");

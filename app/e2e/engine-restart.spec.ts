@@ -43,7 +43,7 @@ test("killing the engine shows a notice, restarts it and reopens the project", a
         timeout: 90_000,
       });
     await library
-      .getByRole("button", { name: "PLS regression", exact: true })
+      .getByRole("button", { name: "Partial least squares (PLS)", exact: true })
       .first()
       .press("Enter");
     await clickNewProject(window);
@@ -68,7 +68,9 @@ test("killing the engine shows a notice, restarts it and reopens the project", a
     });
     const canvas = window.locator(".react-flow");
     await expect(canvas.getByRole("group", { name: "Savitzky–Golay", exact: true })).toBeVisible();
-    await expect(canvas.getByRole("group", { name: "PLS regression", exact: true })).toBeVisible();
+    await expect(
+      canvas.getByRole("group", { name: "Partial least squares (PLS)", exact: true }),
+    ).toBeVisible();
     // The new engine holds the project: a change is saved into the same folder.
     await window.getByRole("button", { name: "Dismiss", exact: true }).click();
     await library

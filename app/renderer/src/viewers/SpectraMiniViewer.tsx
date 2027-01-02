@@ -246,7 +246,7 @@ export function SpectraMiniViewer({ data, dimmed = false, viewKey }: SpectraMini
       {drawn.separate && (
         <p className="text-muted-foreground text-xs">
           {t("viewers.spectra.separate_scales", {
-            defaultValue: "Before and After have a scale each. The axis shows After.",
+            defaultValue: "Before and After use separate Y scales (axis shows After).",
           })}
         </p>
       )}

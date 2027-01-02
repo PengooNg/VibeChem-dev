@@ -113,7 +113,7 @@ describe("outerFoldSpec", () => {
     expect(Array.from(spec.x)).toEqual([1, 1]);
     expect(Array.from(spec.y)).toEqual([1.2, 0.9]);
     expect(spec.readouts.map(readoutText)).toEqual([
-      "Fold 1, repeat 1, Inner RMSECV 1.200\u2009g/L, Latent variables 3, Steps SNV",
+      "Fold 1, repeat 1, Inner RMSECV 1.200\u2009g/L, Latent variables 3, Steps Standard normal variate (SNV)",
       "Fold 1, repeat 2, Inner RMSECV 0.900\u2009g/L, Latent variables 5",
     ]);
     expect(spec.summary).toContain("3 outer folds");

@@ -25,12 +25,14 @@ test("U02: Edit → Undo takes back a block on the canvas and typing in a text f
     const { app, window } = await launch();
     const library = window.getByRole("complementary", { name: "Nodes" });
     const nodes = window.locator(".react-flow__node");
-    await library.getByRole("button", { name: "SNV", exact: true }).click({ timeout: 90_000 });
+    await library
+      .getByRole("button", { name: "Standard normal variate (SNV)", exact: true })
+      .click({ timeout: 90_000 });
     await expect(nodes).toHaveCount(1);
 
     const label = (id: string) =>
       app.evaluate(({ Menu }, item) => Menu.getApplicationMenu()?.getMenuItemById(item)?.label, id);
-    await expect.poll(() => label("edit.undo")).toBe("Undo add SNV");
+    await expect.poll(() => label("edit.undo")).toBe("Undo add Standard normal variate (SNV)");
     await clickAppMenu(app, "edit.undo");
     await expect(nodes).toHaveCount(0);
     await clickAppMenu(app, "edit.redo");

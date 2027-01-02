@@ -176,10 +176,10 @@ contextBridge.exposeInMainWorld("vibechem", {
   ): Promise<unknown> => ipcRenderer.invoke("edit:native", action),
   /** Shows Data, Results or the Block panel in a window of its own, or the one already open. */
   openPopout: (
-    kind: "data" | "results" | "panel",
+    kind: "data" | "results" | "panel" | "preview",
     opts: { projectId: string; nodeId?: string },
   ): Promise<unknown> => ipcRenderer.invoke("popout:open", kind, opts),
-  closePopout: (kind: "data" | "results" | "panel"): Promise<unknown> =>
+  closePopout: (kind: "data" | "results" | "panel" | "preview"): Promise<unknown> =>
     ipcRenderer.invoke("popout:close", kind),
   /** Calls `listener` when such a window is gone, also when the user closed it. */
   onPopoutClosed: (listener: (kind: unknown) => void): (() => void) => {

@@ -6,6 +6,7 @@ import "@/i18n";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { pickRows } from "./previewPayloads";
 import { PreviewView } from "./PreviewView";
 import { keepsSamples, type LivePreviewResponse } from "./useLivePreview";
 
@@ -37,7 +38,8 @@ describe("spectra", () => {
     view({});
     expect(across("before")).toEqual([0, 500, 1000]);
     expect(across("after")).toEqual([0, 500, 1000]);
-    expect(screen.queryByText(/samples drawn/)).toBeNull();
+    expect(screen.queryByText(/samples for speed/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Shuffle" })).toBeNull();
   });
 
   it("puts a cut spectrum where it was on the full axis", () => {
@@ -59,8 +61,43 @@ describe("spectra", () => {
   it("says how many of all the spectra it draws", () => {
     const rows = Array.from({ length: 200 }, () => [1, 2, 3]);
     view({ before: rows, after: rows, n_shown_rows: 200, n_total_rows: 2000 });
-    expect(path("after").match(/M/g)).toHaveLength(60);
-    expect(screen.getByText("60 of 2,000 samples drawn")).toBeTruthy();
+    expect(path("after").match(/M/g)).toHaveLength(150);
+    const note = screen.getByText("Showing 150 of 2,000 samples for speed");
+    expect(note.className.split(" ")).toContain("italic");
+  });
+
+  it("draws other samples on Shuffle, the same ones before and after, and keeps them", () => {
+    // Every spectrum has a height of its own.
+    const rows = Array.from({ length: 200 }, (_, i) => [i, i, i]);
+    const response = { before: rows, after: rows, n_shown_rows: 200, n_total_rows: 2000 };
+    const { rerender } = view(response);
+    const first = path("after");
+    fireEvent.click(screen.getByRole("button", { name: "Shuffle" }));
+    const second = path("after");
+    expect(second).not.toBe(first);
+    expect(second.match(/M/g)).toHaveLength(150);
+    expect(path("before")).toBe(second);
+    rerender(<PreviewView preview={{ ...RESPONSE, ...response }} />); // another answer arrives
+    expect(path("after")).toBe(second);
+    fireEvent.click(screen.getByRole("button", { name: "Shuffle" }));
+    expect(path("after")).not.toBe(second);
+  });
+
+  it("cannot shuffle what was not sent, as while a slider moves", () => {
+    const rows = Array.from({ length: 20 }, () => [1, 2, 3]);
+    view({ before: rows, after: rows, n_shown_rows: 20, n_total_rows: 2000 });
+    expect(screen.getByText("Showing 20 of 2,000 samples for speed")).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Shuffle" }).disabled).toBe(true);
+  });
+
+  it("picks different rows in their order, the same ones for the same seed", () => {
+    const picked = pickRows(1000, 150, 1);
+    expect(new Set(picked).size).toBe(150);
+    expect(picked).toEqual([...picked].sort((a, b) => a - b));
+    expect(Math.max(...picked)).toBeLessThan(1000);
+    expect(pickRows(1000, 150, 1)).toEqual(picked);
+    expect(pickRows(1000, 150, 2)).not.toEqual(picked);
+    expect(pickRows(3, 150, 7)).toEqual([0, 1, 2]);
   });
 
   it("compares a spectrum with itself only while the samples are the same ones", () => {

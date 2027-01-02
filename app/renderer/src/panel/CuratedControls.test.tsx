@@ -267,6 +267,43 @@ describe("NumberRow", () => {
     width.mockRestore();
   });
 
+  it.each([
+    ["action", ["impute", "remove_rows", "remove_columns", "error"]],
+    ["strategy", ["mean", "median", "most_frequent", "constant"]],
+  ])("does not cut off the four choices of data.impute.%s", (id, choices) => {
+    const param: EnumParam = {
+      ...base(id, "data.impute"),
+      type: "enum",
+      default: choices[0] ?? "",
+      choices,
+      control: "segmented",
+    };
+    const shownIn = (room: number) => {
+      const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(room);
+      render(
+        <CuratedField
+          nodeId={null}
+          param={param}
+          value={choices[0]}
+          allValues={{}}
+          engineErrors={[]}
+          engineWarnings={[]}
+          spectrum={null}
+          onPreview={onPreview}
+          onCommit={onCommit}
+          onReset={vi.fn()}
+        />,
+      );
+      const inOneLine = screen.queryByRole("radiogroup") !== null;
+      cleanup();
+      width.mockRestore();
+      return inOneLine;
+    };
+    // The names of its choices, 12 px semibold, are about 7 px a letter, and each has 24 px of padding.
+    expect(shownIn(370)).toBe(false);
+    expect(shownIn(600)).toBe(true);
+  });
+
   it("renders a compact IntegerStepper for small discrete integers with click-to-type and no slider", () => {
     const polyOrder: NumberParam = {
       ...base("poly_order", "preprocess.baseline"),
@@ -566,7 +603,7 @@ describe("CuratedField", () => {
     expect(onReset).not.toHaveBeenCalled();
   });
 
-  it("opens the help below the label, in place, with what it does, its default, bounds and rules", () => {
+  it("shows in a tip what a setting does, its default, bounds and rules", () => {
     const show = (value: number) => (
       <CuratedField
         nodeId={null}
@@ -593,9 +630,12 @@ describe("CuratedField", () => {
     expect(help.getAttribute("aria-expanded")).toBe("true");
     const body = document.getElementById(help.getAttribute("aria-controls") ?? "");
     expect(body?.textContent).toMatch(/remove more noise/);
-    // Between the name and its control: it covers neither, nor the Reset button of the panel.
-    expect(body?.previousElementSibling?.contains(help)).toBe(true);
-    expect(body?.nextElementSibling?.contains(screen.getByRole("slider"))).toBe(true);
+    // Over the page, not in the row: nothing below the name moves.
+    expect(body?.getAttribute("role")).toBe("tooltip");
+    expect(help.closest("[data-param-id]")?.contains(body)).toBe(false);
+    expect(document.getElementById(help.getAttribute("aria-describedby") ?? "")).toBe(
+      body?.firstElementChild,
+    );
     const facts = [...(body?.querySelectorAll("[data-fact]") ?? [])].map((f) => f.textContent);
     expect(facts).toEqual([
       "Default:15\u2009points",

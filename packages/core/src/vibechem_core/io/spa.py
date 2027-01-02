@@ -22,8 +22,8 @@ Rules
 - Text column ``title``: the spectrum title (bytes 30–285, Latin-1), or the
   file name without extension when it is empty.
 - Axis unit from the header's x-unit byte (offset 8; codes as documented by
-  spectrochempy's OMNIC reader): 1 (wavenumber) and 32 (Raman shift) →
-  ``cm-1``, 3 → ``nm``, 4 → ``um``; others → guessed as for CSV.
+  spectrochempy's OMNIC reader): 1 (wavenumber) → ``cm-1``, 32 (Raman
+  shift) → ``raman_cm-1``, 3 → ``nm``, 4 → ``um``; others → guessed as for CSV.
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ from vibechem_core.io.table import IMPORT_FILE_INVALID, TableImport, spectra_imp
 
 _DIRECTORY = 304
 _HEADER_SECTION, _DATA_SECTION = 2, 3
-_UNITS = {1: "cm-1", 3: "nm", 4: "um", 32: "cm-1"}
+_UNITS = {1: "cm-1", 3: "nm", 4: "um", 32: "raman_cm-1"}
 
 
 def read_spa(path: str | Path) -> TableImport:

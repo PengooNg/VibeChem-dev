@@ -620,7 +620,7 @@ export function PillNodeShell(props: PillNodeShellProps) {
           data-summary-position={rows > 0 ? "above" : "below"}
           className={cn(
             "text-muted-foreground pointer-events-none absolute left-1/2 w-max max-w-52 -translate-x-1/2 truncate text-xs leading-tight tabular-nums empty:hidden",
-            rows > 0 ? "bottom-full mb-2.5" : "top-full mt-2.5",
+            rows > 0 ? "bottom-full mb-1" : "top-full mt-1",
           )}
         >
           {props.summary}

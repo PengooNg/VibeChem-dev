@@ -25,7 +25,7 @@ import {
 import { pcaScoresSpec, pcaVarianceSpec, type Projection } from "@/plots/explorationSpec";
 import { isTableOutput, outputPort, type ExplorationOutput } from "@/plots/plotAvailability";
 import { meanSd } from "@/plots/spectraStats";
-import { axisLabel, signalLabel } from "@/plots/units";
+import { axisLabel, defaultInvertX, signalLabel } from "@/plots/units";
 import { usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 import { useRun } from "@/state/run";
@@ -291,10 +291,10 @@ async function datasetPanels(
         id: nextId(),
         kind: "line",
         series: [{ x, y, label: t("viewers.spectra.mean_sd", { n: count }) }],
-        x_label: axisLabel(unit, t, unit === "cm-1"),
+        x_label: axisLabel(unit, t, defaultInvertX(unit)),
         y_label: signalLabel(summary.signal_unit, t),
         title: t("viewers.spectra.mean_sd", { n: count }),
-        invert_x: unit === "cm-1",
+        invert_x: defaultInvertX(unit),
       },
     ];
   } catch {

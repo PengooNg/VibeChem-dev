@@ -87,7 +87,7 @@ def reason(exc: pytest.ExceptionInfo[VibeChemError]) -> object:
             0.01710212230682373,
             1.237623691558838,
             0.03207695484161377,
-            "cm-1",
+            "raman_cm-1",
         ),
     ],
 )

@@ -76,7 +76,7 @@ describe("docs index", () => {
       "Which variable selection?",
       "Which regression model?",
       "Which classification model?",
-      "SNV",
+      "Standard normal variate (SNV)",
       "Correlation test",
     ]) {
       expect(button(name)).toBeDefined();
@@ -86,7 +86,7 @@ describe("docs index", () => {
   it.each([
     ["a title", "savitzky", "Savitzky–Golay"],
     ["a summary", "cosmic rays", "Spike removal"],
-    ["a block id", "select.vip", "Variable selection by VIP"],
+    ["a block id", "select.vip", "Variable importance in projection (VIP)"],
     ["a keyword", "rubber band", "Baseline correction"],
     ["Japanese text", "ベースライン", "Baseline correction"],
     ["Vietnamese text", "đường nền", "Baseline correction"],
@@ -128,9 +128,9 @@ describe("docs history", () => {
     expect(button("All pages").disabled).toBe(true);
 
     await search("snv");
-    fireEvent.click(button("SNV"));
+    fireEvent.click(button("Standard normal variate (SNV)"));
     expect(onSelect).toHaveBeenCalledWith("preprocess.snv");
-    await screen.findByRole("heading", { level: 2, name: "SNV" });
+    await screen.findByRole("heading", { level: 2, name: "Standard normal variate (SNV)" });
     expect(page()).toBe("preprocess.snv");
 
     fireEvent.click(button("Back"));
@@ -139,13 +139,13 @@ describe("docs history", () => {
     expect(screen.getByRole<HTMLInputElement>("searchbox").value).toBe("snv");
 
     fireEvent.click(button("Forward"));
-    await screen.findByRole("heading", { level: 2, name: "SNV" });
+    await screen.findByRole("heading", { level: 2, name: "Standard normal variate (SNV)" });
 
     const view = document.activeElement as HTMLElement;
     fireEvent.keyDown(view, { key: "ArrowLeft", altKey: true });
     expect(page()).toBe("empty");
     fireEvent.keyDown(view, { key: "ArrowRight", altKey: true });
-    await screen.findByRole("heading", { level: 2, name: "SNV" });
+    await screen.findByRole("heading", { level: 2, name: "Standard normal variate (SNV)" });
 
     fireEvent.click(button("All pages"));
     expect(page()).toBe("empty");
@@ -154,7 +154,7 @@ describe("docs history", () => {
   it("opens a requested block at once, again after browsing away, and keeps it on remount", async () => {
     const queries = client();
     const view = render(panel("preprocess.snv", vi.fn(), queries));
-    await screen.findByRole("heading", { level: 2, name: "SNV" });
+    await screen.findByRole("heading", { level: 2, name: "Standard normal variate (SNV)" });
     fireEvent.click(button("All pages"));
     expect(page()).toBe("empty");
 
@@ -162,17 +162,17 @@ describe("docs history", () => {
     act(() => {
       useLearn.getState().openLearn("preprocess.snv");
     });
-    await screen.findByRole("heading", { level: 2, name: "SNV" });
+    await screen.findByRole("heading", { level: 2, name: "Standard normal variate (SNV)" });
 
     view.rerender(panel("model.pls", vi.fn(), queries));
-    await screen.findByRole("heading", { level: 2, name: "PLS regression" });
+    await screen.findByRole("heading", { level: 2, name: "Partial least squares (PLS)" });
     fireEvent.click(button("Back"));
-    await screen.findByRole("heading", { level: 2, name: "SNV" });
+    await screen.findByRole("heading", { level: 2, name: "Standard normal variate (SNV)" });
 
     // The drawer unmounts the panel on another tab: the page stays.
     view.unmount();
     render(panel("model.pls", vi.fn(), queries));
-    await screen.findByRole("heading", { level: 2, name: "SNV" });
+    await screen.findByRole("heading", { level: 2, name: "Standard normal variate (SNV)" });
     expect(button("Forward").disabled).toBe(false);
   });
 });
@@ -180,7 +180,7 @@ describe("docs history", () => {
 describe("docs search and focus", () => {
   it("has its search on every page; typing goes to the index and keeps the focus", async () => {
     render(panel("preprocess.snv"));
-    await screen.findByRole("heading", { level: 2, name: "SNV" });
+    await screen.findByRole("heading", { level: 2, name: "Standard normal variate (SNV)" });
     const box = screen.getByRole("searchbox");
     act(() => {
       box.focus();
@@ -197,8 +197,8 @@ describe("docs search and focus", () => {
     const onSelect = vi.fn();
     render(panel(null, onSelect));
     await screen.findByRole("searchbox");
-    fireEvent.click(button("SNV"));
-    await screen.findByRole("heading", { level: 2, name: "SNV" });
+    fireEvent.click(button("Standard normal variate (SNV)"));
+    await screen.findByRole("heading", { level: 2, name: "Standard normal variate (SNV)" });
     fireEvent.click(button("All pages"));
     onSelect.mockClear();
     act(() => {
@@ -224,12 +224,12 @@ describe("family overview pages", () => {
       screen.getByRole("heading", { level: 2, name: "Which variable selection?" }),
     ).toBeDefined();
     for (const name of [
-      "Variable selection by VIP",
-      "Selection by selectivity ratio",
+      "Variable importance in projection (VIP)",
+      "Selectivity ratio",
       "Jackknife selection",
-      "Interval selection for PLS",
-      "Successive projections (SPA)",
-      "Competitive selection (CARS)",
+      "Interval PLS (iPLS)",
+      "Successive projections algorithm (SPA)",
+      "Competitive adaptive reweighted sampling (CARS)",
     ]) {
       expect(button(name)).toBeDefined();
     }

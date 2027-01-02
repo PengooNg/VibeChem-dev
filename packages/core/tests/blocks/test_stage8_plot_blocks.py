@@ -336,6 +336,25 @@ def test_spectra_cm_minus_1_defaults_to_reversed_axis() -> None:
     assert figure_of(SpectraPlot, {"invert_x": True}, spectra=data).encodings["x_reversed"] is False
 
 
+@pytest.mark.parametrize("block", [SpectraPlot, LinePlot])
+@pytest.mark.parametrize(
+    ("unit", "descending"),
+    [("cm-1", True), ("ppm", True), ("raman_cm-1", False), ("nm", False), ("mz", False)],
+)
+def test_the_unit_decides_the_direction_of_the_axis(
+    block: type[Block], unit: Any, descending: bool
+) -> None:
+    for values in (np.linspace(1.0, 10.0, P), np.linspace(10.0, 1.0, P)):
+        data = make_spectra(axis=Axis(values, unit))
+        assert figure_of(block, {}, spectra=data).encodings["x_reversed"] is descending
+
+
+def test_a_raman_shift_is_not_converted_to_a_wavelength() -> None:
+    data = make_spectra(axis=Axis(np.linspace(200.0, 3200.0, P), "raman_cm-1"))
+    with rejected(BLOCK_PARAM_INVALID, "x_unit"):
+        run(SpectraPlot, {"x_unit": "nm"}, spectra=data)
+
+
 # ---- plot.scatter -------------------------------------------------------------------
 
 

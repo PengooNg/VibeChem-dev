@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /// <reference lib="dom" />
-// app/e2e/canvas-polish.spec.ts — favourites after a restart, focus mode, auto-layout with undo
+// app/e2e/canvas-polish.spec.ts — favorites after a restart, focus mode, auto-layout with undo
 // and the smallest-window Open project / refused Run affordances (TASKS.md T6.17a).
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -50,22 +50,23 @@ function flowPositions(dataset: Locator, snv: Locator, savgol: Locator) {
   return Promise.all([flowPosition(dataset), flowPosition(snv), flowPosition(savgol)]);
 }
 
-test("favourites survive an Electron restart", async () => {
+test("favorites survive an Electron restart", async () => {
   const userData = await tempProfile();
+  const SNV = "Standard normal variate (SNV)";
   try {
     const first = await launch(userData);
     try {
       const window = await roomy(first);
       const library = window.getByRole("complementary", { name: "Nodes" });
-      const star = library.getByRole("button", { name: "Add SNV to favourites" });
+      const star = library.getByRole("button", { name: `Add ${SNV} to favorites` });
       await expect(star).toBeVisible({ timeout: 90_000 });
-      await expect(library.getByRole("region", { name: "Favourites" })).toHaveCount(0);
+      await expect(library.getByRole("region", { name: "Favorites" })).toHaveCount(0);
 
       await star.click();
-      const favourites = library.getByRole("region", { name: "Favourites" });
-      await expect(favourites.getByRole("button", { name: "SNV", exact: true })).toBeVisible();
+      const favorites = library.getByRole("region", { name: "Favorites" });
+      await expect(favorites.getByRole("button", { name: SNV, exact: true })).toBeVisible();
       await expect(
-        favourites.getByRole("button", { name: "Remove SNV from favourites" }),
+        favorites.getByRole("button", { name: `Remove ${SNV} from favorites` }),
       ).toHaveAttribute("aria-pressed", "true");
     } finally {
       await first.close();
@@ -75,11 +76,11 @@ test("favourites survive an Electron restart", async () => {
     try {
       const window = await roomy(second);
       const library = window.getByRole("complementary", { name: "Nodes" });
-      const favourites = library.getByRole("region", { name: "Favourites" });
-      await expect(favourites).toBeVisible({ timeout: 90_000 });
-      await expect(favourites.getByRole("button", { name: "SNV", exact: true })).toBeVisible();
+      const favorites = library.getByRole("region", { name: "Favorites" });
+      await expect(favorites).toBeVisible({ timeout: 90_000 });
+      await expect(favorites.getByRole("button", { name: SNV, exact: true })).toBeVisible();
       await expect(
-        favourites.getByRole("button", { name: "Remove SNV from favourites" }),
+        favorites.getByRole("button", { name: `Remove ${SNV} from favorites` }),
       ).toHaveAttribute("aria-pressed", "true");
     } finally {
       await second.close();
@@ -96,7 +97,9 @@ test("focus mode hides the block library and Right drawer, then restores them", 
     const window = await roomy(app);
     const library = window.getByRole("complementary", { name: "Nodes" });
     const drawer = rightDrawer(window);
-    await expect(library.getByRole("button", { name: "SNV", exact: true })).toBeVisible({
+    await expect(
+      library.getByRole("button", { name: "Standard normal variate (SNV)", exact: true }),
+    ).toBeVisible({
       timeout: 90_000,
     });
     await openDrawerTab(window, "Results"); // focus mode must keep the open tab
@@ -125,13 +128,15 @@ test("auto-layout separates overlapping blocks as one undoable action", async ()
     const window = await roomy(app);
     const library = window.getByRole("complementary", { name: "Nodes" });
     await library.getByRole("button", { name: "Dataset", exact: true }).click({ timeout: 90_000 });
-    await library.getByRole("button", { name: "SNV", exact: true }).click();
+    await library
+      .getByRole("button", { name: "Standard normal variate (SNV)", exact: true })
+      .click();
     await library.getByRole("button", { name: "Savitzky–Golay", exact: true }).click();
 
     const canvas = window.locator(".react-flow");
     const block = (name: string) => canvas.getByRole("group", { name, exact: true });
     const dataset = block("Dataset");
-    const snv = block("SNV");
+    const snv = block("Standard normal variate (SNV)");
     const savgol = block("Savitzky–Golay");
     await expect(dataset).toBeVisible();
     await expect(snv).toBeVisible();

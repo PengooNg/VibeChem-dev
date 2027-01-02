@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/panel/PreviewView.tsx — draws one live preview (DATA_MODEL.md §2.8) with the shared
 // result viewers; only the train/test bar is the panel's own.
-import { useMemo } from "react";
+import { Shuffle } from "lucide-react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Schemas } from "@/api/client";
+import { Button } from "@/ui/Button";
 import { ElementActions } from "@/viewers/ElementActions";
 import { toTsv } from "@/viewers/format";
 import { ResultViewer } from "@/viewers/ResultViewer";
@@ -82,9 +84,11 @@ export function PreviewView({
   sameSamples?: boolean;
 }) {
   const { t } = useTranslation();
+  /** Which samples are drawn when there are too many; it stays while the settings change. */
+  const [shuffleSeed, setShuffleSeed] = useState(0);
   const { payloads, lines } = useMemo(
-    () => previewPayloads(preview, sameSamples, t),
-    [preview, sameSamples, t],
+    () => previewPayloads(preview, sameSamples, shuffleSeed, t),
+    [preview, sameSamples, shuffleSeed, t],
   );
   const counts = preview.kind === "split" ? preview.split_counts : null;
   if (payloads.length === 0 && counts == null) {
@@ -99,12 +103,27 @@ export function PreviewView({
       {counts != null && <SplitBar counts={counts} />}
       <ResultViewer payload={payloads} />
       {lines !== null && (
-        <p className="text-muted-foreground text-xs">
-          {t("panel.preview.lines", {
-            ...lines,
-            defaultValue: "{{shown, number}} of {{total, number}} samples drawn",
-          })}
-        </p>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <p className="text-muted-foreground text-xs italic">
+            {t("panel.preview.showing", {
+              shown: lines.shown,
+              total: lines.total,
+              defaultValue: "Showing {{shown, number}} of {{total, number}} samples for speed",
+            })}
+          </p>
+          <Button
+            title={t("panel.preview.shuffle_hint", { defaultValue: "Draw other samples" })}
+            disabled={!lines.more}
+            onClick={() => {
+              setShuffleSeed(shuffleSeed + 1);
+            }}
+            // 28 px drawn, 32 px to hit (C1).
+            className="relative h-7 gap-1 px-2 text-xs after:absolute after:inset-x-0 after:-inset-y-0.5"
+          >
+            <Shuffle aria-hidden size={14} />
+            {t("panel.preview.shuffle", { defaultValue: "Shuffle" })}
+          </Button>
+        </div>
       )}
     </div>
   );

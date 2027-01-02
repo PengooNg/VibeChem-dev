@@ -81,12 +81,7 @@
   /* Import data, wherever it is a filled button: brighter than the glyphs of the Data class. */
   --import-action: #0369a1;
   --import-action-fg: #ffffff;
-  /* The Auto | Run control (jobs/ExecutionToolbar.tsx): a recessed tray with a raised card in it. */
-  --run-tray: #eceff2;
-  --run-tray-border: #8a99a3;
-  --run-card: #ffffff;
-  --run-card-border: #c3ced5;
-  --run-active-fg: #0f6e7a;
+  /* Behind the number of waiting nodes on the solid Run (jobs/ExecutionToolbar.tsx). */
   --run-badge: rgb(0 0 0 / 0.24);
   /* The segmented control (panel/NumberControls.tsx): track, raised pill, line between two choices. */
   --segment-track: #f3f4f6;
@@ -107,21 +102,21 @@
     0 0 0 1px rgb(15 23 42 / 0.05);
   --thumb-shadow: 0 1px 2px rgb(15 23 42 / 0.28);
 
-  /* Glyphs and accents of the block classes, and of groups: muted jewel tones, one hue each, the same
-     as the section header below (>= 5:1 on white). */
-  --block-data: #204e70;
-  --block-explore: #50416d;
-  --block-preprocess: #1a573e;
-  --block-split: #644216;
-  --block-validation: #025461;
-  --block-select: #69384f;
-  --block-model: #3d4773;
-  --block-groups: #444b53;
-  --block-stats: #375429;
-  --block-plot: #6c3b2a;
-  --block-transfer: #744332;
-  --block-imaging: #185461;
-  --block-deploy: #4a5058;
+  /* Glyphs and accents of the block classes, and of groups: B3 Crisp Instrument, one hue each, the
+     same as the section header below (>= 5:1 on white). */
+  --block-data: #155e8a;
+  --block-explore: #5b3896;
+  --block-preprocess: #126b4b;
+  --block-split: #94520d;
+  --block-validation: #0a6678;
+  --block-select: #99285a;
+  --block-model: #3b4696;
+  --block-groups: #475569;
+  --block-stats: #3d6b1e;
+  --block-plot: #a63e1b;
+  --block-transfer: #9c4a26;
+  --block-imaging: #106575;
+  --block-deploy: #4b5563;
 
   /* Chips of the column roles (data/ImportTableEditor.tsx). Only what a model uses has a hue. */
   --role-features: #147553;
@@ -135,19 +130,21 @@
   --role-skip-fg: #52525b;
 
   /* Headers of the block-menu sections, under white text (>= 4.5:1). */
-  --banner-data: #204e70;
-  --banner-explore: #50416d;
-  --banner-preprocess: #1a573e;
-  --banner-split: #644216;
-  --banner-validation: #025461;
-  --banner-select: #69384f;
-  --banner-model: #3d4773;
-  --banner-groups: #444b53;
-  --banner-stats: #375429;
-  --banner-plot: #6c3b2a;
-  --banner-transfer: #744332;
-  --banner-imaging: #185461;
-  --banner-deploy: #4a5058;
+  --banner-data: #155e8a;
+  --banner-explore: #5b3896;
+  --banner-preprocess: #126b4b;
+  --banner-split: #94520d;
+  --banner-validation: #0a6678;
+  --banner-select: #99285a;
+  --banner-model: #3b4696;
+  --banner-groups: #475569;
+  --banner-stats: #3d6b1e;
+  --banner-plot: #a63e1b;
+  --banner-transfer: #9c4a26;
+  --banner-imaging: #106575;
+  --banner-deploy: #4b5563;
+  /* Gold: the one header that is no class of blocks. */
+  --banner-favorites: #a16207;
 }
 
 /* Night, Canvas A: charcoal cards and bars round a near-black canvas. */
@@ -174,11 +171,6 @@
   --primary-fg: #09090b;
   --import-action: #38bdf8;
   --import-action-fg: #09090b;
-  --run-tray: #111318;
-  --run-tray-border: #525a68;
-  --run-card: #252832;
-  --run-card-border: #4a5162;
-  --run-active-fg: #4fd1df;
   --run-badge: rgb(0 0 0 / 0.2);
   --segment-track: #111318;
   --segment-pill: #2c313c;
@@ -223,18 +215,19 @@
   --role-skip: #27272a;
   --role-skip-fg: #a1a1aa;
 
-  /* Headers of the block-menu sections, under white text (>= 5.5:1). */
-  --banner-data: #24435b;
-  --banner-explore: #443959;
-  --banner-preprocess: #214937;
-  --banner-split: #523a1d;
-  --banner-validation: #144751;
-  --banner-select: #563343;
-  --banner-model: #363e5d;
-  --banner-groups: #3b4046;
-  --banner-stats: #324629;
-  --banner-plot: #593529;
-  --banner-transfer: #5e382b;
-  --banner-imaging: #174852;
-  --banner-deploy: #3e434a;
+  /* Headers of the block-menu sections, under white text (>= 4.5:1). */
+  --banner-data: #1b4f73;
+  --banner-explore: #4d307d;
+  --banner-preprocess: #165740;
+  --banner-split: #784310;
+  --banner-validation: #105463;
+  --banner-select: #7d234a;
+  --banner-model: #313a7a;
+  --banner-groups: #3a4554;
+  --banner-stats: #33571b;
+  --banner-plot: #873418;
+  --banner-transfer: #7e3d21;
+  --banner-imaging: #145360;
+  --banner-deploy: #3e4551;
+  --banner-favorites: #854d0e;
 }

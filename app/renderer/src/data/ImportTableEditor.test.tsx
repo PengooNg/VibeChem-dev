@@ -304,7 +304,18 @@ describe("import table", () => {
   it("gives every heading the same rows: name, data type, role, then what it holds", () => {
     store.setState({ draft: addRange(suggestDraft(PREVIEW)) });
     render(<Host />);
-    const headers = screen.getAllByRole("columnheader");
+    const [lines, ...headers] = screen.getAllByRole("columnheader");
+    // The first one names the lines of all the others, line for line.
+    expect([...(lines?.children ?? [])].map((row) => row.textContent)).toEqual([
+      "Column",
+      "Data typeRole",
+      "Summary",
+    ]);
+    expect(lines?.children[0]?.className).toContain("h-7");
+    expect([...(lines?.children[1]?.children ?? [])].map((row) => row.className)).toEqual([
+      expect.stringContaining("h-8"),
+      expect.stringContaining("h-8"),
+    ]);
     expect(headers).toHaveLength(6); // four columns, the folded run and the added range
     for (const header of headers) {
       const [name, boxes, facts] = header.children;

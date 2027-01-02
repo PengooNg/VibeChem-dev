@@ -36,6 +36,7 @@ import numpy as np
 from pydantic import Field, model_validator
 
 from vibechem_core.block import State, load_state, save_state
+from vibechem_core.data import AxisUnit
 from vibechem_engine.formats._files import (
     MAX_JSON_BYTES,
     SEMVER_PATTERN,
@@ -87,7 +88,7 @@ class StateEntry(StrictModel):
 
 
 class AxisSpec(StrictModel):
-    unit: Literal["nm", "cm-1", "um", "index"]
+    unit: AxisUnit
     values: Annotated[tuple[float, ...], Field(min_length=1, max_length=10_000_000)]
 
     @model_validator(mode="after")

@@ -63,6 +63,10 @@ async function show(blockId: string, issues: Issue[] = []) {
       <BlockPanel onOpenDocs={vi.fn()} />
     </QueryClientProvider>,
   );
+  if (blockId === "data.dataset") {
+    await screen.findByRole("textbox", { name: "Note" }); // all its settings stand open
+    return;
+  }
   const more = await screen.findByRole("button", { name: "More settings" });
   if (more.getAttribute("aria-expanded") === "false") fireEvent.click(more);
 }
@@ -124,7 +128,7 @@ describe("every block of the engine", () => {
 
 /** Numbers that can be anything: shifts, factors, cores. */
 const FREE = new Set(
-  ["fill_value", "offset", "scale", "popmean", "seed", "n_jobs"].concat(
+  ["fill_value", "offset", "scale", "popmean", "mu", "seed", "n_jobs"].concat(
     // A place on the axis has a range once there are data.
     ["start", "stop", "wavelength", "x_wavelength", "y_wavelength"],
   ),

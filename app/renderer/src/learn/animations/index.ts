@@ -93,6 +93,16 @@ for (const mode of STATS_METHODS) {
     animationMode,
   );
 }
+entries["stats.ttest"] = bind(
+  "stats",
+  ExploreStatsPlotAnimation as ModeComponent<ExploreStatsPlotMode>,
+  "group_tests",
+);
+entries["stats.anova"] = bind(
+  "stats",
+  ExploreStatsPlotAnimation as ModeComponent<ExploreStatsPlotMode>,
+  "group_tests",
+);
 for (const mode of PLOT_METHODS) {
   entries[`plot.${mode}`] = bind(
     "plot",

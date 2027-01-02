@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/settings/SettingsMenu.tsx — top-bar settings button (DC-14): Auto-run, CPU cores,
-// theme, language and the student tips in one small non-modal popover, and "All settings" for the
-// rest (AllSettingsDialog.tsx).
+// theme and language in one small non-modal popover, and "All settings" for the rest
+// (AllSettingsDialog.tsx).
 import * as Popover from "@radix-ui/react-popover";
-import { Settings } from "lucide-react";
+import { SlidersHorizontal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -15,7 +15,6 @@ import { AllSettingsDialog, AutoRunToggle } from "./AllSettingsDialog";
 import { useAllSettings } from "./appSettings";
 import { LanguageSelect } from "./LanguageSelect";
 import { ThemeSelect } from "./ThemeSelect";
-import { TipsToggle } from "./TipsToggle";
 
 export function SettingsMenu() {
   const { t } = useTranslation();
@@ -57,9 +56,9 @@ export function SettingsMenu() {
             onClick={(event) => {
               setByKey(event.detail === 0); // Enter and Space click without a pointer
             }}
-            className="w-8 justify-center px-0"
+            className="text-foreground size-8 min-h-[32px] min-w-[32px] justify-center rounded-[7px] px-0"
           >
-            <Settings aria-hidden size={16} />
+            <SlidersHorizontal aria-hidden size={16} />
           </Button>
         </Popover.Trigger>
         <Popover.Portal>
@@ -78,7 +77,6 @@ export function SettingsMenu() {
             <CoresControl />
             <ThemeSelect />
             <LanguageSelect />
-            <TipsToggle />
             <Button
               className="justify-center"
               onClick={() => {

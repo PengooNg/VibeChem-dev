@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/settings/AllSettingsDialog.tsx — "All settings" (plan_phase7.md §3.2): every
 // setting in one modal dialog, one category at a time beside the list of categories. Only what
-// changes the app is here. Settings that are hard to guess have a "?" beside their name that opens
-// the explanation below the line, also while student tips are off: the user asks for this one.
+// changes the app is here. Settings that are hard to guess have a "?" beside their name whose
+// explanation floats over the dialog on hover or focus.
 import * as Dialog from "@radix-ui/react-dialog";
+import * as Tooltip from "@radix-ui/react-tooltip";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleHelp, Cpu, Hash, Palette, RefreshCw, User, Wrench, X } from "lucide-react";
-import { type ReactNode, type Ref, useId, useRef, useState } from "react";
+import { type ReactNode, type Ref, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
@@ -44,7 +45,6 @@ import {
 } from "./appSettings";
 import { LanguageSelect } from "./LanguageSelect";
 import { ThemeSelect } from "./ThemeSelect";
-import { TipsToggle } from "./TipsToggle";
 import { UpdateCheckSetting } from "./UpdateCheckSetting";
 
 const GIB = 1024 ** 3;
@@ -93,10 +93,97 @@ export function AutoRunToggle() {
   );
 }
 
+/** A pointer that only passes a "?" opens nothing; one that leaves it has this long to come back. */
+const HELP_OPEN_MS = 400;
+const HELP_CLOSE_MS = 150;
+
 /**
- * One setting: its name, a "?" beside it when it is hard to guess, and the control. The "?" opens
- * the explanation in place, below the line, so the controls stay in line. It is not inside the
- * label: a press on the name must reach the control.
+ * The "?" beside a name. Its explanation floats over the dialog: after a rest of the pointer, at
+ * once on keyboard focus. A click keeps it open, and a second one closes it.
+ */
+function HelpTip({ name, text }: { name: string; text: string }) {
+  const { t } = useTranslation();
+  const [hovered, setHovered] = useState(false);
+  const [kept, setKept] = useState(false);
+  const leaving = useRef<number | undefined>(undefined);
+  const button = useRef<HTMLButtonElement>(null);
+  const stay = () => {
+    window.clearTimeout(leaving.current);
+  };
+  const close = () => {
+    stay();
+    setHovered(false);
+    setKept(false);
+  };
+  useEffect(
+    () => () => {
+      window.clearTimeout(leaving.current);
+    },
+    [],
+  );
+  return (
+    <Tooltip.Root
+      open={hovered || kept}
+      onOpenChange={(next) => {
+        stay();
+        if (next) setHovered(true);
+        else {
+          leaving.current = window.setTimeout(() => {
+            setHovered(false);
+          }, HELP_CLOSE_MS);
+        }
+      }}
+    >
+      <Tooltip.Trigger asChild>
+        <button
+          ref={button}
+          type="button"
+          aria-label={t("settings.all.help_about", { name })}
+          onPointerEnter={stay}
+          onBlur={() => {
+            setKept(false);
+          }}
+          onClick={(event) => {
+            event.preventDefault(); // or the tooltip closes itself on a click
+            if (kept) close();
+            else {
+              stay();
+              setKept(true);
+            }
+          }}
+          // Drawn 24 px, 32 px to hit (UI_GUIDE.md §0 C1).
+          className={cn(
+            "text-muted-foreground hover:bg-hover hover:text-foreground focus-visible:outline-focus relative inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md after:absolute after:-inset-1 focus-visible:outline-2",
+            kept && "bg-hover text-foreground",
+          )}
+        >
+          <CircleHelp aria-hidden size={14} />
+        </button>
+      </Tooltip.Trigger>
+      <Tooltip.Portal>
+        <Tooltip.Content
+          side="bottom"
+          align="start"
+          sideOffset={6}
+          collisionPadding={8}
+          onPointerEnter={stay}
+          onEscapeKeyDown={close}
+          onPointerDownOutside={(event) => {
+            if (!button.current?.contains(event.target as Node)) close();
+          }}
+          // One step above the dialog: `--z-tooltip` alone would put it behind the overlay.
+          className="bg-surface text-foreground shadow-float z-[calc(var(--z-modal)+1)] max-w-72 rounded-lg border px-3 py-2 text-xs leading-relaxed break-words"
+        >
+          {text}
+        </Tooltip.Content>
+      </Tooltip.Portal>
+    </Tooltip.Root>
+  );
+}
+
+/**
+ * One setting: its name, a "?" beside it when it is hard to guess, and the control. The "?" is not
+ * inside the label: a press on the name must reach the control.
  */
 function SettingRow({
   label,
@@ -107,46 +194,16 @@ function SettingRow({
   help?: string;
   children: (id: string) => ReactNode;
 }) {
-  const { t } = useTranslation();
   const id = useId();
-  const helpId = useId();
-  const [helpOpen, setHelpOpen] = useState(false);
   return (
-    <div className="flex flex-col gap-1">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-1">
-          <label htmlFor={id} className="text-muted-foreground min-w-0">
-            {label}
-          </label>
-          {help !== undefined && (
-            <button
-              type="button"
-              aria-label={t("settings.all.help_about", { name: label })}
-              aria-expanded={helpOpen}
-              aria-controls={helpOpen ? helpId : undefined}
-              onClick={() => {
-                setHelpOpen(!helpOpen);
-              }}
-              // Drawn 24 px, 32 px to hit (UI_GUIDE.md §0 C1).
-              className={cn(
-                "text-muted-foreground hover:bg-hover hover:text-foreground focus-visible:outline-focus relative inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md after:absolute after:-inset-1 focus-visible:outline-2",
-                helpOpen && "bg-hover text-foreground",
-              )}
-            >
-              <CircleHelp aria-hidden size={14} />
-            </button>
-          )}
-        </div>
-        {children(id)}
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex min-w-0 items-center gap-1">
+        <label htmlFor={id} className="text-muted-foreground min-w-0">
+          {label}
+        </label>
+        {help !== undefined && <HelpTip name={label} text={help} />}
       </div>
-      {helpOpen && (
-        <p
-          id={helpId}
-          className="text-muted-foreground bg-surface-2 rounded-md px-2.5 py-2 leading-relaxed"
-        >
-          {help}
-        </p>
-      )}
+      {children(id)}
     </div>
   );
 }
@@ -384,21 +441,34 @@ function ClearCache() {
   });
   const error = clear.error ?? info.error;
   if (projectId === undefined || info.data?.size_bytes === 0) return null;
+  const clearName = t("settings.all.cache_clear_unused", { defaultValue: "Clear unused cache" });
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-muted-foreground tabular-nums">
           {info.data !== undefined &&
-            t("settings.all.cache_used", { size: sizeText(info.data.size_bytes) })}
+            t("settings.all.cached_results", {
+              size: sizeText(info.data.size_bytes),
+              defaultValue: "Cached results: {{size}}",
+            })}
         </span>
-        <Button
-          disabled={clear.isPending}
-          onClick={() => {
-            clear.mutate();
-          }}
-        >
-          {t("settings.all.cache_clear")}
-        </Button>
+        <div className="flex items-center gap-1">
+          <HelpTip
+            name={clearName}
+            text={t("settings.all.cache_clear_unused_help", {
+              defaultValue:
+                "Deletes saved outputs that no run has used since you opened this project, such as those of deleted or changed nodes. Datasets and saved pipelines are not touched.",
+            })}
+          />
+          <Button
+            disabled={clear.isPending}
+            onClick={() => {
+              clear.mutate();
+            }}
+          >
+            {clearName}
+          </Button>
+        </div>
       </div>
       {error !== null && (
         <p role="alert" className="text-state-error">
@@ -857,6 +927,7 @@ function ResetSettings() {
 
 /** What the numbers of a result look like with these settings. */
 const SAMPLE = 12.3456789;
+const SIG_FIGS: readonly Prefs["sig_figs"][] = [2, 3, 4, 5, 6];
 
 const CATEGORIES = [
   { id: "appearance", Icon: Palette },
@@ -872,10 +943,8 @@ type Category = (typeof CATEGORIES)[number]["id"];
 function CategorySettings({ category }: { category: Category }) {
   const { t } = useTranslation();
   const prefs = useAppPrefs();
-  const choice = <K extends "font_size" | "density" | "motion" | "decimal_sign">(
-    name: K,
-    texts: string,
-  ) => (
+  const example = SAMPLE.toPrecision(prefs.sig_figs);
+  const choice = <K extends "font_size" | "density" | "decimal_sign">(name: K, texts: string) => (
     <Select<Prefs[K]>
       label={t(`settings.all.${name}`)}
       value={prefs[name]}
@@ -895,8 +964,6 @@ function CategorySettings({ category }: { category: Category }) {
           <ThemeSelect />
           {choice("font_size", "font")}
           {choice("density", "density")}
-          {choice("motion", "motion")}
-          <TipsToggle />
           <ShowHintsAgain />
         </>
       );
@@ -904,18 +971,34 @@ function CategorySettings({ category }: { category: Category }) {
       return (
         <>
           {choice("decimal_sign", "decimal")}
-          <Select
-            label={t("settings.all.sig_figs")}
-            value={prefs.sig_figs}
-            options={PREF_OPTIONS.sig_figs}
-            text={(digits) => {
-              const shown = SAMPLE.toPrecision(digits);
-              return prefs.decimal_sign === "comma" ? shown.replace(".", ",") : shown;
-            }}
-            onChange={(v) => {
-              setPref("sig_figs", v);
-            }}
-          />
+          <SettingRow label={t("settings.all.sig_figs")}>
+            {(id) => (
+              <div className="flex items-center gap-2">
+                <span
+                  data-testid="sig-figs-example"
+                  className="text-muted-foreground font-mono tabular-nums"
+                >
+                  {prefs.decimal_sign === "comma" ? example.replace(".", ",") : example}
+                </span>
+                <UiSelect
+                  id={id}
+                  value={String(prefs.sig_figs)}
+                  onChange={(event) => {
+                    setPref("sig_figs", Number(event.target.value) as Prefs["sig_figs"]);
+                  }}
+                  wrapperClassName="w-16"
+                  className="min-h-8 tabular-nums"
+                >
+                  {/* A kept value outside the list is listed too. */}
+                  {including(SIG_FIGS, prefs.sig_figs).map((digits) => (
+                    <option key={digits} value={digits}>
+                      {digits}
+                    </option>
+                  ))}
+                </UiSelect>
+              </div>
+            )}
+          </SettingRow>
         </>
       );
     case "computing":
@@ -1033,46 +1116,52 @@ export function AllSettingsDialog({
         if (!next) onClose();
       }}
     >
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-(--z-modal) grid grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center bg-black/40 p-4 transition-opacity duration-200 ease-(--ease-out) motion-reduce:transition-none starting:opacity-0">
-          <Dialog.Content
-            aria-modal="true"
-            aria-describedby={undefined}
-            // File → Switch profile opens the dialog at its profile list.
-            onOpenAutoFocus={(event) => {
-              opener.current = document.activeElement; // the dialog has not taken it yet
-              const list = pane.current?.querySelector<HTMLElement>("select, input");
-              if (useAllSettings.getState().open !== "profile" || !list) return;
-              event.preventDefault();
-              list.focus();
-            }}
-            onKeyDown={(event) => {
-              event.stopPropagation(); // no canvas shortcut from inside the dialog
-            }}
-            onCloseAutoFocus={(event) => {
-              event.preventDefault(); // there is no Dialog.Trigger to go back to
-              const before = opener.current;
-              if (before instanceof HTMLElement && before !== document.body && before.isConnected) {
-                before.focus({ preventScroll: true });
-              }
-              if (document.activeElement !== before || before === document.body) returnFocus();
-            }}
-            className="bg-surface text-foreground shadow-float flex max-h-full w-[min(660px,calc(100vw-2rem))] max-w-full origin-center flex-col overflow-hidden rounded-lg border text-xs transition-[opacity,scale] duration-200 ease-(--ease-out) outline-none motion-reduce:transition-none starting:scale-[0.96] starting:opacity-0"
-          >
-            <div className="flex shrink-0 items-center justify-between gap-2 py-2 pr-2 pl-4">
-              <Dialog.Title className="text-sm font-semibold">{title}</Dialog.Title>
-              <Dialog.Close
-                aria-label={t("settings.all.close")}
-                className="text-muted-foreground hover:text-foreground hover:bg-hover focus-visible:outline-focus inline-flex size-8 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2"
-              >
-                <X aria-hidden size={16} />
-              </Dialog.Close>
-            </div>
-            {/* File → Switch profile, asked for while the dialog is open, goes to Profile too. */}
-            <Panes key={start} start={start} paneRef={pane} />
-          </Dialog.Content>
-        </Dialog.Overlay>
-      </Dialog.Portal>
+      <Tooltip.Provider delayDuration={HELP_OPEN_MS} skipDelayDuration={HELP_CLOSE_MS}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-(--z-modal) grid grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center bg-black/40 p-4 transition-opacity duration-200 ease-(--ease-out) motion-reduce:transition-none starting:opacity-0">
+            <Dialog.Content
+              aria-modal="true"
+              aria-describedby={undefined}
+              // File → Switch profile opens the dialog at its profile list.
+              onOpenAutoFocus={(event) => {
+                opener.current = document.activeElement; // the dialog has not taken it yet
+                const list = pane.current?.querySelector<HTMLElement>("select, input");
+                if (useAllSettings.getState().open !== "profile" || !list) return;
+                event.preventDefault();
+                list.focus();
+              }}
+              onKeyDown={(event) => {
+                event.stopPropagation(); // no canvas shortcut from inside the dialog
+              }}
+              onCloseAutoFocus={(event) => {
+                event.preventDefault(); // there is no Dialog.Trigger to go back to
+                const before = opener.current;
+                if (
+                  before instanceof HTMLElement &&
+                  before !== document.body &&
+                  before.isConnected
+                ) {
+                  before.focus({ preventScroll: true });
+                }
+                if (document.activeElement !== before || before === document.body) returnFocus();
+              }}
+              className="bg-surface text-foreground shadow-float flex max-h-full w-[min(660px,calc(100vw-2rem))] max-w-full origin-center flex-col overflow-hidden rounded-lg border text-xs transition-[opacity,scale] duration-200 ease-(--ease-out) outline-none motion-reduce:transition-none starting:scale-[0.96] starting:opacity-0"
+            >
+              <div className="flex shrink-0 items-center justify-between gap-2 py-2 pr-2 pl-4">
+                <Dialog.Title className="text-sm font-semibold">{title}</Dialog.Title>
+                <Dialog.Close
+                  aria-label={t("settings.all.close")}
+                  className="text-muted-foreground hover:text-foreground hover:bg-hover focus-visible:outline-focus inline-flex size-8 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2"
+                >
+                  <X aria-hidden size={16} />
+                </Dialog.Close>
+              </div>
+              {/* File → Switch profile, asked for while the dialog is open, goes to Profile too. */}
+              <Panes key={start} start={start} paneRef={pane} />
+            </Dialog.Content>
+          </Dialog.Overlay>
+        </Dialog.Portal>
+      </Tooltip.Provider>
     </Dialog.Root>
   );
 }

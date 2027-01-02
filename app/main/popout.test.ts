@@ -107,14 +107,16 @@ describe("createPopoutManager", () => {
     expect(made).toHaveLength(0);
   });
 
-  it("refuses an unsafe block id, and a panel without a block", () => {
+  it("refuses an unsafe block id, and a panel or a preview without a block", () => {
     const { made, manager } = setup();
     expect(() => {
       manager.open("results", { projectId: "prj_1", nodeId: "nd_1#x" });
     }).toThrow("popout: bad nodeId");
-    expect(() => {
-      manager.open("panel", { projectId: "prj_1" });
-    }).toThrow("popout: bad nodeId");
+    for (const kind of ["panel", "preview"]) {
+      expect(() => {
+        manager.open(kind, { projectId: "prj_1" });
+      }).toThrow("popout: bad nodeId");
+    }
     expect(made).toHaveLength(0);
   });
 
@@ -139,6 +141,16 @@ describe("createPopoutManager", () => {
     expect(made).toHaveLength(1);
     expect(made[0]?.window.loadURL).toHaveBeenLastCalledWith(
       "app://vibechem/index.html?popout=panel&projectId=prj_01JD8P&nodeId=nd_2",
+    );
+  });
+
+  it("keeps the live preview beside the panel of the same block", () => {
+    const { made, manager } = setup();
+    manager.open("panel", target);
+    manager.open("preview", target);
+    expect(made.map((m) => m.kind)).toEqual(["panel", "preview"]);
+    expect(made[1]?.window.loadURL).toHaveBeenCalledWith(
+      "app://vibechem/index.html?popout=preview&projectId=prj_01JD8P&nodeId=nd_1",
     );
   });
 

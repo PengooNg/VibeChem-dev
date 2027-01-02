@@ -4,6 +4,7 @@
 import { expect, it } from "vitest";
 
 import en from "@/i18n/en/common.json";
+import enLearn from "@/i18n/en/learn.json";
 import ja from "@/i18n/ja/common.json";
 import vi from "@/i18n/vi/common.json";
 import zh from "@/i18n/zh/common.json";
@@ -108,4 +109,29 @@ it("names an export button by what it does, not by the format chosen above it", 
     }
   }
   expect(named).toEqual([]);
+});
+
+it("uses American English spelling in EN user-facing copy", () => {
+  const uk =
+    /\b(normalis(?:e|ed|es|ing|ation)|centr(?:e|es|ed|ing)|colour\w*|neighbour\w*|favour\w*|grey(?:s|ed|ing|ish)?|modelling|modelled|labelling|labelled|regularis(?:e|ed|es|ing|ation)|recognis(?:e|ed|es|ing)|optimis(?:e|ed|es|ing|ation)|standardis(?:e|ed|es|ing|ation)|visualis(?:e|ed|es|ing|ation)|behaviour\w*|organis(?:e|ed|es|ing|ation)|minimis(?:e|ed|es|ing)|maximis(?:e|ed|es|ing))\b/i;
+  const walk = (node: unknown, path: string): string[] => {
+    if (typeof node === "string") return uk.test(node) ? [`${path}: ${node.slice(0, 90)}`] : [];
+    if (typeof node !== "object" || node === null) return [];
+    return Object.entries(node as Record<string, unknown>).flatMap(([k, v]) =>
+      k === "refs" ? [] : walk(v, `${path}.${k}`),
+    );
+  };
+  expect([...walk(en, "common"), ...walk(enLearn, "learn")]).toEqual([]);
+});
+
+it("avoids vague AI-slop phrasing in EN UI messages", () => {
+  const slop = /\b(ways to try|have a scale each|exact text to be shared)\b/i;
+  const walk = (node: unknown, path: string): string[] => {
+    if (typeof node === "string") return slop.test(node) ? [`${path}: ${node}`] : [];
+    if (typeof node !== "object" || node === null) return [];
+    return Object.entries(node as Record<string, unknown>).flatMap(([k, v]) =>
+      walk(v, `${path}.${k}`),
+    );
+  };
+  expect(walk(en, "common")).toEqual([]);
 });

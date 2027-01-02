@@ -216,7 +216,7 @@
         }
       },
       "select": {
-        "title": "サンプルと範囲の選択",
+        "title": "サンプルと変数の抽出",
         "tip": "サンプルや変数の範囲を残すか除きます。確認済みの外れ値や、情報のない領域を外すときに使います。",
         "search": "選択, 除外, 行, 列, サンプル ID, フィルター, 変数範囲, 波長範囲",
         "params": {
@@ -297,7 +297,7 @@
         }
       },
       "impute": {
-        "title": "欠測値",
+        "title": "欠損値の補完",
         "tip": "特徴量の欠測値を埋めるか、欠測のあるサンプルや変数を除きます。埋める値は訓練サンプルだけから求めます。",
         "search": "missing, NaN, impute, 欠測値, 補完, 埋める, 除く",
         "params": {
@@ -355,7 +355,8 @@
           "ddof.tip": "標準偏差の計算式です。1 本のスペクトルに数百点あれば差はごくわずかなので、ほかのソフトと合わせるときだけ変更します。",
           "ddof.options.0": "母集団 (n)",
           "ddof.options.1": "標本 (n − 1)"
-        }
+        },
+        "short_title": "SNV"
       },
       "savgol": {
         "title": "Savitzky–Golay",
@@ -380,7 +381,8 @@
       "msc": {
         "title": "MSC",
         "tip": "乗法的散乱補正です。各スペクトルを参照スペクトル（通常は訓練サンプルの平均）に当てはめ、ずれと倍率を除きます。固体や粉体の拡散反射スペクトルに使います。",
-        "search": "乗法的散乱補正, 散乱補正, 正規化"
+        "search": "乗法的散乱補正, 散乱補正, 正規化",
+        "short_title": "MSC"
       },
       "detrend": {
         "title": "デトレンド",
@@ -525,7 +527,7 @@
         }
       },
       "normalise_reference": {
-        "title": "参照データで正規化",
+        "title": "基準正規化",
         "tip": "接続した参照データで、各サンプルを変数ごとに割ります。スペクトルでは、ランプやバックグラウンド、白色参照の形状を取り除くときに使います。",
         "search": "基準データで正規化, normalize, 点ごと, 比, バックグラウンド, 白色基準"
       },
@@ -572,7 +574,7 @@
         }
       },
       "scale": {
-        "title": "スケーリング",
+        "title": "特徴量スケーリング",
         "tip": "各変数を中心化またはスケーリングします。すべての変数が同じ単位なら平均中心化、単位が異なるならオートスケーリングが適しています。",
         "search": "scale, mean centre, autoscale, Pareto, range, shift and scale, スケーリング, 平均中心化, センタリング, オートスケーリング, 標準化, 単位分散, zスコア, パレートスケーリング, レンジスケーリング, 範囲, 最大最小, シフトとスケール, オフセット, 係数, 単位",
         "params": {
@@ -604,7 +606,8 @@
           "n_components.tip": "成分を増やすと細かい違いまで表せますが、最後のほうはほとんどノイズです。寄与率がほとんど増えなくなる所で止めます。",
           "confidence": "限界線の信頼水準",
           "confidence.tip": "T² と Q の限界線の位置を決めます。0.95 では、正常なサンプルでも約 5 % がそれぞれの限界を超えます。値を大きくすると、異常とされるサンプルが減ります。"
-        }
+        },
+        "short_title": "PCA"
       },
       "hierarchical": {
         "title": "階層的クラスタリング",
@@ -737,7 +740,7 @@
           "algorithm.options.nipals": "NIPALS",
           "algorithm.options.simpls": "SIMPLS"
         },
-        "short_title": "PLSR"
+        "short_title": "PLS"
       },
       "plsda": {
         "title": "PLS-DA",
@@ -854,7 +857,8 @@
           "shrinkage.tip": "「自動」は、成分の数がサンプル数に近いときに境界を安定させます。「なし」は、測定されたクラスのばらつきをそのまま使います。",
           "shrinkage.options.none": "なし",
           "shrinkage.options.auto": "自動"
-        }
+        },
+        "short_title": "PCA-LDA"
       },
       "knn": {
         "title": "k 近傍法 (kNN)",
@@ -888,7 +892,8 @@
           "acceptance.options.classic": "従来の T²・Q 限界",
           "alpha": "誤って棄却する割合",
           "alpha.tip": "自分のクラスのサンプルを偶然に棄却してもよい割合です。0.05 なら 100 個のうち約 5 個です。小さくすると棄却は減りますが、ほかのクラスのサンプルを受け入れやすくなります。"
-        }
+        },
+        "short_title": "SIMCA"
       }
     },
     "validate": {
@@ -938,7 +943,8 @@
           "severe_imbalance_ratio.tip": "最も大きいクラスのサンプル数が最も小さいクラスのこの倍数を超えると警告が出ます。小さいクラスを一度も見分けられなくても、正解率が良く見えることがあるためです。",
           "y_variance_ratio": "Y 列の分散の差で警告する倍率 (×)",
           "y_variance_ratio.tip": "Y が複数列の PLS に関係します。ばらつきがとても大きい列がモデルを支配するので、差がこの倍率を超えると警告が出ます。"
-        }
+        },
+        "short_title": "CV"
       },
       "venetian_blinds": {
         "title": "ベネチアンブラインド交差検証",
@@ -961,7 +967,8 @@
       "loo": {
         "title": "一個抜き交差検証",
         "tip": "サンプルを 1 つずつ、またはサンプルグループを 1 つずつ除きます。とても小さいデータ向けです。似たサンプルが多いと誤差が実際より小さく見えます。",
-        "search": "CV, LOO, 一個抜き, ジャックナイフ, 交差検証"
+        "search": "CV, LOO, 一個抜き, ジャックナイフ, 交差検証",
+        "short_title": "LOO CV"
       },
       "repeated_kfold": {
         "title": "反復 k 分割交差検証",
@@ -1037,7 +1044,7 @@
       },
       "nested_cv": {
         "title": "ネスト交差検証",
-        "short_title": "ネスト CV",
+        "short_title": "Nested CV",
         "tip": "サンプルの一部で前処理と潜在変数を選び、その選択を別の部分でテストします。設定を選んだ後の偏りのない誤差を報告するときに使います。",
         "search": "CV, ネスト, 二重交差検証, チューニング",
         "params": {
@@ -1394,7 +1401,8 @@
           "alpha.tip": "小さくすると厳しくなり、残る変数が減ります。",
           "threshold": "選択比の下限",
           "threshold.tip": "比がこの値を超える変数だけを残します。大きくすると残る変数が減ります。"
-        }
+        },
+        "short_title": "Selectivity ratio"
       },
       "jackknife": {
         "title": "ジャックナイフによる変数選択",
@@ -1494,7 +1502,7 @@
         }
       },
       "normality": {
-        "title": "正規性と分散の検定",
+        "title": "正規性・等分散性検定",
         "tip": "値が正規分布に従うか、またはグループの分散が等しいかを調べます。t 検定や分散分析の前に使います。",
         "search": "正規性, Shapiro-Wilk, Levene, 分散, 等質性, 検定",
         "params": {
@@ -1572,7 +1580,7 @@
         }
       },
       "rank_tests": {
-        "title": "順位検定",
+        "title": "ノンパラメトリック検定",
         "tip": "値の順位を使って、グループに差があるかを検定します。値が正規分布に従わないときや外れ値があるときに使います。",
         "search": "順位, ノンパラメトリック, Mann-Whitney, Wilcoxon, Kruskal-Wallis, 中央値",
         "params": {
@@ -1628,6 +1636,78 @@
           "alternative.options.greater": "大きい",
           "confidence": "信頼水準",
           "alpha": "有意水準"
+        }
+      },
+      "ttest": {
+        "title": "t 検定",
+        "tip": "平均値の差をパラメトリック t 検定と信頼区間で検証します（1 標本・対応なし 2 標本・対応あり）。",
+        "search": "t検定, Welch, Student, 対応あり, 1標本, 2標本, 信頼区間",
+        "params": {
+          "target": "値",
+          "target.options.y": "参照値 (Y)",
+          "target.options.metadata": "メタデータ列",
+          "target.options.wavelength": "1 つの変数",
+          "column": "列",
+          "wavelength": "変数（軸上の位置）",
+          "group_by": "グループ分けの基準",
+          "group_by.options.classes": "クラス",
+          "group_by.options.group_ids": "サンプルグループ",
+          "group_by.options.metadata": "メタデータ列",
+          "group_column": "メタデータ列",
+          "equal_var": "等分散を仮定",
+          "equal_var.tip": "グループのばらつきは異なることがあるため、オフ（Welch）が安全です。オンにすると通常の Student の検定を使います。",
+          "alternative": "対立仮説",
+          "alternative.tip": "「小さいか」は、データで先に出てくるグループ（1 標本の場合はそのサンプル）の平均が小さいかを調べます。方向を選ぶのは、データを見る前から決めていた場合だけにしてください。",
+          "alternative.options.two-sided": "両側",
+          "alternative.options.less": "小さい",
+          "alternative.options.greater": "大きい",
+          "alpha": "有意水準",
+          "alpha.tip": "p 値がこの水準より小さいと有意とみなします。小さくすると誤検出は減りますが、本当の差を見逃しやすくなります。",
+          "test": "検定",
+          "test.options.ttest_1samp": "1 標本 t 検定",
+          "test.options.ttest_ind": "2 標本 t 検定",
+          "test.options.ttest_paired": "対応のある t 検定",
+          "test.tip": "1 標本（基準値との比較）、独立 2 標本（2 群の比較）、対応あり（同一サンプルの前後比較）から選びます。",
+          "mu": "比べる値",
+          "mu.tip": "サンプルの平均をこの値と比べます（例：ラベルに表示された含量）。",
+          "confidence": "信頼水準",
+          "confidence.tip": "平均値または平均差の信頼区間の水準です（例: 0.95 で 95%）。"
+        }
+      },
+      "anova": {
+        "title": "分散分析 (ANOVA)",
+        "tip": "2 群以上の平均値に差があるかを F 検定で調べます（一元配置・二元配置・Tukey HSD 多重比較）。",
+        "search": "分散分析, ANOVA, Tukey HSD, 一元配置, 二元配置, 交互作用",
+        "params": {
+          "target": "値",
+          "target.options.y": "参照値 (Y)",
+          "target.options.metadata": "メタデータ列",
+          "target.options.wavelength": "1 つの変数",
+          "column": "列",
+          "wavelength": "変数（軸上の位置）",
+          "group_by": "グループ分けの基準",
+          "group_by.options.classes": "クラス",
+          "group_by.options.group_ids": "サンプルグループ",
+          "group_by.options.metadata": "メタデータ列",
+          "group_column": "メタデータ列",
+          "factor_b_by": "2 つ目の因子",
+          "factor_b_by.options.classes": "クラス",
+          "factor_b_by.options.group_ids": "サンプルグループ",
+          "factor_b_by.options.metadata": "メタデータ列",
+          "factor_b_column": "2 つ目の因子の列",
+          "ss_type": "平方和の型",
+          "ss_type.tip": "グループのサンプル数が異なるときだけ結果が変わります。因子が独立に働くなら II 型、互いに影響し合うなら III 型が適しています。",
+          "ss_type.options.1": "I 型 (逐次)",
+          "ss_type.options.2": "II 型",
+          "ss_type.options.3": "III 型",
+          "tukey_hsd": "すべての組を比較（Tukey）",
+          "tukey_hsd.tip": "どのグループどうしに差があるかを、比較の回数を補正して示します。",
+          "alpha": "有意水準",
+          "alpha.tip": "p 値がこの水準より小さいと有意とみなします。小さくすると誤検出は減りますが、本当の差を見逃しやすくなります。",
+          "test": "検定",
+          "test.options.anova_oneway": "一元配置分散分析",
+          "test.options.anova_twoway": "二元配置分散分析",
+          "test.tip": "一元配置は 1 つの因子で群を比較し、二元配置は 2 つの因子と交互作用を検定します。"
         }
       }
     },
@@ -2431,7 +2511,15 @@
       "of_folds": "{{folds}} フォールド中 {{count}}",
       "cumulative": "累積",
       "individual": "説明分散"
-    }
+    },
+    "axis_raman_cm1": "ラマンシフト (Δcm⁻¹)",
+    "axis_ppm": "化学シフト (ppm)",
+    "axis_min": "時間 (min)",
+    "axis_s": "時間 (s)",
+    "axis_mz": "m/z",
+    "axis_2theta": "2θ (°)",
+    "axis_degc": "温度 (°C)",
+    "axis_ev": "エネルギー (eV)"
   },
   "errors": {
     "detail": {
@@ -2561,7 +2649,7 @@
       "group_too_small": "「{{kind}}」グループには少なくとも {{minimum}} 個のノードが必要です。ノードを追加するか、グループを解除してください。",
       "group_ties_invalid": "このグループの 2 つのノードは、指定した順序に固定できません。グループ内のノードの順序を変更してください。",
       "group_unresolved": "このグラフを描くには、前のグループでどれを使うかを決める必要があります。グループを「$t(blocks.validate.validation.title)」に接続して実行し、「$t(canvas.exec_group.use_this)」で結果を選んでください。",
-      "validation_required": "ここには試す候補が複数ありますが、比べるノードがありません。モデルの後に「$t(blocks.validate.validation.title)」ノードを追加してください。",
+      "validation_required": "複数の設定を調整していますが、比較するノードがありません。下流に「$t(blocks.validate.validation.title)」ノードを追加してください。",
       "too_many_combinations": "このパイプラインでは {{n_combinations, number}} 通りの組み合わせを試すことになり、上限の {{limit, number}} 通りを超えます。グループのノードか試す値を減らしてください。",
       "file_invalid": "このパイプラインファイルは読み込めません。破損しているか、新しいバージョンで作られた可能性があります。VibeChem を更新するか、ファイルの別のコピーを使ってください。",
       "not_found": "このパイプラインはプロジェクトにありません。プロジェクトを開き直してください。",
@@ -2718,11 +2806,11 @@
     "added": "{{name}} をパイプラインに追加しました",
     "class": {
       "data": "データ",
-      "explore": "探索",
+      "explore": "探索的分析",
       "preprocess": "前処理",
       "split": "データ分割",
       "validate": "検証",
-      "select": "変数選択",
+      "select": "特徴量選択",
       "model": "モデル",
       "transfer": "モデル移植",
       "stats": "統計",
@@ -2818,15 +2906,11 @@
       "auto_run_limit_help": "それより長い計算は、「実行」を押すまで待機します。",
       "seed_help": "サンプルのシャッフルなど乱数を使う処理は、この数が同じなら同じ結果になります。どの数でもかまいません。",
       "cache_help": "変更のないノードを再計算しなくて済むように、結果をディスクに保存します。容量がいっぱいになると古いものから消えます。",
-      "cache_used": "このプロジェクトの使用量：{{size}}",
-      "cache_clear": "使っていない結果を削除",
       "density_comfortable": "ゆったり",
       "density_compact": "コンパクト",
       "font_small": "小",
       "font_medium": "中",
       "font_large": "大",
-      "motion_system": "システムの設定に合わせる",
-      "motion_reduced": "オフ",
       "decimal_point": "ピリオド (1.5)",
       "decimal_comma": "カンマ (1,5)",
       "sig_figs": "有効桁数",
@@ -2835,7 +2919,6 @@
       "appearance": "外観",
       "font_size": "文字サイズ",
       "density": "表示密度",
-      "motion": "アニメーション",
       "decimal_sign": "小数点",
       "computing": "計算",
       "categories": "設定カテゴリ",
@@ -2880,7 +2963,10 @@
       "reset_done": "設定を既定値に戻しました。",
       "reset_undo": "元に戻す",
       "reset_button": "リセット",
-      "cancel": "キャンセル"
+      "cancel": "キャンセル",
+      "cached_results": "キャッシュ済み結果: {{size}}",
+      "cache_clear_unused": "未使用キャッシュを削除",
+      "cache_clear_unused_help": "このプロジェクトを開いてから使用されていない保存済み出力（削除・変更されたノード分など）を削除します。データセットや保存済みパイプラインには影響しません。"
     },
     "low_memory_mode": {
       "label": "省メモリモード",
@@ -3359,7 +3445,11 @@
       "missing_pct": "{{pct}}% 欠測",
       "auto": "自動",
       "auto_tip": "ファイルから判定したデータ型です。変更できます。",
-      "type_of": "{{name}} のデータ型"
+      "type_of": "{{name}} のデータ型",
+      "row_column": "列",
+      "row_data_type": "データ型",
+      "row_role": "役割",
+      "row_summary": "概要"
     },
     "read_in": "{{seconds}} 秒で読み取りました",
     "type": {
@@ -3384,11 +3474,21 @@
       "datetime": "日付または時刻です。"
     },
     "axis_unit": {
-      "label": "軸の単位",
-      "index": "番号（汎用）",
-      "nm": "nm",
-      "cm_1": "cm⁻¹",
-      "um": "µm"
+      "label": "軸の単位"
+    },
+    "axis_choice": {
+      "index": "インデックス（一般）",
+      "wavenumber": "波数 (cm⁻¹・降順)",
+      "ppm": "化学シフト (ppm・降順)",
+      "raman": "ラマンシフト (Δcm⁻¹)",
+      "nm": "波長 (nm)",
+      "um": "波長 (µm)",
+      "min": "保持時間 (min)",
+      "s": "保持時間 (s)",
+      "mz": "質量電荷比 (m/z)",
+      "two_theta": "回折角 (2θ, °)",
+      "deg_c": "温度 (°C)",
+      "ev": "エネルギー (eV)"
     }
   },
   "metrics": {
@@ -3705,8 +3805,7 @@
       "repeat_manual_auto_off": "自動実行はオフです。「実行」を押してフォールドを繰り返してください。",
       "repeat_manual_limit": "この比較は自動実行の上限を超えています。「実行」を押してフォールドを繰り返してください。",
       "repeat_busy": "すでに実行中です。完了してからもう一度実行してください。"
-    },
-    "open": "パネルを開く"
+    }
   },
   "viewers": {
     "loading": "結果を読み込み中…",
@@ -3743,7 +3842,7 @@
       "mean_sd": "サンプル {{n}} 件の平均 ± SD",
       "count": "サンプル数：{{n}}",
       "updating": "更新中…",
-      "separate_scales": "処理前と処理後は別々の目盛りで描いています。軸の値は処理後のものです。"
+      "separate_scales": "処理前と処理後は別の縦軸スケールを使用しています（軸は処理後を表示）。"
     },
     "table": {
       "label": "表",
@@ -3954,7 +4053,6 @@
       "loading": "プレビューを計算中…",
       "not_connected": "先にデータをつないでください。プレビューはここに表示されます。",
       "invalid": "プレビューを見るには、印の付いた設定を修正してください。",
-      "lines": "{{total, number}} 件中 {{shown, number}} 件のサンプルを表示",
       "train": "訓練",
       "test": "テスト",
       "samples": "{{n, number}} サンプル",
@@ -3964,7 +4062,11 @@
       "groups_kept": "同じグループのサンプルは、必ず同じ側に分けられます。",
       "empty": "この設定で表示できるものはありません。",
       "samples_col": "サンプル",
-      "split": "分割"
+      "split": "分割",
+      "tuning": "複数の設定を調整中のため、プレビューを表示できません。",
+      "showing": "高速表示のため {{total, number}} 件中 {{shown, number}} 件のサンプルを表示",
+      "shuffle": "シャッフル",
+      "shuffle_hint": "別のサンプルの組み合わせを描画"
     },
     "range": {
       "low": "範囲 {{n}}：下限",
@@ -4149,25 +4251,27 @@
   },
   "report": {
     "title": "問題を報告",
-    "description": "ブラウザーまたはメールソフトが、この内容で開きます。そこで送信するまで何も送られません。サンプル名やデータは書かないでください。",
     "summary": "概要",
     "steps": "再現手順",
     "diagnostics": "診断情報",
     "paste": "（ここに診断情報を貼り付けてください）",
     "no_diagnostics": "診断情報を読み取れませんでした。なくても報告できます。",
-    "copy": "診断情報をコピー",
-    "copied": "診断情報をコピーしました。",
-    "copy_failed": "診断情報をコピーできませんでした。もう一度お試しください。",
-    "cut": "レポートが URL の長さ上限を超えました。「診断情報をコピー」をクリックしてフォームに貼り付け、説明文が漏れていないか確認してください。",
-    "open_email": "メールで報告",
-    "open_github": "GitHub で報告",
     "open_failed": "ブラウザーまたはメールソフトを開けませんでした。全文をコピーして送信してください。",
     "close": "閉じる",
-    "preview_heading": "共有されるテキストそのまま",
     "screenshot": "スクリーンショットを添付します",
     "screenshot_body": "スクリーンショットを添付します。",
     "screenshot_heading": "スクリーンショット",
-    "screenshot_hint": "VibeChem はスクリーンショットを取得も送信もしません。ブラウザーまたはメールソフトで添付し、サンプルデータが映っていないか確認してください。"
+    "screenshot_hint": "VibeChem はスクリーンショットを取得も送信もしません。ブラウザーまたはメールソフトで添付し、サンプルデータが映っていないか確認してください。",
+    "intro": "この内容を入力した状態でブラウザーまたはメールアプリが開きます。送信するまで何も送られません。サンプル名やデータは含めないでください。",
+    "captured": "記録されたエラー",
+    "captured_note": "レポートに自動で含まれています。",
+    "technical": "技術診断情報（プレビュー）",
+    "copy_report": "レポートをコピー",
+    "report_copied": "レポートをコピーしました。",
+    "copy_report_failed": "レポートをコピーできませんでした。もう一度お試しください。",
+    "cut_report": "レポートが URL の長さ上限を超えました。「レポートをコピー」を選んでフォームに貼り付け、内容が揃っているか確認してください。",
+    "email": "メール",
+    "github": "GitHub で報告を開く"
   },
   "report_export": {
     "title": "レポートを出力",
@@ -4217,7 +4321,8 @@
     "copy_citations": "引用をコピー",
     "copied_citations": "コピーしました",
     "export": "書き出す",
-    "exporting": "書き出し中…"
+    "exporting": "書き出し中…",
+    "report_issue": "問題を報告"
   },
   "examples": {
     "illustrative": "説明用",
@@ -4243,7 +4348,6 @@
     }
   },
   "popout": {
-    "close_window": "ウィンドウを閉じる",
     "dock_back": "元に戻す",
     "dock_back_hint": "メインウィンドウに戻す"
   },

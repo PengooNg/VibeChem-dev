@@ -4,7 +4,7 @@
 // outside the card (`BlockWidget`, `PillNodeShell`).
 export function CardText({ name }: { name: string }) {
   return (
-    <span className="line-clamp-3 max-w-full text-center text-xs leading-[13px] font-medium [overflow-wrap:anywhere] text-balance">
+    <span className="line-clamp-3 max-w-full text-center text-xs leading-[15px] font-medium [overflow-wrap:anywhere] text-balance">
       {name}
     </span>
   );

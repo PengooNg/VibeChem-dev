@@ -67,7 +67,10 @@ Rules
 - Axis unit: ``index`` unless a header cell says otherwise. A cue is a cell that names
   wavelength, wavenumber or Raman (``Wavelength (µm)``) or holds only axis names and units
   (``nm``, ``cm-1``), including the first cell of a table with samples in columns; a unit
-  inside another name (``Size (nm)``) is not a cue. Spectroscopy sources without a unit
+  inside another name (``Size (nm)``) is not a cue. Raman and ``shift`` give ``raman_cm-1``.
+  ``Chemical shift``, ``m/z`` and ``2theta`` are cues too; time, temperature and energy with
+  a unit (``Time (min)``) only as that first cell, since such a column is often metadata.
+  Spectroscopy sources without a unit
   (``.dpt`` files, ``spectra_import``) are guessed from the values: ``cm-1`` when the axis
   decreases or goes above 2600, else ``nm``.
 - Shuffled axis: adjacent numeric headers out of order are refused (reason ``axis``
@@ -179,6 +182,20 @@ _UNIT_CUES = (
     ("cm-1", re.compile(r"(?i:cm ?(?:\^?[-\u2212]1|\u207b\u00b9)|1/cm)")),
     ("um", re.compile(r"(?<![A-Za-z])[u\u00b5\u03bc]m(?![A-Za-z])")),
     ("nm", re.compile(r"(?<![A-Za-z])(?:nm|NM)(?![A-Za-z])")),
+)
+# Whole cells (lower case) that name the axis of other techniques; those of the second group
+# only count as the first cell of a table with samples in columns.
+_OPEN, _CLOSE = r"[\s_,/(\[]*", r"[\s)\]]*"
+_NAMED_AXES = (
+    ("ppm", re.compile(rf"(?:1h |13c )?chemical[ _-]?shift{_OPEN}(?:ppm)?{_CLOSE}")),
+    ("mz", re.compile(rf"m/z{_CLOSE}")),
+    ("2theta", re.compile(rf"2[ _-]?(?:theta|\u03b8){_OPEN}(?:\u00b0|deg(?:rees?)?)?{_CLOSE}")),
+)
+_FIRST_CELL_AXES = (
+    ("min", re.compile(rf"(?:retention[ _-]?)?time{_OPEN}min(?:utes?)?{_CLOSE}")),
+    ("s", re.compile(rf"(?:retention[ _-]?)?time{_OPEN}s(?:ec(?:onds?)?)?{_CLOSE}")),
+    ("degC", re.compile(rf"temp(?:erature)?{_OPEN}(?:\u00b0|deg)? ?c{_CLOSE}")),
+    ("eV", re.compile(rf"(?:(?:(?:binding|kinetic|photon) )?energy{_OPEN})?ev{_CLOSE}")),
 )
 _SPECTRAL_WORD = re.compile(r"(?i)wave[ _-]?(?:length|number)|raman")
 
@@ -1172,18 +1189,27 @@ def _normalised(name: str) -> str:
 
 def _cue_unit(cell: str, *, is_axis_cell: bool) -> str | None:
     """The axis unit a header cell states (module rules), or None."""
-    label = cell.lower()
+    label = cell.strip().lower()
+    for named, pattern in _NAMED_AXES + (_FIRST_CELL_AXES if is_axis_cell else ()):
+        if pattern.fullmatch(label):
+            return named
     word = _SPECTRAL_WORD.search(label)
     if not (word or _AXIS_LABEL.fullmatch(label)):
         return None
     unit = next((unit for unit, pattern in _UNIT_CUES if pattern.search(cell)), None)
+    names = set(re.findall(r"[a-z]+", label))
+    if unit == "cm-1":
+        return "raman_cm-1" if "raman" in label or "shift" in names else unit
     if unit is not None:
         return unit
+    if "raman" in label:
+        return "raman_cm-1"
     if word:
         return "nm" if word.group().endswith("length") else "cm-1"
+    if "wn" in names:
+        return "cm-1"
     # "shift" alone is a Raman shift over an axis, but a work shift as a column name.
-    names = set(re.findall(r"[a-z]+", label))
-    return "cm-1" if "wn" in names or (is_axis_cell and "shift" in names) else None
+    return "raman_cm-1" if is_axis_cell and "shift" in names else None
 
 
 _NAMED_FEATURE_COL = re.compile(

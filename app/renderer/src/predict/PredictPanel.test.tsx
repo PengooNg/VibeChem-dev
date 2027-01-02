@@ -189,7 +189,7 @@ describe("PredictPanel", () => {
     await screen.findByText(/unknowns/);
     fireEvent.click(screen.getByRole("button", { name: "Predict" }));
     const status = (await screen.findByRole("status")).textContent;
-    expect(status).toContain("“Normalise” calculates differently since this model was saved");
+    expect(status).toContain("“Normalization” calculates differently since this model was saved");
     expect(status).toContain("measured in the same way as the training data");
   });
 

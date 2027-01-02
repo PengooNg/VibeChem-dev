@@ -9,6 +9,12 @@ export interface PanelSize {
   heightPx: number | null;
 }
 
+export interface PanelDraft {
+  nodeId: string;
+  paramId: string;
+  value: unknown;
+}
+
 interface PanelState {
   open: boolean;
   nodeId: string | null;
@@ -16,6 +22,10 @@ interface PanelState {
   expanded: boolean;
   /** The panel is in its own window, so the main window does not draw it. */
   poppedOut: boolean;
+  /** The block whose live preview is in a window of its own; the panel then only says so. */
+  previewNodeId: string | null;
+  /** The value a slider or range edge passes through, for every preview of it; saved when let go. */
+  draft: PanelDraft | null;
   /** User-dragged floating panel size in px; null uses the default or expanded size. */
   customSize: PanelSize | null;
   /** User-dragged Settings column fraction (0.25–0.75); null uses the default 5/12 ratio. */
@@ -35,6 +45,8 @@ export const usePanel = create<PanelState>()((set) => ({
   nodeId: null,
   expanded: false,
   poppedOut: false,
+  previewNodeId: null,
+  draft: null,
   customSize: null,
   splitRatio: null,
   openPanel: (nodeId) => {

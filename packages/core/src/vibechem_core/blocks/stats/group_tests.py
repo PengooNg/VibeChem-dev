@@ -184,6 +184,18 @@ def _levels_codes(
     return levels, codes
 
 
+def _interval(result: Any, confidence: float | None) -> dict[str, NDArray[Any]]:
+    """Columns ``ci_low`` and ``ci_high`` of a SciPy t-test result; an open end is blank (NaN)."""
+    if confidence is None:
+        return {}
+    interval = result.confidence_interval(confidence_level=confidence)
+    ends = {"ci_low": float(interval.low), "ci_high": float(interval.high)}
+    return {
+        name: np.array([end if math.isfinite(end) else math.nan], dtype=np.float64)
+        for name, end in ends.items()
+    }
+
+
 class GroupTests(Block):
     block_id = "stats.group_tests"
     version = "1.1.1"  # refuses constant data whatever the rounding
@@ -196,14 +208,23 @@ class GroupTests(Block):
     params_type = GroupTestsParams
 
     def apply(self, spectra: SpectralDataset, params: GroupTestsParams) -> dict[str, Any]:
+        return self.compute(spectra, params)
+
+    def compute(
+        self, spectra: SpectralDataset, params: GroupTestsParams, confidence: float | None = None
+    ) -> dict[str, Any]:
+        """The test ``params.test``; ``stats.ttest`` and ``stats.anova`` run it too.
+
+        ``confidence`` adds the confidence interval of a t-test to its table.
+        """
         # Step 1: Resolve the numeric series
         values, col_name, unit = extract_numeric_series(
             spectra, params.target, params.column, params.wavelength
         )
         if params.test == "ttest_1samp":
-            return self._ttest_1samp(values, col_name, unit, params)
+            return self._ttest_1samp(values, col_name, unit, params, confidence)
         if params.test in ("ttest_ind", "ttest_paired"):
-            return self._ttest_two(spectra, values, col_name, unit, params)
+            return self._ttest_two(spectra, values, col_name, unit, params, confidence)
         if params.test == "anova_oneway":
             return self._anova_oneway(spectra, values, col_name, unit, params)
         return self._anova_twoway(spectra, values, col_name, unit, params)
@@ -214,6 +235,7 @@ class GroupTests(Block):
         col_name: str,
         unit: str | None,
         params: GroupTestsParams,
+        confidence: float | None,
     ) -> dict[str, Any]:
         # Step 2: One-sample t-test against popmean
         from scipy import stats as sp_stats  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs]
@@ -238,6 +260,7 @@ class GroupTests(Block):
             "statistic": np.array([statistic], dtype=np.float64),
             "p_value": np.array([p_value], dtype=np.float64),
             "reject_h0": np.array([reject], dtype=np.bool_),
+            **_interval(result, confidence),
         }
         results = Results(
             kind="statistics",
@@ -266,6 +289,7 @@ class GroupTests(Block):
         col_name: str,
         unit: str | None,
         params: GroupTestsParams,
+        confidence: float | None,
     ) -> dict[str, Any]:
         # Step 3: Independent or paired t-test on exactly two groups
         from scipy import stats as sp_stats  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs]
@@ -316,6 +340,7 @@ class GroupTests(Block):
                 "statistic": np.array([statistic], dtype=np.float64),
                 "p_value": np.array([p_value], dtype=np.float64),
                 "reject_h0": np.array([reject], dtype=np.bool_),
+                **_interval(result, confidence),
             }
             details: dict[str, Any] = {
                 "test": test,
@@ -368,6 +393,7 @@ class GroupTests(Block):
             "statistic": np.array([statistic], dtype=np.float64),
             "p_value": np.array([p_value], dtype=np.float64),
             "reject_h0": np.array([reject], dtype=np.bool_),
+            **_interval(result, confidence),
         }
         results = Results(
             kind="statistics",

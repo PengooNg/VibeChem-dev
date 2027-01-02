@@ -17,10 +17,25 @@ from numpy.typing import ArrayLike, NDArray
 
 from vibechem_core.data._validate import index_array, real_array, text
 
-AxisUnit = Literal["nm", "cm-1", "um", "index"]
+AxisUnit = Literal[
+    "index", "cm-1", "ppm", "raman_cm-1", "nm", "um", "min", "s", "mz", "2theta", "degC", "eV"
+]
 """Units allowed for a spectral axis (DATA_MODEL.md §4.2)."""
 
 AXIS_UNITS: tuple[AxisUnit, ...] = get_args(AxisUnit)
+
+DESCENDING_UNITS: frozenset[str] = frozenset({"cm-1", "ppm"})
+"""Units drawn from high to low by IUPAC convention: IR wavenumber and NMR chemical shift."""
+
+
+def draws_descending(unit: str, values: NDArray[np.float64]) -> bool:
+    """Whether a plot draws this axis from high to low by default (DATA_MODEL.md §4.2).
+
+    The unit decides; an axis without one (``index``) keeps the order of its values.
+    """
+    if unit == "index":
+        return bool(values[0] > values[-1])
+    return unit in DESCENDING_UNITS
 
 
 GAP_FACTOR = 10.0
@@ -50,8 +65,8 @@ class Axis:
     values : array_like, shape (p,)
         Axis positions (e.g. wavelengths). Strictly increasing or strictly
         decreasing, finite, at least one value.
-    unit : {"nm", "cm-1", "um", "index"}
-        Unit of ``values``.
+    unit : AxisUnit
+        Unit of ``values``, one of ``AXIS_UNITS``.
     """
 
     values: NDArray[np.float64]

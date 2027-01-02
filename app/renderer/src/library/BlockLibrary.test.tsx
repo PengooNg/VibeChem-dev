@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/library/BlockLibrary.test.tsx
-import "@/i18n";
+import i18n from "@/i18n";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { useAppPrefs, useShowTips } from "@/settings/appSettings";
+import { setShowStudentTips, useAppPrefs } from "@/settings/appSettings";
 import {
   COLLAPSED_KEY,
   FAVORITES_KEY,
@@ -78,7 +78,7 @@ afterEach(() => {
   motionSpy.reduced = false;
   request.mockReset();
   useAppPrefs.setState({ motion: "system" });
-  useShowTips.setState({ showStudentTips: true });
+  setShowStudentTips(true);
   resetLibraryPrefs(); // favourites/recent recorded by an entry would show in the next test
 });
 
@@ -86,18 +86,20 @@ describe("BlockLibrary", () => {
   it("groups the engine's blocks by class and searches them", async () => {
     request.mockResolvedValue({ blocks: BLOCKS });
     renderLibrary();
-    const preprocess = await screen.findByRole("region", { name: "Preprocess" });
-    expect(within(preprocess).getByRole("button", { name: "SNV" })).toBeDefined();
+    const preprocess = await screen.findByRole("region", { name: "Preprocessing" });
+    expect(
+      within(preprocess).getByRole("button", { name: "Standard normal variate (SNV)" }),
+    ).toBeDefined();
     expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
-      "Preprocess1",
+      "Preprocessing1",
       "Model2",
       "Groups3",
     ]);
 
     const search = screen.getByRole("searchbox", { name: "Search nodes" });
     fireEvent.change(search, { target: { value: "scatter" } }); // only in the SNV tooltip
-    expect(screen.queryByRole("button", { name: "PLS regression" })).toBeNull();
-    expect(screen.getByRole("button", { name: "SNV" })).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Partial least squares (PLS)" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Standard normal variate (SNV)" })).toBeDefined();
 
     fireEvent.change(search, { target: { value: "zzz" } });
     expect(screen.getByRole("status").textContent).toBe("No node matches “zzz”.");
@@ -113,16 +115,15 @@ describe("BlockLibrary", () => {
     const onAdd = renderLibrary();
 
     // Block without Learn content keeps the plain tooltip.
-    const plain = await screen.findByRole("button", { name: "PLS-DA" });
-    // The tips switch remounts the entries, so the buttons are looked up again.
-    fireEvent.focus(screen.getByRole("button", { name: "PLS-DA" }));
+    const plain = await screen.findByRole("button", { name: "PLS discriminant analysis (PLS-DA)" });
+    fireEvent.focus(plain);
     expect((await screen.findByRole("tooltip")).textContent).toContain(
       "Assigns samples to classes",
     );
     fireEvent.blur(plain);
 
     // Block with Learn content opens LearnPopover on focus, suppresses on drag, and adds on click.
-    const entry = screen.getByRole("button", { name: "SNV" });
+    const entry = screen.getByRole("button", { name: "Standard normal variate (SNV)" });
     fireEvent.focus(entry);
     expect(await screen.findByRole("button", { name: "Learn more" })).toBeDefined();
 
@@ -140,24 +141,34 @@ describe("BlockLibrary", () => {
     request.mockResolvedValue({ blocks: BLOCKS });
     const onAdd = renderLibrary();
 
-    await screen.findByRole("button", { name: "SNV" });
-    expect(screen.queryByRole("region", { name: "Favourites" })).toBeNull();
+    await screen.findByRole("button", { name: "Standard normal variate (SNV)" });
+    expect(screen.queryByRole("region", { name: "Favorites" })).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Add SNV to favourites" }));
-    const favourites = screen.getByRole("region", { name: "Favourites" });
-    expect(within(favourites).getByRole("button", { name: "SNV" })).toBeDefined();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Add Standard normal variate (SNV) to favorites" }),
+    );
+    const favourites = screen.getByRole("region", { name: "Favorites" });
+    expect(
+      within(favourites).getByRole("button", { name: "Standard normal variate (SNV)" }),
+    ).toBeDefined();
     expect(
       within(favourites)
-        .getByRole("button", { name: "Remove SNV from favourites" })
+        .getByRole("button", { name: "Remove Standard normal variate (SNV) from favorites" })
         .getAttribute("aria-pressed"),
     ).toBe("true");
     expect(JSON.parse(localStorage.getItem(FAVORITES_KEY) ?? "null")).toEqual(["preprocess.snv"]);
     expect(onAdd).not.toHaveBeenCalled();
 
-    fireEvent.click(within(favourites).getByRole("button", { name: "Remove SNV from favourites" }));
-    expect(screen.queryByRole("region", { name: "Favourites" })).toBeNull();
+    fireEvent.click(
+      within(favourites).getByRole("button", {
+        name: "Remove Standard normal variate (SNV) from favorites",
+      }),
+    );
+    expect(screen.queryByRole("region", { name: "Favorites" })).toBeNull();
     expect(
-      screen.getByRole("button", { name: "Add SNV to favourites" }).getAttribute("aria-pressed"),
+      screen
+        .getByRole("button", { name: "Add Standard normal variate (SNV) to favorites" })
+        .getAttribute("aria-pressed"),
     ).toBe("false");
     expect(JSON.parse(localStorage.getItem(FAVORITES_KEY) ?? "null")).toEqual([]);
     expect(onAdd).not.toHaveBeenCalled();
@@ -167,12 +178,14 @@ describe("BlockLibrary", () => {
     request.mockResolvedValue({ blocks: BLOCKS });
     const onAdd = renderLibrary();
 
-    await screen.findByRole("button", { name: "SNV" });
-    fireEvent.click(screen.getByRole("button", { name: "Add PLS regression to favourites" }));
-    fireEvent.click(screen.getByRole("button", { name: "SNV" }));
+    await screen.findByRole("button", { name: "Standard normal variate (SNV)" });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Add Partial least squares (PLS) to favorites" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Standard normal variate (SNV)" }));
     expect(onAdd).toHaveBeenCalledTimes(1);
     // Idle: favourites stay, recent blocks do not show.
-    expect(screen.getByRole("region", { name: "Favourites" })).toBeDefined();
+    expect(screen.getByRole("region", { name: "Favorites" })).toBeDefined();
     expect(screen.queryByRole("region", { name: "Recent" })).toBeNull();
 
     const search = screen.getByRole("searchbox", { name: "Search nodes" });
@@ -180,7 +193,7 @@ describe("BlockLibrary", () => {
       search.focus();
     });
     const recent = screen.getByRole("region", { name: "Recent" });
-    const row = within(recent).getByRole("button", { name: "SNV" });
+    const row = within(recent).getByRole("button", { name: "Standard normal variate (SNV)" });
     // Moving on to a recent block keeps the list, so a click on it lands.
     act(() => {
       row.focus();
@@ -200,10 +213,10 @@ describe("BlockLibrary", () => {
     expect(screen.queryByRole("region", { name: "Recent" })).toBeNull();
 
     fireEvent.change(search, { target: { value: "scatter" } });
-    expect(screen.queryByRole("region", { name: "Favourites" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Favorites" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Recent" })).toBeNull();
     expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
-      "Preprocess1",
+      "Preprocessing1",
     ]);
     fireEvent.change(search, { target: { value: "" } });
     expect(screen.getByRole("region", { name: "Recent" })).toBeDefined();
@@ -213,7 +226,7 @@ describe("BlockLibrary", () => {
     request.mockResolvedValue({ blocks: BLOCKS });
     useLibraryPrefs.setState({ recent: ["preprocess.snv"] });
     renderLibrary();
-    await screen.findByRole("button", { name: "SNV" });
+    await screen.findByRole("button", { name: "Standard normal variate (SNV)" });
     const recent = () => screen.queryByRole("region", { name: "Recent" });
     const toggle = () => screen.getByRole("button", { name: /^(Collapse|Expand) all$/ });
     act(() => {
@@ -238,7 +251,7 @@ describe("BlockLibrary", () => {
     request.mockResolvedValue({ blocks: BLOCKS });
     useLibraryPrefs.setState({ recent: ["preprocess.snv"] });
     renderLibrary();
-    await screen.findByRole("button", { name: "SNV" });
+    await screen.findByRole("button", { name: "Standard normal variate (SNV)" });
     act(() => {
       screen.getByRole("searchbox").focus();
     });
@@ -246,7 +259,7 @@ describe("BlockLibrary", () => {
     const list = recent();
     if (list === null) throw new Error("no recent list");
     act(() => {
-      within(list).getByRole("button", { name: "SNV" }).focus();
+      within(list).getByRole("button", { name: "Standard normal variate (SNV)" }).focus();
     });
     const more = await screen.findByRole("button", { name: "Learn more" });
     act(() => {
@@ -261,7 +274,7 @@ describe("BlockLibrary", () => {
     request.mockResolvedValue({ blocks: BLOCKS });
     useLibraryPrefs.setState({ recent: ["preprocess.snv"] });
     renderLibrary();
-    await screen.findByRole("button", { name: "SNV" });
+    await screen.findByRole("button", { name: "Standard normal variate (SNV)" });
     const recent = () => screen.queryByRole("region", { name: "Recent" });
     const search = screen.getByRole("searchbox");
     act(() => {
@@ -269,7 +282,7 @@ describe("BlockLibrary", () => {
     });
     act(() => {
       within(recent() as HTMLElement)
-        .getByRole("button", { name: "SNV" })
+        .getByRole("button", { name: "Standard normal variate (SNV)" })
         .focus();
     });
     const more = await screen.findByRole("button", { name: "Learn more" });
@@ -284,13 +297,13 @@ describe("BlockLibrary", () => {
   it("has a search-only header with the short placeholder", async () => {
     request.mockResolvedValue({ blocks: BLOCKS });
     renderLibrary();
-    await screen.findByRole("button", { name: "SNV" });
+    await screen.findByRole("button", { name: "Standard normal variate (SNV)" });
     const search = screen.getByRole("searchbox", { name: "Search nodes" });
     expect(search.getAttribute("placeholder")).toBe("Search (/)");
     expect(search.id).toBe("library-search");
     // The class banners are the only headings: the panel has no title of its own.
     expect(screen.getAllByRole("heading").map((h) => h.textContent)).toEqual([
-      "Preprocess1",
+      "Preprocessing1",
       "Model2",
       "Groups3",
     ]);
@@ -334,11 +347,11 @@ describe("BlockLibrary", () => {
     const counts = (name: string) =>
       screen.getByRole("button", { name }).querySelector(".tabular-nums")?.textContent;
     expect(counts("Model")).toBe("2");
-    expect(counts("Preprocess")).toBe("1");
+    expect(counts("Preprocessing")).toBe("1");
     // The favourites, validation, groups and plot sections have distinct hues.
-    expect(new Set(["Favourites", "Validate", "Groups", "Plot"].map(color)).size).toBe(4);
+    expect(new Set(["Favorites", "Validate", "Groups", "Plot"].map(color)).size).toBe(4);
     // One icon per section, each its own, before the label.
-    const icons = ["Preprocess", "Validate", "Model", "Groups", "Plot"].map(
+    const icons = ["Preprocessing", "Validate", "Model", "Groups", "Plot"].map(
       (name) => screen.getByRole("button", { name }).querySelector("svg")?.innerHTML,
     );
     expect(new Set(icons).size).toBe(5);
@@ -357,13 +370,17 @@ describe("BlockLibrary", () => {
     act(() => {
       screen.getByRole("searchbox").focus();
     });
-    expect(glyphIn("Model", "PLS-DA")?.getAttribute("data-glyph")).toBe("model.plsda");
-    expect(glyphIn("Favourites", "PLS regression")?.getAttribute("data-glyph")).toBe("model.pls");
-    expect(glyphIn("Recent", "SNV")?.parentElement?.getAttribute("style")).toContain(
-      "var(--block-preprocess)",
+    expect(glyphIn("Model", "PLS discriminant analysis (PLS-DA)")?.getAttribute("data-glyph")).toBe(
+      "model.plsda",
     );
+    expect(glyphIn("Favorites", "Partial least squares (PLS)")?.getAttribute("data-glyph")).toBe(
+      "model.pls",
+    );
+    expect(
+      glyphIn("Recent", "Standard normal variate (SNV)")?.parentElement?.getAttribute("style"),
+    ).toContain("var(--block-preprocess)");
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "pls" } });
-    expect(glyphIn("Model", "PLS regression")).not.toBeNull();
+    expect(glyphIn("Model", "Partial least squares (PLS)")).not.toBeNull();
   });
 
   it("lists the groups like blocks: add, drag, search and fold", async () => {
@@ -419,7 +436,7 @@ describe("BlockLibrary", () => {
     ]) {
       expect(titles).toContain(title);
     }
-    expect(screen.queryByRole("region", { name: "Favourites" })).toBeNull(); // the old block's id
+    expect(screen.queryByRole("region", { name: "Favorites" })).toBeNull(); // the old block's id
     expect(screen.getAllByRole("button", { name: "k-fold CV" })).toHaveLength(1); // test:kfold only, not hidden validate.kfold
   });
 
@@ -438,7 +455,7 @@ describe("BlockLibrary", () => {
   it("finds blocks by their short name, marks the match and works from the keyboard", async () => {
     request.mockResolvedValue({ blocks: BLOCKS });
     const onAdd = renderLibrary();
-    await screen.findByRole("button", { name: "SNV" });
+    await screen.findByRole("button", { name: "Standard normal variate (SNV)" });
     const search = screen.getByRole<HTMLInputElement>("searchbox");
     act(() => {
       search.focus();
@@ -446,12 +463,12 @@ describe("BlockLibrary", () => {
     fireEvent.keyDown(search, { key: "Enter" });
     expect(onAdd).not.toHaveBeenCalled(); // nothing was searched
 
-    fireEvent.change(search, { target: { value: "PLSR" } });
-    const hit = screen.getByRole("button", { name: /^PLS regression/ });
-    expect(hit.querySelector("mark")?.textContent).toBe("PLSR");
-    fireEvent.change(search, { target: { value: "regr" } });
-    expect(hit.textContent).toBe("PLS regression");
-    expect(hit.querySelector("mark")?.textContent).toBe("regr");
+    fireEvent.change(search, { target: { value: "PLS" } });
+    const hit = screen.getByRole("button", { name: /^Partial least squares/ });
+    expect(hit.querySelector("mark")?.textContent).toBe("PLS");
+    fireEvent.change(search, { target: { value: "least" } });
+    expect(hit.textContent).toBe("Partial least squares (PLS)");
+    expect(hit.querySelector("mark")?.textContent).toBe("least");
     fireEvent.keyDown(search, { key: "Enter", isComposing: true });
     expect(onAdd).not.toHaveBeenCalled();
     fireEvent.keyDown(search, { key: "Enter" });
@@ -472,29 +489,29 @@ describe("BlockLibrary", () => {
   it("moves ArrowDown from the search box to the first section heading when every section is folded", async () => {
     request.mockResolvedValue({ blocks: BLOCKS });
     renderLibrary();
-    await screen.findByRole("button", { name: "SNV" });
+    await screen.findByRole("button", { name: "Standard normal variate (SNV)" });
     fireEvent.click(screen.getByRole("button", { name: "Collapse all" }));
     await waitFor(() => {
-      expect(screen.queryByRole("button", { name: "SNV" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Standard normal variate (SNV)" })).toBeNull();
     });
     const search = screen.getByRole("searchbox");
     act(() => {
       search.focus();
     });
     fireEvent.keyDown(search, { key: "ArrowDown" });
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Preprocess" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Preprocessing" }));
   });
 
   it("collapses all visible sections with one toggle and expands them all again", async () => {
     request.mockResolvedValue({ blocks: BLOCKS });
     useLibraryPrefs.setState({ favorites: ["preprocess.snv"] });
     renderLibrary();
-    await screen.findAllByRole("button", { name: "SNV" });
+    await screen.findAllByRole("button", { name: "Standard normal variate (SNV)" });
     const toggle = screen.getByRole("button", { name: "Collapse all" });
     expect(toggle.classList).toContain("size-8");
     expect(toggle.nextElementSibling).toBeNull();
     expect(toggle.previousElementSibling?.tagName).toBe("INPUT");
-    fireEvent.click(screen.getByRole("button", { name: "Preprocess" }));
+    fireEvent.click(screen.getByRole("button", { name: "Preprocessing" }));
     expect(useLibraryPrefs.getState().collapsedSections).toEqual(["preprocess"]);
     fireEvent.click(screen.getByRole("button", { name: "Collapse all" }));
     expect(useLibraryPrefs.getState().collapsedSections).toEqual([
@@ -520,8 +537,8 @@ describe("BlockLibrary", () => {
     // Favourites has a saved folded state but is not shown while empty.
     useLibraryPrefs.setState({ collapsedSections: ["favorites"] });
     renderLibrary();
-    await screen.findByRole("button", { name: "SNV" });
-    expect(screen.queryByRole("region", { name: "Favourites" })).toBeNull();
+    await screen.findByRole("button", { name: "Standard normal variate (SNV)" });
+    expect(screen.queryByRole("region", { name: "Favorites" })).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Collapse all" }));
     expect(useLibraryPrefs.getState().collapsedSections).toEqual([
@@ -538,7 +555,7 @@ describe("BlockLibrary", () => {
   it("disables the collapse toggle while searching", async () => {
     request.mockResolvedValue({ blocks: BLOCKS });
     renderLibrary();
-    await screen.findByRole("button", { name: "SNV" });
+    await screen.findByRole("button", { name: "Standard normal variate (SNV)" });
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "scatter" } });
     const toggle = screen.getByRole("button", { name: "Collapse all" });
     expect((toggle as HTMLButtonElement).disabled).toBe(true);
@@ -550,8 +567,8 @@ describe("BlockLibrary", () => {
     request.mockResolvedValue({ blocks: BLOCKS });
     useLibraryPrefs.setState({ favorites: ["model.pls"] });
     renderLibrary();
-    const section = await screen.findByRole("region", { name: "Favourites" });
-    const heading = within(section).getByRole("button", { name: "Favourites" });
+    const section = await screen.findByRole("region", { name: "Favorites" });
+    const heading = within(section).getByRole("button", { name: "Favorites" });
     expect(heading.getAttribute("aria-expanded")).toBe("true");
     fireEvent.click(heading);
     expect(heading.getAttribute("aria-expanded")).toBe("false");
@@ -564,10 +581,10 @@ describe("BlockLibrary", () => {
       blocks: ["scale", ...old].map((name) => block(`preprocess.${name}`, "preprocess")),
     });
     renderLibrary();
-    const section = await screen.findByRole("region", { name: "Preprocess" });
+    const section = await screen.findByRole("region", { name: "Preprocessing" });
     expect(section.querySelectorAll("li")).toHaveLength(1);
     for (const query of [
-      "mean centre",
+      "mean center",
       "autoscale",
       "pareto",
       "range scaling",
@@ -575,7 +592,7 @@ describe("BlockLibrary", () => {
     ]) {
       fireEvent.change(screen.getByRole("searchbox"), { target: { value: query } });
       expect(
-        screen.getByRole("region", { name: "Preprocess" }).querySelectorAll("li"),
+        screen.getByRole("region", { name: "Preprocessing" }).querySelectorAll("li"),
       ).toHaveLength(1);
     }
   });
@@ -583,7 +600,7 @@ describe("BlockLibrary", () => {
   it("folds a section, remembers it, and opens it while searching", async () => {
     request.mockResolvedValue({ blocks: BLOCKS });
     renderLibrary();
-    const banner = await screen.findByRole("button", { name: "Preprocess" });
+    const banner = await screen.findByRole("button", { name: "Preprocessing" });
     // 12 px and smaller: the tight spacing of headings is not for them.
     for (const label of [banner, banner.querySelector(".tabular-nums")])
       expect(label?.classList).toContain("tracking-normal");
@@ -591,28 +608,28 @@ describe("BlockLibrary", () => {
     fireEvent.click(banner);
     expect(banner.getAttribute("aria-expanded")).toBe("false");
     await waitFor(() => {
-      expect(screen.queryByRole("button", { name: "SNV" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Standard normal variate (SNV)" })).toBeNull();
     });
-    expect(screen.getByRole("button", { name: "PLS regression" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Partial least squares (PLS)" })).toBeDefined();
     expect(JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? "null")).toEqual(["preprocess"]);
 
     // A new mount reads the same folded state.
     cleanup();
     renderLibrary();
-    await screen.findByRole("button", { name: "PLS regression" });
-    expect(screen.queryByRole("button", { name: "SNV" })).toBeNull();
+    await screen.findByRole("button", { name: "Partial least squares (PLS)" });
+    expect(screen.queryByRole("button", { name: "Standard normal variate (SNV)" })).toBeNull();
 
     const search = screen.getByRole("searchbox");
     fireEvent.change(search, { target: { value: "scatter" } });
-    expect(screen.getByRole("button", { name: "SNV" })).toBeDefined();
-    const open = screen.getByRole("button", { name: "Preprocess" });
+    expect(screen.getByRole("button", { name: "Standard normal variate (SNV)" })).toBeDefined();
+    const open = screen.getByRole("button", { name: "Preprocessing" });
     expect(open.getAttribute("aria-expanded")).toBe("true");
     fireEvent.click(open); // no effect while searching
     expect(useLibraryPrefs.getState().collapsedSections).toEqual(["preprocess"]);
 
     fireEvent.change(search, { target: { value: "" } });
     await waitFor(() => {
-      expect(screen.queryByRole("button", { name: "SNV" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Standard normal variate (SNV)" })).toBeNull();
     });
   });
 
@@ -665,7 +682,9 @@ describe("BlockLibrary", () => {
   it("hides an unset star until its row is hovered or focused, and always shows a set one", async () => {
     request.mockResolvedValue({ blocks: BLOCKS });
     renderLibrary();
-    const star = await screen.findByRole("button", { name: "Add SNV to favourites" });
+    const star = await screen.findByRole("button", {
+      name: "Add Standard normal variate (SNV) to favorites",
+    });
     for (const name of [
       "opacity-0",
       "group-hover:opacity-100",
@@ -678,7 +697,9 @@ describe("BlockLibrary", () => {
       expect(star.classList).toContain(name);
     expect(star.parentElement?.classList).toContain("group");
     fireEvent.click(star);
-    for (const set of screen.getAllByRole("button", { name: "Remove SNV from favourites" })) {
+    for (const set of screen.getAllByRole("button", {
+      name: "Remove Standard normal variate (SNV) from favorites",
+    })) {
       expect(set.classList).toContain("opacity-100");
       expect(set.classList).not.toContain("opacity-0");
     }
@@ -694,9 +715,9 @@ describe("BlockLibrary", () => {
       blocks: [block("preprocess.snv", "preprocess"), plain("x.a", "plsda"), plain("x.b", "pls")],
     });
     renderLibrary();
-    const snv = await screen.findByRole("button", { name: "SNV" });
-    const first = screen.getByRole("button", { name: "PLS-DA" });
-    const second = screen.getByRole("button", { name: "PLS regression" });
+    const snv = await screen.findByRole("button", { name: "Standard normal variate (SNV)" });
+    const first = screen.getByRole("button", { name: "PLS discriminant analysis (PLS-DA)" });
+    const second = screen.getByRole("button", { name: "Partial least squares (PLS)" });
     const learnCard = () => document.querySelector('[data-learn-popover="preprocess.snv"]');
     vi.useFakeTimers();
     const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
@@ -741,50 +762,62 @@ describe("BlockLibrary", () => {
     expect(await screen.findByRole("button", { name: "Learn more" })).toBeDefined();
   });
 
-  it("shows no student tooltip or Learn hover card while tips are off, then shows them when on", async () => {
+  it("shows the tooltip and the Learn card also where the old tips switch was left off", async () => {
     const withoutLearn: BlockSummary = {
       ...block("model.unregistered", "model"),
       title_key: "blocks.model.plsda.title",
       tooltip_key: "blocks.model.plsda.tip",
     };
     request.mockResolvedValue({ blocks: [block("preprocess.snv", "preprocess"), withoutLearn] });
-    useShowTips.setState({ showStudentTips: false });
+    setShowStudentTips(false);
     renderLibrary();
 
-    const plain = await screen.findByRole("button", { name: "PLS-DA" });
-    fireEvent.focus(plain);
-    expect(screen.queryByRole("tooltip")).toBeNull();
-    const snv = screen.getByRole("button", { name: "SNV" });
-    fireEvent.focus(snv);
-    expect(document.querySelector('[data-learn-popover="preprocess.snv"]')).toBeNull();
-    fireEvent.blur(snv);
-
-    act(() => {
-      useShowTips.setState({ showStudentTips: true });
-    });
-    // The tips switch remounts the entries, so the buttons are looked up again.
-    fireEvent.focus(screen.getByRole("button", { name: "PLS-DA" }));
+    fireEvent.focus(
+      await screen.findByRole("button", { name: "PLS discriminant analysis (PLS-DA)" }),
+    );
     expect((await screen.findByRole("tooltip")).textContent).toContain(
       "Assigns samples to classes",
     );
-    fireEvent.focus(screen.getByRole("button", { name: "SNV" }));
+    fireEvent.focus(screen.getByRole("button", { name: "Standard normal variate (SNV)" }));
     expect(await screen.findByRole("button", { name: "Learn more" })).toBeDefined();
+  });
+
+  it("sets a text with several methods as one line and a list", async () => {
+    i18n.addResource(
+      "en",
+      "common",
+      "test_tip",
+      "Removes a drifting baseline.\n• AsLS: asymmetric smoothing\n• SNIP: peak clipping",
+    );
+    const many = { title_key: "blocks.model.plsda.title", tooltip_key: "test_tip" };
+    request.mockResolvedValue({ blocks: [{ ...block("model.unregistered", "model"), ...many }] });
+    renderLibrary();
+
+    fireEvent.focus(
+      await screen.findByRole("button", { name: "PLS discriminant analysis (PLS-DA)" }),
+    );
+    const tip = await screen.findByRole("tooltip");
+    expect(tip.querySelector("p")?.textContent).toBe("Removes a drifting baseline.");
+    expect([...tip.querySelectorAll("li")].map((li) => li.textContent)).toEqual([
+      "AsLS: asymmetric smoothing",
+      "SNIP: peak clipping",
+    ]);
   });
 
   it("announces an added block in a polite live region, replaces it and clears it (R88 (e))", async () => {
     request.mockResolvedValue({ blocks: BLOCKS });
     const onAdd = renderLibrary();
 
-    await screen.findByRole("button", { name: "SNV" });
-    fireEvent.click(screen.getByRole("button", { name: "SNV" }));
+    await screen.findByRole("button", { name: "Standard normal variate (SNV)" });
+    fireEvent.click(screen.getByRole("button", { name: "Standard normal variate (SNV)" }));
     expect(onAdd).toHaveBeenCalledWith("preprocess.snv");
     const status = screen.getByTestId("library-announce");
     expect(status.getAttribute("aria-live")).toBe("polite");
-    expect(status.textContent).toBe("Added SNV to the pipeline");
+    expect(status.textContent).toBe("Added Standard normal variate (SNV) to the pipeline");
 
-    fireEvent.click(screen.getByRole("button", { name: "PLS regression" }));
+    fireEvent.click(screen.getByRole("button", { name: "Partial least squares (PLS)" }));
     expect(screen.getByTestId("library-announce").textContent).toBe(
-      "Added PLS regression to the pipeline",
+      "Added Partial least squares (PLS) to the pipeline",
     );
     await waitFor(
       () => {
@@ -799,6 +832,8 @@ describe("BlockLibrary", () => {
     renderLibrary();
     expect((await screen.findByRole("alert")).textContent).toContain("try again");
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(await screen.findByRole("button", { name: "SNV" })).toBeDefined();
+    expect(
+      await screen.findByRole("button", { name: "Standard normal variate (SNV)" }),
+    ).toBeDefined();
   });
 });

@@ -724,7 +724,9 @@ export function SegmentedControl({
         const on = index === chosen;
         const hideDividerAfter = index === last || index === chosen || index + 1 === chosen;
         return (
-          <div key={String(choice)} className="relative flex min-w-0 shrink-0 items-center">
+          // Not `relative`: the pill goes by `offsetLeft`, which counts from the nearest positioned
+          // parent, and that must be the track.
+          <div key={String(choice)} className="flex min-w-0 shrink-0 items-center">
             <button
               ref={(el) => {
                 buttonRefs.current[index] = el;

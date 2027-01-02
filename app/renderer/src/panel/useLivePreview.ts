@@ -66,6 +66,11 @@ export interface LivePreviewOptions {
   inputKey?: string;
   /** `false` while a parameter has a value the block refuses: nothing is asked. */
   valid?: boolean;
+  /**
+   * Several values are tried here or upstream: the engine has no one pipeline to preview and refuses,
+   * so nothing is asked. Once it is over the preview is asked for, without any other change.
+   */
+  tuning?: boolean;
   /** The parameters whose full result a run has stored; the same ones are not calculated again. */
   computedParams?: ParamValues | null;
   /** Runs before the first request for a block or an input: the engine must know the pipeline. */
@@ -102,7 +107,7 @@ interface Shown {
 
 export function useLivePreview(options: LivePreviewOptions): LivePreviewState {
   const { open, projectId, pipelineId, nodeId, blockId, params, dragging } = options;
-  const { inputKey = "", valid = true, computedParams = null } = options;
+  const { inputKey = "", valid = true, tuning = false, computedParams = null } = options;
 
   const active = open && projectId !== null && pipelineId !== null && hasLivePreview(blockId);
   const nodeKey = JSON.stringify([projectId, pipelineId, nodeId]);
@@ -121,7 +126,9 @@ export function useLivePreview(options: LivePreviewOptions): LivePreviewState {
   const inFlight = useRef<AbortController | null>(null);
   const [ended, setEnded] = useState(0);
   // An error belongs to one request; back at the same values later, the engine is asked again.
-  if (failed !== null && failed.requestKey !== requestKey) setFailed(null);
+  if (failed !== null && (tuning || failed.requestKey !== requestKey)) setFailed(null);
+  // The engine knows the pipeline as it was tuned: it is saved once more before the next request.
+  if (tuning && prepared !== null) setPrepared(null);
 
   const onScreen = lastFull?.key === key ? lastFull : latest?.nodeKey === nodeKey ? latest : null;
   const current = onScreen !== null && onScreen.key === key && (dragging || onScreen.full);
@@ -129,12 +136,13 @@ export function useLivePreview(options: LivePreviewOptions): LivePreviewState {
   const fromRun =
     active &&
     (isPlot(blockId) ||
-      (!dragging &&
+      (!tuning &&
+        !dragging &&
         !current &&
         onScreen !== null &&
         computedParams !== null &&
         JSON.stringify(computedParams) === paramsKey));
-  const wanted = active && valid && !current && !fromRun;
+  const wanted = active && valid && !tuning && !current && !fromRun;
   const error = wanted && failed?.requestKey === requestKey ? failed.error : null;
   const loading = wanted && error === null;
   const outdated = active && onScreen !== null && !current && !fromRun;

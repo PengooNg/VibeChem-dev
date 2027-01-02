@@ -56,7 +56,7 @@ describe("BlockPage", () => {
   it("names the family, and gives default, bounds, unit and rules of a setting", async () => {
     const page = await show("preprocess.savgol");
     expect(
-      within(page.querySelector("header") as HTMLElement).getByText("Preprocess"),
+      within(page.querySelector("header") as HTMLElement).getByText("Preprocessing"),
     ).toBeTruthy();
     expect(factsOf(page, "Smoothing window")).toEqual([
       "Default:11\u2009points",

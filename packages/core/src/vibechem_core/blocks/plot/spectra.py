@@ -37,7 +37,7 @@ from vibechem_core.blocks.plot._common import (
     mean_sd,
     selected_spectra,
 )
-from vibechem_core.data import SpectralDataset
+from vibechem_core.data import SpectralDataset, draws_descending
 
 
 @dataclass(frozen=True)
@@ -63,7 +63,7 @@ def _convert(x: Floats, unit: str, to: str) -> Floats:
     """Axis values in unit ``to``: wavenumber (cm-1) = 1e7 / wavelength (nm)."""
     if to in ("input", unit):
         return x
-    if unit == "index" or (x <= 0).any():
+    if unit not in ("nm", "um", "cm-1") or (x <= 0).any():
         raise invalid("x_unit", "the axis must hold positive wavelengths or wavenumbers", to)
     nm = {"nm": x, "um": x * 1000.0, "cm-1": 1e7 / x}[unit]
     return {"nm": nm, "um": nm / 1000.0, "cm-1": 1e7 / nm}[to]
@@ -71,7 +71,7 @@ def _convert(x: Floats, unit: str, to: str) -> Floats:
 
 class SpectraPlot(Block):
     block_id = "plot.spectra"
-    version = "1.0.0"
+    version = "1.0.1"  # the axis unit decides the direction of the x axis
     icon = "glyph-plot-spectra"
     fitted = False
     cost = "light"
@@ -115,7 +115,7 @@ class SpectraPlot(Block):
         encodings = {
             "color_by": params.color_by or None,
             "color_scale": scale,
-            "x_reversed": (unit == "cm-1" or bool(x[0] > x[-1])) != params.invert_x,
+            "x_reversed": draws_descending(unit, x) != params.invert_x,
             "breaks": np.flatnonzero(np.diff(np.flatnonzero(keep)) > 1) + 1,
         }
         figure = make_figure(

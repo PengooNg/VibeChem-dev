@@ -79,7 +79,7 @@ describe("SpectraOutput display resolution", () => {
     });
   });
 
-  it("shows a compact Palette select with smart defaults whenever Colour by is active", async () => {
+  it("shows a compact Palette select with smart defaults whenever Color by is active", async () => {
     decodedTable.mockReturnValue({
       numRows: 9,
       columns: [
@@ -104,7 +104,7 @@ describe("SpectraOutput display resolution", () => {
       </QueryClientProvider>,
     );
     const colourSelect = await screen.findByRole<HTMLSelectElement>("combobox", {
-      name: "Colour by",
+      name: "Color by",
     });
     expect(screen.queryByRole("combobox", { name: "Palette" })).toBeNull();
 
@@ -117,7 +117,7 @@ describe("SpectraOutput display resolution", () => {
       "Plasma",
       "Cividis",
       "RdBu",
-      "Greys",
+      "Grays",
     ]);
 
     // User can override to plasma.
@@ -131,7 +131,7 @@ describe("SpectraOutput display resolution", () => {
       "okabe_ito",
     );
 
-    // Clearing Colour by hides Palette again.
+    // Clearing Color by hides Palette again.
     fireEvent.change(colourSelect, { target: { value: "" } });
     expect(screen.queryByRole("combobox", { name: "Palette" })).toBeNull();
   });

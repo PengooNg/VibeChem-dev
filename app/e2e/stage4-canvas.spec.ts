@@ -176,9 +176,19 @@ test("one click never takes the focus into a field; the minimap is 120 × 80 and
     expect(Math.round(size.height)).toBe(80);
     await expect(minimap.locator(".react-flow__minimap-node")).toHaveCount(3);
 
-    const toggle = window
-      .getByRole("toolbar", { name: "Canvas controls" })
-      .getByRole("button", { name: "Minimap" });
+    // The Canvas controls are vertical and sit above the bottom-left MiniMap once the slide
+    // transition (`duration-(--dur-3)`) settles after the minimap appears.
+    const controls = window.getByRole("toolbar", { name: "Canvas controls" });
+    await expect(controls).toHaveAttribute("aria-orientation", "vertical");
+    await expect
+      .poll(async () => {
+        const [controlsBox, mapBox] = [await box(controls), await box(minimap)];
+        return controlsBox.y + controlsBox.height <= mapBox.y + 1;
+      })
+      .toBe(true);
+    const [controlsBox, mapBox] = [await box(controls), await box(minimap)];
+    expect(Math.abs(controlsBox.x - mapBox.x)).toBeLessThanOrEqual(12);
+    const toggle = controls.getByRole("button", { name: "Minimap" });
     await toggle.click();
     await expect(minimap).toHaveCount(0);
     await expect(toggle).toHaveAttribute("aria-pressed", "false");
@@ -191,12 +201,26 @@ test("one click never takes the focus into a field; the minimap is 120 × 80 and
     await resize(app, window, 1280, 800);
     await expect(minimap).toBeVisible();
 
-    // One click opens nothing. A double-click opens the Block panel with the focus in it, so Tab
-    // goes to its first setting; it then follows a click on another block without taking the focus.
+    // One click opens nothing. A double-click opens the Block panel with the focus in it, also on a
+    // Dataset block, and the panel sits at the bottom centre of the canvas; it then follows a click
+    // on another block without taking the focus.
     const panel = blockPanel(window);
     await window.getByRole("button", { name: "Fit all nodes" }).click();
     await nodeOnCanvas(window, "nd_snv").getByText("SNV").click();
     await expect(panel).toHaveCount(0);
+    await inspect(
+      window,
+      nodeOnCanvas(window, "nd_src").getByText("Gasoline NIR"),
+      panel.getByRole("combobox", { name: "Dataset" }),
+    );
+    await expect(panel.getByRole("heading", { name: "Dataset" })).toBeVisible();
+    const paneBox = await box(window.locator(".react-flow"));
+    const cardBox = await box(panel);
+    expect(paneBox.y + paneBox.height - (cardBox.y + cardBox.height)).toBeGreaterThanOrEqual(8);
+    expect(paneBox.y + paneBox.height - (cardBox.y + cardBox.height)).toBeLessThanOrEqual(16);
+    expect(
+      Math.abs(cardBox.x + cardBox.width / 2 - (paneBox.x + (paneBox.width - 56) / 2)),
+    ).toBeLessThan(2);
     const ddof = panel.locator('[data-param-id="ddof"]').getByRole("radio");
     await inspect(window, nodeOnCanvas(window, "nd_snv").getByText("SNV"), ddof.first());
     await expect(panel).toBeFocused();

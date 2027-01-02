@@ -37,6 +37,7 @@ import {
 } from "@xyflow/react";
 import {
   memo,
+  type RefObject,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -130,6 +131,7 @@ import { keepView, newTab, step, useTabs } from "@/state/tabs";
 import { Button } from "@/ui/Button";
 import { useHoldRepeat } from "@/ui/useHoldRepeat";
 import { useOutsidePointerDown } from "@/ui/useOutsidePointerDown";
+import { cn } from "@/ui/utils";
 import { GroupSettingsEditor } from "@/validation/GroupSettingsEditor";
 
 import { ArcEdge, type WireData } from "./ArcEdge";
@@ -726,8 +728,6 @@ const NO_WATERMARK = { hideAttribution: true };
 const MINIMAP_SIZE = { width: 120, height: 80 };
 /** A canvas narrower than this has no room for the minimap, px (shows at 1280 px, hides at 800 px). */
 const MINIMAP_MIN_CANVAS = 680;
-/** The same while the Right drawer lies over the canvas: the minimap then stands left of it. */
-const MINIMAP_MIN_BESIDE_DRAWER = 960;
 /** A press that moves less than this is a click on the canvas, not a selection box, screen px. */
 const CLICK_DISTANCE = 5;
 /** Block size assumed until it is measured, canvas px (Stage 4 card: 112 × 58). */
@@ -903,59 +903,150 @@ function clearOfDrawer(box: Rect, drawer: Rect): number {
   return Math.max(0, Math.min(box.x + box.width - (drawer.x - DRAWER_CLEAR), box.x - DRAWER_CLEAR));
 }
 
-/** Whether the drawer reaches down to the minimap; a shorter one leaves it in its corner. */
-const useDrawerOverMinimap = () => {
-  const shown = useDrawerShown();
-  const height = useStore((s) => s.height);
-  const [over, setOver] = useState(true);
-  // Before the first paint, or the minimap would jump aside and back when the drawer opens.
-  useLayoutEffect(() => {
-    const drawer = shown ? document.getElementById("right-drawer-panel")?.closest("aside") : null;
-    if (drawer == null) return;
-    const measure = () => {
-      const bottom = drawer.offsetTop + drawer.offsetHeight;
-      setOver(bottom > height - MINIMAP_SIZE.height - 24); // its margin, and as much between them
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(drawer);
-    return () => {
-      observer.disconnect();
-    };
-  }, [shown, height]);
-  return shown && over;
-};
+/** Margin kept between the active block and the floating Block panel or canvas edges, screen px. */
+const PANEL_CLEAR = 16;
+const PANEL_PAN_MS = 240;
+
+/**
+ * Estimates the top edge (from top of canvas, px) of the floating Block panel when it is not yet
+ * measured in the DOM. Mirrors the sizing in `BlockPanel.tsx`.
+ */
+function estimatePanelTop(canvasW: number, canvasH: number, expanded: boolean): number {
+  const clearBottom = canvasW < 768 ? 96 : 56;
+  const maxPanelH = Math.max(0, canvasH - clearBottom - 12);
+  const customH = usePanel.getState().customSize?.heightPx;
+  const estHeight = expanded
+    ? maxPanelH
+    : customH !== null && customH !== undefined
+      ? Math.min(customH, maxPanelH)
+      : Math.min(maxPanelH, Math.max(canvasH * 0.68, 384), 512);
+  return Math.max(0, canvasH - clearBottom - estHeight);
+}
+
+/**
+ * Target viewport `{ x, y }` so a block at `node` (canvas-relative screen px) sits clearly visible
+ * above `panelTop` and inside `canvas`. Returns `null` when it is already clear.
+ */
+function panForPanel(
+  node: Rect,
+  canvas: Dimensions,
+  panelTop: number,
+  viewport: XYPosition,
+): XYPosition | null {
+  let nextX = viewport.x;
+  let nextY = viewport.y;
+  const right = node.x + node.width;
+  const bottom = node.y + node.height;
+
+  if (node.x < PANEL_CLEAR) {
+    nextX = viewport.x + (PANEL_CLEAR - node.x);
+  } else if (right > canvas.width - PANEL_CLEAR) {
+    nextX = viewport.x - (right - (canvas.width - PANEL_CLEAR));
+  }
+
+  const safeBottom = Math.min(canvas.height - PANEL_CLEAR, panelTop - PANEL_CLEAR);
+  if (node.y < PANEL_CLEAR) {
+    nextY = viewport.y + (PANEL_CLEAR - node.y);
+  } else if (bottom > safeBottom) {
+    const targetTop = Math.max(PANEL_CLEAR, safeBottom - node.height);
+    if (node.y > targetTop) {
+      nextY = viewport.y - (node.y - targetTop);
+    }
+  }
+
+  return nextX === viewport.x && nextY === viewport.y ? null : { x: nextX, y: nextY };
+}
+
+/**
+ * Smoothly pans the canvas whenever the floating Block panel opens or switches nodes so the active
+ * block is never obscured by the panel or left off-screen. Isolated from `SkeletonCanvas` so panel
+ * state changes never re-render the graph.
+ */
+const PanelAutoPan = memo(function PanelAutoPan({
+  pane,
+}: {
+  pane: RefObject<HTMLDivElement | null>;
+}) {
+  const { open, nodeId, expanded, poppedOut } = usePanel(
+    useShallow(({ open, nodeId, expanded, poppedOut }) => ({
+      open,
+      nodeId,
+      expanded,
+      poppedOut,
+    })),
+  );
+  const flow = useReactFlow<CanvasNode>();
+  const reducedMotion = useReducedMotion() === true;
+
+  useEffect(() => {
+    if (!open || poppedOut || nodeId === null) return;
+    const box = pane.current?.getBoundingClientRect();
+    if (box === undefined || box.width === 0 || box.height === 0) return;
+    const node = flow.getNodes().find((n) => n.id === nodeId);
+    if (node === undefined) return;
+    const { x, y, zoom } = flow.getViewport();
+    const { width = CARD_WIDTH, height = CARD_HEIGHT } =
+      flow.getInternalNode(node.id)?.measured ?? {};
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"][data-expanded]');
+    let panelTop: number | null = null;
+    if (dialog !== null) {
+      const rect = dialog.getBoundingClientRect();
+      if (rect.height > 0 && rect.top > box.top && rect.top < box.bottom) {
+        panelTop = rect.top - box.top;
+      } else if (dialog.offsetHeight > 0 && dialog.offsetTop > 0 && dialog.offsetTop < box.height) {
+        panelTop = dialog.offsetTop;
+      }
+    }
+    if (panelTop === null) {
+      panelTop = estimatePanelTop(box.width, box.height, expanded);
+    }
+    const next = panForPanel(
+      {
+        x: node.position.x * zoom + x,
+        y: node.position.y * zoom + y,
+        width: width * zoom,
+        height: height * zoom,
+      },
+      { width: box.width, height: box.height },
+      panelTop,
+      { x, y },
+    );
+    if (next === null) return;
+    const still =
+      reducedMotion ||
+      document.documentElement.dataset["motion"] === "reduced" ||
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+    void flow.setViewport({ x: next.x, y: next.y, zoom }, { duration: still ? 0 : PANEL_PAN_MS });
+  }, [open, nodeId, expanded, poppedOut, flow, pane, reducedMotion]);
+
+  return null;
+});
+
 /** Whether the canvas is wide enough for the minimap (React Flow observes the size of its box). */
-const useMinimapFits = (besideDrawer: boolean) => {
-  const least = besideDrawer ? MINIMAP_MIN_BESIDE_DRAWER : MINIMAP_MIN_CANVAS;
-  return useStore((s) => s.width >= least);
-};
+const useMinimapFits = () => useStore((s) => s.width >= MINIMAP_MIN_CANVAS);
 
 function Overview({ hasNodes }: { hasNodes: boolean }) {
   const shown = useCanvasView((s) => s.minimapVisible);
-  const besideDrawer = useDrawerOverMinimap();
-  const fits = useMinimapFits(besideDrawer);
+  const fits = useMinimapFits();
   if (!hasNodes || !fits || !shown) return null;
   return (
     <MiniMap
-      position="bottom-right"
+      position="bottom-left"
       // It takes the pointer from the canvas under it, so it moves the view.
       pannable
       zoomable
       nodeColor={minimapColor}
       nodeBorderRadius={2}
       style={{ ...MINIMAP_SIZE, margin: 12, pointerEvents: "auto" }}
-      className={`origin-bottom-right transition-[scale] duration-(--dur-2) ease-(--ease-out) hover:scale-140 motion-reduce:transition-none ${
-        besideDrawer ? "right-[24.5rem]! lg:right-[29.75rem]!" : "" // as wide as in App.tsx
-      }`}
+      className="origin-bottom-left transition-[scale] duration-(--dur-2) ease-(--ease-out) hover:z-(--z-panel) hover:scale-140 motion-reduce:transition-none"
     />
   );
 }
 
-const DIVIDER = <span aria-hidden className="bg-border mx-1 h-5 w-px" />;
+const DIVIDER = <span aria-hidden className="bg-border my-0.5 h-px w-5" />;
 const TOGGLE = "aria-pressed:bg-selected aria-pressed:text-primary";
 
-/** The bar at the bottom left: zoom, fit, tidy up, and the canvas tools and modes. */
+/** Vertical toolbar at the bottom left: zoom, fit, tidy up, and the canvas tools and modes. */
 const CanvasControls = memo(function CanvasControls({
   onFit,
   onTidy,
@@ -993,7 +1084,8 @@ const CanvasControls = memo(function CanvasControls({
     })),
   );
   const { setTool, toggleHandMode, toggleFocusMode, toggleMinimap } = useCanvasView.getState();
-  const hasMap = useMinimapFits(useDrawerOverMinimap()) && !isEmpty;
+  const hasMap = useMinimapFits() && !isEmpty;
+  const minimapShowing = minimapVisible && hasMap;
   const [notesOpen, setNotesOpen] = useState(false);
   const showNotes = notesOpen && canNote;
   const bar = useRef<HTMLDivElement>(null);
@@ -1019,13 +1111,24 @@ const CanvasControls = memo(function CanvasControls({
       <div
         ref={bar}
         role="toolbar"
+        aria-orientation="vertical"
         aria-label={t("canvas.controls")}
-        className="bg-surface absolute bottom-3 left-3 z-(--z-overlay) flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-1 rounded-lg border p-1"
+        className={cn(
+          "bg-surface absolute left-3 z-(--z-overlay) flex flex-col items-center gap-0.5 rounded-lg border p-1 transition-[bottom] duration-(--dur-3) ease-(--ease-out) motion-reduce:transition-none in-data-[motion=reduced]:transition-none",
+          minimapShowing ? "bottom-[calc(80px+1.25rem)]" : "bottom-3",
+        )}
       >
-        <Action label={t("canvas.zoom_in")} icon={ZoomIn} {...zoomInHold} />
-        <Action label={t("canvas.zoom_out")} icon={ZoomOut} {...zoomOutHold} />
-        <Action label={t("canvas.fit_view")} icon={Maximize} disabled={isEmpty} onClick={onFit} />
+        <Action tipSide="right" label={t("canvas.zoom_in")} icon={ZoomIn} {...zoomInHold} />
+        <Action tipSide="right" label={t("canvas.zoom_out")} icon={ZoomOut} {...zoomOutHold} />
         <Action
+          tipSide="right"
+          label={t("canvas.fit_view")}
+          icon={Maximize}
+          disabled={isEmpty}
+          onClick={onFit}
+        />
+        <Action
+          tipSide="right"
           label={t("canvas.tidy", { defaultValue: "Tidy up" })}
           icon={Network}
           disabled={isEmpty}
@@ -1033,6 +1136,7 @@ const CanvasControls = memo(function CanvasControls({
         />
         {DIVIDER}
         <Action
+          tipSide="right"
           label={t("canvas.hand_tool")}
           icon={Hand}
           aria-pressed={handMode}
@@ -1040,6 +1144,7 @@ const CanvasControls = memo(function CanvasControls({
           className={TOGGLE}
         />
         <Action
+          tipSide="right"
           label={t("toolbar.focus_mode")}
           icon={Focus}
           aria-pressed={focusMode}
@@ -1047,15 +1152,16 @@ const CanvasControls = memo(function CanvasControls({
           className={TOGGLE}
         />
         <Action
+          tipSide="right"
           label={t("canvas.minimap")}
           icon={MapIcon}
-          aria-pressed={minimapVisible && hasMap}
+          aria-pressed={minimapShowing}
           disabled={!hasMap}
           onClick={toggleMinimap}
           className={TOGGLE}
         />
-        {DIVIDER}
         <Action
+          tipSide="right"
           label={t("canvas.notes_tool", { defaultValue: "Notes" })}
           icon={Pencil}
           aria-expanded={showNotes}
@@ -1076,6 +1182,7 @@ const CanvasControls = memo(function CanvasControls({
           ).map(([kind, label, icon]) => (
             <Action
               key={kind}
+              tipSide="right"
               label={label}
               icon={icon}
               aria-pressed={tool === kind}
@@ -1127,7 +1234,7 @@ const frameBlock = (kind: ExecGroup["kind"], gives: "Spectra" | "Model"): BlockS
   }) as unknown as BlockSummary;
 
 interface SkeletonCanvasProps {
-  /** Open "Change data source" (double-click on a Dataset block); without it: the Block panel. */
+  /** Open "Change data source" from the node context menu or Block menu. */
   onOpenChangeDataSource?: (nodeId: string) => void;
 }
 
@@ -1331,21 +1438,15 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
     setInsert({ at: inside({ x: client.x - box.left, y: client.y - box.top }, box), from });
   };
 
-  /** Double-click or `Enter` on a block: its settings and result, or the data source of a Dataset. */
-  const openBlock = useCallback(
-    (id: string) => {
-      const now = usePipeline.getState();
-      const selChanges = now.nodes
-        .filter((n) => (n.selected === true) !== (n.id === id))
-        .map((n) => ({ type: "select" as const, id: n.id, selected: n.id === id }));
-      if (selChanges.length > 0) now.onNodesChange(selChanges);
-      const blockId = now.nodes.find((n) => n.id === id)?.data.blockId;
-      if (blockId === "data.dataset" && onOpenChangeDataSource !== undefined) {
-        onOpenChangeDataSource(id);
-      } else openBlockPanel(id);
-    },
-    [onOpenChangeDataSource],
-  );
+  /** Double-click or `Enter` on a block: opens its unified Node Settings panel. */
+  const openBlock = useCallback((id: string) => {
+    const now = usePipeline.getState();
+    const selChanges = now.nodes
+      .filter((n) => (n.selected === true) !== (n.id === id))
+      .map((n) => ({ type: "select" as const, id: n.id, selected: n.id === id }));
+    if (selChanges.length > 0) now.onNodesChange(selChanges);
+    openBlockPanel(id);
+  }, []);
   // React Flow hands these three to every block and wire: new ones would redraw them all.
   const onNodeClick = useCallback<NodeMouseHandler<CanvasNode>>((event, node) => {
     useCanvasView.getState().pickGroup(node.type === "execGroup" ? node.id : null);
@@ -2814,8 +2915,9 @@ export function SkeletonCanvas({ onOpenChangeDataSource }: SkeletonCanvasProps) 
         <RenameBlockDialog key={`rename-${active ?? "none"}`} />
         {inGroup === null && <CanvasNotes key={`notes-${active ?? "none"}`} />}
         {drag?.kind === "files" && !importing && <FileDropHint />}
-        <Overview hasNodes={nodes.length > 0} />
+        <Overview hasNodes={!isEmpty} />
         <CanvasControls {...controls} canNote={inGroup === null} isEmpty={isEmpty} />
+        <PanelAutoPan pane={pane} />
         {sheet && (
           <ShortcutSheet
             onClose={() => {

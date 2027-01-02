@@ -5,7 +5,7 @@ import type { Edge } from "@xyflow/react";
 
 import { useDatasetsVersion } from "@/data/importData";
 import { type Dataset, useDatasets } from "@/drawer/useDatasets";
-import { type PipelineNode, usePipeline } from "@/state/pipeline";
+import { hasAnyTry, type PipelineNode, usePipeline } from "@/state/pipeline";
 import { useRun } from "@/state/run";
 
 /** The blocks that feed `nodeId`, near ones first (without the block itself). */
@@ -30,6 +30,8 @@ const NO_DATASETS: readonly Dataset[] = [];
 
 export function usePanelInput(nodeId: string): {
   connected: boolean;
+  /** A block upstream tries several values, so there is no one input. */
+  tuned: boolean;
   inputKey: string;
   datasets: readonly Dataset[];
   /** The names of their class, factor and other metadata columns. */
@@ -41,6 +43,9 @@ export function usePanelInput(nodeId: string): {
   const upstream = upstreamOf(nodeId, edges);
   // A block upstream that finishes gives this one new input.
   const done = useRun((s) => upstream.map((id) => s.nodes[id]?.state === "done").join());
+  const tuned = usePipeline((s) =>
+    s.nodes.some((n) => upstream.includes(n.id) && hasAnyTry(n.data.tryParams)),
+  );
   const feeding = usePipeline((s) =>
     s.nodes
       .filter((n) => upstream.includes(n.id) && n.data.blockId === "data.dataset")
@@ -53,6 +58,7 @@ export function usePanelInput(nodeId: string): {
   const datasets = fed.length > 0 ? fed : known;
   return {
     connected: upstream.length > 0,
+    tuned,
     inputKey: JSON.stringify([graph, done, version]),
     datasets,
     metadataColumns: [

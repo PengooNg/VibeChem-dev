@@ -208,7 +208,27 @@ test("the table edits the roles, and its spectral columns fold into sparklines",
     // Nothing about the signal type (plan_phase7.md §7.3); the file names no axis unit.
     await expect(panel.getByRole("combobox", { name: /signal unit/i })).toHaveCount(0);
     await expect(panel.getByText(/signal unit/i)).toHaveCount(0);
-    await expect(panel.getByRole("combobox", { name: "Axis unit" })).toHaveValue("index");
+    const unit = panel.getByRole("combobox", { name: "Axis unit" });
+    await expect(unit).toHaveValue("index");
+    await expect(unit.locator("option")).toHaveText([
+      "Index (general)",
+      "Wavenumber (cm⁻¹, descending)",
+      "Chemical shift (ppm, descending)",
+      "Raman shift (Δcm⁻¹)",
+      "Wavelength (nm)",
+      "Wavelength (µm)",
+      "Retention time (min)",
+      "Retention time (s)",
+      "Mass-to-charge (m/z)",
+      "Diffraction angle (2θ, °)",
+      "Temperature (°C)",
+      "Energy (eV)",
+    ]);
+    // The first column of the role table names the left gutter's lines.
+    const gutter = panel.getByRole("columnheader").first();
+    for (const label of ["Column", "Data type", "Role", "Summary"]) {
+      await expect(gutter).toContainText(label);
+    }
 
     const summary = panel.getByTestId("import-summary");
     const withOctane = "60 samples, 401 variables from 900 to 1700. Target (Y): octane. 0 missing";
@@ -425,7 +445,7 @@ test("two overlapping named ranges become two ports that feed a cross-validated 
   });
 });
 
-test("a double-click on a Dataset block changes its data source", async () => {
+test("a double-click on a Dataset block opens its settings, where Change data source changes its data source", async () => {
   await withApp(async (folder, launch) => {
     const { app, window } = await launch();
     const api = await engineApi(window);
@@ -443,18 +463,24 @@ test("a double-click on a Dataset block changes its data source", async () => {
     await openProject(window);
     const dataset = nodeOnCanvas(window, "nd_src");
     const sources = sourceWindow(window);
+    const settings = blockPanel(window);
+    const openSource = async () => {
+      await inspect(window, dataset, settings.getByRole("combobox", { name: "Dataset" }));
+      await settings.getByRole("button", { name: "Change data source…" }).click();
+      await expect(sources).toBeVisible();
+    };
 
-    await inspect(window, dataset, sources);
+    await openSource();
     const gasoline = sources.getByRole("button", { name: /^Gasoline NIR/ });
     await expect(gasoline).toHaveAttribute("aria-current", "true");
     await expect(gasoline).toContainText("60 samples.");
     await window.keyboard.press("Escape");
     await expect(sources).toHaveCount(0);
-    await expect(nodeOnCanvas(window, "nd_src")).toBeFocused();
+    await expect(settings.getByRole("button", { name: "Change data source…" })).toBeFocused();
     await expectDataset({ app, window }, dataset, datasetId);
 
     // "Import other data…" fills this block; it does not add a second one.
-    await inspect(window, dataset, sources);
+    await openSource();
     await answerDialog(app, await writeHarvest(folder));
     await sources.getByRole("button", { name: "Import other data…" }).click();
     const panel = importWindow(window);
@@ -464,13 +490,14 @@ test("a double-click on a Dataset block changes its data source", async () => {
     await submit(panel).click();
     await expect(panel).toHaveCount(0, { timeout: 30_000 });
     await expect(blocks(window)).toHaveCount(2);
+    if ((await settings.count()) > 0) await closeBlockPanel(window);
     const events = await engineEvents(window);
     await runAll(window, events);
     const snv = nodeOnCanvas(window, "nd_snv").getByText("SNV");
     await expectOutputShape(window, snv, "24 × 31");
 
     // Back to the first dataset: the wire stays, the result follows, and it is one undo step.
-    await inspect(window, dataset, sources);
+    await openSource();
     await expect(sources.getByRole("listitem")).toHaveCount(2);
     await expect(sources.getByRole("button", { name: /^harvest/ })).toHaveAttribute(
       "aria-current",
@@ -571,7 +598,7 @@ test("axe: no violation in the import and data source windows, day and night", a
     const scan = async (what: string) => {
       // Legacy mode: Electron cannot open the blank page axe otherwise collects its results in.
       const { violations, passes } = await new AxeBuilder({ page: window })
-        .include('[role="dialog"]')
+        .include('[role="dialog"][aria-modal="true"]')
         .setLegacyMode()
         .analyze();
       const bad = violations.map(
@@ -602,12 +629,20 @@ test("axe: no violation in the import and data source windows, day and night", a
       await expect(panel).toHaveCount(0);
 
       const sources = sourceWindow(window);
-      await inspect(window, nodeOnCanvas(window, "nd_src"), sources);
+      const settings = blockPanel(window);
+      await inspect(
+        window,
+        nodeOnCanvas(window, "nd_src"),
+        settings.getByRole("combobox", { name: "Dataset" }),
+      );
+      await settings.getByRole("button", { name: "Change data source…" }).click();
+      await expect(sources).toHaveCount(1);
       await expect(sources.getByRole("listitem")).toHaveCount(1);
       await expect(sources).toHaveCSS("opacity", "1");
       await scan(`${theme}, change data source`);
       await window.keyboard.press("Escape");
       await expect(sources).toHaveCount(0);
+      if ((await settings.count()) > 0) await closeBlockPanel(window);
     }
   });
 });

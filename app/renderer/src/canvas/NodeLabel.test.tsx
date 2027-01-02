@@ -84,13 +84,13 @@ describe("LibraryNode card name", () => {
   it("shows a custom renamed label on the card face and keeps the block title in the tooltip", () => {
     show({ label: "Octane model" });
     expect(screen.getByText("Octane model")).toBeDefined();
-    expect(screen.queryByText("PLS regression")).toBeNull();
-    expect(screen.getByTestId("block-widget").title).toContain("PLS regression");
+    expect(screen.queryByText("Partial least squares (PLS)")).toBeNull();
+    expect(screen.getByTestId("block-widget").title).toContain("Partial least squares (PLS)");
   });
 
   it("shows an acronym everybody knows, with the full name in the tooltip", () => {
     show();
-    expect(screen.getByText("PLSR")).toBeDefined();
-    expect(screen.getByTestId("block-widget").title).toContain("PLS regression");
+    expect(screen.getByText("PLS")).toBeDefined();
+    expect(screen.getByTestId("block-widget").title).toContain("Partial least squares (PLS)");
   });
 });

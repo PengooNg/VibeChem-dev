@@ -177,13 +177,15 @@ test("failure reason, pill fits at 1280, Right drawer, html lang, Spectra text a
     await post(`${at}/close`, {});
     await clickOpenProject(window);
     const canvas = window.locator(".react-flow");
-    await expect(canvas.getByRole("group", { name: "SNV", exact: true })).toBeVisible({
+    await expect(
+      canvas.getByRole("group", { name: "Standard normal variate (SNV)", exact: true }),
+    ).toBeVisible({
       timeout: 30_000,
     });
     // R107 (d): edges are announced by the names of their blocks and ports.
     await expect(
       canvas.getByRole("group", {
-        name: "Connection from Dataset to SNV: Feature [900, 920] → Spectra",
+        name: "Connection from Dataset to Standard normal variate (SNV): Feature [900, 920] → Spectra",
         exact: true,
       }),
     ).toHaveCount(1);
@@ -202,7 +204,10 @@ test("failure reason, pill fits at 1280, Right drawer, html lang, Spectra text a
 
     // R106 (1): the failed block's reason in its Block panel, the Problems tab and the Jobs row.
     await run(["nd_snv"]);
-    const snv = canvas.getByRole("group", { name: "SNV", exact: true });
+    const snv = canvas.getByRole("group", {
+      name: "Standard normal variate (SNV)",
+      exact: true,
+    });
     await expect(snv.locator('[data-state="error"]')).toBeVisible({ timeout: 30_000 });
     const reason =
       "Some samples, or the reference, have the same value in every variable, so this step cannot be calculated. Remove those samples, or check the import.";
@@ -212,7 +217,9 @@ test("failure reason, pill fits at 1280, Right drawer, html lang, Spectra text a
     await expect(blockPanel(window).getByRole("alert").first()).toHaveText(reason);
     await closeBlockPanel(window);
     const problems = await openDrawerTab(window, "Problems");
-    await expect(problems.getByRole("button", { name: "Error SNV" })).toContainText(reason);
+    await expect(
+      problems.getByRole("button", { name: "Error Standard normal variate (SNV)" }),
+    ).toContainText(reason);
     const jobs = await toggleJobs(window);
     await expect(jobs.getByTestId("job-error").first()).toHaveText(reason);
     await toggleJobs(window);

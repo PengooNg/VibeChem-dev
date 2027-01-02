@@ -216,7 +216,7 @@
         }
       },
       "select": {
-        "title": "选择样品和区间",
+        "title": "子集筛选（样品与变量）",
         "tip": "保留或去除样品和变量区间。用于排除已确认的异常样品或不含信息的区域。",
         "search": "选择, 排除, 行, 列, 样品 ID, 筛选, 变量区间, 波长范围",
         "params": {
@@ -297,7 +297,7 @@
         }
       },
       "impute": {
-        "title": "缺失值处理",
+        "title": "缺失值插补",
         "tip": "填补特征中的缺失值，或去除含缺失值的样品或变量。填补值只从训练样品中学得。",
         "search": "缺失值, NaN, 填补, 填充, 空缺, 删除行, 删除列, 检测, missing, impute, fill, gap, drop rows, drop columns, detect",
         "params": {
@@ -355,7 +355,8 @@
           "ddof.tip": "标准差所用的公式。每条光谱有数百个点时差别极小，因此仅在需要与其他软件一致时才更改。",
           "ddof.options.0": "总体 (n)",
           "ddof.options.1": "样本 (n − 1)"
-        }
+        },
+        "short_title": "SNV"
       },
       "savgol": {
         "title": "Savitzky–Golay",
@@ -380,7 +381,8 @@
       "msc": {
         "title": "MSC",
         "tip": "多元散射校正：将每条光谱对参比光谱（默认为训练样品的均值）进行拟合，并去除偏移和比例差异。用于固体和粉末的漫反射光谱。",
-        "search": "多元散射校正, 散射, EMSC, 归一化, multiplicative scatter correction, scatter, normalise"
+        "search": "多元散射校正, 散射, EMSC, 归一化, multiplicative scatter correction, scatter, normalise",
+        "short_title": "MSC"
       },
       "detrend": {
         "title": "去趋势",
@@ -417,7 +419,7 @@
         }
       },
       "cut": {
-        "title": "区间截取",
+        "title": "裁剪范围",
         "tip": "只保留您标记的变量区间。用于去掉噪声大的两端或不含信息的区域。",
         "search": "区间, 裁剪, 修剪, 变量, 波长, 区域, 选择范围",
         "params": {
@@ -525,7 +527,7 @@
         }
       },
       "normalise_reference": {
-        "title": "参比归一化",
+        "title": "参考归一化",
         "tip": "用所连接的参比逐变量去除每个样品。对于光谱，可用于去除光源、背景或白板参比的轮廓。",
         "search": "参比归一化, 归一化, 逐点, 比值, 背景, 白板, normalise by reference, normalize, pointwise, ratio, background, white reference"
       },
@@ -572,7 +574,7 @@
         }
       },
       "scale": {
-        "title": "标度化",
+        "title": "特征缩放",
         "tip": "对每个变量做中心化或标度化。各变量单位相同时通常用均值中心化；单位不同时适合自标度化。",
         "search": "标度化, 缩放, 均值中心化, 中心化, 自标度化, 标准化, 单位方差, z 分数, Pareto, 极差标度化, 最大最小, 平移与缩放, 偏移, 系数, 单位, scale, scaling, mean centre, mean center, mean centring, mean centering, MC, autoscale, autoscaling, standardise, standardize, unit variance, UV scaling, z-score, range scaling, max-min, shift and scale, offset, factor, units",
         "params": {
@@ -604,7 +606,8 @@
           "n_components.tip": "主成分越多，能描述的差异越细，但最后几个大多是噪声。请查看解释方差，在它几乎不再增加处停止。",
           "confidence": "控制限的置信水平",
           "confidence.tip": "决定 T² 和 Q 控制限的位置。取 0.95 时，约 5 % 的正常样品会超过每条控制限；数值越大，被标为异常的样品越少。"
-        }
+        },
+        "short_title": "PCA"
       },
       "hierarchical": {
         "title": "层次聚类",
@@ -737,7 +740,7 @@
           "algorithm.options.nipals": "NIPALS",
           "algorithm.options.simpls": "SIMPLS"
         },
-        "short_title": "PLSR"
+        "short_title": "PLS"
       },
       "plsda": {
         "title": "PLS-DA",
@@ -854,7 +857,8 @@
           "shrinkage.tip": "当主成分数接近样品数时，“自动”使边界更稳定。“无”直接采用测得的类内离散程度。",
           "shrinkage.options.none": "无",
           "shrinkage.options.auto": "自动"
-        }
+        },
+        "short_title": "PCA-LDA"
       },
       "knn": {
         "title": "k 近邻",
@@ -888,7 +892,8 @@
           "acceptance.options.classic": "经典 T² 与 Q 控制限",
           "alpha": "误拒率",
           "alpha.tip": "允许本类样品被偶然拒绝的比例：0.05 即约 5 %。数值越小，误拒越少，但会接受更多外来样品。"
-        }
+        },
+        "short_title": "SIMCA"
       }
     },
     "validate": {
@@ -938,7 +943,8 @@
           "severe_imbalance_ratio.tip": "当最大类别的样品数超过最小类别的这么多倍时会给出警告。此时即使小类别从未被识别，准确率也可能很好看。",
           "y_variance_ratio": "Y 列方差相差超过此倍数时警告 (×)",
           "y_variance_ratio.tip": "与含多个 Y 列的 PLS 有关：离散程度大得多的列会主导模型。差距超过此倍数时会给出警告。"
-        }
+        },
+        "short_title": "CV"
       },
       "venetian_blinds": {
         "title": "百叶窗交叉验证",
@@ -961,7 +967,8 @@
       "loo": {
         "title": "留一法交叉验证",
         "tip": "每次留出一个样品或一个样品组。适合很小的数据集；样品彼此相似时，误差会显得过低。",
-        "search": "CV, LOO, 留一法, 刀切法, 交叉验证, leave-one-out, jackknife, cross-validation"
+        "search": "CV, LOO, 留一法, 刀切法, 交叉验证, leave-one-out, jackknife, cross-validation",
+        "short_title": "LOO CV"
       },
       "repeated_kfold": {
         "title": "重复 k 折交叉验证",
@@ -1037,7 +1044,7 @@
       },
       "nested_cv": {
         "title": "嵌套交叉验证",
-        "short_title": "嵌套 CV",
+        "short_title": "Nested CV",
         "tip": "在一部分样品上选择预处理和潜变量，再用另一部分检验这一选择。用来在调整设置后报告可信的误差。",
         "search": "CV, 嵌套, 双重交叉验证, 调参, nested, double cross-validation, tuning",
         "params": {
@@ -1394,7 +1401,8 @@
           "alpha.tip": "值越小越严格，保留的变量越少。",
           "threshold": "最小选择性比率",
           "threshold.tip": "只保留比率高于此值的变量。值越大，保留的变量越少。"
-        }
+        },
+        "short_title": "Selectivity ratio"
       },
       "jackknife": {
         "title": "刀切法变量选择",
@@ -1572,7 +1580,7 @@
         }
       },
       "rank_tests": {
-        "title": "秩检验",
+        "title": "非参数检验",
         "tip": "利用数值的秩次检验各组是否不同。当数值不服从正态分布或含有异常值时使用。",
         "search": "秩, 秩检验, 非参数, 中位数, rank, non-parametric, Mann-Whitney, Wilcoxon, Kruskal-Wallis, median",
         "params": {
@@ -1628,6 +1636,78 @@
           "alternative.options.greater": "大于",
           "confidence": "置信水平",
           "alpha": "显著性水平"
+        }
+      },
+      "ttest": {
+        "title": "t 检验",
+        "tip": "使用参数 t 检验及置信区间比较组均值（单样本、独立双样本、配对样本）。",
+        "search": "t检验, t-test, Welch, Student, 配对, 单样本, 双样本, 置信区间",
+        "params": {
+          "target": "数值",
+          "target.options.y": "参考值 (Y)",
+          "target.options.metadata": "元数据列",
+          "target.options.wavelength": "单个变量",
+          "column": "列",
+          "wavelength": "变量（轴上位置）",
+          "group_by": "分组依据",
+          "group_by.options.classes": "类别",
+          "group_by.options.group_ids": "样品组",
+          "group_by.options.metadata": "元数据列",
+          "group_column": "元数据列",
+          "equal_var": "假设方差相等",
+          "equal_var.tip": "关闭（Welch）更稳妥，因为各组的离散程度可能不同。开启则使用经典的 Student 检验。",
+          "alternative": "备择假设",
+          "alternative.tip": "“较小的值”检验数据中先出现的组（或单样本）的均值是否较低。只有在查看数据之前就已确定方向时才选择方向。",
+          "alternative.options.two-sided": "双侧",
+          "alternative.options.less": "小于",
+          "alternative.options.greater": "大于",
+          "alpha": "显著性水平",
+          "alpha.tip": "p 值低于此水平时视为显著。水平越低，误报越少，但越容易漏掉真实差异。",
+          "test": "检验",
+          "test.options.ttest_1samp": "单样本 t 检验",
+          "test.options.ttest_ind": "双样本 t 检验",
+          "test.options.ttest_paired": "配对 t 检验",
+          "test.tip": "选择单样本（与固定值比较）、独立双样本（比较两组）或配对样本（同一样品的两次测量）。",
+          "mu": "比较值",
+          "mu.tip": "将样品的均值与此值比较，例如标签上标示的含量。",
+          "confidence": "置信水平",
+          "confidence.tip": "均值或均值差的置信区间覆盖率（例如 0.95 表示 95%）。"
+        }
+      },
+      "anova": {
+        "title": "方差分析 (ANOVA)",
+        "tip": "检验两个或多个分组的均值是否存在差异，可选 Tukey HSD 事后多重比较（单因素或双因素）。",
+        "search": "方差分析, ANOVA, Tukey HSD, 单因素, 双因素, 交互作用",
+        "params": {
+          "target": "数值",
+          "target.options.y": "参考值 (Y)",
+          "target.options.metadata": "元数据列",
+          "target.options.wavelength": "单个变量",
+          "column": "列",
+          "wavelength": "变量（轴上位置）",
+          "group_by": "分组依据",
+          "group_by.options.classes": "类别",
+          "group_by.options.group_ids": "样品组",
+          "group_by.options.metadata": "元数据列",
+          "group_column": "元数据列",
+          "factor_b_by": "第二因素",
+          "factor_b_by.options.classes": "类别",
+          "factor_b_by.options.group_ids": "样品组",
+          "factor_b_by.options.metadata": "元数据列",
+          "factor_b_column": "第二因素的列",
+          "ss_type": "平方和类型",
+          "ss_type.tip": "仅当各组样品数不同时才有影响。因素各自独立作用时适合 II 型，因素相互影响时适合 III 型。",
+          "ss_type.options.1": "I 型（序贯）",
+          "ss_type.options.2": "II 型",
+          "ss_type.options.3": "III 型",
+          "tukey_hsd": "比较所有组对（Tukey）",
+          "tukey_hsd.tip": "显示哪些组之间存在差异，并按比较次数进行校正。",
+          "alpha": "显著性水平",
+          "alpha.tip": "p 值低于此水平时视为显著。水平越低，误报越少，但越容易漏掉真实差异。",
+          "test": "检验",
+          "test.options.anova_oneway": "单因素方差分析",
+          "test.options.anova_twoway": "双因素方差分析",
+          "test.tip": "单因素按一个因子比较各组；双因素同时检验两个因子及其交互作用。"
         }
       }
     },
@@ -2431,7 +2511,15 @@
       "of_folds": "{{count}} / {{folds}} 折",
       "cumulative": "累积",
       "individual": "解释方差"
-    }
+    },
+    "axis_raman_cm1": "拉曼位移 (Δcm⁻¹)",
+    "axis_ppm": "化学位移 (ppm)",
+    "axis_min": "时间 (min)",
+    "axis_s": "时间 (s)",
+    "axis_mz": "m/z",
+    "axis_2theta": "2θ (°)",
+    "axis_degc": "温度 (°C)",
+    "axis_ev": "能量 (eV)"
   },
   "errors": {
     "detail": {
@@ -2561,7 +2649,7 @@
       "group_too_small": "“{{kind}}”组至少需要 {{minimum}} 个节点。请添加节点，或解除该组。",
       "group_ties_invalid": "此组中的两个节点无法保持您设定的顺序。请更改组内节点的顺序。",
       "group_unresolved": "此图需要先确定前面的组使用哪一项。请将该组连接到“$t(blocks.validate.validation.title)”并运行，然后用“$t(canvas.exec_group.use_this)”选择结果。",
-      "validation_required": "此处有多种方案可尝试，但没有用于比较的节点。请在模型之后添加“$t(blocks.validate.validation.title)”节点。",
+      "validation_required": "正在调优多个设置，但下游缺少比较节点。请在模型后添加“$t(blocks.validate.validation.title)”节点。",
       "too_many_combinations": "此流程将尝试 {{n_combinations, number}} 种组合，超过上限 {{limit, number}}。请减少组中的节点或待尝试的值。",
       "file_invalid": "无法读取此流程文件；它可能已损坏或来自更新的版本。请更新 VibeChem，或使用该文件的其他副本。",
       "not_found": "项目中已没有此流程。请重新打开项目。",
@@ -2718,11 +2806,11 @@
     "added": "已将 {{name}} 添加到流程",
     "class": {
       "data": "数据",
-      "explore": "探索",
+      "explore": "探索性分析",
       "preprocess": "预处理",
       "split": "数据划分",
       "validate": "验证",
-      "select": "变量选择",
+      "select": "特征选择",
       "model": "模型",
       "transfer": "模型转移",
       "stats": "统计",
@@ -2818,15 +2906,11 @@
       "auto_run_limit_help": "更长的计算会等到您点击“运行”。",
       "seed_help": "只要此数字不变，随机步骤（如打乱样品）就会得到相同结果。任何数字都可以。",
       "cache_help": "VibeChem 将结果保存在磁盘上，未更改的节点无需重新运行。空间用满时先删除最旧的结果。",
-      "cache_used": "此项目已使用 {{size}}。",
-      "cache_clear": "删除未使用的结果",
       "density_comfortable": "宽松",
       "density_compact": "紧凑",
       "font_small": "小",
       "font_medium": "中",
       "font_large": "大",
-      "motion_system": "跟随系统",
-      "motion_reduced": "关闭",
       "decimal_point": "点号 (1.5)",
       "decimal_comma": "逗号 (1,5)",
       "sig_figs": "有效数字位数",
@@ -2835,7 +2919,6 @@
       "appearance": "外观",
       "font_size": "文字大小",
       "density": "界面密度",
-      "motion": "动画",
       "decimal_sign": "小数分隔符",
       "computing": "计算",
       "categories": "设置分类",
@@ -2880,7 +2963,10 @@
       "reset_done": "设置已重置为默认值。",
       "reset_undo": "撤销",
       "reset_button": "重置",
-      "cancel": "取消"
+      "cancel": "取消",
+      "cached_results": "已缓存结果：{{size}}",
+      "cache_clear_unused": "清理未用缓存",
+      "cache_clear_unused_help": "删除打开此项目后未被任何运行使用的缓存输出（如已删除或已修改节点的输出）。不会影响数据集和已保存的流程。"
     },
     "low_memory_mode": {
       "label": "低内存模式",
@@ -3359,7 +3445,11 @@
       "missing_pct": "{{pct}}% 缺失",
       "auto": "自动",
       "auto_tip": "VibeChem 从文件中识别出此数据类型。您可以更改。",
-      "type_of": "{{name}} 的数据类型"
+      "type_of": "{{name}} 的数据类型",
+      "row_column": "列",
+      "row_data_type": "数据类型",
+      "row_role": "角色",
+      "row_summary": "摘要"
     },
     "read_in": "读取用时 {{seconds}} 秒",
     "type": {
@@ -3384,11 +3474,21 @@
       "datetime": "日期或时间。"
     },
     "axis_unit": {
-      "label": "轴单位",
-      "index": "序号（通用）",
-      "nm": "nm",
-      "cm_1": "cm⁻¹",
-      "um": "µm"
+      "label": "轴单位"
+    },
+    "axis_choice": {
+      "index": "索引（通用）",
+      "wavenumber": "波数 (cm⁻¹，降序)",
+      "ppm": "化学位移 (ppm，降序)",
+      "raman": "拉曼位移 (Δcm⁻¹)",
+      "nm": "波长 (nm)",
+      "um": "波长 (µm)",
+      "min": "保留时间 (min)",
+      "s": "保留时间 (s)",
+      "mz": "质荷比 (m/z)",
+      "two_theta": "衍射角 (2θ, °)",
+      "deg_c": "温度 (°C)",
+      "ev": "能量 (eV)"
     }
   },
   "metrics": {
@@ -3705,8 +3805,7 @@
       "repeat_manual_auto_off": "自动运行已关闭。请点击“运行”重复分折。",
       "repeat_manual_limit": "此比较超出自动运行上限。请点击“运行”重复分折。",
       "repeat_busy": "已有一次运行正在进行。请在完成后再次运行。"
-    },
-    "open": "打开面板"
+    }
   },
   "viewers": {
     "loading": "正在加载结果…",
@@ -3743,7 +3842,7 @@
       "mean_sd": "{{n}} 个样品的均值 ± SD",
       "count": "样品数：{{n}}",
       "updating": "正在更新…",
-      "separate_scales": "处理前与处理后各用一套纵轴刻度。坐标轴显示处理后。"
+      "separate_scales": "处理前与处理后使用独立的纵轴刻度（坐标轴显示处理后）。"
     },
     "table": {
       "label": "表格",
@@ -3954,7 +4053,6 @@
       "loading": "正在计算预览…",
       "not_connected": "请先连接数据，预览将显示在此处。",
       "invalid": "请更正标记的设置以查看预览。",
-      "lines": "已绘制 {{total, number}} 个样品中的 {{shown, number}} 个",
       "train": "训练",
       "test": "测试",
       "samples": "{{n, number}} 个样品",
@@ -3964,7 +4062,11 @@
       "groups_kept": "同一组的样品始终位于同一部分。",
       "empty": "这些设置下没有可显示的内容。",
       "samples_col": "样品",
-      "split": "划分"
+      "split": "划分",
+      "tuning": "无法预览 — 正在同时调优多个设置。",
+      "showing": "为保证速度，显示 {{total, number}} 个样品中的 {{shown, number}} 个",
+      "shuffle": "随机换一批",
+      "shuffle_hint": "重新抽取另一批样品显示"
     },
     "range": {
       "low": "区间 {{n}}：下限",
@@ -4149,25 +4251,27 @@
   },
   "report": {
     "title": "报告问题",
-    "description": "浏览器或邮件程序将带着您的文本打开。在您发送之前，不会发出任何内容。请勿写入样品名称和数据。",
     "summary": "摘要",
     "steps": "复现步骤",
     "diagnostics": "诊断信息",
     "paste": "（请在此粘贴诊断信息）",
     "no_diagnostics": "无法读取诊断信息。没有它们也可以报告。",
-    "copy": "复制诊断信息",
-    "copied": "诊断信息已复制。",
-    "copy_failed": "诊断信息未复制，请重试。",
-    "cut": "报告超出了 URL 长度上限。请点击“复制诊断信息”，将其粘贴到表单中，并检查您的描述是否完整。",
-    "open_email": "通过邮件报告",
-    "open_github": "在 GitHub 上报告",
     "open_failed": "浏览器或邮件程序未能打开。请复制全文并自行发送。",
     "close": "关闭",
-    "preview_heading": "将要分享的精确文本",
     "screenshot": "我将附上截图",
     "screenshot_body": "我将附上一张截图。",
     "screenshot_heading": "截图",
-    "screenshot_hint": "VibeChem 不会截取或发送截图。请在浏览器或邮件程序中添加附件，并确认其中不显示任何样品数据。"
+    "screenshot_hint": "VibeChem 不会截取或发送截图。请在浏览器或邮件程序中添加附件，并确认其中不显示任何样品数据。",
+    "intro": "浏览器或邮件应用将打开此报告，在您点击发送前不会上传任何内容。请勿包含样品名称和实验数据。",
+    "captured": "已捕获的错误",
+    "captured_note": "已自动包含在报告中。",
+    "technical": "技术诊断信息（预览）",
+    "copy_report": "复制报告",
+    "report_copied": "已复制报告。",
+    "copy_report_failed": "复制报告失败，请重试。",
+    "cut_report": "报告超出了链接长度限制。请选择“复制报告”并粘贴到表单中，检查描述是否完整。",
+    "email": "邮件",
+    "github": "在 GitHub 打开问题"
   },
   "report_export": {
     "title": "导出报告",
@@ -4217,7 +4321,8 @@
     "copy_citations": "复制引用",
     "copied_citations": "已复制",
     "export": "导出",
-    "exporting": "正在导出…"
+    "exporting": "正在导出…",
+    "report_issue": "报告问题"
   },
   "examples": {
     "illustrative": "示意数据",
@@ -4243,7 +4348,6 @@
     }
   },
   "popout": {
-    "close_window": "关闭窗口",
     "dock_back": "移回主窗口",
     "dock_back_hint": "移回主窗口"
   },

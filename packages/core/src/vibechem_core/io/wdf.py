@@ -52,7 +52,7 @@ Rules
   ``unsupported`` (``feature`` ``wdf_map``; imaging is P2).
 - Text column ``title``: the WDF1 title, or the file name without extension
   when it is empty.
-- Axis unit from the ``XLST`` unit code: 1 (Raman shift) → ``cm-1``,
+- Axis unit from the ``XLST`` unit code: 1 (Raman shift) → ``raman_cm-1``,
   3 → ``nm``, 5 → ``um``; others → guessed as for CSV.
 """
 
@@ -72,7 +72,7 @@ _HEADER_SIZE = 512
 _DATA_OFFSET = 16
 _MAX_MISSING_BYTES = 2
 _MAPPING = 3
-_UNITS = {1: "cm-1", 3: "nm", 5: "um"}
+_UNITS = {1: "raman_cm-1", 3: "nm", 5: "um"}
 
 
 def read_wdf(path: str | Path) -> TableImport:

@@ -172,13 +172,13 @@ describe("floating card", () => {
 });
 
 describe("closed", () => {
-  it("is a floating strip: the toggle, and four named buttons without a badge", () => {
+  it("is a floating strip of four named buttons without a badge, each of which opens it", () => {
     show();
     expect(
       within(drawer())
         .getAllByRole("button")
         .map((b) => b.getAttribute("aria-label")),
-    ).toEqual(["Open the panel", "Data", "Results", "Docs", "Problems"]);
+    ).toEqual(["Data", "Results", "Docs", "Problems"]);
     expect(drawer().className).toContain("absolute");
     for (const name of CARD) expect(drawer().classList).toContain(name);
     expect(document.querySelector("[data-severity]")).toBeNull();
@@ -292,7 +292,7 @@ describe("tabs", () => {
     usePipeline.setState({ nodes: [node("nd_1", "preprocess.snv", true)] });
     show();
     openTab("results");
-    expect(screen.getByRole("heading", { name: "SNV" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Standard normal variate (SNV)" })).toBeTruthy();
     expect(screen.getByText("Run this node to see its results.")).toBeTruthy();
   });
 
@@ -429,7 +429,7 @@ describe("Problems", () => {
     openTab("problems");
     const [only, ...more] = screen.getAllByRole("listitem");
     expect(more).toEqual([]);
-    expect(only?.textContent).toContain("saved with: Spike removal, PLS regression.");
+    expect(only?.textContent).toContain("saved with: Spike removal, Partial least squares (PLS).");
   });
 });
 

@@ -1037,11 +1037,22 @@ function Ranges({ draft }: { draft: Draft }) {
 /** What the numbers of the axis are; `index` for a table that is no spectrum. */
 function AxisUnitSelect({ draft }: { draft: Draft }) {
   const { t } = useTranslation();
+  // "descending": the axis of these is drawn from high to low (IUPAC).
   const names: Readonly<Record<AxisUnit, string>> = {
-    index: t("import.axis_unit.index", { defaultValue: "Index (general)" }),
-    nm: t("import.axis_unit.nm", { defaultValue: "nm" }),
-    "cm-1": t("import.axis_unit.cm_1", { defaultValue: "cm⁻¹" }),
-    um: t("import.axis_unit.um", { defaultValue: "µm" }),
+    index: t("import.axis_choice.index", { defaultValue: "Index (general)" }),
+    "cm-1": t("import.axis_choice.wavenumber", {
+      defaultValue: "Wavenumber (cm⁻¹, descending)",
+    }),
+    ppm: t("import.axis_choice.ppm", { defaultValue: "Chemical shift (ppm, descending)" }),
+    "raman_cm-1": t("import.axis_choice.raman", { defaultValue: "Raman shift (Δcm⁻¹)" }),
+    nm: t("import.axis_choice.nm", { defaultValue: "Wavelength (nm)" }),
+    um: t("import.axis_choice.um", { defaultValue: "Wavelength (µm)" }),
+    min: t("import.axis_choice.min", { defaultValue: "Retention time (min)" }),
+    s: t("import.axis_choice.s", { defaultValue: "Retention time (s)" }),
+    mz: t("import.axis_choice.mz", { defaultValue: "Mass-to-charge (m/z)" }),
+    "2theta": t("import.axis_choice.two_theta", { defaultValue: "Diffraction angle (2θ, °)" }),
+    degC: t("import.axis_choice.deg_c", { defaultValue: "Temperature (°C)" }),
+    eV: t("import.axis_choice.ev", { defaultValue: "Energy (eV)" }),
   };
   return (
     <label className="inline-flex items-center gap-1.5 text-xs">

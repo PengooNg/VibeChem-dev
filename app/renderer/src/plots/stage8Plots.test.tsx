@@ -116,7 +116,7 @@ describe("Stage8PlotRenderer", () => {
     expect(onOptionsChange).toHaveBeenLastCalledWith(
       expect.objectContaining({ kind: "bar", group: "batch" }),
     );
-    fireEvent.click(screen.getByLabelText("Colour by group"));
+    fireEvent.click(screen.getByLabelText("Color by group"));
     expect(onOptionsChange).toHaveBeenLastCalledWith(
       expect.objectContaining({ style: { colourGroups: true } }),
     );

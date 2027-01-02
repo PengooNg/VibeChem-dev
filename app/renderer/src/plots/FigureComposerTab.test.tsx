@@ -450,9 +450,9 @@ describe("the preview", () => {
     open(panel("p0", "Alpha"));
     const colour = () => page().querySelector("polyline")?.getAttribute("stroke");
     expect(colour()).toBe("#0072B2");
-    const group = screen.getByRole("group", { name: "Colours" });
+    const group = screen.getByRole("group", { name: "Colors" });
     expect(within(group).getAllByRole("button")).toHaveLength(7);
-    fireEvent.click(screen.getByRole("button", { name: "Bright colours" }));
+    fireEvent.click(screen.getByRole("button", { name: "Bright colors" }));
     expect(colour()).toBe("#4E79A7");
     fireEvent.click(screen.getByRole("button", { name: "Blue to yellow (Plasma)" }));
     expect(store().palette).toBe("plasma");

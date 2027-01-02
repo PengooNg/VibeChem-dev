@@ -90,11 +90,13 @@ const REGISTERED = [
   "select.selectivity_ratio",
   "select.spa",
   "select.vip",
+  "stats.anova",
   "stats.describe",
   "stats.normality",
   "stats.group_tests",
   "stats.rank_tests",
   "stats.correlation",
+  "stats.ttest",
 ];
 
 describe("glyph set", () => {

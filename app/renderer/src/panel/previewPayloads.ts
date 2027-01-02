@@ -12,18 +12,44 @@ import { sampleRows } from "./spectraPath";
 import type { LivePreviewResponse } from "./useLivePreview";
 
 /** Lines drawn per side; a small plot with more is only slower, not clearer. */
-const MAX_LINES = 60;
+export const MAX_LINES = 150;
 
 export interface PreviewPayloads {
   payloads: ViewerPayload[];
-  /** The plot shows some of the spectra only. */
-  lines: { shown: number; total: number } | null;
+  /** The plot shows some of the spectra only; `more`: there are others here to draw instead. */
+  lines: { shown: number; total: number; more: boolean } | null;
 }
 
 type Rows = readonly (readonly (number | null)[])[];
 const toLine = (row: readonly (number | null)[]) => row.map((v) => v ?? Number.NaN);
 
-function spectra(preview: LivePreviewResponse, sameSamples: boolean, t: TFunction) {
+/** mulberry32: a small generator that gives the same numbers, 0 to 1, for the same seed. */
+function randomOf(seed: number): () => number {
+  let state = seed | 0;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let x = Math.imul(state ^ (state >>> 15), 1 | state);
+    x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+    return ((x ^ (x >>> 14)) >>> 0) / 2 ** 32;
+  };
+}
+
+/**
+ * Which `limit` of `count` rows are drawn, in their order. Seed 0 spreads them evenly; every other seed
+ * draws its own sample, the same one each time.
+ */
+export function pickRows(count: number, limit: number, seed: number): readonly number[] {
+  const all = Array.from({ length: count }, (_, i) => i);
+  if (count <= limit || seed === 0) return sampleRows(all, limit);
+  const random = randomOf(seed);
+  for (let i = 0; i < limit; i += 1) {
+    const j = i + Math.floor(random() * (count - i));
+    [all[i], all[j]] = [all[j] as number, all[i] as number];
+  }
+  return all.slice(0, limit).sort((a, b) => a - b);
+}
+
+function spectra(preview: LivePreviewResponse, sameSamples: boolean, seed: number, t: TFunction) {
   const axis = preview.axis ?? [];
   const x = preview.after_axis ?? axis;
   // A row without a value per axis point cannot be placed on the axis.
@@ -33,22 +59,31 @@ function spectra(preview: LivePreviewResponse, sameSamples: boolean, t: TFunctio
   const after = fitting(preview.after, x);
   const total = Math.max(preview.n_total_rows, before.length);
   const paired = sameSamples && before.length === after.length;
-  const drawn = sampleRows(before, MAX_LINES);
+  // The same rows on both sides and of their names.
+  const some = <T>(rows: readonly T[]): readonly T[] =>
+    pickRows(rows.length, MAX_LINES, seed).map((i) => rows[i] as T);
+  const drawn = some(before);
+  const drawnAfter = some(after);
+  const shown = drawn.length === 0 ? drawnAfter.length : drawn.length;
   const payload: ViewerPayload = {
     kind: "spectra",
     data: {
       x,
-      after: sampleRows(after, MAX_LINES).map(toLine),
+      after: drawnAfter.map(toLine),
       ...(before.length === 0 ? {} : { before: drawn.map(toLine) }),
       ...(preview.after_axis == null ? {} : { beforeX: axis }),
-      ...(paired
-        ? { sampleIds: sampleRows(preview.sample_ids ?? [], MAX_LINES) }
-        : { unpaired: true }),
+      ...(paired ? { sampleIds: some(preview.sample_ids ?? []) } : { unpaired: true }),
       xUnit: preview.axis_unit ?? "index",
       yLabel: signalLabel("", t),
     },
   };
-  return { payload, lines: drawn.length < total ? { shown: drawn.length, total } : null };
+  return {
+    payload,
+    lines:
+      shown < total
+        ? { shown, total, more: Math.max(before.length, after.length) > MAX_LINES }
+        : null,
+  };
 }
 
 /** The five numbers of a box, from columns named as the engine (`q1`) or `stats.describe` (`q25`) does. */
@@ -195,16 +230,20 @@ function warning({ code, params }: Schemas["CodedWarning"], t: TFunction): Viewe
   return { kind: "text", data: { tone: "warning", verdict } };
 }
 
-/** `sameSamples`: spectrum n after the block is spectrum n before it (`keepsSamples`). */
+/**
+ * `sameSamples`: spectrum n after the block is spectrum n before it (`keepsSamples`). `seed`: which
+ * spectra are drawn when there are too many (`pickRows`).
+ */
 export function previewPayloads(
   preview: LivePreviewResponse,
   sameSamples: boolean,
+  seed: number,
   t: TFunction,
 ): PreviewPayloads {
   const payloads: ViewerPayload[] = [];
   let lines: PreviewPayloads["lines"] = null;
   if (preview.kind === "spectra_before_after") {
-    const drawn = spectra(preview, sameSamples, t);
+    const drawn = spectra(preview, sameSamples, seed, t);
     payloads.push(drawn.payload);
     lines = drawn.lines;
   } else if (preview.kind === "split" && preview.split_counts != null) {

@@ -87,7 +87,7 @@ import { useCrashes, useEngineEvents, useRun } from "./state/run";
 import { activate, syncTabs, useTabs } from "./state/tabs";
 import { Button } from "./ui/Button";
 import { TitleBar } from "./ui/shell/TitleBar";
-import { TopBar } from "./ui/shell/TopBar";
+import { barRowTop, TopBar } from "./ui/shell/TopBar";
 
 /** The windows about data. They stay outside focus mode's rules: `Ctrl/⌘+I` works there too. */
 function DataWindows({ projectId }: { projectId: string }) {
@@ -571,30 +571,37 @@ export function App() {
     <div className="flex h-screen flex-col">
       <header className="relative shrink-0">
         <TitleBar />
-        <TopBar onOpenJobs={openJobs} onExampleData={onExampleData} />
+        <TopBar
+          onOpenJobs={openJobs}
+          onExampleData={onExampleData}
+          notices={
+            <>
+              <EngineNotice />
+              <ArchiveNotice />
+              <CrashRecoveryBanner onRestore={restoreWork} />
+              <CrashedBlockNotice />
+              {banner !== null && (
+                <div
+                  role="alert"
+                  className="bg-surface text-state-error flex items-center justify-between gap-3 px-3 py-1"
+                >
+                  <span className="min-w-0 break-words">{banner}</span>
+                  <Button
+                    onClick={() => {
+                      // Only the message shown; one hidden behind it comes next.
+                      if (tabError === null) useExecution.getState().clearError();
+                      else useTabs.setState({ error: null });
+                    }}
+                  >
+                    {t("engine.dismiss")}
+                  </Button>
+                </div>
+              )}
+              <UpdateNotice />
+            </>
+          }
+        />
       </header>
-      <EngineNotice />
-      <ArchiveNotice />
-      <CrashRecoveryBanner onRestore={restoreWork} />
-      <CrashedBlockNotice />
-      {banner !== null && (
-        <div
-          role="alert"
-          className="bg-surface text-state-error flex shrink-0 items-center justify-between gap-3 border-b px-4 py-1.5 text-xs"
-        >
-          <span>{banner}</span>
-          <Button
-            onClick={() => {
-              // Only the message shown; one hidden behind it comes next.
-              if (tabError === null) useExecution.getState().clearError();
-              else useTabs.setState({ error: null });
-            }}
-          >
-            {t("engine.dismiss")}
-          </Button>
-        </div>
-      )}
-      <UpdateNotice />
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
         {!focusMode && showLibrary && <BlockLibrary onAdd={onAdd} />}
         <main className="flex min-w-0 flex-1 flex-col">
@@ -659,7 +666,9 @@ export function App() {
       />
       <HintPopup />
       <Toaster
-        position="bottom-right"
+        position="top-center"
+        offset={{ top: barRowTop() }}
+        mobileOffset={{ top: barRowTop() }}
         theme={theme === "moonlight" ? "dark" : "light"}
         closeButton
       />

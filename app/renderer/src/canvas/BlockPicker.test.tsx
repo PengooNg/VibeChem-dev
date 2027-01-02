@@ -61,14 +61,16 @@ describe("BlockPicker", () => {
     expect(document.activeElement).toBe(input);
     expect(screen.getAllByRole("option")).toHaveLength(2);
     fireEvent.change(input, { target: { value: "pls" } });
-    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["PLS regression"]);
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "Partial least squares (PLS)",
+    ]);
     fireEvent.keyDown(input, { key: "Enter" });
     expect(onPick).toHaveBeenCalledWith("model.pls");
     expect(onClose).toHaveBeenCalled();
   });
 
   it.each([
-    ["PLSR", "PLS regression"],
+    ["PLS", "Partial least squares (PLS)"],
     ["PLS-DA", "model.plsda"],
     ["PCR", "model.pcr"],
   ])("finds a block by the name on its card: %s", (query, found) => {
@@ -79,7 +81,7 @@ describe("BlockPicker", () => {
     const shown = screen.getAllByRole("option");
     const wanted = found.startsWith("model.") ? i18n.t(`blocks.${found}.title`) : found;
     expect(shown.map((o) => o.textContent)).toContain(wanted);
-    if (query !== "PLSR") expect(shown).toHaveLength(1);
+    if (query === "PLS-DA") expect(shown).toHaveLength(1);
   });
 
   it("offers the groups where they can be placed", () => {

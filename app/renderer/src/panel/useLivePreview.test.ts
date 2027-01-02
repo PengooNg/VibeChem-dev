@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/panel/useLivePreview.test.ts — plot blocks in the live preview: the engine's preview
-// route refuses them, so the figure of the run is shown and nothing is asked for.
+// route refuses them, so the figure of the run is shown and nothing is asked for. The same while values
+// are tuned, until that is over.
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -39,6 +40,52 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   delete window.vibechem;
+});
+
+describe("useLivePreview while values are tuned", () => {
+  const json = (status: number) =>
+    Promise.resolve(
+      new Response(JSON.stringify({ kind: "table" }), {
+        status,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+  const snv = (tuning: boolean) => options({ blockId: "preprocess.snv", tuning });
+
+  it("asks for nothing, and asks at once when it is over, with the pipeline saved again", async () => {
+    fetchMock.mockImplementation(() => json(200));
+    const { result, rerender } = renderHook((props) => useLivePreview(props), {
+      initialProps: snv(true),
+    });
+    await settle();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(result.current).toMatchObject({ loading: false, error: null, preview: null });
+    rerender(snv(false));
+    expect(result.current.loading).toBe(true);
+    await settle();
+    expect(prepare).toHaveBeenCalledOnce();
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(result.current).toMatchObject({ loading: false, error: null });
+    expect(result.current.preview).not.toBeNull();
+  });
+
+  it("drops the error of a refused request, without any setting changed", async () => {
+    fetchMock.mockImplementation(() => json(422));
+    const { result, rerender } = renderHook((props) => useLivePreview(props), {
+      initialProps: snv(false),
+    });
+    await settle();
+    expect(result.current.error).not.toBeNull();
+    rerender(snv(true));
+    expect(result.current.error).toBeNull();
+    await settle();
+    fetchMock.mockImplementation(() => json(200));
+    rerender(snv(false));
+    expect(result.current.error).toBeNull();
+    await settle();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(result.current.preview).not.toBeNull();
+  });
 });
 
 describe("useLivePreview of a plot block", () => {

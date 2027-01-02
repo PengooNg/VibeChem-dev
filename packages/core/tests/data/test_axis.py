@@ -7,7 +7,7 @@ import dataclasses
 import numpy as np
 import pytest
 
-from vibechem_core.data.axis import Axis, Spatial
+from vibechem_core.data.axis import AXIS_UNITS, Axis, AxisUnit, Spatial, draws_descending
 
 
 def test_axis_holds_read_only_float64_copy() -> None:
@@ -26,6 +26,36 @@ def test_axis_holds_read_only_float64_copy() -> None:
 def test_axis_accepts_decreasing_values() -> None:
     axis = Axis([4000.0, 3998.0, 3996.0], "cm-1")
     assert axis.values.tolist() == [4000.0, 3998.0, 3996.0]
+
+
+@pytest.mark.parametrize(
+    ("unit", "descending"),
+    [
+        ("cm-1", True),
+        ("ppm", True),
+        ("raman_cm-1", False),
+        ("nm", False),
+        ("um", False),
+        ("min", False),
+        ("s", False),
+        ("mz", False),
+        ("2theta", False),
+        ("degC", False),
+        ("eV", False),
+    ],
+)
+def test_the_unit_gives_the_drawing_direction(unit: AxisUnit, descending: bool) -> None:
+    for values in ([1.0, 2.0, 3.0], [3.0, 2.0, 1.0]):
+        axis = Axis(values, unit)
+        assert axis.unit == unit
+        assert draws_descending(axis.unit, axis.values) is descending
+
+
+def test_an_axis_without_a_unit_keeps_its_order() -> None:
+    assert len(AXIS_UNITS) == 12
+    assert AXIS_UNITS[0] == "index"
+    assert draws_descending("index", np.array([3.0, 2.0])) is True
+    assert draws_descending("index", np.array([2.0, 3.0])) is False
 
 
 def test_axis_is_frozen() -> None:

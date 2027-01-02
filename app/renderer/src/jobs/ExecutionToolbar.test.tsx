@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "@/i18n";
-import { useShowTips } from "@/settings/appSettings";
+import { setShowStudentTips } from "@/settings/appSettings";
 import { useExecution } from "@/state/execution";
 import { usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
@@ -35,7 +35,7 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   requestMock.mockReset();
-  useShowTips.setState({ showStudentTips: true });
+  setShowStudentTips(true);
   useExecution.setState({
     autoRun: true,
     manualRunId: null,
@@ -63,30 +63,36 @@ describe("ExecutionToolbar", () => {
     expect(auto().getAttribute("aria-pressed")).toBe("true");
   });
 
-  it("is a recessed tray with a raised card on the segment in charge: Auto while on, else Run", () => {
+  it("is one capsule: Auto with a dot that says on or off, then a solid Run", () => {
     render(<ExecutionToolbar />);
     const run = screen.getByRole("button", { name: "Run" });
     const group = screen.getByRole("group");
     expect(group.contains(auto()) && group.contains(run)).toBe(true);
-    for (const name of ["h-8", "rounded-[8px]", "border-(--run-tray-border)", "bg-(--run-tray)"])
+    for (const name of [
+      "h-8",
+      "rounded-[7px]",
+      "bg-surface",
+      "border-border",
+      "shadow-(--shadow-control)",
+    ])
       expect(classes(group)).toContain(name);
-    expect(group.children).toHaveLength(2); // no line between the segments
-    expect(auto().querySelector(".lucide-refresh-cw")).not.toBeNull();
-    const card = ["bg-(--run-card)", "border-(--run-card-border)", "text-(--run-active-fg)"];
-    expect(classes(auto())).toEqual(expect.arrayContaining(card));
-    expect(classes(run)).toContain("bg-transparent");
+    expect(group.children).toHaveLength(2); // no line between the halves
+    const dot = () => auto().querySelector<HTMLElement>("[data-auto-dot]");
+    expect(classes(dot() as HTMLElement)).toEqual(
+      expect.arrayContaining(["size-[7px]", "bg-primary"]),
+    );
+    expect(classes(auto())).toContain("bg-selected");
+    expect(classes(run)).toEqual(expect.arrayContaining(["bg-primary", "text-primary-foreground"]));
     fireEvent.click(auto());
-    expect(classes(auto())).toContain("bg-transparent");
-    expect(classes(run)).toEqual(expect.arrayContaining(card));
-    // One weight and one border in every state: a click never moves anything.
-    for (const button of [auto(), run])
-      expect(classes(button)).toEqual(expect.arrayContaining(["font-semibold", "border"]));
+    expect(classes(dot() as HTMLElement)).toContain("bg-muted-foreground/50");
+    expect(classes(auto())).not.toContain("bg-selected");
+    expect(classes(run)).toContain("bg-primary");
+    // One weight in both states: a click never moves anything.
+    for (const button of [auto(), run]) expect(classes(button)).toContain("font-semibold");
   });
 
   describe("the number of nodes that wait for Run", () => {
     const badge = () => screen.getByRole("button", { name: "Run" }).querySelector(".tabular-nums");
-    const isSolid = () =>
-      classes(screen.getByRole("button", { name: "Run" })).includes("bg-primary");
     const named = (id: string, data: object = {}) => ({
       ...node,
       id,
@@ -112,12 +118,11 @@ describe("ExecutionToolbar", () => {
       render(<ExecutionToolbar />);
     };
 
-    it("counts what never ran or is out of date, and fills Run, while Auto-run is off", () => {
+    it("counts what never ran or is out of date, while Auto-run is off", () => {
       useExecution.setState({ autoRun: false });
       const nodes = [named("new"), named("edited"), named("listed"), named("fresh")];
       show(nodes, { staleNodes: ["listed"] }, { edited: "stale", listed: "done", fresh: "done" });
       expect(badge()?.textContent).toBe("3");
-      expect(isSolid()).toBe(true);
       expect(screen.getByRole("button", { name: "Run" }).textContent).toBe("Run3");
     });
 
@@ -129,7 +134,6 @@ describe("ExecutionToolbar", () => {
         useRun.setState({ nodes: { a: { state: "done", warning: false, stored: true } } });
       });
       expect(badge()).toBeNull();
-      expect(isSolid()).toBe(false);
       act(() => {
         useRun.setState({ nodes: {} });
         useExecution.setState({ manualRunId: "run_1" });
@@ -258,8 +262,8 @@ describe("ExecutionToolbar", () => {
     expect(screen.queryByRole("button", { name: "Run" })).toBeNull();
   });
 
-  it("keeps the disabled Run reason visible when student tips are off", async () => {
-    useShowTips.setState({ showStudentTips: false });
+  it("shows its tooltips also where the old tips switch was left off", async () => {
+    setShowStudentTips(false);
     vi.useFakeTimers();
     render(<ExecutionToolbar />);
     const run = screen.getByRole("button", { name: "Run" });

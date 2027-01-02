@@ -485,7 +485,7 @@ export function BlockWidget(props: BlockWidgetProps) {
         <span
           data-testid="node-summary"
           data-summary-position="below"
-          className="text-muted-foreground pointer-events-none absolute top-full left-1/2 mt-2.5 w-max max-w-52 -translate-x-1/2 truncate text-xs leading-tight tabular-nums empty:hidden"
+          className="text-muted-foreground pointer-events-none absolute top-full left-1/2 mt-1 w-max max-w-52 -translate-x-1/2 truncate text-xs leading-tight tabular-nums empty:hidden"
         >
           {props.summary}
         </span>

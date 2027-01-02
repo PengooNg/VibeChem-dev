@@ -130,7 +130,7 @@ def test_extended_directory(tmp_path: Path) -> None:
     np.testing.assert_array_equal(y[0], [1.0, 2.0])
 
 
-@pytest.mark.parametrize(("code", "unit"), [(1, "cm-1"), (32, "cm-1"), (3, "nm"), (4, "um")])
+@pytest.mark.parametrize(("code", "unit"), [(1, "cm-1"), (32, "raman_cm-1"), (3, "nm"), (4, "um")])
 def test_unit_codes(tmp_path: Path, code: int, unit: str) -> None:
     # Raman shift (32) on an increasing axis below 2600 would be guessed as nm.
     table = read_spa(write(tmp_path, spa_file([1.0, 2.0], 200.0, 2000.0, x_unit=code)))

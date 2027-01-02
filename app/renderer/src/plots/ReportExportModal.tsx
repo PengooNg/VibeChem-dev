@@ -12,6 +12,7 @@ import { type Language, LANGUAGES } from "@/i18n";
 import { useAppPrefs } from "@/settings/appSettings";
 import { uiLanguage } from "@/state/execution";
 import { usePipeline } from "@/state/pipeline";
+import { isUnexpected, openReportProblem, recordLastError } from "@/state/lastError";
 import { useProject } from "@/state/project";
 import { useRun } from "@/state/run";
 import { Button } from "@/ui/Button";
@@ -274,6 +275,12 @@ function Choices({
   const previewHtml = settled !== null && !("error" in settled) ? settled.html : shownHtml;
   const refreshing = settled === null && shownHtml !== null;
 
+  // Kept for a report: the message here is gone with the dialog or the next choice.
+  useEffect(() => {
+    if (previewError === null || !isUnexpected(previewError)) return;
+    recordLastError(previewError, "report_export.preview", errorText(previewError, t));
+  }, [previewError, t]);
+
   // A dialog that goes away, with its project, waits for no export any more.
   const waiting = useRef<AbortController | null>(null);
   useEffect(
@@ -291,7 +298,12 @@ function Choices({
       const path = await saveReport(text.title, choices, controller.signal);
       if (path !== null) setResult({ path });
     } catch (error) {
-      setResult({ error: error as Error });
+      const failure = error as Error;
+      setResult({ error: failure });
+      // A dialog that went away gave up the export itself: nothing failed.
+      if (!controller.signal.aborted && isUnexpected(failure)) {
+        recordLastError(failure, "report_export.save", exportErrorText(failure, t));
+      }
     } finally {
       onSavingChange(false);
     }
@@ -387,6 +399,11 @@ function Choices({
   ] as const;
   const previewTitle = t("report_export.preview");
   const failed = result !== null && "error" in result;
+  const reportIssue = (
+    <Button className="shrink-0 text-xs" onClick={openReportProblem}>
+      {t("report_export.report_issue", { defaultValue: "Report issue" })}
+    </Button>
+  );
   const precisionMin = numberFormat === "sigfigs" ? 1 : 0;
   const citationsText = useMemo(
     () => (previewHtml === null ? null : extractCitationsFromHtml(previewHtml)),
@@ -613,9 +630,12 @@ function Choices({
               </p>
             )
           ) : previewError !== null ? (
-            <p role="alert" className="text-state-error m-auto p-4 text-sm">
-              {errorText(previewError, t)}
-            </p>
+            <div className="m-auto flex flex-col items-center gap-2 p-4">
+              <p role="alert" className="text-state-error text-sm">
+                {errorText(previewError, t)}
+              </p>
+              {isUnexpected(previewError) && reportIssue}
+            </div>
           ) : previewHtml === null ? (
             <p role="status" className="text-muted-foreground m-auto p-4 text-xs">
               {t("report_export.loading")}
@@ -639,17 +659,20 @@ function Choices({
       </div>
       <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t px-4 py-3">
         {result !== null && (
-          <p
-            role={failed ? "alert" : "status"}
-            className={cn(
-              "min-w-0 flex-1 text-xs break-words",
-              failed ? "text-state-error" : "text-muted-foreground",
-            )}
-          >
-            {"error" in result
-              ? exportErrorText(result.error, t)
-              : t("predict.saved_model", { file: result.path })}
-          </p>
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+            <p
+              role={failed ? "alert" : "status"}
+              className={cn(
+                "min-w-0 text-xs break-words",
+                failed ? "text-state-error" : "text-muted-foreground",
+              )}
+            >
+              {"error" in result
+                ? exportErrorText(result.error, t)
+                : t("predict.saved_model", { file: result.path })}
+            </p>
+            {"error" in result && isUnexpected(result.error) && reportIssue}
+          </div>
         )}
         {canCopyCitations && (
           <Button className="text-xs" disabled={saving} onClick={copyCitations}>

@@ -43,7 +43,7 @@ from vibechem_core.blocks.plot._common import (
     mean_sd,
     split_names,
 )
-from vibechem_core.data import Results, SpectralDataset
+from vibechem_core.data import Results, SpectralDataset, draws_descending
 
 
 @dataclass(frozen=True)
@@ -83,7 +83,7 @@ def _columns(data: PlotData, params: LineParams) -> tuple[str, list[str]]:
 
 class LinePlot(Block):
     block_id = "plot.line"
-    version = "1.0.0"
+    version = "1.0.1"  # the axis unit decides the direction of the x axis
     icon = "glyph-plot-line"
     fitted = False
     cost = "light"
@@ -124,7 +124,7 @@ class LinePlot(Block):
                 mean, sd, n = mean_sd(data.spectra.X[at])
                 error = None if params.error == "none" else half_width(params.error, sd, n)
                 series.append({"type": "mean", **base, "y": mean, "error": error})
-            encodings["x_reversed"] = bool(axis.values[0] > axis.values[-1])
+            encodings["x_reversed"] = draws_descending(axis.unit, axis.values)
             x_label = axis_label(key="plot.axis.spectral", unit=axis.unit)
             y_label = axis_label(key="plot.axis.signal", unit=data.spectra.signal_unit)
         else:

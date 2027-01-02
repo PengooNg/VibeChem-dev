@@ -143,7 +143,7 @@ describe("Compare models, live", () => {
     show();
     expect(
       await screen.findByText(
-        "PLS regression has the lowest error, but the others may be just as good.",
+        "Partial least squares (PLS) has the lowest error, but the others may be just as good.",
       ),
     ).toBeTruthy();
     const [, best, other] = screen.getAllByRole("row");
@@ -159,13 +159,15 @@ describe("Compare models, live", () => {
     twoCv();
     show();
     await screen.findByText(
-      "PLS regression has the lowest error, but the others may be just as good.",
+      "Partial least squares (PLS) has the lowest error, but the others may be just as good.",
     );
-    fireEvent.click(screen.getByRole("checkbox", { name: "Plot PLS regression" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Plot Partial least squares (PLS)" }));
     expect(screen.getByText("Predicted against measured")).toBeTruthy();
     fireEvent.click(screen.getByRole("checkbox", { name: "LVs or components" }));
     expect(screen.getByRole("button", { name: "LVs or components" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Hide Principal component regression" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Hide Principal component regression (PCR)" }),
+    );
     expect(screen.getAllByRole("row")).toHaveLength(2);
     fireEvent.click(screen.getByRole("button", { name: "Show hidden (1)" }));
     expect(screen.getAllByRole("row")).toHaveLength(3);
@@ -182,7 +184,7 @@ describe("Compare models, live", () => {
     useExecution.setState({ autoRun: false });
     show();
     await screen.findByText(
-      "PLS regression has the lowest error, but the others may be just as good.",
+      "Partial least squares (PLS) has the lowest error, but the others may be just as good.",
     );
     fireEvent.click(screen.getByRole("button", { name: "Repeat the folds 10 times" }));
     const folds = usePipeline.getState().nodes.find((n) => n.id === "folds");
@@ -196,7 +198,7 @@ describe("Compare models, live", () => {
     twoCv();
     show();
     await screen.findByText(
-      "PLS regression has the lowest error, but the others may be just as good.",
+      "Partial least squares (PLS) has the lowest error, but the others may be just as good.",
     );
     let copied = "";
     Object.defineProperty(document, "execCommand", {
@@ -227,7 +229,7 @@ describe("Compare models, live", () => {
     twoCv();
     show();
     await screen.findByText(
-      "PLS regression has the lowest error, but the others may be just as good.",
+      "Partial least squares (PLS) has the lowest error, but the others may be just as good.",
     );
     const saveFile = vi.fn().mockResolvedValue("C:/out/model_comparison.csv");
     window.vibechem = { saveFile } as never;
@@ -259,11 +261,13 @@ describe("Compare models, live", () => {
     await waitFor(() => {
       expect(screen.getAllByRole("table")).toHaveLength(1);
     });
-    expect(screen.getByRole("button", { name: "PLS regression" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Partial least squares (PLS)" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Validation 2" }));
     await waitFor(() => {
       expect(first.getAttribute("aria-pressed")).toBe("false");
-      expect(screen.getByRole("button", { name: "Principal component regression" })).toBeTruthy();
+      expect(
+        screen.getByRole("button", { name: "Principal component regression (PCR)" }),
+      ).toBeTruthy();
     });
     fireEvent.click(screen.getByRole("button", { name: "Connect all to one Validation node" }));
     const into = usePipeline.getState().edges.filter((e) => e.target === "val1");
@@ -285,7 +289,9 @@ describe("Compare models, live", () => {
     const shown = await screen.findByRole("button", { name: "First model that ran" });
     expect(screen.getByText(/one model only/)).toBeTruthy();
     expect(within(shown.closest("tr") as HTMLElement).getByText("1.500")).toBeTruthy();
-    const pls = screen.getByRole("button", { name: "PLS regression" }).closest("tr") as HTMLElement;
+    const pls = screen
+      .getByRole("button", { name: "Partial least squares (PLS)" })
+      .closest("tr") as HTMLElement;
     expect(within(pls).queryByText("1.500")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Repeat the folds 10 times" }));
     const tests = usePipeline.getState().nodes.find((n) => n.id === "val")?.data.params?.["tests"];
@@ -320,8 +326,10 @@ describe("Compare models, live", () => {
     });
     useRun.setState({ nodes: done("val") as never });
     show();
-    expect(await screen.findByText("PLS regression is clearly the best.")).toBeTruthy();
-    const pcr = screen.getByRole("button", { name: "Principal component regression" });
+    expect(
+      await screen.findByText("Partial least squares (PLS) is clearly the best."),
+    ).toBeTruthy();
+    const pcr = screen.getByRole("button", { name: "Principal component regression (PCR)" });
     expect(within(pcr.closest("tr") as HTMLElement).getByText("1.500")).toBeTruthy();
     expect(within(pcr.closest("tr") as HTMLElement).getByText("0.030")).toBeTruthy();
     expect(screen.queryByText(/one model only/)).toBeNull();

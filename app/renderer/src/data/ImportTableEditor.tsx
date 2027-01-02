@@ -520,7 +520,26 @@ export function ImportTableEditor({
         <table className="min-w-full border-separate border-spacing-0 text-xs">
           <thead className="sticky top-0">
             <tr>
-              <td className="bg-surface-2 border-b" />
+              {/* What each line of a heading is; its lines are as high as theirs. */}
+              <th
+                scope="col"
+                className="bg-surface-2 text-muted-foreground w-px border-t-2 border-b border-t-transparent px-2 py-1 text-left align-top text-xs font-semibold tracking-wide whitespace-nowrap uppercase [--space-unit:4px]"
+              >
+                <div className={NAME_ROW}>
+                  {t("import.table.row_column", { defaultValue: "Column" })}
+                </div>
+                <div className="flex flex-col gap-1">
+                  <div className="flex h-8 items-center">
+                    {t("import.table.row_data_type", { defaultValue: "Data type" })}
+                  </div>
+                  <div className="flex h-8 items-center">
+                    {t("import.table.row_role", { defaultValue: "Role" })}
+                  </div>
+                </div>
+                <div className="mt-1">
+                  {t("import.table.row_summary", { defaultValue: "Summary" })}
+                </div>
+              </th>
               {cells.map((cell) => {
                 const name = label(cell);
                 const role = roleOf(cell);

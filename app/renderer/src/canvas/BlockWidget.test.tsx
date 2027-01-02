@@ -62,16 +62,18 @@ describe("BlockWidget card", () => {
       render(<BlockWidget {...PLS} summary="4 LV" warning {...props} />);
     };
     show({ zoom: "far" });
-    expect(screen.getByText("PLS regression").className).not.toContain("sr-only");
+    expect(screen.getByText("Partial least squares (PLS)").className).not.toContain("sr-only");
     expect(document.querySelector("[data-badge]")?.className).toContain("bg-state-warning");
     expect(screen.queryByText("4 LV")).toBeNull();
     show({ zoom: "middle" });
-    expect(screen.getByText("PLS regression").className).not.toContain("truncate");
+    expect(screen.getByText("Partial least squares (PLS)").className).not.toContain("truncate");
+    expect(screen.getByText("Partial least squares (PLS)").className).toContain("leading-[15px]");
     expect(document.querySelector("[data-badge]")?.className).not.toContain("bg-state-warning");
     expect(screen.getByTestId("node-summary").textContent).toBe("4 LV");
+    expect(screen.getByTestId("node-summary").className).toContain("mt-1");
     expect(screen.getByTestId("node-summary").dataset["summaryPosition"]).toBe("below");
     show({ zoom: "near" });
-    expect(screen.getByText("PLS regression").className).not.toContain("truncate");
+    expect(screen.getByText("Partial least squares (PLS)").className).not.toContain("truncate");
     expect(screen.getByTestId("node-summary").textContent).toBe("4 LV");
     expect(screen.getByTestId("node-summary").dataset["summaryPosition"]).toBe("below");
     show({ zoom: "near", summary: "" });
@@ -120,13 +122,13 @@ describe("BlockWidget card", () => {
   it("shows the full name at every zoom, or the one the user gave, with the full name in its tooltip", () => {
     for (const zoom of ["far", "middle", "near"] as const) {
       render(<BlockWidget {...PLS} zoom={zoom} />);
-      expect(screen.getByText("PLS regression").className).not.toContain("sr-only");
+      expect(screen.getByText("Partial least squares (PLS)").className).not.toContain("sr-only");
       cleanup();
     }
     render(<BlockWidget {...PLS} label="Octane PLS" />);
     expect(screen.getByText("Octane PLS")).toBeDefined();
     const card = screen.getByTestId("block-widget");
-    expect(card.title).toContain("PLS regression");
+    expect(card.title).toContain("Partial least squares (PLS)");
     expect(card.title).not.toContain("Octane PLS"); // the card says it
   });
 });
@@ -277,7 +279,7 @@ describe("BlockWidget running", () => {
 });
 
 describe("BlockWidget corner badge", () => {
-  const wait = { label: "Click to run PLS regression.", onTrigger: vi.fn() };
+  const wait = { label: "Click to run Partial least squares (PLS).", onTrigger: vi.fn() };
 
   it("shows one badge: Locked before Wait for Run before Warning, none while running", () => {
     const shown = (props: Partial<BlockWidgetProps>) => {
@@ -334,11 +336,15 @@ describe("BlockWidget run control", () => {
       <div onClick={onParentClick}>
         <BlockWidget
           {...PLS}
-          runControl={{ action: "run", label: "Run PLS regression · ~40 s", onTrigger }}
+          runControl={{
+            action: "run",
+            label: "Run Partial least squares (PLS) · ~40 s",
+            onTrigger,
+          }}
         />
       </div>,
     );
-    const btn = screen.getByRole("button", { name: "Run PLS regression · ~40 s" });
+    const btn = screen.getByRole("button", { name: "Run Partial least squares (PLS) · ~40 s" });
     expect(btn).toBe(screen.getByTestId("ring-run-control"));
 
     // >3 px drag must NOT fire onTrigger

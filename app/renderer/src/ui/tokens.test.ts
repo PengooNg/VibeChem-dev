@@ -89,11 +89,6 @@ describe("theme tokens", () => {
       "--canvas-dot",
       "--import-action",
       "--import-action-fg",
-      "--run-tray",
-      "--run-tray-border",
-      "--run-card",
-      "--run-card-border",
-      "--run-active-fg",
       "--run-badge",
       "--node-border",
       "--node-border-done",
@@ -122,9 +117,13 @@ describe("theme tokens", () => {
     ]) {
       expect(day).toContain(name);
     }
-    for (const kind of ["--block-", "--banner-"])
+    // The favourites are a section of the block menu too, with no glyphs of their own.
+    for (const [kind, classes] of [
+      ["--block-", BLOCK_CLASSES],
+      ["--banner-", [...BLOCK_CLASSES, "favorites"]],
+    ] as const)
       expect(day.filter((n) => n.startsWith(kind))).toEqual(
-        BLOCK_CLASSES.map((cls) => `${kind}${cls}`).sort(),
+        classes.map((cls) => `${kind}${cls}`).sort(),
       );
   });
 
@@ -262,16 +261,9 @@ describe("theme tokens", () => {
 
   it.each(THEMES)("%s keeps Import data and the Auto | Run control at >= 4.5:1", (theme) => {
     const of = (name: string) => token(`[data-theme="${theme}"]`, name);
-    for (const [text, ground] of [
-      ["--import-action-fg", "--import-action"],
-      ["--run-active-fg", "--run-card"],
-      ["--text", "--run-tray"],
-    ] as const) {
-      expect(
-        contrast(of(text), of(ground)),
-        `${theme}: ${text} on ${ground}`,
-      ).toBeGreaterThanOrEqual(4.5);
-    }
+    expect(contrast(of("--import-action-fg"), of("--import-action"))).toBeGreaterThanOrEqual(4.5);
+    // Stop is the ink of the text, with the surface as its letters.
+    expect(contrast(of("--surface"), of("--text")), theme).toBeGreaterThanOrEqual(4.5);
     // The number of waiting nodes, on its translucent badge over the solid Run.
     const badge = /^rgb\(0 0 0 \/ (0\.\d+)\)$/.exec(of("--run-badge"))?.[1];
     const ground = over("#000000", of("--primary"), Number(badge));
@@ -289,6 +281,16 @@ describe("theme tokens", () => {
     const index = readFileSync(resolve(import.meta.dirname, "../index.css"), "utf8");
     const spacings = [...index.matchAll(/letter-spacing:\s*([^;]+);/g)].map((m) => m[1]);
     expect(spacings).toEqual(["-0.015em", "-0.015em"]);
+  });
+
+  it("gives the favorites a gold header of their own (B3)", () => {
+    for (const theme of THEMES) {
+      const of = (name: string) => token(`[data-theme="${theme}"]`, name);
+      const others = BLOCK_CLASSES.map((cls) => of(`--banner-${cls}`));
+      expect(others).not.toContain(of("--banner-favorites"));
+    }
+    expect(token('[data-theme="daylight"]', "--banner-favorites")).toBe("#a16207");
+    expect(token('[data-theme="moonlight"]', "--banner-favorites")).toBe("#854d0e");
   });
 
   it.each(THEMES)("%s keeps text readable on --hover and --selected", (theme) => {

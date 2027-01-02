@@ -8,7 +8,7 @@ import type { ExplorationChartSpec, ExtraLine } from "./explorationCharts";
 import { column, paddedRange, type PlotKind, type XYPoint } from "./explorationData";
 import type { HeatmapModel } from "./HeatmapCanvas";
 import { distances, type ReadoutData, reading } from "./readout";
-import { axisLabel, columnFormatter, formatValue, withUnit } from "./units";
+import { axisLabel, columnFormatter, defaultInvertX, formatValue, withUnit } from "./units";
 
 export type CvCurveSummary = Schemas["CvCurveSummary"];
 export type OuterFoldChoice = Schemas["OuterFoldChoice"];
@@ -392,7 +392,7 @@ export function modelSpectraSpec(
   const ys: number[] = [];
   const readouts: ReadoutData[] = [];
   const count = Math.min(axisValues.length, metricValues.length);
-  const xLabel = axisLabel(meta.axis_unit, t, meta.axis_unit === "cm-1");
+  const xLabel = axisLabel(meta.axis_unit, t, defaultInvertX(meta.axis_unit));
   const yLabel =
     mode === "coefficients"
       ? t("plots.diagnostics.y_coefficient")
@@ -448,7 +448,7 @@ export function modelSpectraSpec(
     readouts,
     xRange,
     yRange,
-    xDirection: meta.axis_unit === "cm-1" ? -1 : 1,
+    xDirection: defaultInvertX(meta.axis_unit) ? -1 : 1,
     ...(mode === "vip"
       ? { extraLines }
       : mode === "coefficients" || mode === "loadings"
@@ -654,7 +654,7 @@ export function selectionStabilitySpec(
   ).length;
   const x = Float64Array.from(frequencies, (entry) => entry.axis);
   const y = Float64Array.from(frequencies, (entry) => entry.frequency);
-  const xLabel = axisLabel(axisUnit, t, axisUnit === "cm-1");
+  const xLabel = axisLabel(axisUnit, t, defaultInvertX(axisUnit));
   const xRange = paddedRange(x, 0.05);
   return {
     kind: "selection_stability",
@@ -681,6 +681,6 @@ export function selectionStabilitySpec(
     })),
     xRange,
     yRange: [0, 1.05],
-    xDirection: axisUnit === "cm-1" ? -1 : 1,
+    xDirection: defaultInvertX(axisUnit) ? -1 : 1,
   };
 }

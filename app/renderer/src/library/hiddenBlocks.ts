@@ -55,10 +55,19 @@ export function testTypeOf(entryId: string): string | null {
   return entryId.startsWith(TEST_PREFIX) && Object.hasOwn(TEST_BLOCKS, type) ? type : null;
 }
 
-/** The blocks to offer. Without a Validation block (an older engine) the single tests stay. */
+/** `stats.ttest` and `stats.anova` together do what this did; without both of them it stays. */
+const SPLIT_TESTS = "stats.group_tests";
+const ITS_PARTS = ["stats.ttest", "stats.anova"];
+
+/**
+ * The blocks to offer. An older engine keeps what has no replacement in it: the single validation
+ * tests without a Validation block, the group tests without both of their parts.
+ */
 export function listedBlocks<B extends { block_id: string }>(blocks: readonly B[]): B[] {
   const merged = blocks.some((b) => b.block_id === VALIDATION_BLOCK);
-  return blocks.filter(
-    ({ block_id }) => !HIDDEN_BLOCKS.has(block_id) || (!merged && block_id.startsWith("validate.")),
-  );
+  const split = ITS_PARTS.every((part) => blocks.some((b) => b.block_id === part));
+  return blocks.filter(({ block_id }) => {
+    if (block_id === SPLIT_TESTS) return !split;
+    return !HIDDEN_BLOCKS.has(block_id) || (!merged && block_id.startsWith("validate."));
+  });
 }

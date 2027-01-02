@@ -48,7 +48,7 @@ describe("LearnPanel", () => {
     {
       blockId: "preprocess.snv",
       blockClass: "preprocess",
-      title: "SNV",
+      title: "Standard normal variate (SNV)",
       references: ["barnes1989snv"],
       refPattern: /Barnes, R\. J\., Dhanoa/i,
       minFormulas: 2,
@@ -66,7 +66,7 @@ describe("LearnPanel", () => {
     {
       blockId: "model.pls",
       blockClass: "model",
-      title: "PLS regression",
+      title: "Partial least squares (PLS)",
       references: [
         "wold1984collinearity",
         "geladi1986pls",
@@ -138,8 +138,8 @@ describe("LearnPanel", () => {
 
     expect(await screen.findByRole("searchbox")).toBeDefined();
     expect(screen.getByRole("button", { name: "Savitzky–Golay" })).toBeDefined();
-    expect(screen.getByRole("button", { name: "PLS regression" })).toBeDefined();
-    const snvButton = screen.getByRole("button", { name: "SNV" });
+    expect(screen.getByRole("button", { name: "Partial least squares (PLS)" })).toBeDefined();
+    const snvButton = screen.getByRole("button", { name: "Standard normal variate (SNV)" });
     fireEvent.click(snvButton);
     expect(onSelect).toHaveBeenCalledWith("preprocess.snv");
   });

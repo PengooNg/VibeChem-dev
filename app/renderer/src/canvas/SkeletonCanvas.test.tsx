@@ -438,22 +438,31 @@ describe("minimap (F-12)", () => {
     expect(minimap()).not.toBeNull();
   });
 
-  it("stands left of the open drawer, or goes when there is no room for both", () => {
+  it("anchors at bottom-left without shifting for the drawer, and CanvasControls slides smoothly above/below it", () => {
     draw([[0, 0]]);
     render(<SkeletonCanvas />);
+    const controls = screen.getByRole("toolbar", { name: "Canvas controls" });
+    expect(controls.getAttribute("aria-orientation")).toBe("vertical");
+    expect(controls.className).toContain("flex-col");
+    expect(controls.className).toContain("left-3");
+    expect(controls.className).toContain("bottom-[calc(80px+1.25rem)]");
+    expect(controls.className).toContain("transition-[bottom]");
+    expect(controls.className).toContain("motion-reduce:transition-none");
+    expect(minimap()?.getAttribute("class")).toContain("origin-bottom-left");
+    expect(minimap()?.getAttribute("class")).toContain("left");
     expect(minimap()?.getAttribute("class")).not.toContain("right-[");
     act(() => {
       useDrawer.getState().openTab("data");
     });
-    expect(minimap()?.getAttribute("class")).toContain("right-[24.5rem]!");
-    cleanup();
-    canvas = { width: 900, height: 700 };
-    render(<SkeletonCanvas />);
+    expect(minimap()).not.toBeNull();
+    expect(minimap()?.getAttribute("class")).not.toContain("right-[");
+    fireEvent.click(button("Minimap"));
     expect(minimap()).toBeNull();
+    expect(controls.className).toContain("bottom-3");
+    expect(controls.className).not.toContain("bottom-[calc(80px+1.25rem)]");
     act(() => {
       useDrawer.getState().close();
     });
-    expect(minimap()).not.toBeNull();
   });
 
   it("hides when the canvas has no blocks", () => {
@@ -561,7 +570,7 @@ describe("wires", () => {
 
   it("are announced with what they carry", async () => {
     expect((await show()).getAttribute("aria-label")).toBe(
-      "Connection from SNV to SNV: Spectra → Spectra",
+      "Connection from Standard normal variate (SNV) to Standard normal variate (SNV): Spectra → Spectra",
     );
   });
 
@@ -601,13 +610,15 @@ describe("wires", () => {
 describe("palette", () => {
   const pick = async () => {
     fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
-    fireEvent.click(await screen.findByRole("option", { name: /PLS regression/ }));
+    fireEvent.click(await screen.findByRole("option", { name: /Partial least squares \(PLS\)/ }));
   };
 
   it("does not offer blocks that a newer one replaces", async () => {
     render(<SkeletonCanvas />);
     fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
-    expect(await screen.findByRole("option", { name: /PLS regression/ })).toBeDefined();
+    expect(
+      await screen.findByRole("option", { name: /Partial least squares \(PLS\)/ }),
+    ).toBeDefined();
     expect(screen.queryByRole("option", { name: /pareto/i })).toBeNull();
   });
 
@@ -671,15 +682,15 @@ describe("the Block panel", () => {
     onOpenChangeDataSource.mockClear();
   });
 
-  it("opens on a double-click; a Dataset opens its data source", async () => {
+  it("opens on a double-click for every block, including Dataset", async () => {
     show();
     fireEvent.doubleClick(await drawn("nd_1"));
-    expect(onOpenChangeDataSource).toHaveBeenCalledExactlyOnceWith("nd_1");
-    expect(panel().open).toBe(false);
+    expect(panel()).toMatchObject({ open: true, nodeId: "nd_1" });
+    expect(onOpenChangeDataSource).not.toHaveBeenCalled();
     expect(state().nodes.map((n) => n.selected)).toEqual([true, false, false]);
     fireEvent.doubleClick(await drawn("nd_2"));
     expect(panel()).toMatchObject({ open: true, nodeId: "nd_2" });
-    expect(onOpenChangeDataSource).toHaveBeenCalledOnce();
+    expect(onOpenChangeDataSource).not.toHaveBeenCalled();
   });
 
   it("opens on Enter on a block, or on the canvas with one block selected", async () => {
@@ -1104,5 +1115,99 @@ describe("the Right drawer over the selected block", () => {
     open();
     // At once: no frame of a pan is waited for.
     expect(view().x).toBeCloseTo(cleared(before), 3);
+  });
+});
+
+describe("auto-pan when the Block panel opens", () => {
+  const view = () => {
+    const [, x, y, zoom] = (
+      /translate\(([-\d.]+)px, ?([-\d.]+)px\) scale\(([\d.]+)\)/.exec(
+        document.querySelector<HTMLElement>(".react-flow__viewport")?.style.transform ?? "",
+      ) ?? []
+    ).map(Number);
+    return { x: x ?? 0, y: y ?? 0, zoom: zoom ?? 1 };
+  };
+  const settle = () => act(() => new Promise((done) => setTimeout(done, 400)));
+  let dialog: HTMLElement;
+
+  beforeEach(() => {
+    usePanel.getState().closePanel();
+    usePanel.getState().setPoppedOut(false);
+    dialog = document.createElement("section");
+    dialog.setAttribute("role", "dialog");
+    dialog.setAttribute("data-expanded", "false");
+    // Floating panel occupying y=260..644 inside a 1200×700 canvas.
+    Object.defineProperty(dialog, "offsetTop", { value: 260 });
+    Object.defineProperty(dialog, "offsetHeight", { value: 384 });
+    document.body.append(dialog);
+  });
+  afterEach(() => {
+    dialog.remove();
+    usePanel.getState().closePanel();
+    usePanel.getState().setPoppedOut(false);
+    delete document.documentElement.dataset["motion"];
+  });
+
+  async function renderPair() {
+    // nd_1 sits near the top (already clear of the panel); nd_2 sits near the bottom (covered).
+    draw([
+      [200, 40],
+      [200, 480],
+    ]);
+    render(<SkeletonCanvas />);
+    await waitFor(() => {
+      expect(view().zoom).not.toBe(1);
+    });
+    await settle();
+    return view();
+  }
+
+  it("pans upward so a node near the bottom clears the floating panel by 16 px", async () => {
+    const before = await renderPair();
+    // Before opening, nd_2's bottom edge lies below panelTop (260).
+    const beforeBottom = (480 + BLOCK.height) * before.zoom + before.y;
+    expect(beforeBottom).toBeGreaterThan(260 - 16);
+
+    act(() => {
+      usePanel.getState().openPanel("nd_2");
+    });
+
+    const expectedY = 260 - 16 - (480 + BLOCK.height) * before.zoom;
+    await waitFor(() => {
+      expect(view().y).toBeCloseTo(expectedY, 3);
+    });
+    expect(view().zoom).toBeCloseTo(before.zoom, 5);
+    const afterBottom = (480 + BLOCK.height) * view().zoom + view().y;
+    expect(afterBottom).toBeLessThanOrEqual(260 - 16 + 0.01);
+  });
+
+  it("jumps immediately under reduced motion and ignores popped-out panels", async () => {
+    document.documentElement.dataset["motion"] = "reduced";
+    const before = await renderPair();
+    act(() => {
+      usePanel.getState().setPoppedOut(true);
+      usePanel.getState().openPanel("nd_2");
+    });
+    expect(view()).toEqual(before);
+
+    act(() => {
+      usePanel.getState().setPoppedOut(false);
+    });
+    const expectedY = 260 - 16 - (480 + BLOCK.height) * before.zoom;
+    expect(view().y).toBeCloseTo(expectedY, 3);
+  });
+
+  it("leaves the viewport alone when the active node is already visible above the panel", async () => {
+    document.documentElement.dataset["motion"] = "reduced";
+    const before = await renderPair();
+    const nd1Top = 40 * before.zoom + before.y;
+    const nd1Bottom = (40 + BLOCK.height) * before.zoom + before.y;
+    expect(nd1Top).toBeGreaterThanOrEqual(16);
+    expect(nd1Bottom).toBeLessThanOrEqual(260 - 16);
+
+    act(() => {
+      usePanel.getState().openPanel("nd_1");
+    });
+    expect(view()).toEqual(before);
   });
 });

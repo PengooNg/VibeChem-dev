@@ -229,10 +229,18 @@
    "properties": {
     "unit": {
      "enum": [
-      "nm",
+      "index",
       "cm-1",
+      "ppm",
+      "raman_cm-1",
+      "nm",
       "um",
-      "index"
+      "min",
+      "s",
+      "mz",
+      "2theta",
+      "degC",
+      "eV"
      ],
      "title": "Unit",
      "type": "string"

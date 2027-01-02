@@ -173,12 +173,12 @@ describe("undo and redo (U02)", () => {
   it("names the step it undoes and redoes, else says just Undo", () => {
     expect(commandLabel("edit.undo")).toBe("Undo");
     pipeline().add("preprocess.snv");
-    expect(commandLabel("edit.undo")).toBe("Undo add SNV");
+    expect(commandLabel("edit.undo")).toBe("Undo add Standard normal variate (SNV)");
     select("nd_1");
     dispatchCommand("edit.delete");
-    expect(commandLabel("edit.undo")).toBe("Undo delete SNV");
+    expect(commandLabel("edit.undo")).toBe("Undo delete Standard normal variate (SNV)");
     dispatchCommand("edit.undo");
-    expect(commandLabel("edit.redo")).toBe("Redo delete SNV");
+    expect(commandLabel("edit.redo")).toBe("Redo delete Standard normal variate (SNV)");
     pipeline().setParam("nd_1", "ddof", 1);
     expect(commandLabel("edit.undo")).toBe("Undo");
     pipeline().add("model.pls");
@@ -646,7 +646,7 @@ describe("useMenuCommandBridge", () => {
     await waitFor(() => {
       expect(last().enabled["edit.undo"]).toBe(true);
     });
-    expect(last().undoLabel).toBe("Undo add SNV");
+    expect(last().undoLabel).toBe("Undo add Standard normal variate (SNV)");
     act(() => {
       useDrawer.setState({ poppedOut: ["data"] });
       usePanel.setState({ poppedOut: true });
@@ -665,7 +665,7 @@ describe("useMenuCommandBridge", () => {
       pipeline().place({ nd_1: { x: 0, y: 0 } });
     });
     await waitFor(() => {
-      expect(last().undoLabel).toBe("Undo move SNV");
+      expect(last().undoLabel).toBe("Undo move Standard normal variate (SNV)");
     });
     expect(syncMenuState.mock.calls.length).toBe(sent + 1);
 

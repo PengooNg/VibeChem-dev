@@ -16,14 +16,33 @@ import {
   unitSymbol,
 } from "./units";
 
+/** Every axis unit, its symbol and its axis title. */
+const UNITS = [
+  ["index", "", "Index"],
+  ["cm-1", "cm⁻¹", "Wavenumber (cm⁻¹)"],
+  ["ppm", "ppm", "Chemical shift (ppm)"],
+  ["raman_cm-1", "Δcm⁻¹", "Raman shift (Δcm⁻¹)"],
+  ["nm", "nm", "Wavelength (nm)"],
+  ["um", "µm", "Wavelength (µm)"],
+  ["min", "min", "Time (min)"],
+  ["s", "s", "Time (s)"],
+  ["mz", "m/z", "m/z"],
+  ["2theta", "°", "2θ (°)"],
+  ["degC", "°C", "Temperature (°C)"],
+  ["eV", "eV", "Energy (eV)"],
+] as const;
+
 describe("units", () => {
   it("names the unit symbols of the axis units", () => {
-    expect([unitSymbol("nm"), unitSymbol("cm-1"), unitSymbol("um"), unitSymbol("index")]).toEqual([
-      "nm",
-      "cm⁻¹",
-      "µm",
-      "",
-    ]);
+    expect(UNITS.map(([unit]) => unitSymbol(unit))).toEqual(UNITS.map(([, symbol]) => symbol));
+    for (const unknown of ["", "parsec", "constructor"]) expect(unitSymbol(unknown)).toBe("");
+  });
+
+  it("names the quantity of every axis unit in its title", () => {
+    const t = i18next.t.bind(i18next);
+    expect(UNITS.map(([unit]) => axisLabel(unit, t))).toEqual(UNITS.map(([, , title]) => title));
+    expect(axisLabel("parsec", t)).toBe("Index");
+    expect(axisLabel("ppm", t, true)).toBe("Chemical shift (ppm) (reversed)");
   });
 
   it("says so in the axis title when the axis is reversed (C15)", () => {
@@ -33,12 +52,8 @@ describe("units", () => {
     expect(axisLabel("nm", t, true)).toBe("Wavelength (nm) (reversed)");
   });
 
-  it("reverses x for cm⁻¹ only", () => {
-    expect([defaultInvertX("cm-1"), defaultInvertX("nm"), defaultInvertX("um")]).toEqual([
-      true,
-      false,
-      false,
-    ]);
+  it("reverses x for infrared wavenumbers and NMR shifts only", () => {
+    expect(UNITS.map(([unit]) => unit).filter(defaultInvertX)).toEqual(["cm-1", "ppm"]);
   });
 
   it("keeps four significant figures and drops trailing zeros", () => {

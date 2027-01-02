@@ -64,7 +64,24 @@ export interface Range {
   from: number;
   to: number;
 }
-export const AXIS_UNITS = ["index", "nm", "cm-1", "um"] as const;
+/**
+ * The units an axis can have, in the order of the list (DATA_MODEL.md §4.2). `cm-1` (infrared) and
+ * `ppm` (NMR) are drawn descending; `raman_cm-1` is a unit of its own, drawn ascending.
+ */
+export const AXIS_UNITS = [
+  "index",
+  "cm-1",
+  "ppm",
+  "raman_cm-1",
+  "nm",
+  "um",
+  "min",
+  "s",
+  "mz",
+  "2theta",
+  "degC",
+  "eV",
+] as const;
 export type AxisUnit = (typeof AXIS_UNITS)[number];
 
 /** One table the engine has read, with the roles and ranges the user gives it. */
@@ -1132,7 +1149,7 @@ export interface Settings {
   ranges: readonly NamedRange[];
   /** The one range is a single column the user did not name: the engine need not be told. */
   plainRange?: boolean;
-  axisUnit: Schemas["Roles"]["axis_unit"];
+  axisUnit: AxisUnit;
   /** The reader's own class suggestion; preferred when several columns are Factor. */
   preferredClassLabel?: string | null;
 }
@@ -1188,6 +1205,7 @@ function commitBody(s: Settings): CommitBody {
       ...(info.length > 0 ? { info } : {}),
       spectral_columns: { from: first?.from ?? "", to: first?.to ?? "" },
       ...(s.plainRange === true ? {} : { ranges: [...s.ranges] }),
+      // The cast goes once `api/schema.d.ts` is generated again from an engine with all units.
       axis_unit: s.axisUnit,
       signal_unit: "arbitrary",
     },

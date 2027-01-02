@@ -24,8 +24,8 @@ Rules
   is the subfile's in multifiles (``TMULTI``), else the header's.
 - Text column ``title``: the header comment (``fcmnt``), or the file name without
   extension when it is empty.
-- Axis unit from ``fxtype``: 1 (wavenumber) and 13 (Raman shift) → ``cm-1``,
-  2 → ``um``, 3 → ``nm``; others → guessed as for CSV.
+- Axis unit from ``fxtype``: 1 (wavenumber) → ``cm-1``, 13 (Raman shift) →
+  ``raman_cm-1``, 2 → ``um``, 3 → ``nm``; others → guessed as for CSV.
 """
 
 from __future__ import annotations
@@ -45,7 +45,7 @@ _NEW_LSB = 0x4B
 _FLOAT_EXPONENT = -128  # 0x80 as a signed byte
 # Header flag bits (ftflgs).
 _TSPREC, _TMULTI, _TXYXYS, _TXVALS = 0x01, 0x04, 0x40, 0x80
-_UNITS = {1: "cm-1", 2: "um", 3: "nm", 13: "cm-1"}
+_UNITS = {1: "cm-1", 2: "um", 3: "nm", 13: "raman_cm-1"}
 
 
 def read_spc(path: str | Path) -> TableImport:
