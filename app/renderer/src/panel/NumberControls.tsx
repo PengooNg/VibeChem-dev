@@ -741,7 +741,7 @@ export function SegmentedControl({
                 onKeyDown(event, index);
               }}
               className={cn(
-                "relative z-[1] min-h-7 min-w-8 shrink-0 cursor-pointer rounded-[5px] px-3 text-xs whitespace-nowrap transition-colors duration-(--dur-1) motion-reduce:transition-none in-data-[motion=reduced]:transition-none",
+                "relative z-[1] min-h-7 min-w-8 shrink-0 cursor-pointer rounded-[5px] px-3 text-xs whitespace-nowrap transition-colors duration-(--dur-1) after:absolute after:-inset-y-0.5 after:inset-x-0 motion-reduce:transition-none in-data-[motion=reduced]:transition-none",
                 FOCUS,
                 on
                   ? "text-foreground font-semibold"

@@ -4,6 +4,9 @@
 import { expect, it } from "vitest";
 
 import en from "@/i18n/en/common.json";
+import ja from "@/i18n/ja/common.json";
+import vi from "@/i18n/vi/common.json";
+import zh from "@/i18n/zh/common.json";
 
 const SOURCES = import.meta.glob<string>(["../**/*.{ts,tsx}", "!../**/*.test.*"], {
   query: "?raw",
@@ -57,13 +60,52 @@ it("repeats − and + while they are held down", () => {
   expect(once).toEqual([]);
 });
 
+it("pads 28 px interactive controls to a 32 px hit area (UI_GUIDE.md §0 C1)", () => {
+  // MenuBar top-level names have an explicit 28 px exception in UI_GUIDE.md §0 C1;
+  // Select `sm` is an unused size variant; non-interactive layout rows are not buttons.
+  const allowed = /\/shell\/MenuBar\.tsx$|\/Select\.tsx$/;
+  const sub32Interactive = Object.entries(SOURCES)
+    .filter(([file]) => !DEV_ONLY.test(file) && !allowed.test(file))
+    .flatMap(([file, source]) =>
+      source
+        .split("\n")
+        .filter(
+          (line) =>
+            !/^\s*(\/\/|\*|\/\*)/.test(line) &&
+            line.includes("cursor-pointer") &&
+            /\b(min-h-7|h-7|size-7)\b/.test(line) &&
+            !line.includes("after:-inset"),
+        )
+        .map((line) => `${file}: ${line.trim().slice(0, 90)}`),
+    );
+  expect(sub32Interactive).toEqual([]);
+});
+
 it("names an export button by what it does, not by the format chosen above it", () => {
   const texts = (node: unknown, path: string): [string, string][] =>
     typeof node === "string"
       ? [[path, node]]
       : Object.entries(node as object).flatMap(([key, value]) => texts(value, `${path}.${key}`));
   const named = texts(en, "")
-    .filter(([, text]) => /^(Save|Export|Download)\b.*\b(as|to) \{\{/.test(text))
-    .map(([path, text]) => `${path}: ${text}`);
+    .filter(
+      ([, text]) =>
+        /^(Save|Export|Download)\b.*\b(as|to) \{\{/.test(text) ||
+        /^(Save|Export|Download)\s+\{\{/.test(text),
+    )
+    .map(([path, text]) => `en${path}: ${text}`);
+  const actionKey = /\.(export|exporting|save|saving|download)$/;
+  const locales = [
+    ["en", en],
+    ["ja", ja],
+    ["vi", vi],
+    ["zh", zh],
+  ] as const;
+  for (const [loc, bundle] of locales) {
+    for (const [path, text] of texts(bundle, "")) {
+      if (actionKey.test(path) && text.includes("{{")) {
+        named.push(`${loc}${path}: ${text}`);
+      }
+    }
+  }
   expect(named).toEqual([]);
 });

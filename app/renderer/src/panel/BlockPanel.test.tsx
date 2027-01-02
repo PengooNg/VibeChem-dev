@@ -1306,15 +1306,23 @@ describe("macro-level grouped method tuning and panel resizing", () => {
     fireEvent.pointerUp(topHandle, { pointerId: 1 });
     expect(usePanel.getState().customSize).toEqual({ widthPx: 800, heightPx: 480 });
 
-    // Expand/Shrink resets manual customSize cleanly.
+    // Expand temporarily fills the canvas without forgetting the dragged size; Shrink restores it.
     fireEvent.click(screen.getByRole("button", { name: "Make the panel larger" }));
-    expect(usePanel.getState().customSize).toBeNull();
     expect(usePanel.getState().expanded).toBe(true);
+    expect(usePanel.getState().customSize).toEqual({ widthPx: 800, heightPx: 480 });
+    expect(card.style.width).toBe("");
+    expect(card.style.height).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: "Make the panel smaller" }));
+    expect(usePanel.getState().expanded).toBe(false);
+    expect(usePanel.getState().customSize).toEqual({ widthPx: 800, heightPx: 480 });
+    expect(card.style.width).toBe("800px");
+    expect(card.style.height).toBe("480px");
+
+    // Double-clicking a resize handle resets customSize cleanly.
+    fireEvent.doubleClick(topHandle);
+    expect(usePanel.getState().customSize).toBeNull();
 
     // A click alone sets no size, and a side leaves the height to the content of each node.
-    act(() => {
-      usePanel.setState({ expanded: false });
-    });
     const side = card.querySelector('[data-resize-handle="right"]') as HTMLElement;
     fireEvent.pointerDown(side, { button: 0, pointerId: 1, clientX: 900, clientY: 300 });
     fireEvent.pointerUp(side, { pointerId: 1 });
