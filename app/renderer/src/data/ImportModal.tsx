@@ -166,7 +166,7 @@ function Choice<T extends string>({
           type="button"
           aria-pressed={option === value}
           className={cn(
-            "min-h-7 cursor-pointer rounded-[5px] px-3 text-xs",
+            "relative min-h-7 cursor-pointer rounded-[5px] px-3 text-xs after:absolute after:-inset-y-0.5 after:inset-x-0",
             RING,
             option === value
               ? "text-foreground bg-(--segment-pill) font-semibold shadow-(--thumb-shadow)"

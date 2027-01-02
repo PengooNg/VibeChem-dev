@@ -118,7 +118,7 @@ export function PopoutShell({ target }: { target: PopoutTarget }) {
             onClick={() => {
               link.current?.dockBack();
             }}
-            className={`text-foreground bg-surface border-border hover:bg-hover inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border px-2 text-xs font-medium transition-colors duration-(--dur-1) ${FOCUS_RING}`}
+            className={`text-foreground bg-surface border-border hover:bg-hover relative inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border px-2 text-xs font-medium transition-colors duration-(--dur-1) after:absolute after:-inset-y-0.5 after:inset-x-0 ${FOCUS_RING}`}
           >
             <ArrowDownLeft aria-hidden size={14} />
             <span>{dockBackLabel}</span>
@@ -130,7 +130,7 @@ export function PopoutShell({ target }: { target: PopoutTarget }) {
             onClick={() => {
               link.current?.dismiss();
             }}
-            className={`text-muted-foreground hover:text-foreground hover:bg-hover inline-flex size-7 cursor-pointer items-center justify-center rounded-md transition-colors duration-(--dur-1) ${FOCUS_RING}`}
+            className={`text-muted-foreground hover:text-foreground hover:bg-hover relative inline-flex size-7 cursor-pointer items-center justify-center rounded-md transition-colors duration-(--dur-1) after:absolute after:-inset-0.5 ${FOCUS_RING}`}
           >
             <X aria-hidden size={15} />
           </button>

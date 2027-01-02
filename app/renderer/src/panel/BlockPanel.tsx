@@ -331,7 +331,7 @@ function Surface({
   }, [windowed]);
 
   const panelStyle: CSSProperties | undefined =
-    !windowed && customSize !== null
+    !windowed && !expanded && customSize !== null
       ? {
           width: `${String(customSize.widthPx)}px`,
           maxWidth: "calc(100% - 1.5rem)",
@@ -363,10 +363,10 @@ function Surface({
           ? "h-full"
           : "border-border shadow-float rounded-lg border transition-[opacity,translate] duration-(--dur-2) ease-(--ease-out) motion-reduce:transition-none in-data-[motion=reduced]:transition-none starting:translate-y-2 starting:opacity-0 absolute inset-x-0 bottom-(--clear) z-(--z-panel) mx-auto [--clear:3.5rem] @max-md/canvas:[--clear:6rem]",
         !windowed &&
-          (customSize === null || customSize.heightPx === null) &&
           (expanded
             ? "h-[calc(100%-var(--clear)-0.75rem)] w-[min(100%-1.5rem,96rem)]"
-            : // One height for every node. The panel stands on its lower edge: as high as its content,
+            : (customSize === null || customSize.heightPx === null) &&
+              // One height for every node. The panel stands on its lower edge: as high as its content,
               // it moved up under the pointer when a preview came or Tune opened.
               "h-[min(100%-var(--clear)-0.75rem,max(68%,24rem),32rem)] w-[min(100%-1.5rem,60rem)]"),
       )}

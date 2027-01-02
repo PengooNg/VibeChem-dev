@@ -47,7 +47,7 @@ export const usePanel = create<PanelState>()((set) => ({
     set({ open: false, nodeId: null });
   },
   toggleExpanded: () => {
-    set((s) => ({ expanded: !s.expanded, customSize: null }));
+    set((s) => ({ expanded: !s.expanded }));
   },
   setPoppedOut: (poppedOut) => {
     set({ poppedOut });

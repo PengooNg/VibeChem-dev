@@ -77,7 +77,7 @@ import {
 
 /** Up to how many values are written out one by one. */
 const LISTED = 8;
-const LINK = `text-muted-foreground hover:text-foreground hover:bg-hover inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-md px-1.5 text-xs ${FOCUS}`;
+const LINK = `text-muted-foreground hover:text-foreground hover:bg-hover relative inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-md px-1.5 text-xs after:absolute after:-inset-y-0.5 after:inset-x-0 ${FOCUS}`;
 
 type Branches = Readonly<Record<string, Readonly<Record<string, TryValues>>>>;
 
@@ -438,7 +438,7 @@ function Tick({
       aria-checked={on}
       onClick={onToggle}
       className={cn(
-        "inline-flex min-h-7 min-w-8 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-md border px-2.5 text-xs whitespace-nowrap tabular-nums",
+        "relative inline-flex min-h-7 min-w-8 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-md border px-2.5 text-xs whitespace-nowrap tabular-nums after:absolute after:-inset-y-0.5 after:inset-x-0",
         "transition-colors duration-(--dur-1) motion-reduce:transition-none in-data-[motion=reduced]:transition-none",
         FOCUS,
         on
