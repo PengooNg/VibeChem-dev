@@ -174,7 +174,7 @@ export async function toggleJobs(window: Page): Promise<Locator> {
   return window.getByRole("region", { name: "Runs" });
 }
 
-/** The Right drawer: a strip with a toggle and four icons while it is closed, else a card with four tabs. */
+/** The Right drawer: a strip of four icons while it is closed, else a card with four tabs. */
 export const rightDrawer = (window: Page) =>
   window.getByRole("complementary", { name: "Data and results" });
 
@@ -202,7 +202,10 @@ export async function closeDrawer(window: Page): Promise<void> {
  */
 export async function expectOutputShape(window: Page, title: Locator, shape: string) {
   await title.click();
-  const name = await title.innerText();
+  // The node's accessible name is its full block title (the card may show a short acronym).
+  const name = await title.evaluate(
+    (el) => el.closest(".react-flow__node")?.getAttribute("aria-label") ?? el.textContent ?? "",
+  );
   const [rows = "", variables = ""] = shape.split(" × ");
   const data = await openDrawerTab(window, "Data");
   await expect(

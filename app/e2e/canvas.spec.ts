@@ -24,8 +24,8 @@ test("a compatible connection is drawn; an incompatible one is refused with its 
   try {
     const window = await roomy(app);
     const library = window.getByRole("complementary", { name: "Nodes" });
-    await entry(library, "Preprocess", "Savitzky–Golay").press("Enter", { timeout: 90_000 });
-    await entry(library, "Model", "PLS regression").press("Enter");
+    await entry(library, "Preprocessing", "Savitzky–Golay").press("Enter", { timeout: 90_000 });
+    await entry(library, "Model", "Partial least squares (PLS)").press("Enter");
 
     const canvas = window.locator(".react-flow");
     const port = (block: string, side: "source" | "target", id: string) =>
@@ -34,12 +34,12 @@ test("a compatible connection is drawn; an incompatible one is refused with its 
         .locator(`.react-flow__handle.${side}[data-handleid="${id}"]`);
     const edges = canvas.locator(".react-flow__edge");
     await expect(edges).toHaveCount(0);
-    await expect(port("PLS regression", "source", "model")).toBeVisible();
+    await expect(port("Partial least squares (PLS)", "source", "model")).toBeVisible();
 
     // Model → Spectra: refused, with the reason in the engine's terms.
     await drawEdge(
       window,
-      port("PLS regression", "source", "model"),
+      port("Partial least squares (PLS)", "source", "model"),
       port("Savitzky–Golay", "target", "spectra"),
     );
     await expect(window.getByRole("alert")).toHaveText(
@@ -51,7 +51,7 @@ test("a compatible connection is drawn; an incompatible one is refused with its 
     await drawEdge(
       window,
       port("Savitzky–Golay", "source", "spectra"),
-      port("PLS regression", "target", "spectra"),
+      port("Partial least squares (PLS)", "target", "spectra"),
     );
     await expect(edges).toHaveCount(1);
   } finally {
@@ -68,13 +68,13 @@ test("blocks are connected from beside a port, selected together, moved and dele
   try {
     const window = await roomy(app);
     const library = window.getByRole("complementary", { name: "Nodes" });
-    await entry(library, "Preprocess", "Savitzky–Golay").press("Enter", { timeout: 90_000 });
-    await entry(library, "Model", "PLS regression").press("Enter");
+    await entry(library, "Preprocessing", "Savitzky–Golay").press("Enter", { timeout: 90_000 });
+    await entry(library, "Model", "Partial least squares (PLS)").press("Enter");
 
     const canvas = window.locator(".react-flow");
     const edges = canvas.locator(".react-flow__edge");
     const selected = canvas.locator(".react-flow__node.selected");
-    const blocks = ["Savitzky–Golay", "PLS regression"].map((name) =>
+    const blocks = ["Savitzky–Golay", "Partial least squares (PLS)"].map((name) =>
       canvas.getByRole("group", { name, exact: true }),
     ) as [Locator, Locator];
     const handle = (block: Locator, side: "source" | "target") =>
@@ -166,7 +166,7 @@ test("move, undo, redo; F fits; / focuses search; shortcuts sleep in fields and 
   try {
     const window = await roomy(app);
     const library = window.getByRole("complementary", { name: "Nodes" });
-    await entry(library, "Preprocess", "Savitzky–Golay").press("Enter", { timeout: 90_000 });
+    await entry(library, "Preprocessing", "Savitzky–Golay").press("Enter", { timeout: 90_000 });
     const canvas = window.locator(".react-flow");
     const block = canvas.getByRole("group", { name: "Savitzky–Golay", exact: true });
     const viewport = canvas.locator(".react-flow__viewport");
@@ -256,7 +256,7 @@ test("quick insert from a dropped wire, align from the selection bar, Fit from t
   try {
     const window = await roomy(app);
     const library = window.getByRole("complementary", { name: "Nodes" });
-    await entry(library, "Preprocess", "Savitzky–Golay").press("Enter", { timeout: 90_000 });
+    await entry(library, "Preprocessing", "Savitzky–Golay").press("Enter", { timeout: 90_000 });
     const canvas = window.locator(".react-flow");
     const edges = canvas.locator(".react-flow__edge");
     const savgol = canvas.getByRole("group", { name: "Savitzky–Golay", exact: true });
@@ -274,7 +274,7 @@ test("quick insert from a dropped wire, align from the selection bar, Fit from t
     await expect(picker).toBeVisible();
     await expect(window.getByRole("combobox", { name: "Add node" })).toBeFocused();
     const offered = await picker.getByRole("option").allTextContents();
-    expect(offered).toContain("PLS regression");
+    expect(offered).toContain("Partial least squares (PLS)");
     for (const noSpectraInput of [
       "Dataset",
       "Cross-validation",
@@ -286,7 +286,7 @@ test("quick insert from a dropped wire, align from the selection bar, Fit from t
     await window.keyboard.type("pls regr");
     await window.keyboard.press("Enter");
     await expect(picker).toHaveCount(0);
-    const pls = canvas.getByRole("group", { name: "PLS regression", exact: true });
+    const pls = canvas.getByRole("group", { name: "Partial least squares (PLS)", exact: true });
     await expect(pls).toBeVisible();
     await expect(edges).toHaveCount(1); // the new block came connected
 
@@ -333,7 +333,9 @@ test("quick insert from a dropped wire, align from the selection bar, Fit from t
     // Right-click a block → Duplicate.
     await pls.click({ button: "right" });
     await window.getByRole("menuitem", { name: "Duplicate" }).click();
-    await expect(canvas.getByRole("group", { name: "PLS regression", exact: true })).toHaveCount(2);
+    await expect(
+      canvas.getByRole("group", { name: "Partial least squares (PLS)", exact: true }),
+    ).toHaveCount(2);
   } finally {
     await app.close();
   }

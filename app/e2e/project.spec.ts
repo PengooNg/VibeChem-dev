@@ -51,7 +51,7 @@ test("the canvas is saved into a new project and reloads unchanged after a resta
         timeout: 90_000,
       });
     await library
-      .getByRole("button", { name: "PLS regression", exact: true })
+      .getByRole("button", { name: "Partial least squares (PLS)", exact: true })
       .first()
       .press("Enter");
     const canvas = window.locator(".react-flow");
@@ -60,7 +60,11 @@ test("the canvas is saved into a new project and reloads unchanged after a resta
         .getByRole("group", { name: block, exact: true })
         .locator(`.react-flow__handle.${side}[data-handleid="spectra"]`);
     await expect(canvas.locator(".react-flow__edge")).toHaveCount(0);
-    await drawEdge(window, port("Savitzky–Golay", "source"), port("PLS regression", "target"));
+    await drawEdge(
+      window,
+      port("Savitzky–Golay", "source"),
+      port("Partial least squares (PLS)", "target"),
+    );
     await expect(canvas.locator(".react-flow__edge")).toHaveCount(1);
 
     await clickNewProject(window);
@@ -81,7 +85,9 @@ test("the canvas is saved into a new project and reloads unchanged after a resta
     await expect(window.getByRole("banner").getByRole("status")).toHaveText("Saved");
     const canvas = window.locator(".react-flow");
     await expect(canvas.getByRole("group", { name: "Savitzky–Golay", exact: true })).toBeVisible();
-    await expect(canvas.getByRole("group", { name: "PLS regression", exact: true })).toBeVisible();
+    await expect(
+      canvas.getByRole("group", { name: "Partial least squares (PLS)", exact: true }),
+    ).toBeVisible();
     await expect(canvas.locator(".react-flow__edge")).toHaveCount(1);
     // Loading changed nothing, so nothing was written back (an autosave would bump the revision).
     await window.waitForTimeout(1500);

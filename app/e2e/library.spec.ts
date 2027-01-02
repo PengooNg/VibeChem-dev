@@ -31,8 +31,8 @@ test("every engine block is listed; search, tooltip and drag onto the canvas wor
     await expect(search).toHaveAttribute("placeholder", "Search (/)");
 
     // A class banner has a plain tint, no gradient, and folds its rows away.
-    const section = library.getByRole("region", { name: "Preprocess" });
-    const banner = section.getByRole("button", { name: "Preprocess" });
+    const section = library.getByRole("region", { name: "Preprocessing" });
+    const banner = section.getByRole("button", { name: "Preprocessing" });
     await expect(banner).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     await expect(banner).toHaveCSS("background-image", "none");
     await expect(banner).toHaveAttribute("aria-expanded", "true");
@@ -46,10 +46,12 @@ test("every engine block is listed; search, tooltip and drag onto the canvas wor
       await search.fill(title);
       await expect(library.getByRole("button", { name: title, exact: true })).toBeVisible();
     }
-    // One Scale block stands for the five old scaling blocks and is found by their names.
+    // One Feature scaling block stands for the five old scaling blocks and is found by their names.
     for (const old of ["Shift and scale", "Range scaling"]) {
       await search.fill(old);
-      await expect(library.getByRole("button", { name: "Scale", exact: true })).toBeVisible();
+      await expect(
+        library.getByRole("button", { name: "Feature scaling", exact: true }),
+      ).toBeVisible();
       await expect(library.getByRole("button", { name: old, exact: true })).toHaveCount(0);
     }
 

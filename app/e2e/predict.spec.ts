@@ -89,7 +89,7 @@ test("train, save model package, predict on a second file with one flagged sampl
     const dock = blockPanel(window);
     await inspect(
       window,
-      nodeOnCanvas(window, "nd_pls").getByText("PLSR"),
+      nodeOnCanvas(window, "nd_pls").getByText("PLS"),
       dock.getByRole("button", { name: "Save model" }),
     );
     const modelPath = join(folder, "gasoline_pls.vcm");

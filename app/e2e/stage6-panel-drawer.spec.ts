@@ -109,9 +109,9 @@ test("Block panel: curated settings beside a live preview that follows the windo
         await box(rightDrawer(window)),
       ];
       const bottomGap = pane.y + pane.height - (card.y + card.height);
-      // Sits cleanly above the bottom-left CanvasControls bar (bottom-14 = 56 px).
-      expect(bottomGap).toBeGreaterThanOrEqual(48);
-      expect(bottomGap).toBeLessThanOrEqual(64);
+      // Sits just above the bottom edge (0.75rem = 12 px clear), left of the drawer rail.
+      expect(bottomGap).toBeGreaterThanOrEqual(8);
+      expect(bottomGap).toBeLessThanOrEqual(16);
       expect(card.x + card.width).toBeLessThanOrEqual(strip.x);
       // Centred in the room the icon strip leaves (3.5rem).
       expect(Math.abs(card.x + card.width / 2 - (pane.x + (pane.width - 56) / 2))).toBeLessThan(2);
@@ -157,11 +157,16 @@ test("Block panel: curated settings beside a live preview that follows the windo
       expect(dragged).toBeGreaterThan(41);
       expect(dragged % 2).toBe(1); // only the odd windows the block takes
       // The button is still down: some of the spectra are enough on the way.
-      await expect(panel.getByText(/^\d+ of 60 samples drawn$/)).toBeVisible({ timeout: 30_000 });
+      await expect(panel.getByText(/^Showing \d+ of 60 samples for speed$/)).toBeVisible({
+        timeout: 30_000,
+      });
+      await expect(panel.getByRole("button", { name: "Shuffle" })).toBeVisible();
+      await expect(panel.getByRole("button", { name: "Shuffle" })).toBeDisabled();
       await expect(line(panel, "after")).not.toHaveAttribute("d", first.after);
       await window.mouse.up();
 
       expect((await settled(panel)).after).not.toBe(first.after);
+      await expect(panel.getByText(/samples for speed/)).toHaveCount(0);
       await expect.poll(() => savedParam(folder, "nd_sg", "window")).toBe(dragged);
     });
 
@@ -241,7 +246,9 @@ test("Block panel: docs, a larger size, following the clicked block, Enter and E
 
     // One click on another block: the open panel shows that one.
     await nodeOnCanvas(window, "nd_snv").getByText("SNV").click();
-    await expect(panel.getByRole("heading", { name: "SNV" })).toBeVisible();
+    await expect(
+      panel.getByRole("heading", { name: "Standard normal variate (SNV)" }),
+    ).toBeVisible();
     await expect(param(panel, "ddof")).toBeVisible();
 
     await window.keyboard.press("Escape");
@@ -273,8 +280,8 @@ test("Right drawer: four tabs over a graph that never moves, and a problem leads
 
     await test.step("closed, it is a strip of icons with the number of problems", async () => {
       await expect(drawer.getByRole("tablist")).toHaveCount(0);
-      await expect(drawer.getByRole("button", { name: "Open the panel" })).toBeVisible();
-      await expect(drawer.getByRole("button")).toHaveCount(TABS.length + 1);
+      await expect(drawer.getByRole("button", { name: "Open the panel" })).toHaveCount(0);
+      await expect(drawer.getByRole("button")).toHaveCount(TABS.length);
       const badge = drawer.locator("[data-severity]");
       await expect(badge).toHaveText(/^\d+$/);
       const count = await badge.innerText();
@@ -313,7 +320,7 @@ test("Right drawer: four tabs over a graph that never moves, and a problem leads
       await expect(dataset).toContainText("60 samples with 401 variables");
       await expect(dataset).toContainText("900 to 1,700");
       const outputs = data.getByRole("region", { name: "Outputs" });
-      const output = outputs.getByRole("button", { name: /^SNV/ });
+      const output = outputs.getByRole("button", { name: /^Standard normal variate \(SNV\)/ });
       await expect(output).toContainText("60 samples with 401 variables");
 
       await output.click();
@@ -330,7 +337,9 @@ test("Right drawer: four tabs over a graph that never moves, and a problem leads
     await test.step("Results and Docs show the selected block", async () => {
       await nodeOnCanvas(window, "nd_snv").getByText("SNV").click();
       const results = await openDrawerTab(window, "Results");
-      await expect(results.getByRole("heading", { name: "SNV" })).toBeVisible();
+      await expect(
+        results.getByRole("heading", { name: "Standard normal variate (SNV)" }),
+      ).toBeVisible();
       await expect(results.getByRole("img", { name: /^Line plot: .* Index/ })).toBeVisible({
         timeout: 30_000,
       });
@@ -491,7 +500,7 @@ test("the Block panel pops out, edits the same pipeline, and comes back when its
   });
 });
 
-test("the Block Menu finds Scale by its methods, and Transform columns runs in a pipeline", async () => {
+test("the Block Menu finds Feature scaling by its methods, and Transform columns runs in a pipeline", async () => {
   await withApp(async (folder, launch) => {
     const { window } = await launch();
     await openChain(window, folder, [
@@ -501,14 +510,14 @@ test("the Block Menu finds Scale by its methods, and Transform columns runs in a
 
     const library = window.getByRole("complementary", { name: "Nodes" });
     const search = library.getByRole("searchbox");
-    const scale = library.getByRole("button", { name: "Scale", exact: true });
+    const scale = library.getByRole("button", { name: "Feature scaling", exact: true });
     for (const word of ["autoscale", "pareto"]) {
       await search.fill(word);
       await expect(scale.first(), word).toBeVisible();
     }
     await scale.first().press("Enter");
     await expect(
-      window.locator(".react-flow").getByRole("group", { name: "Scale", exact: true }),
+      window.locator(".react-flow").getByRole("group", { name: "Feature scaling", exact: true }),
     ).toHaveCount(2);
     await window.keyboard.press("ControlOrMeta+z"); // the new one has no input: take it out again
     await expect(window.locator(".react-flow__node")).toHaveCount(3);
@@ -573,7 +582,7 @@ test("axe: no violation in the Block panel, day and night", async () => {
       await nodeOnCanvas(window, "nd_sg").getByText("Savitzky–Golay").click();
       await settled(panel);
       expect.soft(await violationsIn(window, "[data-expanded]"), `${theme}, sliders`).toEqual([]);
-      await nodeOnCanvas(window, "nd_cut").getByText("Cut").click();
+      await nodeOnCanvas(window, "nd_cut").getByText("Trim range").click();
       await expect(panel.getByTestId("range-strip")).toBeVisible();
       await settled(panel);
       expect.soft(await violationsIn(window, "[data-expanded]"), `${theme}, ranges`).toEqual([]);

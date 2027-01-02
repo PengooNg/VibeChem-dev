@@ -77,6 +77,17 @@ test("shows a newer version, switches the check off and copies diagnostics", asy
     expect(copied["cpu_count"]).toEqual(expect.any(Number));
     expect(text).not.toContain(homedir());
     expect(text).not.toContain(JSON.stringify(homedir()).slice(1, -1));
+
+    // Help → Report a problem: the report dialog names the copied report and its diagnostics.
+    await app.evaluate(({ Menu }) => {
+      const help = Menu.getApplicationMenu()?.items.find((item) => item.role === "help");
+      help?.submenu?.items.find((item) => item.id === "help.report_problem")?.click();
+    });
+    const report = page.getByRole("dialog", { name: "Report a problem" });
+    await expect(report).toBeVisible();
+    await expect(report.getByRole("button", { name: "Copy report" })).toBeVisible();
+    await report.getByText("Technical diagnostics (preview)").click();
+    await expect(report.getByTestId("report-preview")).toContainText("## Diagnostics");
   } finally {
     await app.close();
     rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });

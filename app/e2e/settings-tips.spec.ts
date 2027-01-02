@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /// <reference lib="dom" />
-// app/e2e/settings-tips.spec.ts — T6.17b: the theme and student-tips choices survive a restart and
-// reach the engine, the tips switch gates the library's explanatory hover card, and at 640×400 CSS
-// px (200 % zoom of 1280×800) Settings and Run stay inside the viewport without overlap.
+// app/e2e/settings-tips.spec.ts — T6.17b: the theme choice survives a restart and reaches the engine,
+// the removed tooltip/motion switches stay absent, hover-rest tooltips and the Learn card stay on,
+// and at 640×400 CSS px (200 % zoom of 1280×800) Settings and Run stay inside the viewport without
+// overlap.
 import { expect, type Page, test } from "@playwright/test";
 
 import { box } from "./pointer";
@@ -17,27 +18,35 @@ interface Settings {
 const settingsButton = (window: Page) =>
   window.getByRole("button", { name: "Settings", exact: true });
 const nightSwitch = (window: Page) => window.getByRole("switch", { name: "Night theme" });
-const tipsSwitch = (window: Page) => window.getByRole("switch", { name: "Show tooltips" });
+const SNV = "Standard normal variate (SNV)";
 
-test("theme and tips survive a restart, reach the engine, gate library tips and fit 640×400", async () => {
+test("theme survives a restart, tooltips have no switch and fit 640×400", async () => {
   await withApp(async (_folder, launch) => {
     const first = await launch();
     const window = first.window;
     const library = window.getByRole("complementary", { name: "Nodes" });
-    await expect(library.getByRole("button", { name: "SNV", exact: true })).toBeVisible({
+    await expect(library.getByRole("button", { name: SNV, exact: true })).toBeVisible({
       timeout: 90_000,
     });
     const api = await engineApi(window);
 
-    // Switch to the night theme and switch the student tips off.
+    // Switch to the night theme in the Settings popover.
     await settingsButton(window).click();
+    const popover = window.getByRole("dialog", { name: "Settings", exact: true });
+    await expect(popover).toBeVisible();
+    await expect(window.getByRole("switch", { name: "Show tooltips" })).toHaveCount(0);
     await expect(nightSwitch(window)).toHaveAttribute("aria-checked", "false");
     await nightSwitch(window).click();
     await expect(window.locator("html")).toHaveAttribute("data-theme", "moonlight");
-    const tips = tipsSwitch(window);
-    await expect(tips).toHaveAttribute("aria-checked", "true");
-    await tips.click();
-    await expect(tips).toHaveAttribute("aria-checked", "false");
+    // The old tooltip and animation switches are gone from All settings too.
+    await popover.getByRole("button", { name: "All settings…" }).click();
+    const all = window.getByRole("dialog", { name: "All settings" });
+    await expect(all).toBeVisible();
+    await expect(all.getByRole("switch", { name: "Show tooltips" })).toHaveCount(0);
+    await expect(all.getByRole("combobox", { name: "Animations" })).toHaveCount(0);
+    await window.keyboard.press("Escape");
+    await expect(all).toHaveCount(0);
+    await expect(window.getByRole("dialog", { name: "Settings" })).toHaveCount(0);
     await expect
       .poll(
         async () => {
@@ -46,16 +55,14 @@ test("theme and tips survive a restart, reach the engine, gate library tips and 
         },
         { timeout: 15_000 },
       )
-      .toEqual(["moonlight", false]);
-    await window.keyboard.press("Escape");
-    await expect(window.getByRole("dialog", { name: "Settings" })).toHaveCount(0);
+      .toEqual(["moonlight", true]);
     await first.app.close();
 
-    // Relaunch on the same user data: both choices come back and the engine gets them again.
+    // Relaunch on the same user data: the theme comes back and the engine gets it again.
     const second = await launch();
     const reopened = second.window;
     const lib = reopened.getByRole("complementary", { name: "Nodes" });
-    await expect(lib.getByRole("button", { name: "SNV", exact: true })).toBeVisible({
+    await expect(lib.getByRole("button", { name: SNV, exact: true })).toBeVisible({
       timeout: 90_000,
     });
     await expect(reopened.locator("html")).toHaveAttribute("data-theme", "moonlight");
@@ -68,26 +75,26 @@ test("theme and tips survive a restart, reach the engine, gate library tips and 
         },
         { timeout: 15_000 },
       )
-      .toEqual(["moonlight", false]);
+      .toEqual(["moonlight", true]);
     await settingsButton(reopened).click();
-    await expect(tipsSwitch(reopened)).toHaveAttribute("aria-checked", "false");
+    await expect(reopened.getByRole("dialog", { name: "Settings", exact: true })).toBeVisible();
+    await expect(reopened.getByRole("switch", { name: "Show tooltips" })).toHaveCount(0);
     await expect(nightSwitch(reopened)).toHaveAttribute("aria-checked", "true");
     await reopened.keyboard.press("Escape");
+    await expect(reopened.getByRole("dialog", { name: "Settings" })).toHaveCount(0);
 
-    // With the tips off, hovering a library block shows neither the Learn hover card nor a tip.
-    const snv = lib.getByRole("button", { name: "SNV", exact: true });
+    // A quick pass over a block opens no Learn card; resting on it opens the hover card.
+    const snv = lib.getByRole("button", { name: SNV, exact: true });
     await snv.hover();
-    await reopened.waitForTimeout(600);
+    await reopened.mouse.move(1, 1);
+    await reopened.waitForTimeout(500);
     await expect(reopened.locator('[data-learn-popover="preprocess.snv"]')).toHaveCount(0);
-    await expect(reopened.locator('[role="tooltip"]')).toHaveCount(0);
-
-    // Switching the tips on brings the explanatory hover card and Tooltip.Root tips back.
-    await settingsButton(reopened).click();
-    await tipsSwitch(reopened).click();
-    await expect(tipsSwitch(reopened)).toHaveAttribute("aria-checked", "true");
-    await reopened.keyboard.press("Escape");
     await snv.hover();
     await expect(reopened.locator('[data-learn-popover="preprocess.snv"]')).toBeVisible();
+    await reopened.mouse.move(1, 1);
+    await expect(reopened.locator('[data-learn-popover="preprocess.snv"]')).toHaveCount(0);
+
+    // Toolbar tooltips work after the restart too.
     const run = reopened.getByRole("button", { name: "Run", exact: true });
     await run.hover();
     await expect(reopened.getByRole("tooltip")).toBeVisible();
@@ -143,7 +150,7 @@ test("theme and tips survive a restart, reach the engine, gate library tips and 
 
     // Esc closes Settings and leaves keyboard focus on the Settings button at this size too.
     await settingsButton(reopened).click();
-    await expect(reopened.getByRole("dialog", { name: "Settings" })).toBeVisible();
+    await expect(reopened.getByRole("dialog", { name: "Settings", exact: true })).toBeVisible();
     await reopened.keyboard.press("Escape");
     await expect(reopened.getByRole("dialog", { name: "Settings" })).toHaveCount(0);
     const focusOnSettings = await reopened.evaluate(() => {
