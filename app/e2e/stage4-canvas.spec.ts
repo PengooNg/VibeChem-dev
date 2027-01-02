@@ -176,11 +176,17 @@ test("one click never takes the focus into a field; the minimap is 120 × 80 and
     expect(Math.round(size.height)).toBe(80);
     await expect(minimap.locator(".react-flow__minimap-node")).toHaveCount(3);
 
-    // The Canvas controls are vertical and sit above the bottom-left MiniMap.
+    // The Canvas controls are vertical and sit above the bottom-left MiniMap once the slide
+    // transition (`duration-(--dur-3)`) settles after the minimap appears.
     const controls = window.getByRole("toolbar", { name: "Canvas controls" });
     await expect(controls).toHaveAttribute("aria-orientation", "vertical");
+    await expect
+      .poll(async () => {
+        const [controlsBox, mapBox] = [await box(controls), await box(minimap)];
+        return controlsBox.y + controlsBox.height <= mapBox.y + 1;
+      })
+      .toBe(true);
     const [controlsBox, mapBox] = [await box(controls), await box(minimap)];
-    expect(controlsBox.y + controlsBox.height).toBeLessThanOrEqual(mapBox.y + 1);
     expect(Math.abs(controlsBox.x - mapBox.x)).toBeLessThanOrEqual(12);
     const toggle = controls.getByRole("button", { name: "Minimap" });
     await toggle.click();
