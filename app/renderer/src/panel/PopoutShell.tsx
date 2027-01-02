@@ -1,20 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/panel/PopoutShell.tsx — the content of a pop-out window: crisp top header with
-// explicit Dock back + Close controls, hosting the Data or Results tab or the Block panel on a
-// bidirectionally synchronized copy of the main window's stores (popoutLink.ts).
+// Dock back (the frame of the window closes it), hosting the Data or Results tab, the Block panel
+// or the live preview of one block on a bidirectionally synchronized copy of the main window's stores (popoutLink.ts).
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowDownLeft, X } from "lucide-react";
+import { ArrowDownLeft } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { DataTab } from "@/drawer/DataTab";
+import { blockName } from "@/drawer/nodes";
 import { ResultsTab } from "@/drawer/ResultsTab";
 import i18n, { initialLanguage } from "@/i18n";
 import { flushThemeRedraws } from "@/plots/palette";
 import { startTheme } from "@/settings/theme";
+import { usePipeline } from "@/state/pipeline";
 import { useViewState } from "@/state/viewState";
 
-import { BlockPanel } from "./BlockPanel";
+import { BlockPanel, BlockPreview } from "./BlockPanel";
+import { usePanel } from "./panelState";
 import { connectPopout, popoutFocusKey, type PopoutLink, type PopoutTarget } from "./popoutLink";
 
 /** How long what was popped out may take to load, ms. */
@@ -69,9 +72,14 @@ export function PopoutShell({ target }: { target: PopoutTarget }) {
       ? t("right_drawer.tab.data", { defaultValue: "Data" })
       : kind === "results"
         ? t("right_drawer.tab.results", { defaultValue: "Results" })
-        : t("panel.window_title", { defaultValue: "Node settings" });
-  // The window holds the whole tab and opens at this part of it.
-  const title = focusTitle && focusTitle.trim() !== "" ? `${baseTitle}: ${focusTitle}` : baseTitle;
+        : kind === "preview"
+          ? t("panel.preview.title", { defaultValue: "Preview" })
+          : t("panel.window_title", { defaultValue: "Node settings" });
+  const previewId = usePanel((s) => s.nodeId);
+  const previewed = usePipeline((s) => s.nodes.find((n) => n.id === previewId));
+  // A preview is of one block; any other window holds the whole tab and opens at this part of it.
+  const part = kind !== "preview" ? focusTitle : previewed && blockName(previewed, t);
+  const title = part && part.trim() !== "" ? `${baseTitle}: ${part}` : baseTitle;
 
   useEffect(() => {
     document.title = `${title} – VibeChem`;
@@ -102,7 +110,6 @@ export function PopoutShell({ target }: { target: PopoutTarget }) {
 
   const dockBackLabel = t("popout.dock_back", { defaultValue: "Dock back" });
   const dockBackHint = t("popout.dock_back_hint", { defaultValue: "Return to the main window" });
-  const closeWindowLabel = t("popout.close_window", { defaultValue: "Close window" });
 
   return (
     <main
@@ -111,30 +118,17 @@ export function PopoutShell({ target }: { target: PopoutTarget }) {
     >
       <header className="bg-chrome-bg border-border flex shrink-0 items-center justify-between gap-2 border-b px-3 py-1.5">
         <h1 className="text-foreground min-w-0 truncate text-xs font-semibold">{title}</h1>
-        <div className="flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            title={dockBackHint}
-            onClick={() => {
-              link.current?.dockBack();
-            }}
-            className={`text-foreground bg-surface border-border hover:bg-hover relative inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border px-2 text-xs font-medium transition-colors duration-(--dur-1) after:absolute after:-inset-y-0.5 after:inset-x-0 ${FOCUS_RING}`}
-          >
-            <ArrowDownLeft aria-hidden size={14} />
-            <span>{dockBackLabel}</span>
-          </button>
-          <button
-            type="button"
-            aria-label={closeWindowLabel}
-            title={closeWindowLabel}
-            onClick={() => {
-              link.current?.dismiss();
-            }}
-            className={`text-muted-foreground hover:text-foreground hover:bg-hover relative inline-flex size-7 cursor-pointer items-center justify-center rounded-md transition-colors duration-(--dur-1) after:absolute after:-inset-0.5 ${FOCUS_RING}`}
-          >
-            <X aria-hidden size={15} />
-          </button>
-        </div>
+        <button
+          type="button"
+          title={dockBackHint}
+          onClick={() => {
+            link.current?.dockBack();
+          }}
+          className={`text-foreground bg-surface border-border hover:bg-hover relative inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md border px-2 text-xs font-medium transition-colors duration-(--dur-1) after:absolute after:-inset-y-0.5 after:inset-x-0 ${FOCUS_RING}`}
+        >
+          <ArrowDownLeft aria-hidden size={14} />
+          <span>{dockBackLabel}</span>
+        </button>
       </header>
       <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto">
         {!ready ? (
@@ -148,6 +142,11 @@ export function PopoutShell({ target }: { target: PopoutTarget }) {
             onOpenDocs={(blockId) => {
               link.current?.openDocs(blockId);
             }}
+          />
+        ) : kind === "preview" ? (
+          <BlockPreview
+            nodeId={previewId}
+            prepare={() => link.current?.flush() ?? Promise.resolve()}
           />
         ) : (
           <div className="p-4">{kind === "data" ? <DataTab /> : <ResultsTab />}</div>

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/library/BlockLibrary.test.tsx
-import "@/i18n";
+import i18n from "@/i18n";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { useAppPrefs, useShowTips } from "@/settings/appSettings";
+import { setShowStudentTips, useAppPrefs } from "@/settings/appSettings";
 import {
   COLLAPSED_KEY,
   FAVORITES_KEY,
@@ -78,7 +78,7 @@ afterEach(() => {
   motionSpy.reduced = false;
   request.mockReset();
   useAppPrefs.setState({ motion: "system" });
-  useShowTips.setState({ showStudentTips: true });
+  setShowStudentTips(true);
   resetLibraryPrefs(); // favourites/recent recorded by an entry would show in the next test
 });
 
@@ -114,8 +114,7 @@ describe("BlockLibrary", () => {
 
     // Block without Learn content keeps the plain tooltip.
     const plain = await screen.findByRole("button", { name: "PLS-DA" });
-    // The tips switch remounts the entries, so the buttons are looked up again.
-    fireEvent.focus(screen.getByRole("button", { name: "PLS-DA" }));
+    fireEvent.focus(plain);
     expect((await screen.findByRole("tooltip")).textContent).toContain(
       "Assigns samples to classes",
     );
@@ -741,34 +740,42 @@ describe("BlockLibrary", () => {
     expect(await screen.findByRole("button", { name: "Learn more" })).toBeDefined();
   });
 
-  it("shows no student tooltip or Learn hover card while tips are off, then shows them when on", async () => {
+  it("shows the tooltip and the Learn card also where the old tips switch was left off", async () => {
     const withoutLearn: BlockSummary = {
       ...block("model.unregistered", "model"),
       title_key: "blocks.model.plsda.title",
       tooltip_key: "blocks.model.plsda.tip",
     };
     request.mockResolvedValue({ blocks: [block("preprocess.snv", "preprocess"), withoutLearn] });
-    useShowTips.setState({ showStudentTips: false });
+    setShowStudentTips(false);
     renderLibrary();
 
-    const plain = await screen.findByRole("button", { name: "PLS-DA" });
-    fireEvent.focus(plain);
-    expect(screen.queryByRole("tooltip")).toBeNull();
-    const snv = screen.getByRole("button", { name: "SNV" });
-    fireEvent.focus(snv);
-    expect(document.querySelector('[data-learn-popover="preprocess.snv"]')).toBeNull();
-    fireEvent.blur(snv);
-
-    act(() => {
-      useShowTips.setState({ showStudentTips: true });
-    });
-    // The tips switch remounts the entries, so the buttons are looked up again.
-    fireEvent.focus(screen.getByRole("button", { name: "PLS-DA" }));
+    fireEvent.focus(await screen.findByRole("button", { name: "PLS-DA" }));
     expect((await screen.findByRole("tooltip")).textContent).toContain(
       "Assigns samples to classes",
     );
     fireEvent.focus(screen.getByRole("button", { name: "SNV" }));
     expect(await screen.findByRole("button", { name: "Learn more" })).toBeDefined();
+  });
+
+  it("sets a text with several methods as one line and a list", async () => {
+    i18n.addResource(
+      "en",
+      "common",
+      "test_tip",
+      "Removes a drifting baseline.\n• AsLS: asymmetric smoothing\n• SNIP: peak clipping",
+    );
+    const many = { title_key: "blocks.model.plsda.title", tooltip_key: "test_tip" };
+    request.mockResolvedValue({ blocks: [{ ...block("model.unregistered", "model"), ...many }] });
+    renderLibrary();
+
+    fireEvent.focus(await screen.findByRole("button", { name: "PLS-DA" }));
+    const tip = await screen.findByRole("tooltip");
+    expect(tip.querySelector("p")?.textContent).toBe("Removes a drifting baseline.");
+    expect([...tip.querySelectorAll("li")].map((li) => li.textContent)).toEqual([
+      "AsLS: asymmetric smoothing",
+      "SNIP: peak clipping",
+    ]);
   });
 
   it("announces an added block in a polite live region, replaces it and clears it (R88 (e))", async () => {

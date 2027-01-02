@@ -5,16 +5,45 @@ import type { TFunction } from "i18next";
 import type { SpectraPreview } from "@/api/client";
 import { useAppPrefs } from "@/settings/appSettings";
 
-const SYMBOL: Record<string, string> = { nm: "nm", "cm-1": "cm⁻¹", um: "µm" };
-const LABEL_KEY: Record<string, string> = {
-  nm: "plots.axis_nm",
-  "cm-1": "plots.axis_cm1",
-  um: "plots.axis_um",
-};
+interface Axis {
+  symbol: string;
+  labelKey: string;
+  /** EN title until the key is in the string files. */
+  label: string;
+  /** Drawn from high to low, as the field prints it. */
+  inverted?: true;
+}
+
+const INDEX: Axis = { symbol: "", labelKey: "plots.axis_index", label: "Index" };
+/** Every `axis_unit` a dataset can have. */
+const AXES: ReadonlyMap<string, Axis> = new Map<string, Axis>([
+  ["index", INDEX],
+  ["nm", { symbol: "nm", labelKey: "plots.axis_nm", label: "Wavelength (nm)" }],
+  ["um", { symbol: "µm", labelKey: "plots.axis_um", label: "Wavelength (µm)" }],
+  [
+    "cm-1",
+    { symbol: "cm⁻¹", labelKey: "plots.axis_cm1", label: "Wavenumber (cm⁻¹)", inverted: true },
+  ],
+  [
+    "raman_cm-1",
+    { symbol: "Δcm⁻¹", labelKey: "plots.axis_raman_cm1", label: "Raman shift (Δcm⁻¹)" },
+  ],
+  [
+    "ppm",
+    { symbol: "ppm", labelKey: "plots.axis_ppm", label: "Chemical shift (ppm)", inverted: true },
+  ],
+  ["min", { symbol: "min", labelKey: "plots.axis_min", label: "Time (min)" }],
+  ["s", { symbol: "s", labelKey: "plots.axis_s", label: "Time (s)" }],
+  ["mz", { symbol: "m/z", labelKey: "plots.axis_mz", label: "m/z" }],
+  ["2theta", { symbol: "2θ (°)", labelKey: "plots.axis_2theta", label: "2θ (°)" }],
+  ["degC", { symbol: "°C", labelKey: "plots.axis_degc", label: "Temperature (°C)" }],
+  ["eV", { symbol: "eV", labelKey: "plots.axis_ev", label: "Energy (eV)" }],
+]);
+const axisOf = (unit: string): Axis => AXES.get(unit) ?? INDEX;
 
 /** Symbol shown after a value (`cm⁻¹`); an unknown or index axis has none. */
 export function unitSymbol(unit: string): string {
-  return SYMBOL[unit] ?? "";
+  return axisOf(unit).symbol;
 }
 
 /**
@@ -22,13 +51,14 @@ export function unitSymbol(unit: string): string {
  * (`"Wavenumber (cm⁻¹) (reversed)"`).
  */
 export function axisLabel(unit: string, t: TFunction, inverted = false): string {
-  const label = t(LABEL_KEY[unit] ?? "plots.axis_index");
+  const axis = axisOf(unit);
+  const label = t(axis.labelKey, { defaultValue: axis.label });
   return inverted ? t("plots.axis_reversed", { axis: label }) : label;
 }
 
-/** IR wavenumber descends by convention (C15); every other axis ascends. */
+/** IR wavenumber and NMR chemical shift descend by convention (C15); every other axis ascends. */
 export function defaultInvertX(unit: string): boolean {
-  return unit === "cm-1";
+  return axisOf(unit).inverted === true;
 }
 
 /** An axis title: the quantity, with its unit when one is known. */

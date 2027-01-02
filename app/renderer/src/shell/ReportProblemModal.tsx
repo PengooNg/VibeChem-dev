@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// app/renderer/src/shell/ReportProblemModal.tsx — "Report a problem" (plan_phase7.md §12.6). The app
-// sends nothing: it shows the exact text and hands it to the browser or the mail program.
+// app/renderer/src/shell/ReportProblemModal.tsx — "Report a problem" (plan_phase7.md §12.6): the last
+// unexpected error is attached by itself. The app sends nothing: the exact text is there to read
+// (folded away), to copy, or to hand to the browser or the mail program.
 import * as Dialog from "@radix-ui/react-dialog";
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { useLastError } from "@/state/lastError";
 import { Button } from "@/ui/Button";
 import { Switch } from "@/ui/Switch";
 import { copyText } from "@/viewers/format";
@@ -79,7 +81,10 @@ export function ReportProblemModal({ open, onClose }: { open: boolean; onClose: 
           >
             <Dialog.Title className="text-sm font-semibold">{t("report.title")}</Dialog.Title>
             <Dialog.Description className="text-muted-foreground text-xs">
-              {t("report.description")}
+              {t("report.intro", {
+                defaultValue:
+                  "Your browser or email app opens with this report. Nothing is sent until you send it. Leave out sample names and data.",
+              })}
             </Dialog.Description>
             <ReportForm form={form} setForm={setForm} onClose={onClose} />
           </Dialog.Content>
@@ -100,8 +105,11 @@ function ReportForm({
   setForm: (form: Form) => void;
   onClose: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const id = useId();
+  const captured = useLastError((s) => s.error);
+  const capturedText = captured === null ? "" : scrubText(captured.message);
+  const capturedLabel = t("report.captured", { defaultValue: "Captured error" });
   // null while it is read; "" when it cannot be.
   const [diagnostics, setDiagnostics] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
@@ -139,6 +147,9 @@ function ReportForm({
           ),
         ]
       : []),
+    ...(captured === null
+      ? []
+      : [section(capturedLabel, `${captured.source} · ${captured.timestamp}\n${capturedText}`)]),
   ].join("\n\n");
   const heading = t("report.diagnostics");
   const paste = t("report.paste");
@@ -164,16 +175,44 @@ function ReportForm({
     }
   };
 
+  const full = `${report.title}\n\n${report.body}`;
+
   const noticeText = {
-    copied: t("report.copied"),
-    copy_failed: t("report.copy_failed"),
-    cut: t("report.cut"),
+    copied: t("report.report_copied", { defaultValue: "Report copied." }),
+    copy_failed: t("report.copy_report_failed", {
+      defaultValue: "The report was not copied. Try again.",
+    }),
+    cut: t("report.cut_report", {
+      defaultValue:
+        "The report exceeded the URL length limit. Choose “Copy report”, paste it into the form, and check that your description is complete.",
+    }),
     open_failed: t("report.open_failed"),
   };
   const failed = notice === "copy_failed" || notice === "open_failed";
 
   return (
     <>
+      {captured !== null && (
+        <section
+          aria-labelledby={`${id}-captured`}
+          className="bg-surface-2 rounded-md border px-3 py-2 text-xs"
+        >
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 id={`${id}-captured`} className="font-semibold">
+              {capturedLabel}
+            </h3>
+            <time dateTime={captured.timestamp} className="text-muted-foreground tabular-nums">
+              {new Date(captured.timestamp).toLocaleString(i18n.language)}
+            </time>
+          </div>
+          <p className="mt-1 max-h-20 overflow-y-auto break-words whitespace-pre-line">
+            {capturedText}
+          </p>
+          <p className="text-muted-foreground mt-1">
+            {t("report.captured_note", { defaultValue: "Already included in your report." })}
+          </p>
+        </section>
+      )}
       <div className="flex flex-col gap-1">
         <label htmlFor={`${id}-summary`} className="text-xs font-medium">
           {t("report.summary")}
@@ -194,7 +233,7 @@ function ReportForm({
         </label>
         <textarea
           id={`${id}-steps`}
-          rows={5}
+          rows={3}
           value={form.steps}
           onChange={(event) => {
             setForm({ ...form, steps: event.target.value });
@@ -222,22 +261,28 @@ function ReportForm({
           })}
         </p>
       )}
-      <h3 id={`${id}-preview`} className="text-xs font-medium">
-        {t("report.preview_heading", { defaultValue: "Exact text to be shared" })}
-      </h3>
       {diagnostics === "" && (
         <p role="alert" className="text-state-error text-xs">
           {t("report.no_diagnostics")}
         </p>
       )}
-      <pre
-        data-testid="report-preview"
-        tabIndex={0}
-        aria-labelledby={`${id}-preview`}
-        className="bg-surface-2 focus-visible:outline-focus max-h-[30dvh] min-h-24 shrink-0 overflow-auto rounded-md border p-3 text-xs break-words whitespace-pre-wrap focus-visible:outline-2 focus-visible:outline-offset-2"
-      >
-        {`${report.title}\n\n${report.body}`}
-      </pre>
+      {/* Folded away, never hidden: everything that is shared can be read here. */}
+      <details className="shrink-0 rounded-md border text-xs">
+        <summary
+          id={`${id}-preview`}
+          className="hover:bg-hover focus-visible:outline-focus min-h-8 cursor-pointer rounded-md px-3 py-2 font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
+        >
+          {t("report.technical", { defaultValue: "Technical diagnostics (preview)" })}
+        </summary>
+        <pre
+          data-testid="report-preview"
+          tabIndex={0}
+          aria-labelledby={`${id}-preview`}
+          className="bg-surface-2 focus-visible:outline-focus max-h-[30dvh] overflow-auto border-t p-3 break-words whitespace-pre-wrap focus-visible:outline-2 focus-visible:-outline-offset-2"
+        >
+          {full}
+        </pre>
+      </details>
       {notice !== null && (
         <p
           role={failed ? "alert" : "status"}
@@ -249,18 +294,18 @@ function ReportForm({
       <div className="flex flex-wrap justify-end gap-2">
         <Button onClick={onClose}>{t("report.close")}</Button>
         <Button
-          disabled={!diagnostics}
+          disabled={diagnostics === null}
           onClick={() => {
-            setNotice(copyText(diagnostics ?? "") ? "copied" : "copy_failed");
+            setNotice(copyText(full.trim()) ? "copied" : "copy_failed");
           }}
         >
-          {t("report.copy")}
+          {t("report.copy_report", { defaultValue: "Copy report" })}
         </Button>
         <Button disabled={!ready} onClick={() => void openWith("email")}>
-          {t("report.open_email")}
+          {t("report.email", { defaultValue: "Email" })}
         </Button>
         <Button variant="primary" disabled={!ready} onClick={() => void openWith("github")}>
-          {t("report.open_github")}
+          {t("report.github", { defaultValue: "Open GitHub issue" })}
         </Button>
       </div>
     </>

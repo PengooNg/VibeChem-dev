@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// app/renderer/src/jobs/ResourceMeter.tsx — the quiet "CPU 15% RAM 66%" of the top bar
-// (plan_phase7.md §2.2; DATA_MODEL.md §8.6). It stands out when the CPU or memory is almost full.
-// A click shows the details, the cores to use and the runs.
+// app/renderer/src/jobs/ResourceMeter.tsx — the "CPU 15% RAM 66%" pill of the top bar, each with a
+// small bar (plan_phase7.md §2.2; DATA_MODEL.md §8.6). A bar turns amber when busy; the pill stands
+// out when the CPU or memory is almost full. A click shows the details, the cores to use and the runs.
 import * as Popover from "@radix-ui/react-popover";
 import { Fragment, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -13,6 +13,8 @@ import { clampPercent, ramPercent, usageRows } from "./format";
 import { CoresControl, JobsPanel } from "./JobsPanel";
 
 const WARNING_THRESHOLD = 90;
+/** From here on a bar is amber. */
+const BUSY_THRESHOLD = 75;
 
 export function ResourceMeter() {
   const { t } = useTranslation();
@@ -68,8 +70,8 @@ export function ResourceMeter() {
             title={
               warn ? `${t("meter.group_label")}: ${t("meter.high_suffix")}` : t("meter.group_label")
             }
-            className={`hover:bg-hover border focus-visible:outline-focus h-8 cursor-pointer space-x-2 rounded-md px-2 text-xs whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 ${
-              warn ? "border-state-warning" : "border-transparent"
+            className={`bg-surface hover:bg-hover focus-visible:outline-focus h-8 min-h-[32px] cursor-pointer space-x-2.5 rounded-[7px] border px-2.5 text-xs whitespace-nowrap shadow-(--shadow-control) focus-visible:outline-2 focus-visible:outline-offset-2 ${
+              warn ? "border-state-warning" : "border-border"
             }`}
           >
             {parts.map(({ id, label, percent, high }, i) => (
@@ -83,6 +85,21 @@ export function ResourceMeter() {
                   {label} {/* 4ch holds "100%": a new value never moves the bar (C16). */}
                   <span className="inline-block w-[4ch] text-right font-mono tabular-nums">
                     {percent === null ? "—" : `${String(percent)}%`}
+                  </span>
+                  {/* 22 × 4 px: the same number, to be seen without reading. */}
+                  <span
+                    aria-hidden
+                    data-meter-bar
+                    className="bg-slider-track ml-1.5 inline-block h-1 w-[22px] overflow-hidden rounded-full align-middle"
+                  >
+                    <span
+                      className={`block h-full ${
+                        percent !== null && percent >= BUSY_THRESHOLD
+                          ? "bg-state-warning"
+                          : "bg-primary"
+                      }`}
+                      style={{ width: `${String(percent ?? 0)}%` }}
+                    />
                   </span>
                 </span>
               </Fragment>

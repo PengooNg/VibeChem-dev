@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// app/renderer/src/panel/popoutLink.ts — keeps the pop-out windows (Data, Results, Block panel) and
-// the main window in step (plan_phase7.md §8, §9; Stage 6.4).
+// app/renderer/src/panel/popoutLink.ts — keeps the pop-out windows (Data, Results, Block panel, the
+// live preview of a block) and the main window in step (plan_phase7.md §8, §9; Stage 6.4).
 //
 // The main window alone owns the pipeline: it saves, runs and undoes. A pop-out window holds a copy
 // of its stores, sent over a BroadcastChannel (same origin only), so every component works there
@@ -34,13 +34,15 @@ import { type Checked, flush, type Project, useProject } from "@/state/project";
 import { type HudState, markStale, type NodeRun, useRun } from "@/state/run";
 import { type PopoutFocusTarget, useViewState, type ViewStateEntry } from "@/state/viewState";
 
-import { usePanel } from "./panelState";
+import { type PanelDraft, usePanel } from "./panelState";
 
 const CHANNEL = "vibechem.popout";
 /** A burst of changes (a drag, run events) is sent as one state, ms. */
 const SEND_MS = 30;
 /** How long a pop-out waits for the main window to save, ms. */
 const FLUSH_MS = 5000;
+
+const KINDS: readonly string[] = ["data", "results", "panel", "preview"] satisfies PopoutKind[];
 
 /** What a pop-out window shows, from its address (main/popout.ts). */
 export interface PopoutTarget {
@@ -54,8 +56,8 @@ export function popoutTarget(search: string): PopoutTarget | null {
   const query = new URLSearchParams(search);
   const kind = query.get("popout");
   const projectId = query.get("projectId");
-  if ((kind !== "data" && kind !== "results" && kind !== "panel") || !projectId) return null;
-  return { kind, projectId, nodeId: query.get("nodeId") };
+  if (kind === null || !KINDS.includes(kind) || !projectId) return null;
+  return { kind: kind as PopoutKind, projectId, nodeId: query.get("nodeId") };
 }
 
 /** The main window's stores, as far as a pop-out shows them. */
@@ -74,6 +76,8 @@ interface Shared {
   prefs: Prefs;
   /** The block of the Block panel. */
   panelNodeId: string | null;
+  /** The value under a moving slider of the Block panel, which the live preview follows. */
+  panelDraft: PanelDraft | null;
   datasetsVersion: number;
   /** Counts engine restarts. */
   engine: number;
@@ -111,8 +115,7 @@ type Message =
   | { type: "focus-node"; nodeId: string }
   | { type: "add-figure-panel"; panel: FigurePanel }
   | { type: "open-figure-composer" }
-  | { type: "dock-back"; kind: PopoutKind; nodeId?: string | null }
-  | { type: "dismiss"; kind: PopoutKind };
+  | { type: "dock-back"; kind: PopoutKind; nodeId?: string | null };
 
 function openChannel(): { post: (message: Message) => void; channel: BroadcastChannel } {
   const channel = new BroadcastChannel(CHANNEL);
@@ -151,6 +154,7 @@ function shared(): Shared {
     hud,
     prefs: useAppPrefs.getState(),
     panelNodeId: usePanel.getState().nodeId,
+    panelDraft: usePanel.getState().draft,
     datasetsVersion: useDatasetsVersion.getState().version,
     engine: useEngineStatus.getState().generation,
   };
@@ -159,10 +163,13 @@ function shared(): Shared {
 const poppedOut = (): PopoutKind[] => [
   ...useDrawer.getState().poppedOut,
   ...(usePanel.getState().poppedOut ? (["panel"] as const) : []),
+  ...(usePanel.getState().previewNodeId !== null ? (["preview"] as const) : []),
 ];
 
-const setPoppedOut = (kind: PopoutKind, out: boolean): void => {
+/** `nodeId`: the block a live preview belongs to. */
+const setPoppedOut = (kind: PopoutKind, out: boolean, nodeId?: string): void => {
   if (kind === "panel") usePanel.getState().setPoppedOut(out);
+  else if (kind === "preview") usePanel.setState({ previewNodeId: out ? (nodeId ?? null) : null });
   else if (out) useDrawer.getState().markPoppedOut(kind);
   else useDrawer.getState().returnPoppedOut(kind);
 };
@@ -198,7 +205,7 @@ export async function popOut(
   }
   try {
     await window.vibechem.openPopout(kind, { projectId, ...(nodeId && { nodeId }) });
-    setPoppedOut(kind, true);
+    setPoppedOut(kind, true, nodeId);
     if (kind === "panel") panelTarget = nodeId;
   } catch (error) {
     report(error);
@@ -340,19 +347,13 @@ export function usePopoutHost(): void {
             usePanel.getState().setPoppedOut(false);
             const targetId = data.nodeId ?? usePanel.getState().nodeId;
             if (targetId !== null) usePanel.getState().openPanel(targetId);
+          } else if (data.kind === "preview") {
+            const targetId = data.nodeId ?? usePanel.getState().previewNodeId;
+            setPoppedOut("preview", false);
+            if (targetId !== null) usePanel.getState().openPanel(targetId);
           } else {
             useDrawer.getState().returnPoppedOut(data.kind);
             useDrawer.getState().openTab(data.kind);
-          }
-          closePopOut(data.kind);
-          break;
-        case "dismiss":
-          useViewState.getState().clearView(popoutFocusKey(data.kind));
-          if (data.kind === "panel") {
-            usePanel.getState().closePanel();
-            usePanel.getState().setPoppedOut(false);
-          } else {
-            useDrawer.getState().returnPoppedOut(data.kind);
           }
           closePopOut(data.kind);
           break;
@@ -387,6 +388,15 @@ export function usePopoutHost(): void {
       usePanel.subscribe((now, before) => {
         if (before.open && !now.open && now.poppedOut) closePopOut("panel");
       }),
+      // A live preview stays with its block: gone with it, or with its pipeline (ids start again there).
+      usePipeline.subscribe((now, before) => {
+        const { previewNodeId } = usePanel.getState();
+        if (previewNodeId === null) return;
+        const same = now.meta?.pipeline_id === before.meta?.pipeline_id;
+        if (same && now.nodes.some((n) => n.id === previewNodeId)) return;
+        setPoppedOut("preview", false);
+        closePopOut("preview");
+      }),
     ];
     return () => {
       clearTimeout(timer);
@@ -412,8 +422,6 @@ export interface PopoutLink {
   openFigureComposer: () => void;
   /** Return this tab/panel to the main window with all state preserved, then close this window. */
   dockBack: () => void;
-  /** Close this pop-out window without forcing the main window's drawer or panel open. */
-  dismiss: () => void;
   close: () => void;
 }
 
@@ -474,7 +482,7 @@ export function connectPopout(
     const pipelineId = usePipeline.getState().meta?.pipeline_id;
     if (seq !== null && next.meta?.pipeline_id !== pipelineId) focus = null;
     if (kind === "panel") focus = next.panelNodeId ?? focus;
-    else if (chosen.length === 1) focus = chosen[0]?.id ?? focus;
+    else if (kind !== "preview" && chosen.length === 1) focus = chosen[0]?.id ?? focus;
 
     applying = true;
     useProject.setState({ project: next.project, checked: next.checked });
@@ -490,6 +498,7 @@ export function connectPopout(
     useDatasetsVersion.setState({ version: next.datasetsVersion });
     useEngineStatus.setState({ generation: next.engine });
     if (kind === "panel") usePanel.setState({ open: true, nodeId: focus });
+    if (kind === "preview") usePanel.setState({ nodeId: focus, draft: next.panelDraft });
     applying = false;
     base = usePipeline.getState();
 
@@ -587,10 +596,6 @@ export function connectPopout(
     },
     dockBack: () => {
       post({ type: "dock-back", kind, nodeId: focus });
-      window.close();
-    },
-    dismiss: () => {
-      post({ type: "dismiss", kind });
       window.close();
     },
     close: () => {

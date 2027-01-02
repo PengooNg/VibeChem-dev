@@ -301,18 +301,6 @@ export function RightDrawer({ onPopOut, onBringBack, hidden = false }: RightDraw
           // `nokey`: React Flow must not delete the selected block on Backspace pressed in here.
           className="nokey border-border bg-surface shadow-float absolute top-3 right-3 z-(--z-panel) flex flex-col gap-1 rounded-lg border p-1"
         >
-          <SidebarToggle
-            side="right"
-            open={false}
-            label={t("right_drawer.open", { defaultValue: "Open the panel" })}
-            className="rounded-sm"
-            onClick={(event) => {
-              moveFocus.current = true;
-              setSlide(event.detail > 0 && !reducedMotion);
-              setPicked(null);
-              openTab(tab);
-            }}
-          />
           {DRAWER_TABS.map((id) => {
             const Icon = TAB[id].icon;
             return (

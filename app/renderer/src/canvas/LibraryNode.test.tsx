@@ -540,14 +540,14 @@ describe("LibraryNode states", () => {
     expect(screen.queryByText("Gasoline NIR")).toBeNull();
   });
 
-  it("shows the full name and the settings below the card, above it when pills hang under it", () => {
+  it("shows the full name and settings below the card, and hides summary when tuning is active", () => {
     details.mockReturnValue({
       params: [
         { param_id: "method", type: "enum", default: "polynomial" },
         { param_id: "poly_order", type: "int", default: 5 },
       ],
     });
-    const summaryOf = (tryParams?: object) => {
+    const renderBase = (tryParams?: object) => {
       usePipeline.setState({
         nodes: [node("base", "preprocess.baseline", { tryParams: tryParams as never })],
         edges: [],
@@ -555,11 +555,13 @@ describe("LibraryNode states", () => {
       cleanup();
       show("base");
       expect(screen.getByText("Baseline correction")).toBeDefined();
-      const summary = screen.getByTestId("node-summary");
-      return [summary.textContent, summary.dataset["summaryPosition"]];
+      return screen.queryByTestId("node-summary");
     };
-    expect(summaryOf()).toEqual(["Polynomial · p=5", "below"]);
-    expect(summaryOf({ poly_order: [1, 2, 3] })).toEqual(["Polynomial · p=1–3", "above"]);
+    const plain = renderBase();
+    expect(plain?.textContent).toBe("Polynomial · p=5");
+    expect(plain?.dataset["summaryPosition"]).toBe("below");
+    expect(renderBase({ poly_order: [1, 2, 3] })).toBeNull();
+    expect(renderBase({ when: { method: { als: { lam: [1e4, 1e6] } } } })).toBeNull();
     details.mockReset();
   });
 

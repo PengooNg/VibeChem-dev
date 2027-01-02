@@ -51,7 +51,13 @@ from vibechem_core.data import Results
 from vibechem_core.errors import ParamError, VibeChemWarning
 from vibechem_core.registry import Registry
 from vibechem_engine import references
-from vibechem_engine.figures import FigureSpec, can_draw, render_figure, write_atomic
+from vibechem_engine.figures import (
+    FigureSpec,
+    axis_unit_label,
+    can_draw,
+    render_figure,
+    write_atomic,
+)
 from vibechem_engine.graph.groups import WHEN_KEY, when_key
 from vibechem_engine.pipeline import DATASET_BLOCK
 from vibechem_engine.report_text import TEMPLATE, TEXT
@@ -1088,11 +1094,13 @@ def _node_summary_blocks(part: _Part, options: ReportOptions) -> list[_Block]:
     if summary.n_variables is not None:
         rows.append((t["label_variables"], str(summary.n_variables)))
     if summary.axis_min is not None and summary.axis_max is not None:
-        unit = f" {summary.axis_unit}" if summary.axis_unit not in (None, "index") else ""
+        unit = "" if summary.axis_unit in (None, "index") else axis_unit_label(summary.axis_unit)
+        if summary.axis_unit == "2theta":
+            unit = "° 2θ"  # "10 – 80 2θ (°)" would read as one number too many
         rows.append(
             (
                 t["label_axis"],
-                f"{_number(summary.axis_min, options)} – {_number(summary.axis_max, options)}{unit}",
+                f"{_number(summary.axis_min, options)} – {_number(summary.axis_max, options)} {unit}".rstrip(),
             )
         )
     if summary.signal_unit:

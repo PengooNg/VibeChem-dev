@@ -519,8 +519,8 @@ describe("the rest of the bar", () => {
     const raised = /shadow-\(--shadow-(control|solid)\)/;
     for (const name of ["Import data", "Open project", "Save & Export", "Settings"])
       expect(screen.getByRole("button", { name }).className, name).toMatch(raised);
-    // Auto | Run is the other way round: a tray let into the bar.
-    expect(screen.getByRole("group", { name: "Run" }).classList).toContain("bg-(--run-tray)");
+    // Auto | Run stands up too, as one capsule.
+    expect(screen.getByRole("group", { name: "Run" }).className).toMatch(raised);
     const frame = screen.getByRole("button", { name: "Run" }).closest(".bg-chrome-bg");
     for (const name of ["border-b", "border-(--chrome-divider)"])
       expect(frame?.classList).toContain(name);
@@ -545,25 +545,26 @@ describe("the rest of the bar", () => {
     expect(onOpenJobs).toHaveBeenCalledTimes(1);
   });
 
-  it("always fills Import data in its own blue, and Run only while nodes wait for it", () => {
+  it("always fills Import data in its own blue and Run in the accent", () => {
     const has = (name: string, color: string) =>
       screen.getByRole("button", { name }).className.split(" ").includes(color);
     const filled = () => [has("Import data", "bg-(--import-action)"), has("Run", "bg-primary")];
     useProject.setState({ project: PROJECT });
     useExecution.setState({ autoRun: true });
     renderBar();
-    expect(filled()).toEqual([true, false]);
+    expect(filled()).toEqual([true, true]);
     act(() => {
       useExecution.setState({ autoRun: false });
     });
-    expect(filled()).toEqual([true, false]);
-    act(() => {
-      useProject.setState({ checked: { leakageSafe: true, staleNodes: [], issues: [] } });
-      usePipeline.setState({
-        nodes: [{ id: "nd_1", type: "library", position: { x: 0, y: 0 }, data: { blockId: "x" } }],
-      });
-    });
     expect(filled()).toEqual([true, true]);
+  });
+
+  it("lays every message of the app over the middle of the bar", () => {
+    renderBar({ notices: <div role="status">A note</div> });
+    const stack = screen.getByText("A note").parentElement;
+    for (const name of ["absolute", "inset-x-0", "items-center", "pointer-events-none"])
+      expect(stack?.classList).toContain(name);
+    expect(stack?.closest(".bg-chrome-bg")).not.toBeNull();
   });
 
   it("switches day and night in Settings, and nowhere else in the bar", () => {

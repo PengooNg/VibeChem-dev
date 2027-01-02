@@ -182,11 +182,13 @@ export function Slider({
         min={min}
         max={max}
         value={value}
-        // The native thumb is 32 px wide and unseen: a press beside the drawn one does not move it.
+        // The native thumb is unseen, as wide as the drawn one and 32 px high (C1). The browser does
+        // not move it on a press on itself: a wider one would swallow the presses near its end. The
+        // padding and half the thumb make the 16 px the drawn line stands in.
         className={cn(
-          "absolute inset-0 m-0 size-full cursor-pointer appearance-none rounded-md bg-transparent disabled:cursor-not-allowed",
+          "absolute inset-0 m-0 size-full cursor-pointer appearance-none rounded-md bg-transparent px-[13px] disabled:cursor-not-allowed",
           "[&::-webkit-slider-runnable-track]:h-8 [&::-webkit-slider-runnable-track]:bg-transparent",
-          "[&::-webkit-slider-thumb]:size-8 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:bg-transparent",
+          "[&::-webkit-slider-thumb]:h-8 [&::-webkit-slider-thumb]:w-1.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:bg-transparent",
           RING,
         )}
       />
@@ -321,6 +323,9 @@ export function StepperRow({
 
 export type RangeEndName = "from" | "to";
 
+/** A press this near the middle of a drawn thumb takes it where it is; farther off, it comes along. */
+const GRIP_PX = 8;
+
 /** The first and the last of whole numbers `min` to `max`, as two thumbs that never cross. */
 export function RangeSlider({
   min,
@@ -373,15 +378,26 @@ export function RangeSlider({
   useGlide(box, "--from", fromAt, direct, fromThumb);
   useGlide(box, "--to", toAt, direct, toThumb);
 
+  const inside = (place: number) => Math.min(max, Math.max(min, Math.round(place)));
   const move = (end: RangeEndName, raw: number) => {
     const value = Math.min(max, Math.max(min, raw));
     const next = end === "from" ? Math.min(value, to) : Math.max(value, from);
     if (next !== values[end]) onMove(end, next);
   };
-  const valueAt = (clientX: number): number => {
+  /** The place under the pointer, neither rounded nor held inside the ends: a grip still comes off. */
+  const placeAt = (clientX: number): number => {
     const area = track.current?.getBoundingClientRect();
     if (area === undefined || area.width <= 0) return min;
-    return Math.round(min + share(clientX, area.left, area.right) * (max - min));
+    return min + ((clientX - area.left) / area.width) * (max - min);
+  };
+  /** Is the pointer on the drawn thumb? Past an end of the track it always means that end. */
+  const onThumb = (end: RangeEndName, clientX: number): boolean => {
+    const area = track.current?.getBoundingClientRect();
+    if (area === undefined || clientX <= area.left || clientX >= area.right) return false;
+    // A capsule stands beside its value, outside the range.
+    const beside = variant === "ruler" ? 0 : end === "from" ? -3 : 3;
+    const middle = area.left + share(values[end], min, max) * area.width + beside;
+    return Math.abs(clientX - middle) <= GRIP_PX;
   };
   const take = (end: RangeEndName) => {
     setDragging(end);
@@ -396,8 +412,8 @@ export function RangeSlider({
     if (event.button !== 0) return;
     event.preventDefault();
     direct.current = false;
-    const value = valueAt(event.clientX);
-    const onThumb = (event.target as Element).closest("[data-thumb]") !== null;
+    const place = placeAt(event.clientX);
+    const value = inside(place);
     // The nearest one, also where the hit areas of the two overlap.
     const near = Math.abs(value - from) - Math.abs(value - to);
     const end =
@@ -408,10 +424,11 @@ export function RangeSlider({
           : from === to
             ? null
             : used.current;
-    held.current = { end, grip: onThumb && end !== null ? value - values[end] : 0 };
+    const gripped = end !== null && onThumb(end, event.clientX);
+    held.current = { end, grip: gripped ? place - values[end] : 0 };
     if (end !== null) {
       take(end);
-      if (!onThumb) move(end, value);
+      if (!gripped) move(end, value);
     }
     if (typeof event.currentTarget.setPointerCapture === "function") {
       event.currentTarget.setPointerCapture(event.pointerId);
@@ -420,7 +437,7 @@ export function RangeSlider({
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
     const grab = held.current;
     if (grab === null) return;
-    const value = valueAt(event.clientX) - grab.grip;
+    const value = inside(placeAt(event.clientX) - grab.grip);
     if (grab.end === null) {
       // Both thumbs in one place: the direction of the pull says which one it is.
       if (value === from) return;
@@ -469,21 +486,19 @@ export function RangeSlider({
       data-slider={variant}
       style={{ "--from": fromAt, "--to": toAt } as CSSProperties}
       className={cn(
-        "flex h-8 min-w-24 flex-1 items-center",
+        "flex h-8 min-w-24 flex-1 cursor-pointer touch-none items-center select-none",
         // Room for the areas to hit: those of the capsules lie outside the range, 32 px each.
         variant === "capsule" ? "px-6" : "px-4",
         className,
       )}
+      // On the whole box: a press beside the track, past an end, means that end.
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={release}
+      onPointerCancel={release}
+      onLostPointerCapture={release}
     >
-      <div
-        ref={track}
-        className="relative h-8 w-full cursor-pointer touch-none select-none"
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={release}
-        onPointerCancel={release}
-        onLostPointerCapture={release}
-      >
+      <div ref={track} className="relative h-8 w-full">
         <Track
           variant={variant}
           left="calc(var(--from) * 100%)"

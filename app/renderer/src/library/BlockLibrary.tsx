@@ -2,7 +2,7 @@
 // app/renderer/src/library/BlockLibrary.tsx — block library panel (UI_GUIDE.md §5, §7; F-01, F-08).
 //
 // Entries come from `GET /blocks`, grouped by class and searchable. An entry is dragged onto the
-// canvas, or added with a click or Enter. Hover or focus shows its student tooltip. Each class is a
+// canvas, or added with a click or Enter. Hover or focus shows what it does. Each class is a
 // card of its own that folds, under a header in the colour of the class, and so are the groups that
 // try blocks out (`groupEntries.ts`) and the favourites above them. The tests of a
 // Validation block are listed with it (`hiddenBlocks.ts`). Recently used blocks drop down from the
@@ -50,7 +50,6 @@ import { EXEC_KINDS } from "@/canvas/selectionActions";
 import { LearnPopover } from "@/learn/LearnPopover";
 import { hasLearnContent } from "@/learn/registry";
 import { useLearn } from "@/learn/state";
-import { useShowTips } from "@/settings/appSettings";
 import { useLibraryPrefs } from "@/state/libraryPrefs";
 import { TEST_BLOCKS, VALIDATION_BLOCK } from "@/state/pipeline";
 import { Button } from "@/ui/Button";
@@ -143,6 +142,34 @@ function Marked({ text, query }: { text: string; query: string }) {
   );
 }
 
+/**
+ * A tooltip text: lines that start with "•" are a list under the line that says what the node is
+ * for, so a node with several methods is read at a glance.
+ */
+function TipText({ text }: { text: string }) {
+  const parts: (string | string[])[] = [];
+  for (const line of text.split("\n").map((l) => l.trim())) {
+    const last = parts.at(-1);
+    if (line === "") continue;
+    if (!line.startsWith("•")) parts.push(line);
+    else if (Array.isArray(last)) last.push(line.slice(1).trim());
+    else parts.push([line.slice(1).trim()]);
+  }
+  return parts.map((part, i) =>
+    Array.isArray(part) ? (
+      <ul key={i} className="text-muted-foreground mt-1.5 list-disc space-y-0.5 pl-4">
+        {part.map((item, j) => (
+          <li key={j}>{item}</li>
+        ))}
+      </ul>
+    ) : (
+      <p key={i} className={parts.length > 1 && i === 0 ? "font-semibold" : "mt-1.5 first:mt-0"}>
+        {part}
+      </p>
+    ),
+  );
+}
+
 const Entry = memo(function Entry({
   item,
   query,
@@ -156,7 +183,6 @@ const Entry = memo(function Entry({
 }) {
   const { t } = useTranslation();
   const [dragging, setDragging] = useState(false);
-  const tips = useShowTips((s) => s.showStudentTips);
   const isFav = useLibraryPrefs((s) => s.favorites.includes(item.blockId));
   const groupKind = groupKindOf(item.blockId);
   const GroupIcon = groupKind === null ? null : GROUP_ICONS[groupKind];
@@ -241,15 +267,13 @@ const Entry = memo(function Entry({
       blockId={shownBlock}
       title={item.title}
       classLabel={item.classLabel}
-      // Blocks with Learn content show the explanatory hover card, which is a student tip too.
-      suppressed={dragging || !tips}
+      suppressed={dragging}
       onLearnMore={onLearnMore}
     >
       {button}
     </LearnPopover>
   ) : (
-    // The student tip is a teaching tooltip: it never opens while the tips are switched off.
-    <Tooltip.Root key={String(tips)} {...(dragging || !tips ? { open: false } : {})}>
+    <Tooltip.Root {...(dragging ? { open: false } : {})}>
       <Tooltip.Trigger asChild>{button}</Tooltip.Trigger>
       <Tooltip.Portal>
         <Tooltip.Content
@@ -258,7 +282,7 @@ const Entry = memo(function Entry({
           collisionPadding={8}
           className="bg-surface z-(--z-tooltip) max-w-[280px] rounded-lg border px-3 py-2 text-xs break-words shadow-float"
         >
-          {item.tip}
+          <TipText text={item.tip} />
         </Tooltip.Content>
       </Tooltip.Portal>
     </Tooltip.Root>

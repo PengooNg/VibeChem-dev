@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/panel/FieldRow.tsx — the row every setting has: its name, a short control (a
 // number, a switch, a short list) on one line, a wide control below, what is wrong with it, and what it
-// does: a "?" beside the name opens that in place, below the line of the name, so it covers nothing.
+// does: a "?" beside the name shows that in a tip over the page, so nothing below it moves.
+import * as Popover from "@radix-ui/react-popover";
 import { CircleHelp } from "lucide-react";
-import { type ReactNode, use, useId, useState } from "react";
+import { type PointerEvent, type ReactNode, use, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { cn } from "@/ui/utils";
@@ -30,6 +31,98 @@ export function SchemaFacts({ facts }: { facts: readonly SchemaFact[] }) {
         </div>
       ))}
     </dl>
+  );
+}
+
+/** UI_GUIDE.md §0 C8: open after the pointer has rested, and leave time to reach the tip. */
+const HELP_OPEN_MS = 400;
+const HELP_CLOSE_MS = 150;
+
+/**
+ * The "?" and its tip. The pointer opens it after a rest, the keyboard at once, and a click turns it on
+ * and off (a finger cannot rest). Radix closes it on Esc, before the panel hears that key, and on a
+ * press or a focus elsewhere.
+ */
+function HelpTip({ name, children }: { name: string; children: ReactNode }) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  /** The focus comes from a press, whose click decides. */
+  const pressed = useRef(false);
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current);
+    },
+    [],
+  );
+  const show = (next: boolean) => {
+    clearTimeout(timer.current);
+    setOpen(next);
+  };
+  const later = (event: PointerEvent, next: boolean, wait: number) => {
+    if (event.pointerType === "touch") return;
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      setOpen(next);
+    }, wait);
+  };
+  return (
+    <Popover.Root open={open} onOpenChange={show}>
+      <Popover.Trigger
+        aria-label={name}
+        aria-haspopup={undefined}
+        aria-describedby={open ? id : undefined}
+        onPointerEnter={(event) => {
+          later(event, true, HELP_OPEN_MS);
+        }}
+        onPointerLeave={(event) => {
+          later(event, false, HELP_CLOSE_MS);
+        }}
+        onPointerDown={() => {
+          pressed.current = true;
+        }}
+        onFocus={() => {
+          if (!pressed.current) show(true);
+        }}
+        onBlur={() => {
+          pressed.current = false;
+          show(false);
+        }}
+        onClick={() => {
+          pressed.current = false;
+        }}
+        className={cn(ICON_BUTTON, open && "bg-hover text-foreground")}
+      >
+        <CircleHelp aria-hidden size={14} />
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
+          role="tooltip"
+          side="top"
+          align="start"
+          sideOffset={4}
+          collisionPadding={8}
+          // The focus stays where the user works.
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+          }}
+          onPointerEnter={(event) => {
+            later(event, true, 0);
+          }}
+          onPointerLeave={(event) => {
+            later(event, false, HELP_CLOSE_MS);
+          }}
+          className="popover-pop bg-surface text-foreground shadow-float z-(--z-tooltip) w-max max-w-[min(20rem,var(--radix-popover-content-available-width))] rounded-md border px-2.5 py-2 text-xs"
+        >
+          <div id={id} className="flex flex-col gap-1">
+            {children}
+          </div>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
   );
 }
 
@@ -60,8 +153,6 @@ export function FieldRow({
   children,
 }: FieldRowProps) {
   const { t } = useTranslation();
-  const helpId = useId();
-  const [helpOpen, setHelpOpen] = useState(false);
   const tries = use(RowTryContext);
   const morphed = tries?.morphed === true;
   const previewing = morphed ? null : (tries?.previewing ?? null);
@@ -89,24 +180,10 @@ export function FieldRow({
             {label}
           </label>
           {(tip !== "" || facts.length > 0) && (
-            <button
-              type="button"
-              aria-label={help}
-              title={help}
-              aria-expanded={helpOpen}
-              aria-controls={helpOpen ? helpId : undefined}
-              onClick={() => {
-                setHelpOpen(!helpOpen);
-              }}
-              onKeyDown={(event) => {
-                if (event.key !== "Escape" || !helpOpen) return;
-                event.preventDefault(); // this Esc is for the hint, not for the panel
-                setHelpOpen(false);
-              }}
-              className={cn(ICON_BUTTON, helpOpen && "bg-hover text-foreground")}
-            >
-              <CircleHelp aria-hidden size={14} />
-            </button>
+            <HelpTip name={help}>
+              {tip !== "" && <p className="m-0 leading-relaxed">{tip}</p>}
+              <SchemaFacts facts={facts} />
+            </HelpTip>
           )}
         </div>
         {!morphed && (aside !== undefined || previewing !== null) && (
@@ -124,20 +201,6 @@ export function FieldRow({
           </div>
         )}
       </div>
-      {helpOpen && (
-        <div
-          id={helpId}
-          // Opens to its height, so what is below moves once and evenly.
-          className="grid min-w-0 basis-full grid-rows-[1fr] transition-[grid-template-rows,opacity] duration-(--dur-2) ease-(--ease-out) motion-reduce:transition-none in-data-[motion=reduced]:transition-none starting:grid-rows-[0fr] starting:opacity-0"
-        >
-          <div className="min-h-0 overflow-hidden">
-            <div className="text-foreground bg-surface-2 mb-2 flex flex-col gap-1 rounded-md px-2.5 py-2 text-xs">
-              {tip !== "" && <p className="m-0 leading-relaxed">{tip}</p>}
-              <SchemaFacts facts={facts} />
-            </div>
-          </div>
-        </div>
-      )}
       {!morphed && children !== undefined && (
         <div className={cn("min-w-0 basis-full", dim)}>{children}</div>
       )}

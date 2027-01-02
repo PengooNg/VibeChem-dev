@@ -44,7 +44,7 @@ from vibechem_core.block import State
 from vibechem_core.blocks.data.dataset import DATASET_PORT, dataset_output_ports
 from vibechem_core.blocks.plot._common import FigureSpec as CoreFigureSpec
 from vibechem_core.blocks.validate.cv import CrossValidation
-from vibechem_core.data import Axis, FoldSet, Results, SpectralDataset
+from vibechem_core.data import Axis, FoldSet, Results, SpectralDataset, draws_descending
 from vibechem_core.errors import ParamError, VibeChemError, message_key
 from vibechem_core.io import write_table
 from vibechem_core.registry import Registry
@@ -62,6 +62,7 @@ from vibechem_engine.figures import (
     FIGURE_FORMATS,
     MAX_PANEL_SERIES,
     FigureSpec,
+    axis_unit_label,
     write_atomic,
     write_figure,
 )
@@ -516,13 +517,12 @@ def _spectra_panel(dataset: SpectralDataset) -> dict[str, Any] | None:
         )
     if not series:
         return None
-    invert_x = bool(dataset.axis.p > 1 and dataset.axis.values[0] > dataset.axis.values[-1])
     return {
         "kind": "line",
         "series": series,
-        "x_label": dataset.axis.unit or None,
+        "x_label": axis_unit_label(dataset.axis.unit),
         "y_label": dataset.signal_unit or None,
-        "invert_x": invert_x,
+        "invert_x": draws_descending(dataset.axis.unit, dataset.axis.values),
     }
 
 
@@ -583,12 +583,12 @@ def _coefficients_panel(state: State) -> dict[str, Any] | None:
         )
     if not series:
         return None
-    invert_x = bool(axis.size > 1 and axis[0] > axis[-1])
+    unit = str(state.values.get("axis_unit") or "index")
     return {
         "kind": "line",
         "series": series,
-        "x_label": str(state.values.get("axis_unit", "")) or None,
-        "invert_x": invert_x,
+        "x_label": axis_unit_label(unit),
+        "invert_x": draws_descending(unit, axis),
     }
 
 
@@ -608,7 +608,13 @@ def _figure_panels(fig: CoreFigureSpec) -> tuple[dict[str, Any], ...]:
         title = titles[number] if number < len(titles) else fig.title
         panel = panels.setdefault(
             number,
-            {"kind": kind, "series": [], "title": title or None, **_axis_texts(fig)},
+            {
+                "kind": kind,
+                "series": [],
+                "title": title or None,
+                "invert_x": bool(fig.encodings.get("x_reversed", False)),
+                **_axis_texts(fig),
+            },
         )
         if panel["kind"] != kind:
             return ()
@@ -630,7 +636,8 @@ def _axis_texts(fig: CoreFigureSpec) -> dict[str, str | None]:
     for axis in ("x", "y"):
         label = cast("Mapping[str, Any]", fig.axis_labels.get(axis) or {})
         name, unit = label.get("text"), label.get("unit")
-        unit = None if unit == "index" else unit
+        if label.get("key") == "plot.axis.spectral":
+            unit = None if unit == "index" else axis_unit_label(unit)
         found[f"{axis}_label"] = f"{name} ({unit})" if name and unit else name or unit
     return found
 

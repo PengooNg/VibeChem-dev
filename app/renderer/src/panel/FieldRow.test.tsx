@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // app/renderer/src/panel/FieldRow.test.tsx — what stands on the line of a setting's name (Config D):
 // the control, and "Tune" as a chip, last for the keyboard.
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import "@/i18n";
 
 import { FieldRow } from "./FieldRow";
 import type { UiParam } from "./paramUi";
@@ -71,6 +73,82 @@ describe("FieldRow", () => {
     expect(screen.queryByText("wide")).toBeNull();
     expect(screen.queryByText("Previewing")).toBeNull();
     expect(screen.getByTestId("morphed-tune")).toBeTruthy();
+  });
+
+  describe("the ? beside the name", () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+      show(null);
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+    const help = () => screen.getByRole("button", { name: /^About/ });
+    const tip = () => screen.queryByRole("tooltip");
+    const wait = (ms: number) => {
+      act(() => {
+        vi.advanceTimersByTime(ms);
+      });
+    };
+
+    it("opens after the pointer has rested 400 ms, and closes 150 ms after it has gone", () => {
+      const children = row().childElementCount;
+      fireEvent.pointerEnter(help());
+      wait(399);
+      expect(tip()).toBeNull();
+      wait(1);
+      expect(tip()?.textContent).toContain("Default");
+      expect(row().childElementCount).toBe(children); // it floats: the row stays as it is
+      expect(tip()?.className).toContain("z-(--z-tooltip)");
+      fireEvent.pointerLeave(help());
+      wait(149);
+      expect(tip()).not.toBeNull();
+      // The pointer may go on to the tip itself.
+      fireEvent.pointerEnter(tip() as HTMLElement);
+      wait(500);
+      expect(tip()).not.toBeNull();
+      fireEvent.pointerLeave(tip() as HTMLElement);
+      wait(150);
+      expect(tip()).toBeNull();
+    });
+
+    it("opens nothing when the pointer only passes", () => {
+      fireEvent.pointerEnter(help());
+      wait(200);
+      fireEvent.pointerLeave(help());
+      wait(1000);
+      expect(tip()).toBeNull();
+    });
+
+    it("opens at once for the keyboard, and Esc closes it and nothing else", () => {
+      act(() => {
+        help().focus();
+      });
+      expect(tip()).not.toBeNull();
+      expect(document.activeElement).toBe(help());
+      expect(fireEvent.keyDown(help(), { key: "Escape" })).toBe(false);
+      expect(tip()).toBeNull();
+      expect(document.activeElement).toBe(help());
+      expect(fireEvent.keyDown(help(), { key: "Escape" })).toBe(true); // now for the panel
+    });
+
+    it("goes on and off with a click, as a finger needs it", () => {
+      const press = () => {
+        fireEvent.pointerEnter(help(), { pointerType: "touch" });
+        fireEvent.pointerDown(help(), { pointerType: "touch" });
+        act(() => {
+          help().focus();
+        });
+        fireEvent.click(help());
+        fireEvent.pointerLeave(help(), { pointerType: "touch" });
+        wait(1000);
+      };
+      press();
+      expect(help().getAttribute("aria-expanded")).toBe("true");
+      expect(tip()).not.toBeNull();
+      press();
+      expect(tip()).toBeNull();
+    });
   });
 
   it("draws the chip 24 px high with 32 px to hit (C1)", () => {

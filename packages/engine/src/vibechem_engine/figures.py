@@ -35,6 +35,7 @@ from pydantic import (
     model_validator,
 )
 
+from vibechem_core.data import AxisUnit
 from vibechem_engine.formats import _files
 
 if TYPE_CHECKING:  # matplotlib and Pillow load lazily: importing them delays engine start-up
@@ -44,6 +45,7 @@ if TYPE_CHECKING:  # matplotlib and Pillow load lazily: importing them delays en
 
 __all__ = [
     "ASPECT_RATIOS",
+    "AXIS_UNIT_LABELS",
     "FIGURE_FORMATS",
     "MAX_LEGEND_ENTRIES",
     "MAX_PANEL_SERIES",
@@ -55,6 +57,7 @@ __all__ = [
     "Preflight",
     "ResolvedFigure",
     "Series",
+    "axis_unit_label",
     "journal_presets",
     "render_figure",
     "write_atomic",
@@ -116,6 +119,21 @@ _PANEL_SPACING: dict[str, tuple[float, float, float, float]] = {
     "tight": (0.02, 0.02, 0.02, 0.02),
     "wide": (0.10, 0.10, 0.12, 0.12),
 }
+# How a spectral axis unit (DATA_MODEL.md §4.2) is written in figures and reports
+AXIS_UNIT_LABELS: dict[AxisUnit, str] = {
+    "index": "Index",
+    "cm-1": "cm⁻¹",
+    "ppm": "ppm",
+    "raman_cm-1": "Δcm⁻¹",
+    "nm": "nm",
+    "um": "µm",
+    "min": "min",
+    "s": "s",
+    "mz": "m/z",
+    "2theta": "2θ (°)",
+    "degC": "°C",
+    "eV": "eV",
+}
 MEGABYTE = 1048576
 DEFAULT_TEXT_PT_MIN = 6.0
 MAX_COLUMNS = 4
@@ -150,6 +168,11 @@ class JournalPreset(_Strict):
     font: str | None
     fonts_embedded: bool
     dpi: dict[str, int]
+
+
+def axis_unit_label(unit: str | None) -> str | None:
+    """The written form of a spectral axis unit; ``None`` when there is none."""
+    return cast("dict[str, str]", AXIS_UNIT_LABELS).get(unit, unit) if unit else None
 
 
 @cache

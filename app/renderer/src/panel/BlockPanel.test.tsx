@@ -7,6 +7,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useDataSourceChange } from "@/data/importData";
 import { DataTab } from "@/drawer/DataTab";
 import type { BlockDetail } from "@/inspector/schema";
 import { usePills, usePipeline } from "@/state/pipeline";
@@ -114,6 +115,13 @@ const DETAILS: Readonly<Record<string, BlockDetail>> = {
     of("validate.kfold", "seed", { type: "int", default: 0, min: 0 }),
   ]),
   "validate.cv": detail("validate.cv", []),
+  "data.dataset": {
+    ...detail("data.dataset", [
+      of("data.dataset", "dataset_id", { type: "string", default: "dataset" }),
+      of("data.dataset", "output_ports", { type: "string", default: "", essential: false }),
+    ]),
+    inputs: [],
+  },
   "validate.validation": detail("validate.validation", []),
   "data.transform_columns": detail("data.transform_columns", [
     transform("target", {
@@ -300,6 +308,8 @@ afterEach(() => {
     nodeId: null,
     expanded: false,
     poppedOut: false,
+    previewNodeId: null,
+    draft: null,
     customSize: null,
     splitRatio: null,
   });
@@ -726,6 +736,56 @@ describe("the project's datasets", () => {
   });
 });
 
+describe("a Dataset block", () => {
+  const axis = (min: number, max: number) => ({ unit: "nm", min, max, step: 2 });
+  const corn = {
+    ...dataset("ds_1", ["Octane"]),
+    name: "Corn",
+    outputs: [
+      { port_id: "nir", name: "NIR", n_variables: 400, axis: axis(1100, 1898) },
+      { port_id: "mir", name: "MIR", n_variables: 300, axis: axis(1900, 2498) },
+    ],
+  };
+
+  it("has everything about its data in the settings, nothing folded away", async () => {
+    datasets = [corn];
+    usePipeline.getState().setParam("nd_data", "dataset_id", "ds_1");
+    usePipeline.getState().setParam("nd_data", "output_ports", "nir,mir");
+    await show("nd_data");
+    await tick(10); // the list of datasets
+    const settings = screen.getByRole("region", { name: "Settings" });
+    const source = within(screen.getByTestId("dataset-source"));
+    expect(source.getByText("Corn")).toBeTruthy();
+    expect(source.getByText("60 samples with 700 variables")).toBeTruthy();
+    expect(source.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "NIR [1100, 1898]",
+      "MIR [1900, 2498]",
+    ]);
+    for (const id of ["dataset_id", "output_ports"]) {
+      expect(settings.querySelector(`[data-param-id="${id}"]`), id).not.toBeNull();
+    }
+    expect(within(settings).getByRole("textbox", { name: "Note" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "More settings" })).toBeNull();
+  });
+
+  it("always has one button that changes the data source", async () => {
+    datasets = [corn];
+    await show("nd_data"); // with no dataset yet
+    const button = () => screen.getByRole("button", { name: "Change data source…" });
+    fireEvent.click(button());
+    expect(useDataSourceChange.getState().nodeId).toBe("nd_data");
+    // The picker has the button itself while its block is the selected one.
+    act(() => {
+      usePipeline.setState((s) => ({
+        nodes: s.nodes.map((n) => ({ ...n, selected: n.id === "nd_data" })),
+      }));
+    });
+    await tick();
+    expect(button()).toBeTruthy();
+    useDataSourceChange.setState({ nodeId: null });
+  });
+});
+
 describe("opening the panel", () => {
   it.each(["data.interpolate", "stats.describe", "split.by_column"])(
     "of an untouched %s changes nothing: no undo step, nothing to save, nothing out of date",
@@ -1117,6 +1177,64 @@ describe("live preview rules", () => {
     await tick(1000);
     expect(stale()).toBe("true");
     expect(sent).toHaveLength(2); // no retry until something changes
+  });
+
+  const TUNING = "Preview unavailable — multiple settings are being tuned.";
+  it.each([
+    ["the block itself", "nd_sg"],
+    ["a block before it", "nd_snv"],
+  ])("says that %s is tuned, and comes back by itself when it is over", async (_, tunedId) => {
+    usePipeline.setState((s) => ({
+      edges: s.edges.map((e) => (e.target === "nd_sg" ? { ...e, source: "nd_snv" } : e)),
+    }));
+    const tune = (values: readonly (number | boolean)[] | null) => {
+      act(() => {
+        const [param, choices] =
+          tunedId === "nd_sg" ? ["window", [5, 7]] : ["robust", [true, false]];
+        usePipeline.getState().setTryParam(tunedId, param as string, values && (choices as never));
+      });
+    };
+    await show("nd_sg");
+    await last().refuse(422);
+    expect(screen.getByRole("alert")).toBeTruthy();
+    tune([]);
+    await tick();
+    expect(screen.getByText(TUNING).getAttribute("role")).toBe("status");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(sent).toHaveLength(1);
+    tune(null);
+    await tick();
+    expect(screen.queryByText(TUNING)).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(sent).toHaveLength(2);
+    expect(flush).toHaveBeenCalledTimes(2); // the engine knew the pipeline as it was tuned
+    await last().answer();
+    expect(screen.getByTestId("live-preview")).toBeTruthy();
+  });
+
+  it("opens the live preview alone in its own window, and takes it back", async () => {
+    const openPopout = vi.fn(() => Promise.resolve());
+    const closePopout = vi.fn(() => Promise.resolve());
+    Object.assign(window.vibechem ?? {}, { openPopout, closePopout });
+    await show("nd_sg");
+    await last().answer();
+    fireEvent.click(
+      within(screen.getByTestId("live-preview")).getByRole("button", { name: "Pop out" }),
+    );
+    await tick();
+    expect(openPopout).toHaveBeenCalledWith("preview", { projectId: "prj_1", nodeId: "nd_sg" });
+    expect(screen.queryByTestId("live-preview")).toBeNull();
+    expect(range()).toBeTruthy(); // the settings stay here
+    const before = sent.length;
+    await drag(21);
+    expect(sent).toHaveLength(before); // the other window asks
+    expect(usePanel.getState().draft).toEqual({ nodeId: "nd_sg", paramId: "window", value: 21 });
+    await release();
+    expect(usePanel.getState().draft).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Dock back" }));
+    await tick();
+    expect(closePopout).toHaveBeenCalledWith("preview");
+    expect(screen.getByTestId("live-preview")).toBeTruthy();
   });
 
   it("covers exactly the blocks of DATA_MODEL.md §2.8", () => {

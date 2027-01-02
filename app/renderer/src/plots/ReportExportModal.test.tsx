@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The report dialog: what it asks of the engine, its locked-down preview, and where each type is saved.
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "@/i18n";
 import * as client from "@/api/client";
 import { useAppPrefs } from "@/settings/appSettings";
+import { ReportProblemModal } from "@/shell/ReportProblemModal";
+import { registerCommandHandler } from "@/state/commands";
+import { useLastError } from "@/state/lastError";
 import { type PipelineMeta, usePipeline } from "@/state/pipeline";
 import { useProject } from "@/state/project";
 import { EMPTY, useRun } from "@/state/run";
@@ -78,6 +82,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  useLastError.setState({ error: null });
   localStorage.clear();
   vi.clearAllMocks();
   vi.unstubAllGlobals();
@@ -353,6 +358,62 @@ describe("the preview", () => {
     expect(names.map((option) => option.textContent)).toEqual(["This pipeline", "Whole project"]);
   });
 
+  it("keeps an unexpected error for a report and offers to report it there", async () => {
+    const open = vi.fn();
+    const off = registerCommandHandler("help.report_problem", open);
+    request.mockRejectedValue(new client.EngineRequestError(500));
+    render(<ReportExportModal open onClose={vi.fn()} text={TEXT} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Report issue" }));
+    expect(open).toHaveBeenCalledOnce();
+    expect(useLastError.getState().error).toMatchObject({ source: "report_export.preview" });
+    expect(useLastError.getState().error?.message).toContain("HTTP 500");
+    off();
+  });
+
+  it("opens the report over this dialog, which is still there after it", async () => {
+    // As App does it: the Help command opens the report, the export dialog stays.
+    function Both() {
+      const [report, setReport] = useState(false);
+      useEffect(
+        () =>
+          registerCommandHandler("help.report_problem", () => {
+            setReport(true);
+          }),
+        [],
+      );
+      return (
+        <>
+          <ReportProblemModal
+            open={report}
+            onClose={() => {
+              setReport(false);
+            }}
+          />
+          <ReportExportModal open onClose={vi.fn()} text={TEXT} />
+        </>
+      );
+    }
+    request.mockRejectedValue(new client.EngineRequestError(500));
+    render(<Both />);
+    fireEvent.click(await screen.findByRole("button", { name: "Report issue" }));
+    const report = await screen.findByRole("dialog", { name: "Report a problem" });
+    expect(screen.getByRole("region", { name: "Captured error" })).toBeDefined();
+    fireEvent.keyDown(report, { key: "Escape" });
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "Report a problem" })).toBeNull();
+    });
+    expect(screen.getByRole("dialog", { name: TEXT.title })).toBeDefined();
+  });
+
+  it("offers no report for an error the user can put right", async () => {
+    const problem = { status: 409, code: "X", message_key: "errors.x", params: {} };
+    request.mockRejectedValue(new client.EngineRequestError(409, problem as never));
+    render(<ReportExportModal open onClose={vi.fn()} text={TEXT} />);
+    expect(await screen.findByRole("alert")).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Report issue" })).toBeNull();
+    expect(useLastError.getState().error).toBeNull();
+  });
+
   it("reports one selected block as single_block", async () => {
     await open();
     choose("Range", "single_block");
@@ -529,6 +590,8 @@ describe("saving", () => {
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
     expect(await screen.findByRole("alert")).toBeDefined();
     expect(bridge.discardReport).toHaveBeenCalledOnce();
+    expect(useLastError.getState().error).toMatchObject({ source: "report_export.save" });
+    expect(screen.getByRole("button", { name: "Report issue" })).toBeDefined();
   });
 
   it("stops waiting for the engine when the dialog goes away with its project", async () => {

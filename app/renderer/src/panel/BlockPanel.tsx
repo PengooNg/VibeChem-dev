@@ -32,11 +32,14 @@ import {
 import { useTranslation } from "react-i18next";
 
 import { errorText, nodeErrorText } from "@/api/errorText";
+import { outputPorts, portLabel } from "@/canvas/connection";
 import { Glyph } from "@/canvas/glyphs/Glyph";
 import { GLYPHS } from "@/canvas/glyphs/glyphs";
 import { ignoredKey } from "@/canvas/shortcuts";
+import { openChangeDataSource } from "@/data/importData";
 import { comparisonOf, type PredictionColumns, resultColumns } from "@/drawer/compareModels";
-import { useBlockList } from "@/drawer/nodes";
+import { useBlockList, useSelectedNode } from "@/drawer/nodes";
+import { type Dataset, useDatasets } from "@/drawer/useDatasets";
 import { ModelExport } from "@/inspector/ModelExport";
 import { ParamField } from "@/inspector/ParamField";
 import { NoteField } from "@/inspector/RegionPanel";
@@ -55,6 +58,7 @@ import { useBlockDetail } from "@/inspector/useBlockDetail";
 import { useNodeOutputs } from "@/inspector/useNodeOutputs";
 import { useBlocks } from "@/library/useBlocks";
 import { PlotSelectionProvider } from "@/plots/PlotSelectionProvider";
+import { useAppPrefs } from "@/settings/appSettings";
 import {
   applyCombination,
   branchTryCount,
@@ -89,6 +93,7 @@ import { cn } from "@/ui/utils";
 import { canTry } from "@/validation/tryValues";
 import { TryValuesEditor, type TryWhenScope } from "@/validation/TryValuesEditor";
 import { PopoutElementContext } from "@/viewers/ElementActions";
+import { formatNumber } from "@/viewers/format";
 import { ResultViewer } from "@/viewers/ResultViewer";
 
 import { addValidation } from "./addValidation";
@@ -100,6 +105,7 @@ import { usePillEdit } from "./pillEdit";
 import { PickerInputContext, useBlockInput } from "./pickers/pickerInput";
 import { Proposal } from "./pickers/Proposal";
 import { mustChoose, pickerOf, readsValues } from "./pickers/settingKinds";
+import { closePopOut } from "./popoutLink";
 import { PreviewView } from "./PreviewView";
 import { RowTryContext } from "./rowTry";
 import {
@@ -244,7 +250,7 @@ function Surface({
     const el = root.current;
     const rect = el.getBoundingClientRect();
     const parentRect = el.parentElement?.getBoundingClientRect();
-    const clearPx = Number.parseFloat(getComputedStyle(el).bottom) || 56;
+    const clearPx = Number.parseFloat(getComputedStyle(el).bottom) || 12;
     const maxW =
       parentRect !== undefined && parentRect.width > 0
         ? Math.max(MIN_PANEL_W, parentRect.width - 24)
@@ -354,14 +360,13 @@ function Surface({
       data-expanded={expanded}
       data-view={windowed ? undefined : view}
       style={panelStyle}
-      // `--clear`: above the canvas controls at the bottom left, which take a second row on a narrow
-      // canvas.
+      // `--clear`: the gap below; the canvas controls stand upright at the left edge, not under it.
       // `nokey`: React Flow must not delete the selected block on Backspace pressed in here.
       className={cn(
         "nokey bg-surface @container pointer-events-auto flex flex-col overflow-hidden outline-none",
         windowed
           ? "h-full"
-          : "border-border shadow-float rounded-lg border transition-[opacity,translate] duration-(--dur-2) ease-(--ease-out) motion-reduce:transition-none in-data-[motion=reduced]:transition-none starting:translate-y-2 starting:opacity-0 absolute inset-x-0 bottom-(--clear) z-(--z-panel) mx-auto [--clear:3.5rem] @max-md/canvas:[--clear:6rem]",
+          : "border-border shadow-float rounded-lg border transition-[opacity,translate] duration-(--dur-2) ease-(--ease-out) motion-reduce:transition-none in-data-[motion=reduced]:transition-none starting:translate-y-2 starting:opacity-0 absolute inset-x-0 bottom-(--clear) z-(--z-panel) mx-auto [--clear:0.75rem]",
         !windowed &&
           (expanded
             ? "h-[calc(100%-var(--clear)-0.75rem)] w-[min(100%-1.5rem,96rem)]"
@@ -476,8 +481,28 @@ function Surface({
   );
 }
 
+/** The live preview of one block and nothing else: the content of a window of its own. */
+export function BlockPreview({
+  nodeId,
+  prepare,
+}: {
+  nodeId: string | null;
+  prepare: () => Promise<void>;
+}) {
+  const { t } = useTranslation();
+  const node = useBlockList().find((n) => n.id === nodeId);
+  if (node === undefined) return null;
+  return (
+    <CrashGuard message={t("state.part_failed")} resetKey={node.id}>
+      <Loader key={node.id} node={node} view={null} windowed previewOnly prepare={prepare} />
+    </CrashGuard>
+  );
+}
+
 type BodyProps = Pick<BlockPanelProps, "renderPreview" | "windowed" | "prepare"> & {
   node: PipelineNode;
+  /** Without the settings. */
+  previewOnly?: boolean;
   /** The half a small window shows; null: always both. */
   view: View | null;
 };
@@ -516,6 +541,7 @@ function Body({
   detail,
   renderPreview,
   windowed = false,
+  previewOnly = false,
   prepare = flush,
   view,
 }: BodyProps & { detail: BlockDetail }) {
@@ -555,12 +581,23 @@ function Body({
   const issues = useProject((s) => s.checked?.issues ?? NO_ISSUES);
   const listedStale = useProject((s) => s.checked?.staleNodes.includes(nodeId) === true);
   const pipelineId = usePipeline((s) => s.meta?.pipeline_id ?? null);
-  const { connected, inputKey, metadataColumns } = usePanelInput(nodeId);
+  const { connected, tuned, inputKey, metadataColumns } = usePanelInput(nodeId);
+  const previewOut = usePanel((s) => s.previewNodeId === nodeId);
 
   const { params } = detail;
   const values = resolvedValues(params, node.data.params);
-  /** The value a slider or range edge passes through; it is saved only when it is let go. */
-  const [draft, setDraft] = useState<{ paramId: string; value: unknown } | null>(null);
+  // The value a slider or range edge passes through; it is saved only when it is let go. Kept in the
+  // store, so the preview in a window of its own moves with it.
+  const draft = usePanel((s) => (s.draft?.nodeId === nodeId ? s.draft : null));
+  const setDraft = (next: { paramId: string; value: unknown } | null) => {
+    usePanel.setState({ draft: next === null ? null : { nodeId, ...next } });
+  };
+  useEffect(
+    () => () => {
+      usePanel.setState({ draft: null });
+    },
+    [],
+  );
   const shown = draft === null ? values : { ...values, [draft.paramId]: draft.value };
 
   // A run already going when a value changes computes the old value: its result does not count.
@@ -586,8 +623,12 @@ function Body({
   // Nothing is wrong yet with a setting that waits for its first choice.
   const unset = offered.find((p) => mustChoose(p, shown));
 
+  // The engine previews one pipeline, and a block that tries values stands for several.
+  const tuning = tuned || hasAnyTry(node.data.tryParams);
+
   const state = useLivePreview({
-    open: connected || detail.inputs.length === 0,
+    // Calculated once: by the window that shows it.
+    open: (connected || detail.inputs.length === 0) && !previewOut,
     projectId,
     pipelineId,
     nodeId,
@@ -598,6 +639,7 @@ function Body({
     valid:
       unset === undefined &&
       params.every((p) => validateParam(p, shown[p.param_id], shown) === null),
+    tuning,
     // A run stores spectra that can stand in for the preview; of a split or a statistic the panel
     // has no such view, so those are always calculated.
     computedParams: run.computed && /^(preprocess|data)\./.test(blockId) ? run.values : null,
@@ -627,6 +669,7 @@ function Body({
     (needsValues || input.columns.length === 0);
   // Inside a group the data come through the block before: there are results, but no live preview.
   const inGroup = !connected && input.status !== "none";
+  const dataset = useDatasets().data?.find((d) => d.dataset_id === values["dataset_id"]);
   const live = hasLivePreview(blockId) && !inGroup;
   // Two points, the least there can be, are no spectrum: offer as many as there are now.
   const inputFacts = useInputFacts(nodeId);
@@ -995,9 +1038,12 @@ function Body({
       />
     );
   };
-  const { main, more } = splitParams(
-    fields.filter((p) => !dependsOnMacroController(p) && isVisible(p, values, params)),
+  // A dataset has few settings, and all of them matter: none is folded away.
+  const isDataset = blockId === "data.dataset";
+  const offeredFields = fields.filter(
+    (p) => !dependsOnMacroController(p) && isVisible(p, values, params),
   );
+  const { main, more } = isDataset ? { main: offeredFields, more: [] } : splitParams(offeredFields);
   const reveal = pill !== null && more.some((p) => p.param_id === pill.pillId) ? pill : null;
   const moreHasProblem =
     more.some(
@@ -1025,6 +1071,70 @@ function Body({
     endBatch();
     changed();
   };
+
+  const note = (
+    <NoteField
+      label={t("inspector.note")}
+      value={node.data.notes ?? ""}
+      onChange={(text) => {
+        usePipeline.getState().setNote(nodeId, text);
+      }}
+    />
+  );
+  /** The right half: what the settings do to the data, or what the last run gave. */
+  const result = (
+    <>
+      {/* The live preview says it itself, about the settings as they are now. */}
+      {failed?.state === "error" && !(live && (state.error !== null || unset !== undefined)) && (
+        <p
+          role="alert"
+          className="border-state-error text-state-error rounded-md border px-2 py-1.5 text-xs leading-relaxed"
+        >
+          {nodeErrorText(failed.error, t, blockId)}
+        </p>
+      )}
+      {live ? (
+        <PopoutElementContext value={{ kind: "preview", nodeId }}>
+          {previewOut ? (
+            <PreviewElsewhere />
+          ) : (
+            <LivePreview
+              nodeId={nodeId}
+              sameSamples={keepsSamples(blockId)}
+              state={state}
+              connected={connected}
+              tuning={tuning}
+              unset={unset === undefined ? null : paramLabel(unset, t)}
+              render={renderPreview}
+              full={windowed || expanded}
+            />
+          )}
+        </PopoutElementContext>
+      ) : (
+        <LastResult
+          nodeId={nodeId}
+          connected={connected || inGroup || detail.inputs.length === 0}
+          full={windowed || expanded}
+          numbers={outcome}
+        >
+          {!windowed && hasResult && (
+            <ModelExport
+              blockId={blockId}
+              nodeId={nodeId}
+              suggestedName={node.data.label ?? t(detail.title_key, { defaultValue: blockId })}
+            />
+          )}
+          {!validates && job !== null && <JobSummary job={job} />}
+          {validates && <ValidationMap node={node} changed={changed} />}
+        </LastResult>
+      )}
+    </>
+  );
+  if (previewOnly) {
+    return (
+      <div className="flex min-w-0 flex-col gap-3 p-4 [--plot-max-h:max(12rem,65vh)]">{result}</div>
+    );
+  }
 
   return (
     // No container of its own: the halves and the button between them (in the header) are measured
@@ -1105,31 +1215,30 @@ function Body({
                 )}
               </div>
             )}
+            {isDataset && <DatasetSource node={node} dataset={dataset} />}
             <PickerInputContext value={input}>
               {validates && (
                 <TestSettings node={node} columns={metadataColumns} changed={changed} />
               )}
               {main.map(field)}
             </PickerInputContext>
-            <MoreSettings
-              viewKey={
-                projectId === null ? undefined : `panel:${pipelineId ?? "default"}:${nodeId}`
-              }
-              problem={moreHasProblem}
-              reveal={reveal}
-            >
-              <PickerInputContext value={input}>
-                {validates && <TestParams node={node} part="more" changed={changed} />}
-                {more.map(field)}
-              </PickerInputContext>
-              <NoteField
-                label={t("inspector.note")}
-                value={node.data.notes ?? ""}
-                onChange={(text) => {
-                  usePipeline.getState().setNote(nodeId, text);
-                }}
-              />
-            </MoreSettings>
+            {isDataset ? (
+              note
+            ) : (
+              <MoreSettings
+                viewKey={
+                  projectId === null ? undefined : `panel:${pipelineId ?? "default"}:${nodeId}`
+                }
+                problem={moreHasProblem}
+                reveal={reveal}
+              >
+                <PickerInputContext value={input}>
+                  {validates && <TestParams node={node} part="more" changed={changed} />}
+                  {more.map(field)}
+                </PickerInputContext>
+                {note}
+              </MoreSettings>
+            )}
           </section>
           <div
             role="separator"
@@ -1162,50 +1271,69 @@ function Body({
               !windowed && !expanded && "[--plot-max-h:clamp(5rem,14vh,12rem)]",
             )}
           >
-            {/* The live preview says it itself, about the settings as they are now. */}
-            {failed?.state === "error" &&
-              !(live && (state.error !== null || unset !== undefined)) && (
-                <p
-                  role="alert"
-                  className="border-state-error text-state-error rounded-md border px-2 py-1.5 text-xs leading-relaxed"
-                >
-                  {nodeErrorText(failed.error, t, blockId)}
-                </p>
-              )}
-            {live ? (
-              <LivePreview
-                nodeId={nodeId}
-                sameSamples={keepsSamples(blockId)}
-                state={state}
-                connected={connected}
-                unset={unset === undefined ? null : paramLabel(unset, t)}
-                render={renderPreview}
-                full={windowed || expanded}
-              />
-            ) : (
-              <LastResult
-                nodeId={nodeId}
-                connected={connected || inGroup || detail.inputs.length === 0}
-                full={windowed || expanded}
-                numbers={outcome}
-              >
-                {!windowed && hasResult && (
-                  <ModelExport
-                    blockId={blockId}
-                    nodeId={nodeId}
-                    suggestedName={
-                      node.data.label ?? t(detail.title_key, { defaultValue: blockId })
-                    }
-                  />
-                )}
-                {!validates && job !== null && <JobSummary job={job} />}
-                {validates && <ValidationMap node={node} changed={changed} />}
-              </LastResult>
-            )}
+            {result}
           </div>
         </div>
       </div>
     </PopoutElementContext>
+  );
+}
+
+// ---- Dataset: where its data come from ----
+
+/** What a Dataset block reads and gives: the name and the size of its data, and its outputs. */
+function DatasetSource({ node, dataset }: { node: PipelineNode; dataset: Dataset | undefined }) {
+  const { t } = useTranslation();
+  const comma = useAppPrefs((s) => s.decimal_sign === "comma");
+  // The picker below has the same button, but only while its block is the selected one.
+  const inPicker = useSelectedNode()?.id === node.id;
+  const ports =
+    dataset === undefined
+      ? []
+      : outputPorts(
+          {
+            block_id: node.data.blockId,
+            outputs: [{ port_id: "spectra", port_type: "Spectra" }],
+          } as Parameters<typeof outputPorts>[0],
+          node.data.params,
+          [dataset],
+        );
+  return (
+    <div data-testid="dataset-source" className="flex min-w-0 flex-col items-start gap-2">
+      {dataset !== undefined && (
+        <div className="min-w-0">
+          <p className="text-foreground text-sm font-medium break-words">{dataset.name}</p>
+          <p className="text-muted-foreground text-xs tabular-nums">
+            {t("right_drawer.data.spectra_line", {
+              n: formatNumber(dataset.n_samples, 3, comma),
+              p: formatNumber(dataset.n_variables, 3, comma),
+            })}
+          </p>
+        </div>
+      )}
+      {!inPicker && (
+        <Button
+          className="text-xs"
+          onClick={() => {
+            openChangeDataSource(node.id);
+          }}
+        >
+          {t("inspector.change_source.open")}
+        </Button>
+      )}
+      {ports.length > 0 && (
+        <div className="min-w-0 text-xs">
+          <h4 className="text-foreground font-medium">{t("right_drawer.data.outputs")}</h4>
+          <ul className="text-muted-foreground tabular-nums">
+            {ports.map((port) => (
+              <li key={port.port_id} className="break-words">
+                {portLabel(port, ports, t, node.data.blockId)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -1707,11 +1835,34 @@ function HalfTitle({ children }: { children: string }) {
   return <h3 className="text-foreground text-xs font-semibold">{children}</h3>;
 }
 
+/** In place of the live preview while it is in a window of its own. */
+function PreviewElsewhere() {
+  const { t } = useTranslation();
+  return (
+    <section aria-label={t("panel.preview.title")} className="flex min-w-0 flex-col gap-2">
+      <HalfTitle>{t("panel.preview.title")}</HalfTitle>
+      <div className="text-muted-foreground flex flex-wrap items-center justify-between gap-2 text-xs">
+        <p>{t("right_drawer.popped_out")}</p>
+        <Button
+          className="text-xs"
+          onClick={() => {
+            usePanel.setState({ previewNodeId: null });
+            closePopOut("preview");
+          }}
+        >
+          {t("right_drawer.bring_back")}
+        </Button>
+      </div>
+    </section>
+  );
+}
+
 function LivePreview({
   nodeId,
   sameSamples,
   state,
   connected,
+  tuning,
   unset,
   render,
   full,
@@ -1720,6 +1871,8 @@ function LivePreview({
   sameSamples: boolean;
   state: LivePreviewState;
   connected: boolean;
+  /** Several values are tried here or upstream. */
+  tuning: boolean;
   /** The name of a setting that must be chosen first. */
   unset: string | null;
   render: BlockPanelProps["renderPreview"];
@@ -1730,11 +1883,15 @@ function LivePreview({
   if (state.fromRun) return <LastResult nodeId={nodeId} connected full={full} />;
   const message = !connected
     ? t("panel.preview.not_connected")
-    : unset !== null
-      ? t("panel.preview.unset", { name: unset })
-      : preview !== null || error !== null
-        ? null
-        : t(loading ? "panel.preview.loading" : "panel.preview.invalid");
+    : tuning
+      ? t("panel.preview.tuning", {
+          defaultValue: "Preview unavailable — multiple settings are being tuned.",
+        })
+      : unset !== null
+        ? t("panel.preview.unset", { name: unset })
+        : preview !== null || error !== null
+          ? null
+          : t(loading ? "panel.preview.loading" : "panel.preview.invalid");
   return (
     <section
       aria-label={t("panel.preview.title")}
@@ -1745,7 +1902,9 @@ function LivePreview({
       {message === null ? (
         <HalfTitle>{t("panel.preview.title")}</HalfTitle>
       ) : (
-        <p className="text-muted-foreground text-xs">{message}</p>
+        <p role={tuning ? "status" : undefined} className="text-muted-foreground text-xs">
+          {message}
+        </p>
       )}
       {error !== null && message === null && (
         <p role="alert" className="text-state-error text-xs">

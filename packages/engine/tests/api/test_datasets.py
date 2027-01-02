@@ -79,6 +79,13 @@ def project(client: TestClient, auth: dict[str, str], tmp_path: Path) -> Project
     return Project(client, auth, tmp_path / "gas.vibechem")
 
 
+@pytest.mark.parametrize("unit", ["ppm", "raman_cm-1", "2theta", "eV"])
+def test_commit_accepts_the_axis_units_of_other_techniques(project: Project, unit: str) -> None:
+    response = project.import_csv(axis_unit=unit)
+    assert response.status_code == 201, response.text
+    assert response.json()["axis"]["unit"] == unit
+
+
 def test_inspect_previews_the_file_and_suggests_roles(project: Project) -> None:
     response = project.inspect(CSV)
     assert response.status_code == 200

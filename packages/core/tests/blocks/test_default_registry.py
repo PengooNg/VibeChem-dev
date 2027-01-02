@@ -13,7 +13,7 @@ from vibechem_core.blocks.data.dataset import Dataset
 def test_default_registry_holds_every_block_once_and_is_new_each_time() -> None:
     first, second = default_registry(), default_registry()
     assert first is not second
-    assert len(first) == 86
+    assert len(first) == 88
     for block_id in (
         "data.dataset",
         "data.select",
@@ -59,6 +59,8 @@ def test_default_registry_holds_every_block_once_and_is_new_each_time() -> None:
         "select.cars",
         "stats.describe",
         "stats.normality",
+        "stats.ttest",
+        "stats.anova",
         "stats.group_tests",
         "stats.rank_tests",
         "stats.correlation",

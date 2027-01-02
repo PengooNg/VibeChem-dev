@@ -521,7 +521,14 @@ def test_plain_numeric_headers_are_an_index(tmp_path: Path, header: str) -> None
         ("cm⁻¹", "cm-1"),
         ("1/cm", "cm-1"),
         ("Wavenumber", "cm-1"),
-        ("Raman shift", "cm-1"),
+        ("Raman shift", "raman_cm-1"),
+        ("Raman shift (cm-1)", "raman_cm-1"),
+        ("Chemical shift (ppm)", "ppm"),
+        ("m/z", "mz"),
+        ("2theta (deg)", "2theta"),
+        ("2\u03b8 (\u00b0)", "2theta"),
+        ("Time (min)", "index"),  # often metadata of the samples, not the axis
+        ("Temperature (\u00b0C)", "index"),
         ("wn", "cm-1"),
         ("nm", "nm"),
         ("Particle size (nm)", "index"),
@@ -543,7 +550,9 @@ def test_axis_unit_from_a_header_cell_over_samples_in_rows(
     [
         ("Wavelength (nm)", "nm"),
         ("cm-1", "cm-1"),
-        ("shift", "cm-1"),
+        ("shift", "raman_cm-1"),
+        ("eV", "eV"),
+        ("Energy (eV)", "eV"),
         ("feature", "index"),
         ("Variables", "index"),
         ("index", "index"),
@@ -559,6 +568,23 @@ def test_axis_unit_from_the_axis_cell_over_samples_in_columns(
     table = read_table(write(tmp_path, "a.csv", text))
     assert table.orientation == "columns"
     assert spectral_of(table)["axis_unit"] == unit
+
+
+@pytest.mark.parametrize(
+    ("corner", "unit"),
+    [
+        ("Chemical shift (ppm)", "ppm"),
+        ("m/z", "mz"),
+        ("2theta", "2theta"),
+        ("Retention time (min)", "min"),
+        ("Time (s)", "s"),
+        ("Temperature (\u00b0C)", "degC"),
+        ("Binding energy (eV)", "eV"),
+    ],
+)
+def test_axis_unit_of_other_techniques(tmp_path: Path, corner: str, unit: str) -> None:
+    path = write(tmp_path, "a.csv", f"{corner},a,b\n10,1,2\n20,3,4\n30,5,6\n")
+    assert spectral_of(read_table(path, orientation="columns"))["axis_unit"] == unit
 
 
 def test_dpt_without_a_header_is_a_spectrum(tmp_path: Path) -> None:

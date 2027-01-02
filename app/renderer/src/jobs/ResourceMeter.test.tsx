@@ -108,7 +108,21 @@ describe("ResourceMeter component", () => {
     render(<ResourceMeter />);
     expect(chip().textContent).toBe("CPU 63% RAM 28% GPU 41%");
     expect(chip().getAttribute("aria-label")).toBe("System resources: CPU 63% RAM 28% GPU 41%");
-    expect(chip().querySelector("button, svg, [style]")).toBeNull();
+    expect(chip().querySelector("button, svg")).toBeNull();
+  });
+
+  it("draws a small bar beside each number, amber from 75 %", () => {
+    useSystemUsage.setState({ usage: { ...NO_GPU, cpu_percent: 74, ram_used_bytes: 24 * GB } });
+    render(<ResourceMeter />);
+    const bar = (id: string) =>
+      screen.getByTestId(id).querySelector<HTMLElement>("[data-meter-bar] > span");
+    expect(bar("meter-cpu")?.style.width).toBe("74%");
+    expect(bar("meter-cpu")?.classList).toContain("bg-primary");
+    expect(bar("meter-ram")?.style.width).toBe("75%");
+    expect(bar("meter-ram")?.classList).toContain("bg-state-warning");
+    // Busy is not yet "almost full": only the bar says so.
+    expect(screen.getByTestId("meter-ram").getAttribute("data-warning")).toBe("false");
+    expect(chip().classList).not.toContain("border-state-warning");
   });
 
   it("uses a translucent hover so the bar art shows through", () => {

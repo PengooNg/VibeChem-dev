@@ -63,6 +63,10 @@ async function show(blockId: string, issues: Issue[] = []) {
       <BlockPanel onOpenDocs={vi.fn()} />
     </QueryClientProvider>,
   );
+  if (blockId === "data.dataset") {
+    await screen.findByRole("textbox", { name: "Note" }); // all its settings stand open
+    return;
+  }
   const more = await screen.findByRole("button", { name: "More settings" });
   if (more.getAttribute("aria-expanded") === "false") fireEvent.click(more);
 }

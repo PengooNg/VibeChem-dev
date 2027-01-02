@@ -48,7 +48,30 @@ describe("Slider", () => {
     expect(thumb()?.getAttribute("data-variant")).toBe("ruler");
     expect(thumb()?.className).toContain("size-2.5 rotate-45");
     expect(screen.getByTestId("slider-scale")).toBeTruthy();
-    expect(input().className).toContain("[&::-webkit-slider-thumb]:size-8"); // 32 px to hit
+    expect(input().className).toContain("[&::-webkit-slider-thumb]:h-8"); // 32 px to hit
+  });
+
+  // The browser ignores a press on the native thumb, which jsdom has none of: what is checked is that
+  // the thumb hides nothing beside the drawn one, and that its way ends where the drawn line does.
+  it("leaves the track beside the thumb free, so a press at the right end is the highest value", () => {
+    const { container } = render(slider(98));
+    const classes = input().className;
+    const px = (pattern: RegExp) => Number(pattern.exec(classes)?.[1]);
+    const thumb = px(/slider-thumb\]:w-([\d.]+)/) * 4;
+    const padding = px(/(?:^| )px-\[(\d+)px\]/);
+    expect(thumb).toBe(6); // the drawn capsule
+    expect(padding + thumb / 2).toBe(16);
+    expect(container.querySelector(".inset-x-4")).not.toBeNull(); // the 16 px of the drawn line
+    expect(classes).toContain("size-full"); // and the 16 px outside it are still the slider
+  });
+
+  it("gives the highest value for a drag to the right end", () => {
+    const onChange = vi.fn();
+    render(slider(98, { onChange: (event) => onChange(Number(event.target.value)) }));
+    fireEvent.pointerDown(input(), { buttons: 1 });
+    fireEvent.pointerMove(input(), { buttons: 1 });
+    fireEvent.change(input(), { target: { value: "120" } }); // past the end
+    expect(onChange).toHaveBeenLastCalledWith(100);
   });
 
   it("draws falling values from the right, and lets the browser turn ← and → with them", () => {
@@ -249,6 +272,45 @@ describe("RangeSlider", () => {
     fireEvent.pointerUp(thumb("From"));
     fireEvent.pointerMove(thumb("From"), { clientX: 60 });
     expect(now()).toEqual([30, 80]);
+  });
+
+  it.each(["capsule", "ruler"] as const)(
+    "reaches the highest value on a press right of the thumb, at or past the end (%s)",
+    (variant) => {
+      // 5 px right of its drawn thumb, inside its 32 px; at the end; in the room beside the track.
+      for (const [to, x, moved] of [
+        [80, 92, 92],
+        [80, 100, 100],
+        [97, 100, 100],
+        [97, 112, 100],
+      ] as const) {
+        cleanup();
+        const { container } = render(<Host start={{ from: 20, to }} variant={variant} />);
+        const target = x > 100 ? boxOf(container) : thumb("To");
+        fireEvent.pointerDown(target, { clientX: x, button: 0 });
+        expect(now()).toEqual([20, moved]);
+      }
+      cleanup();
+      const { container } = render(<Host start={{ from: 3, to: 80 }} variant={variant} />);
+      fireEvent.pointerDown(boxOf(container), { clientX: -12, button: 0 });
+      expect(now()).toEqual([0, 80]);
+    },
+  );
+
+  it("reaches both ends by a drag, wherever the thumb was taken", () => {
+    for (const grip of [-3, 0, 5]) {
+      cleanup();
+      render(<Host start={{ from: 20, to: 80 }} />);
+      fireEvent.pointerDown(thumb("To"), { clientX: 83 + grip, button: 0 });
+      expect(now()).toEqual([20, 80]); // taken where it is
+      fireEvent.pointerMove(thumb("To"), { clientX: 110 });
+      expect(now()).toEqual([20, 100]);
+      fireEvent.pointerUp(thumb("To"));
+      fireEvent.pointerDown(thumb("From"), { clientX: 17 + grip, button: 0 });
+      fireEvent.pointerMove(thumb("From"), { clientX: -10 });
+      expect(now()).toEqual([0, 100]);
+      fireEvent.pointerUp(thumb("From"));
+    }
   });
 
   it("takes the thumb in the direction of the pull when both lie in one place", () => {

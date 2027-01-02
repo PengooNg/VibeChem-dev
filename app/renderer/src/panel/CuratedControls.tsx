@@ -34,10 +34,13 @@ export interface CuratedFieldProps {
   onReset: () => void;
 }
 
-/** About how wide the segments are, px: 12 px text, CJK twice as wide, and the room around each. */
+/**
+ * The most the segments take, px: 12 px semibold text, CJK twice as wide, and the padding and the
+ * divider of each. Rather too much than too little: what does not fit would be cut off.
+ */
 const rowWidth = (texts: readonly string[]) =>
   texts.reduce(
-    (sum, text) => sum + 25 + [...text].reduce((w, char) => w + (char > "\u2e80" ? 12.5 : 6.6), 0),
+    (sum, text) => sum + 28 + [...text].reduce((w, char) => w + (char > "\u2e80" ? 12.5 : 7.6), 0),
     4,
   );
 

@@ -109,7 +109,7 @@ def all_plots() -> Pipeline:
 
 def test_every_plot_is_registered() -> None:
     registry = default_registry()
-    assert len(registry) == 86
+    assert len(registry) == 88
     assert {b.block_id for b in registry if b.block_id.startswith("plot.")} == {
         *(f"plot.{name}" for name in PLOTS),
         "plot.combine",

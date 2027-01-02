@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// app/main/popout.ts — the separate windows of the Data and Results tabs and the Block panel
-// (plan_phase7.md §9, Stage 6.4). index.ts supplies the Electron parts and the IPC.
+// app/main/popout.ts — the separate windows of the Data and Results tabs, the Block panel and the live
+// preview of one block (plan_phase7.md §9, Stage 6.4). index.ts supplies the Electron parts and the IPC.
 import type { WebPreferences } from "electron";
 
 import { WEB_PREFERENCES } from "./security";
 
-export const POPOUT_KINDS = ["data", "results", "panel"] as const;
+export const POPOUT_KINDS = ["data", "results", "panel", "preview"] as const;
 export type PopoutKind = (typeof POPOUT_KINDS)[number];
 
 /** Engine ids are prefixed ULIDs (DATA_MODEL.md §1); nothing else may reach the page address. */
@@ -82,8 +82,8 @@ export function createPopoutManager(deps: PopoutDeps): PopoutManager {
     page.searchParams.set("projectId", safeId("projectId", projectId));
     if (nodeId !== undefined && nodeId !== null) {
       page.searchParams.set("nodeId", safeId("nodeId", nodeId));
-    } else if (kind === "panel") {
-      throw new Error("popout: bad nodeId"); // a panel always belongs to one block
+    } else if (kind === "panel" || kind === "preview") {
+      throw new Error("popout: bad nodeId"); // these always belong to one block
     }
     const url = page.toString();
 

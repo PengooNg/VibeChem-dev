@@ -55,6 +55,7 @@
   --color-surface-2: var(--surface-2);
   --color-stripe: var(--stripe);
   --color-hover: var(--hover);
+  --color-slider-track: var(--slider-track);
   --color-selected: var(--selected);
   --color-titlebar: var(--titlebar);
   --color-titlebar-foreground: var(--titlebar-fg);

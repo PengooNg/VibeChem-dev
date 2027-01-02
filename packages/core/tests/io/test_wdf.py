@@ -102,7 +102,7 @@ def test_single_spectrum_matches_independent_reader() -> None:
         )
     spectral = table.suggested_roles["spectral_columns"]
     assert spectral is not None
-    assert spectral["axis_unit"] == "cm-1"
+    assert spectral["axis_unit"] == "raman_cm-1"
     assert table.columns["title"].tolist() == ["Single scan measurement 1"]
     assert table.warnings == ()
 

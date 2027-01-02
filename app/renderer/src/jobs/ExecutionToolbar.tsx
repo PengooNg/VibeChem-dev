@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// app/renderer/src/jobs/ExecutionToolbar.tsx — Auto | Run, two segments in a recessed tray (Run B1,
-// UI_GUIDE.md §5): Auto switches Auto-run, the other one is Run or Stop (DC-14, plan_phase7.md §6.5).
-// A raised card marks the one in charge. Run is solid, with their number, only while nodes wait for
-// it. Tooltips after 400 ms, also on the disabled button.
+// app/renderer/src/jobs/ExecutionToolbar.tsx — Auto | Run, one capsule split in two (R1): Auto
+// switches Auto-run, with a dot that says whether it is on; the other half is Run or Stop (DC-14,
+// plan_phase7.md §6.5). Run is solid, with the number of nodes that wait for it; Stop is ink.
+// Tooltips after 400 ms, also on the disabled button.
 import * as Tooltip from "@radix-ui/react-tooltip";
-import { Play, RefreshCw, Square } from "lucide-react";
+import { Play, Square } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { type ReactNode, useCallback, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 
 import { blockFacts, checkByNode, engineErrors, failedNodes } from "@/canvas/blockFacts";
 import { type BlockSummary, useBlocks } from "@/library/useBlocks";
-import { useShowTips } from "@/settings/appSettings";
 import { cancelActiveRun, startRun, useExecution } from "@/state/execution";
 import { usePipeline } from "@/state/pipeline";
 import { runsByItself, useProject } from "@/state/project";
@@ -19,39 +18,21 @@ import { type JobRun, useRun } from "@/state/run";
 import { INSTANT_TRANSITION, SPRING_SWAP } from "@/ui/motion";
 import { cn } from "@/ui/utils";
 
-/** Always semibold with a border, so no state changes the width; 36 px to hit (C1). */
-const SEGMENT =
-  "relative inline-flex cursor-pointer items-center justify-center gap-1.5 self-stretch rounded-[6px] border px-2.5 text-xs font-semibold whitespace-nowrap transition-[background-color,border-color,color] duration-(--dur-1) ease-(--ease-out) after:absolute after:inset-x-0 after:-inset-y-[3px] motion-reduce:transition-none in-data-[motion=reduced]:transition-none focus-visible:outline-2 focus-visible:-outline-offset-3";
-const CARD =
-  "border-(--run-card-border) bg-(--run-card) text-(--run-active-fg) shadow-[0_1px_2px_rgb(15_23_42/0.14)] focus-visible:outline-focus";
-const QUIET =
-  "border-transparent bg-transparent text-foreground enabled:hover:bg-[color-mix(in_srgb,var(--text)_7%,transparent)] focus-visible:outline-focus";
-// The ring of a filled segment has the colour of its text: `--focus` is the colour of the fill.
-const WAITING =
-  "border-transparent bg-primary text-primary-foreground enabled:hover:bg-[color-mix(in_oklab,var(--primary)_88%,var(--foreground))] focus-visible:outline-current";
+/** Two halves of one 32 px capsule; 30 px inside its border, 32 px to hit (C1). */
+const HALF =
+  "relative inline-flex cursor-pointer items-center justify-center gap-1.5 self-stretch px-3 text-xs font-semibold whitespace-nowrap transition-[background-color,color] duration-(--dur-1) ease-(--ease-out) after:absolute after:inset-x-0 after:-inset-y-px motion-reduce:transition-none in-data-[motion=reduced]:transition-none focus-visible:outline-2 focus-visible:-outline-offset-3";
+// The ring of a filled half has the colour of its text: `--focus` is the colour of the fill.
+const RUN =
+  "bg-primary text-primary-foreground enabled:hover:bg-[color-mix(in_oklab,var(--primary)_88%,var(--foreground))] focus-visible:outline-current";
 /** Ink, not red: red is for errors, and Auto-run shows Stop after every edit (C6). */
 const STOP =
-  "border-transparent bg-foreground text-surface enabled:hover:bg-[color-mix(in_oklab,var(--foreground)_88%,var(--background))] focus-visible:outline-current";
+  "bg-foreground text-surface enabled:hover:bg-[color-mix(in_oklab,var(--foreground)_88%,var(--background))] focus-visible:outline-current";
 
 const ACTIVE = new Set<JobRun["status"]>(["queued", "running", "cancelling"]);
 
-function Tipped({
-  tip,
-  children,
-  always = false,
-}: {
-  tip: string;
-  children: ReactNode;
-  /** Shown even with student tips off, e.g. why the button cannot run. */
-  always?: boolean;
-}) {
-  // The tip explains the button (shortcut or disabled reason); with tips off only a disabled
-  // button keeps its explanation, since nothing else on screen says why it is off.
-  // `key`: the root flips between uncontrolled and controlled, which Radix only accepts on a remount.
-  const tips = useShowTips((s) => s.showStudentTips);
-  const shown = tips || always;
+function Tipped({ tip, children }: { tip: string; children: ReactNode }) {
   return (
-    <Tooltip.Root key={String(shown)} {...(shown ? {} : { open: false })}>
+    <Tooltip.Root>
       <Tooltip.Trigger asChild>
         {/* Wrapper span ensures hover still opens the tooltip when the inner button is disabled. */}
         <span className="inline-flex self-stretch">{children}</span>
@@ -119,7 +100,6 @@ function RunStopButton() {
   const reduced = useReducedMotion();
   const canRun = useProject((s) => s.project !== null);
   const hasBlocks = usePipeline((s) => s.nodes.length > 0);
-  const autoRun = useExecution((s) => s.autoRun);
   const manualRunId = useExecution((s) => s.manualRunId);
   // Auto-run and manual runs both show Stop while any job is queued, running or stopping.
   const anyRun = useRun((s) => Object.values(s.jobs).some((job) => ACTIVE.has(job.status)));
@@ -136,7 +116,6 @@ function RunStopButton() {
   const Icon = running ? Square : Play;
   return (
     <Tipped
-      always={disabled}
       tip={t(
         running ? "toolbar.tip.stop" : disabled ? "toolbar.tip.run_disabled" : "toolbar.tip.run",
       )}
@@ -152,9 +131,9 @@ function RunStopButton() {
           else void cancelActiveRun();
         }}
         className={cn(
-          SEGMENT,
-          "min-w-20 disabled:cursor-not-allowed disabled:opacity-45",
-          running ? STOP : waiting ? WAITING : autoRun ? QUIET : CARD,
+          HALF,
+          "min-w-20 rounded-r-[6px] disabled:cursor-not-allowed disabled:opacity-45",
+          running ? STOP : RUN,
         )}
       >
         <AnimatePresence initial={false} mode="popLayout">
@@ -197,9 +176,20 @@ function AutoButton() {
         onClick={() => {
           setAutoRunEnabled(!autoRun);
         }}
-        className={cn(SEGMENT, autoRun ? CARD : QUIET)}
+        className={cn(
+          HALF,
+          "text-foreground focus-visible:outline-focus rounded-l-[6px]",
+          autoRun ? "bg-selected" : "hover:bg-hover",
+        )}
       >
-        <RefreshCw aria-hidden size={14} />
+        <span
+          aria-hidden
+          data-auto-dot
+          className={cn(
+            "size-[7px] shrink-0 rounded-full",
+            autoRun ? "bg-primary" : "bg-muted-foreground/50",
+          )}
+        />
         {t("execution.auto_short", { defaultValue: "Auto" })}
       </button>
     </Tipped>
@@ -215,7 +205,7 @@ export function ExecutionToolbar() {
           role="group"
           aria-label={t("toolbar.run")}
           // `min-h`: 32 px in Compact density too, where `h-8` is less.
-          className="inline-flex h-8 min-h-[32px] items-stretch gap-[2px] rounded-[8px] border border-(--run-tray-border) bg-(--run-tray) p-[2px]"
+          className="bg-surface border-border inline-flex h-8 min-h-[32px] items-stretch rounded-[7px] border shadow-(--shadow-control)"
         >
           <AutoButton />
           <RunStopButton />

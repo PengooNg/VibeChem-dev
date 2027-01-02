@@ -42,8 +42,13 @@ export function Action({
   label,
   icon: Icon,
   className,
+  tipSide = "top",
   ...button
-}: { label: string; icon: LucideIcon } & ComponentProps<"button">) {
+}: {
+  label: string;
+  icon: LucideIcon;
+  tipSide?: "top" | "right" | "bottom" | "left";
+} & ComponentProps<"button">) {
   return (
     <Tooltip.Root>
       <Tooltip.Trigger asChild>
@@ -57,7 +62,7 @@ export function Action({
       </Tooltip.Trigger>
       <Tooltip.Portal>
         <Tooltip.Content
-          side="top"
+          side={tipSide}
           sideOffset={8}
           collisionPadding={8}
           className="bg-surface z-(--z-tooltip) max-w-[240px] rounded-lg border px-3 py-2 text-xs break-words shadow-float"

@@ -77,7 +77,13 @@ afterEach(() => {
   peer.close();
   delete window.vibechem;
   useDrawer.setState(useDrawer.getInitialState(), true);
-  usePanel.setState({ open: false, nodeId: null, poppedOut: false });
+  usePanel.setState({
+    open: false,
+    nodeId: null,
+    poppedOut: false,
+    previewNodeId: null,
+    draft: null,
+  });
   usePipeline.setState({ meta: null, nodes: [], edges: [], groups: [] });
   useProject.setState({ project: null, checked: null });
   useRun.setState({ nodes: {}, hud: EMPTY_HUD });
@@ -95,6 +101,7 @@ describe("popoutTarget", () => {
       nodeId: "nd_2",
     });
     expect(popoutTarget("?popout=data&projectId=prj_1")?.nodeId).toBeNull();
+    expect(popoutTarget("?popout=preview&projectId=prj_1&nodeId=nd_2")?.kind).toBe("preview");
     for (const search of ["", "?lng=ja", "?popout=data", "?popout=jobs&projectId=prj_1"]) {
       expect(popoutTarget(search)).toBeNull();
     }
@@ -266,21 +273,52 @@ describe("the main window", () => {
     });
   });
 
-  it("re-opens drawer tab on dock-back, and dismisses without opening drawer on dismiss", async () => {
+  it("re-opens drawer tab on dock-back", async () => {
     await popOut("results", "nd_1");
     useDrawer.getState().close();
     peer.postMessage({ type: "dock-back", kind: "results", nodeId: "nd_1" });
     await waitFor(() => {
       expect(useDrawer.getState()).toMatchObject({ open: true, tab: "results", poppedOut: [] });
     });
+  });
 
-    await popOut("data");
-    useDrawer.getState().close();
-    peer.postMessage({ type: "dismiss", kind: "data" });
-    await waitFor(() => {
-      expect(useDrawer.getState().poppedOut).toEqual([]);
+  it("moves the live preview of one block to its window, and back to its panel", async () => {
+    openBlockPanel("nd_1");
+    await popOut("preview", "nd_1");
+    expect(openPopout).toHaveBeenCalledWith("preview", { projectId: "prj_1", nodeId: "nd_1" });
+    expect(usePanel.getState()).toMatchObject({
+      open: true,
+      poppedOut: false,
+      previewNodeId: "nd_1",
     });
-    expect(useDrawer.getState().open).toBe(false);
+    // It follows a slider on its way, not only what is saved.
+    const draft = { nodeId: "nd_1", paramId: "ddof", value: 1 };
+    usePanel.setState({ draft });
+    await waitFor(() => {
+      expect(states().at(-1)?.shared).toMatchObject({ panelDraft: draft });
+    });
+    usePanel.getState().closePanel(); // the preview stays
+    expect(closePopout).not.toHaveBeenCalled();
+    peer.postMessage({ type: "dock-back", kind: "preview", nodeId: "nd_1" });
+    await waitFor(() => {
+      expect(closePopout.mock.calls).toEqual([["preview"]]);
+    });
+    expect(usePanel.getState()).toMatchObject({ open: true, nodeId: "nd_1", previewNodeId: null });
+  });
+
+  it("closes the live preview with its block, its pipeline or its window", async () => {
+    await popOut("preview", "nd_1");
+    usePipeline.getState().setParam("nd_1", "ddof", 1);
+    expect(closePopout).not.toHaveBeenCalled();
+    usePipeline.setState((s) => ({ nodes: s.nodes.filter((n) => n.id !== "nd_1") }));
+    expect(closePopout).toHaveBeenCalledOnce();
+    await popOut("preview", "nd_2");
+    usePipeline.setState({ meta: { pipeline_id: "ppl_2" } as never }); // its nd_2 is another block
+    expect(closePopout).toHaveBeenCalledTimes(2);
+    expect(usePanel.getState().previewNodeId).toBeNull();
+    await popOut("preview", "nd_2");
+    closed("preview");
+    expect(usePanel.getState().previewNodeId).toBeNull();
   });
 
   it("saves and opens the docs for a pop-out", async () => {
@@ -466,6 +504,15 @@ describe("a pop-out window", () => {
       expect(usePanel.getState().nodeId).toBe("nd_1");
     });
     expect(params("nd_2")).toBeUndefined();
+  });
+
+  it("keeps a live preview on its block, whatever is chosen or open in the main window", async () => {
+    connect("?popout=preview&projectId=prj_1&nodeId=nd_2");
+    const panelDraft = { nodeId: "nd_2", paramId: "n_components", value: 4 };
+    state(0, { panelNodeId: "nd_1", panelDraft });
+    await waitFor(() => {
+      expect(usePanel.getState()).toMatchObject({ nodeId: "nd_2", draft: panelDraft });
+    });
   });
 
   it("refreshes stored results after a run, and waits for the main window to save", async () => {

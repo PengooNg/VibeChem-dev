@@ -39,6 +39,7 @@ import {
   type ExecGroup,
   fitsExecGroup,
   flatTests,
+  hasAnyTry,
   LV_MODELS,
   openChoices,
   pillCount,
@@ -833,14 +834,19 @@ const BlockCardView = memo(function BlockCardView({
   const outs = widgetPorts(outputs, "source", wiredOut);
   const hasResults =
     run?.stored === true && state === "done" && outputs.some((p) => p.port_type === "Results");
-  const showSummary = zoom !== "far";
+  const isTuning = hasAnyTry(data.tryParams);
+  const showSummary = zoom !== "far" && !isTuning;
   const settings = showSummary ? settingsText(data, t, specs) : "";
   const dimensions =
     showSummary && data.blockId === "data.dataset" && dataset !== undefined
       ? `${String(dataset.n_samples)} × ${String(dataset.n_variables)}`
       : "";
   const detail = dimensions !== "" ? dimensions : settings;
-  const summary = showSummary && hasResults ? <NodeSummary id={id} fallback={detail} /> : detail;
+  const summary = isTuning ? undefined : showSummary && hasResults ? (
+    <NodeSummary id={id} fallback={detail} />
+  ) : (
+    detail
+  );
   const hasSummaryBelow = !hasPills && showSummary && (detail !== "" || hasResults);
   const validates =
     block.block_class === "validate" && block.outputs.some((p) => p.port_type === "Results");

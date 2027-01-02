@@ -82,6 +82,14 @@ UNUSED_MATPLOTLIB = (
     "matplotlib.backends.backend_wxagg",
     "matplotlib.backends.backend_wxcairo",
 )
+# matplotlib imports the canvas of an output format by name in ``savefig``, which PyInstaller
+# cannot see: without these the packaged report export fails.
+MATPLOTLIB_BACKENDS = (
+    "matplotlib.backends.backend_agg",
+    "matplotlib.backends.backend_svg",
+    "matplotlib.backends.backend_pdf",
+    "matplotlib.backends.backend_ps",
+)
 # Licence folder shipped beside the app resources (R117); see collect_licenses().
 LICENSES = BUILD / "licenses"
 NANOBIND_LICENSE = REPO / "packages" / "native" / "third_party" / "nanobind" / "LICENSE"
@@ -138,6 +146,7 @@ def pyinstaller_args(entry: Path = ENTRY, name: str = NAME) -> list[str]:
         "vibechem_native",
         "--add-binary",
         f"{native_extension()}{os.pathsep}vibechem_native",
+        *[arg for module in MATPLOTLIB_BACKENDS for arg in ("--hidden-import", module)],
         # matplotlib's GUI backends and tests are never imported (mpl-data comes from its hook).
         *[arg for module in UNUSED_MATPLOTLIB for arg in ("--exclude-module", module)],
         # Not used at run time (pulled in by optional imports of numpy/pyarrow).

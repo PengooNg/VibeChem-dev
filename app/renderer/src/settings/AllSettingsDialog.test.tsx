@@ -181,17 +181,20 @@ describe("All settings", () => {
       screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent);
     expect(current()).toEqual(["Appearance"]);
     expect(headings()).toEqual(["Appearance"]);
-    expect(screen.getByRole("switch", { name: "Show tooltips" })).toBeDefined();
+    expect(screen.getByRole("combobox", { name: "Text size" })).toBeDefined();
     expect(screen.queryByRole("combobox", { name: "Decimal sign" })).toBeNull();
+    // The app follows the system's motion, and its tooltips are always there.
+    expect(screen.queryByRole("combobox", { name: "Animations" })).toBeNull();
+    expect(screen.queryByRole("switch", { name: "Show tooltips" })).toBeNull();
 
     show("Numbers");
     expect(current()).toEqual(["Numbers"]);
     expect(headings()).toEqual(["Numbers"]);
     expect(screen.getByRole("combobox", { name: "Decimal sign" })).toBeDefined();
-    expect(screen.queryByRole("switch", { name: "Show tooltips" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Text size" })).toBeNull();
   });
 
-  it("explains the hard settings with a ?, also when student tips are off", () => {
+  it("explains the hard settings with a ?, also where the old tips switch was left off", () => {
     setShowStudentTips(false);
     open();
     show("Calculations");
@@ -206,22 +209,61 @@ describe("All settings", () => {
     ]);
   });
 
-  it("opens the explanation in place, outside the label, and closes it again", () => {
-    open();
-    show("Calculations");
-    const about = screen.getByRole("button", { name: "About Auto-run threshold" });
-    const text = () => screen.queryByText("Longer calculations wait until you press Run.");
-    expect(about.closest("label")).toBeNull(); // a press on the name reaches the control
-    expect(about.getAttribute("aria-expanded")).toBe("false");
-    expect(text()).toBeNull();
+  describe('the "?" tooltip', () => {
+    const text = "Longer calculations wait until you press Run.";
+    const about = () => {
+      open();
+      show("Calculations");
+      return screen.getByRole("button", { name: "About Auto-run threshold" });
+    };
+    const shown = () => screen.queryByRole("tooltip")?.textContent ?? null;
+    const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
-    fireEvent.click(about);
-    expect(about.getAttribute("aria-expanded")).toBe("true");
-    expect(text()?.id).toBe(about.getAttribute("aria-controls"));
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
 
-    fireEvent.click(about);
-    expect(about.getAttribute("aria-expanded")).toBe("false");
-    expect(text()).toBeNull();
+    it("opens after 400 ms of hover and closes 150 ms after the pointer has left", async () => {
+      const button = about();
+      expect(button.closest("label")).toBeNull(); // a press on the name reaches the control
+      fireEvent.pointerMove(button, { pointerType: "mouse" });
+      await wait(390);
+      expect(shown()).toBeNull();
+      await wait(20);
+      expect(shown()).toBe(text);
+      fireEvent.pointerLeave(button, { pointerType: "mouse" });
+      fireEvent.pointerMove(document.body, { pointerType: "mouse", clientX: 500, clientY: 500 });
+      await wait(100);
+      expect(shown()).toBe(text);
+      await wait(60);
+      expect(shown()).toBeNull();
+    });
+
+    it("opens at once on focus, and Escape closes it but not the dialog", async () => {
+      const button = about();
+      act(() => {
+        button.focus();
+      });
+      expect(shown()).toBe(text);
+      fireEvent.keyDown(button, { key: "Escape" });
+      await wait(200);
+      expect(shown()).toBeNull();
+      expect(screen.getByRole("dialog", { name: "All settings" })).toBeDefined();
+    });
+
+    it("stays open after a click until a second click", async () => {
+      const button = about();
+      fireEvent.click(button);
+      expect(shown()).toBe(text);
+      await wait(1000);
+      expect(shown()).toBe(text);
+      fireEvent.click(button);
+      await wait(200);
+      expect(shown()).toBeNull();
+    });
   });
 
   it.each(["still there", "gone"])(
@@ -272,16 +314,22 @@ describe("All settings", () => {
     expect(await screen.findByText("Engine 0.2.0 · Python 3.14.0 · 16 GB memory")).toBeDefined();
   });
 
-  it("shows what numbers look like instead of a count of digits", () => {
+  it("shows what numbers look like beside a short choice of digits", () => {
     open();
     show("Numbers");
     fireEvent.change(screen.getByRole("combobox", { name: "Decimal sign" }), {
       target: { value: "comma" },
     });
-    const numbers = screen.getByRole<HTMLSelectElement>("combobox", {
+    const digits = screen.getByRole<HTMLSelectElement>("combobox", {
       name: "Significant figures",
     });
-    expect(numbers.selectedOptions[0]?.textContent).toBe("12,35");
+    const example = screen.getByTestId("sig-figs-example");
+    expect([...digits.options].map((o) => o.textContent)).toEqual(["2", "3", "4", "5", "6"]);
+    expect(example.textContent).toBe("12,35");
+    expect(example.compareDocumentPosition(digits)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    fireEvent.change(digits, { target: { value: "6" } });
+    expect(useAppPrefs.getState().sig_figs).toBe(6);
+    expect(example.textContent).toBe("12,3457");
   });
 
   it("sends a changed computing setting to the engine with the others", async () => {
@@ -330,14 +378,15 @@ describe("All settings", () => {
   it("clears the unused cache of the open project only", async () => {
     open();
     show("Calculations");
-    const clear = () => screen.queryByRole("button", { name: "Delete unused results" });
+    const clear = () => screen.queryByRole("button", { name: "Clear unused cache" });
     expect(clear()).toBeNull();
     cleanup();
 
     useProject.setState({ project: { project_id: "prj_1" } as never });
     open();
     show("Calculations");
-    expect(await screen.findByText("This project uses 1 GB.")).toBeDefined();
+    expect(await screen.findByText("Cached results: 1 GB")).toBeDefined();
+    expect(screen.getByRole("button", { name: "About Clear unused cache" })).toBeDefined();
     fireEvent.click(clear() as HTMLElement);
     await vi.waitFor(() =>
       expect(request.mock.calls.find((call) => call[1] === "post")?.slice(2)).toEqual([

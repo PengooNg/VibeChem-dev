@@ -238,6 +238,16 @@ def test_pyinstaller_args_exclude_matplotlib_gui_backends_and_tests() -> None:
     } <= excluded
 
 
+def test_pyinstaller_args_include_the_matplotlib_file_backends() -> None:
+    # The packaged report export failed: No module named 'matplotlib.backends.backend_svg'.
+    args = build_engine.pyinstaller_args()
+    pairs = list(itertools.pairwise(args))
+    for name in ("agg", "svg", "pdf", "ps"):
+        module = f"matplotlib.backends.backend_{name}"
+        assert ("--hidden-import", module) in pairs
+        assert ("--exclude-module", module) not in pairs
+
+
 def test_python_dists_is_the_engine_runtime_closure() -> None:
     names = {canonicalize_name(d.metadata["Name"]) for d in build_engine.python_dists()}
     assert {"scipy", "numpy", "fastapi", "uvicorn", "pyarrow", "starlette"} <= names

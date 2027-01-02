@@ -30,12 +30,15 @@ from vibechem_core.blocks.split.duplex import Duplex
 from vibechem_core.blocks.split.kennard_stone import KennardStone, PanelSplitParams
 from vibechem_core.blocks.split.random_split import RandomSplit
 from vibechem_core.blocks.split.spxy import SPXY
+from vibechem_core.blocks.stats.anova import Anova
 from vibechem_core.blocks.stats.group_tests import GroupTests
+from vibechem_core.blocks.stats.ttest import TTest
 from vibechem_engine.api.schemas import BlockDetail, ParamControl
 
 WITH_PARAMS: list[type[Block]] = [
     *(Dataset, Average, Cut, SNV, SavitzkyGolay, BaselineCorrection, PCA, PLS, PLSDA, SIMCA),
     *(SelectivityRatio, RandomSplit, KennardStone, SPXY, SplitByGroup, GroupTests),
+    *(TTest, Anova),
 ]
 CURATED: list[type[Block]] = [*WITH_PARAMS, MSC]
 UI_KEYS = {"essential", "control", "preview"}
@@ -115,7 +118,14 @@ def test_split_metadata_changes_neither_shared_rules_nor_duplex() -> None:
 
 
 @pytest.mark.parametrize(
-    ("block", "param"), [(GroupTests, "alpha"), (KennardStone, "variance"), (SPXY, "variance")]
+    ("block", "param"),
+    [
+        (GroupTests, "alpha"),
+        (TTest, "alpha"),
+        (Anova, "alpha"),
+        (KennardStone, "variance"),
+        (SPXY, "variance"),
+    ],
 )
 def test_a_fraction_is_a_slider_as_in_the_sibling_blocks(block: type[Block], param: str) -> None:
     assert entries(block)[param].get("control") == "slider"

@@ -67,8 +67,10 @@ describe("BlockWidget card", () => {
     expect(screen.queryByText("4 LV")).toBeNull();
     show({ zoom: "middle" });
     expect(screen.getByText("PLS regression").className).not.toContain("truncate");
+    expect(screen.getByText("PLS regression").className).toContain("leading-[15px]");
     expect(document.querySelector("[data-badge]")?.className).not.toContain("bg-state-warning");
     expect(screen.getByTestId("node-summary").textContent).toBe("4 LV");
+    expect(screen.getByTestId("node-summary").className).toContain("mt-1");
     expect(screen.getByTestId("node-summary").dataset["summaryPosition"]).toBe("below");
     show({ zoom: "near" });
     expect(screen.getByText("PLS regression").className).not.toContain("truncate");

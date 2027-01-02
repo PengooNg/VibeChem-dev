@@ -36,6 +36,38 @@ describe("ChartReadout", () => {
     expect(box()?.style.minHeight).toBe(room);
   });
 
+  it("has the sample and the place on one line, and Before and After on the next", () => {
+    const values = [
+      ["Index", "2429"],
+      ["Before", "0.3854"],
+      ["After", "0.01405"],
+    ] as const;
+    render(<ChartReadout readout={{ name: "s1", values }} values={3} />);
+    const [first, second, ...rest] = [...(box()?.children ?? [])];
+    expect(first?.textContent).toBe("s1Index 2429");
+    expect(second?.textContent).toBe("Before 0.3854After 0.01405");
+    expect(rest).toEqual([]);
+    expect(first?.querySelector("p")?.className).toContain("font-semibold");
+    // One arrow, from the one to the other.
+    expect(second?.querySelectorAll("svg")).toHaveLength(1);
+    expect(second?.querySelector("svg + dt")?.textContent).toBe("After");
+  });
+
+  it("joins no other values with an arrow, and needs no name", () => {
+    const values = [
+      ["Median", "3"],
+      ["Quartiles", "2 to 4"],
+      ["Samples", "12"],
+    ] as const;
+    render(<ChartReadout readout={{ values }} values={3} />);
+    expect(box()?.querySelector("svg")).toBeNull();
+    expect(box()?.textContent).toBe("Median 3Quartiles 2 to 4Samples 12");
+    // Two on a line at least, so they fit the room that is kept for them.
+    for (const pair of box()?.querySelectorAll("dl > div") ?? []) {
+      expect(pair.className).toContain("max-w-[calc(50%-0.5rem)]");
+    }
+  });
+
   it("follows the decimal sign of the settings, but never changes a sample name", () => {
     useAppPrefs.setState({ decimal_sign: "comma" });
     render(<ChartReadout readout={{ name: "s1.2", values: [["Y", "1.5"]] }} />);

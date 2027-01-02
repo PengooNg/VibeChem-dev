@@ -17,7 +17,7 @@ export interface EngineConnection {
 }
 
 /** What can be shown in a window of its own (main/popout.ts). */
-export type PopoutKind = "data" | "results" | "panel";
+export type PopoutKind = "data" | "results" | "panel" | "preview";
 
 /** One entry of the menu bar the page draws (main/menu.ts `PageMenuItem`). */
 export interface AppMenuItem {
