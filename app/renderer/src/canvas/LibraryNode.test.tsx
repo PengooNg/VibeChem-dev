@@ -472,7 +472,7 @@ describe("LibraryNode states", () => {
   });
 
   it("asks for Run on a block auto-run leaves alone, and its badge runs it", () => {
-    const text = "Click to run PLS regression.";
+    const text = "Click to run Partial least squares (PLS).";
     expect(look("snv")[0]).toBeNull(); // light: auto-run takes it
     expect(look("pls").slice(0, 2)).toEqual(["wait", text]); // heavy
     useRun.setState({ nodes: { pls: run("done"), snv: run("done") } });
@@ -507,7 +507,9 @@ describe("LibraryNode states", () => {
     useExecution.setState({ manualRunId: "run_1" });
     show("snv");
     expect(document.querySelector("[data-run-progress]")).not.toBeNull();
-    expect(screen.getByRole("button", { name: "Stop SNV" })).toBeDefined();
+    expect(
+      screen.getByRole("button", { name: "Stop Standard normal variate (SNV)" }),
+    ).toBeDefined();
   });
 
   it("shows a dataset block with data at full strength before any run (F-08)", () => {
@@ -717,7 +719,9 @@ describe("many blocks (audit F21)", () => {
     });
     expect(chained).toHaveBeenCalledOnce();
     // Every block after the first waits for the one that lacks a wire.
-    expect(screen.getAllByRole("img", { name: "Waiting for SNV" })).toHaveLength(COUNT - 1);
+    expect(
+      screen.getAllByRole("img", { name: "Waiting for Standard normal variate (SNV)" }),
+    ).toHaveLength(COUNT - 1);
   });
 
   const { data } = node("snv", "preprocess.snv");
@@ -954,7 +958,7 @@ describe("the + of a block", () => {
     });
     usePipeline.setState({ nodes: [node("snv", "preprocess.snv")], edges: [] });
     render(<Shown id="snv" />);
-    const name = "Tune values in SNV";
+    const name = "Tune values in Standard normal variate (SNV)";
     expect(screen.queryByRole("button", { name })).toBeNull();
     expect(details).not.toHaveBeenCalledWith(expect.any(String));
     fireEvent.pointerEnter(screen.getByTestId("block-widget").parentElement as HTMLElement);

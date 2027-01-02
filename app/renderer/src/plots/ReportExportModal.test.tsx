@@ -107,7 +107,7 @@ describe("the preview", () => {
     const [body] = bodies(PREVIEW) as { options: { labels: Record<string, string> } }[];
     // The report names things as the app does.
     expect(body?.options.labels).toMatchObject({
-      "blocks.preprocess.snv.title": "SNV",
+      "blocks.preprocess.snv.title": "Standard normal variate (SNV)",
       "blocks.model.pls.params.algorithm.options.simpls": "SIMPLS",
     });
     expect(Object.keys(body?.options.labels ?? {}).some((key) => key.endsWith(".tip"))).toBe(false);

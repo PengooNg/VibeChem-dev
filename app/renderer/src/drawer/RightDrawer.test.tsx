@@ -292,7 +292,7 @@ describe("tabs", () => {
     usePipeline.setState({ nodes: [node("nd_1", "preprocess.snv", true)] });
     show();
     openTab("results");
-    expect(screen.getByRole("heading", { name: "SNV" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Standard normal variate (SNV)" })).toBeTruthy();
     expect(screen.getByText("Run this node to see its results.")).toBeTruthy();
   });
 
@@ -429,7 +429,7 @@ describe("Problems", () => {
     openTab("problems");
     const [only, ...more] = screen.getAllByRole("listitem");
     expect(more).toEqual([]);
-    expect(only?.textContent).toContain("saved with: Spike removal, PLS regression.");
+    expect(only?.textContent).toContain("saved with: Spike removal, Partial least squares (PLS).");
   });
 });
 

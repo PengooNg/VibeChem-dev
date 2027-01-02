@@ -88,7 +88,7 @@ describe("LearnPopover", () => {
     fireEvent.focus(trigger);
 
     const learnMore = await screen.findByRole("button", { name: "Learn more" });
-    expect(screen.getByText(/Centres each spectrum/i)).toBeDefined();
+    expect(screen.getByText(/Centers each spectrum/i)).toBeDefined();
     expect(screen.queryByText(/intuition/i)).toBeNull();
     await waitFor(() => {
       expect(

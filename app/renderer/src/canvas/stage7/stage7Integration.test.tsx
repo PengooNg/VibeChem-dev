@@ -437,7 +437,7 @@ describe("limits of the engine", () => {
     act(() => {
       checked(); // not counted yet: the old rule by cost
     });
-    expect(badge("nd_2")).toBe("Click to run PLS regression.");
+    expect(badge("nd_2")).toBe("Click to run Partial least squares (PLS).");
   });
 });
 
@@ -482,7 +482,10 @@ describe("executable groups on the canvas", () => {
     await showCanvas();
     fireEvent.click(screen.getByRole("button", { name: "Best of" }));
     await waitFor(() => {
-      expect(pillsOf("grp_1")).toEqual(["SNV", "MSC"]);
+      expect(pillsOf("grp_1")).toEqual([
+        "Standard normal variate (SNV)",
+        "Multiplicative scatter correction (MSC)",
+      ]);
     });
     expect(document.querySelector('[data-id="nd_2"]')).toBeNull();
     expect(state().execGroups[0]?.folded).toBe(true);
@@ -548,7 +551,11 @@ describe("executable groups on the canvas", () => {
     summary = results([model("nd_4", { upstream_steps: WINNER, n_combinations: 9 })]);
     ran("nd_5");
     await showCanvas();
-    fireEvent.click(await screen.findByRole("button", { name: "Use this: MSC" }));
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Use this: Multiplicative scatter correction (MSC)",
+      }),
+    );
     expect(state().execGroups).toEqual([]);
     expect(state().nodes.map((n) => n.id)).toEqual(["nd_1", "nd_3", "nd_4", "nd_5"]);
     expect(find("nd_3")?.data.params).toEqual({ ref: "mean" });
@@ -1237,7 +1244,9 @@ describe("the panel of Validation", () => {
     ran("nd_5");
     await showPanel();
     expect(await screen.findByText("Chosen in 1 of 2 folds")).toBeDefined();
-    fireEvent.click(screen.getByRole("button", { name: "Use this: MSC" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Use this: Multiplicative scatter correction (MSC)" }),
+    );
     expect(state().execGroups).toEqual([]);
     expect(find("nd_2")).toBeUndefined();
   });

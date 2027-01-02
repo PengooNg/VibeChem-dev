@@ -201,14 +201,14 @@ describe("App", () => {
       usePipeline.getState().add("preprocess.snv");
       openBlockPanel("nd_1");
     });
-    const panel = screen.getByRole("dialog", { name: "SNV" });
+    const panel = screen.getByRole("dialog", { name: "Standard normal variate (SNV)" });
     // Both float inside the canvas's own box.
     expect(panel.closest("main")).not.toBeNull();
     fireEvent.click(within(panel).getByRole("button", { name: "Help for this node" }));
     expect(screen.getByRole("tab", { name: "Docs" }).getAttribute("aria-selected")).toBe("true");
     fireEvent.click(within(panel).getByRole("button", { name: "Open in a separate window" }));
     await waitFor(() => {
-      expect(screen.queryByRole("dialog", { name: "SNV" })).toBeNull();
+      expect(screen.queryByRole("dialog", { name: "Standard normal variate (SNV)" })).toBeNull();
     });
     expect(openPopout).toHaveBeenCalledWith("panel", { projectId: "prj_1", nodeId: "nd_1" });
     delete window.vibechem;
@@ -250,7 +250,7 @@ describe("App", () => {
     });
     const card = screen.getByRole("region", { name: "Frame settings" });
     expect(within(card).getByDisplayValue("Clean-up")).toBeDefined();
-    expect(screen.queryByRole("dialog", { name: "SNV" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Standard normal variate (SNV)" })).toBeNull();
     fireEvent.click(within(card).getByRole("button", { name: "Close the panel" }));
     expect(screen.queryByRole("region", { name: "Frame settings" })).toBeNull();
   });
@@ -261,7 +261,7 @@ describe("App", () => {
     window.vibechem = { project: { createScratch } } as never;
     engine.blocks = [libraryBlock("preprocess.snv", "preprocess")];
     renderApp();
-    const [entry] = await screen.findAllByRole("button", { name: "SNV" });
+    const [entry] = await screen.findAllByRole("button", { name: "Standard normal variate (SNV)" });
     fireEvent.click(entry as HTMLElement);
     await waitFor(() => expect(createScratch).toHaveBeenCalledOnce());
     expect(usePipeline.getState().nodes).toEqual([]);

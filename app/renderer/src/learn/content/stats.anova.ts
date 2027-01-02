@@ -17,23 +17,38 @@ const statsAnovaLearn: LearnContent = {
         { symbol: String.raw`F`, meaningKey: "blocks.stats.group_tests.sym.F" },
         { symbol: String.raw`SS`, meaningKey: "blocks.stats.group_tests.sym.SS" },
         { symbol: String.raw`\mathrm{df}`, meaningKey: "blocks.stats.group_tests.sym.df_anova" },
-        { symbol: String.raw`SS_{\mathrm{resid}}`, meaningKey: "blocks.stats.group_tests.sym.SS_resid" },
-        { symbol: String.raw`\mathrm{df}_{\mathrm{resid}}`, meaningKey: "blocks.stats.group_tests.sym.df_resid" },
+        {
+          symbol: String.raw`SS_{\mathrm{resid}}`,
+          meaningKey: "blocks.stats.group_tests.sym.SS_resid",
+        },
+        {
+          symbol: String.raw`\mathrm{df}_{\mathrm{resid}}`,
+          meaningKey: "blocks.stats.group_tests.sym.df_resid",
+        },
         { symbol: String.raw`p`, meaningKey: "blocks.stats.group_tests.sym.p" },
-        { symbol: String.raw`\operatorname{sf}_{F_{\mathrm{df},\,\mathrm{df}_{\mathrm{resid}}}}`, meaningKey: "blocks.stats.group_tests.sym.sf" },
+        {
+          symbol: String.raw`\operatorname{sf}_{F_{\mathrm{df},\,\mathrm{df}_{\mathrm{resid}}}}`,
+          meaningKey: "blocks.stats.group_tests.sym.sf",
+        },
       ],
     },
     {
       tex: String.raw`SS_{\mathrm{resid}} = \mathrm{RSS}(\mathbf{X}_0, \mathbf{X}_A, \mathbf{X}_B, \mathbf{X}_{AB}), \qquad \mathrm{df}_{\mathrm{resid}} = N - ab`,
       display: true,
       symbols: [
-        { symbol: String.raw`SS_{\mathrm{resid}}`, meaningKey: "blocks.stats.group_tests.sym.SS_resid" },
+        {
+          symbol: String.raw`SS_{\mathrm{resid}}`,
+          meaningKey: "blocks.stats.group_tests.sym.SS_resid",
+        },
         { symbol: String.raw`\mathrm{RSS}(\cdot)`, meaningKey: "blocks.stats.group_tests.sym.RSS" },
         { symbol: String.raw`\mathbf{X}_0`, meaningKey: "blocks.stats.group_tests.sym.X0" },
         { symbol: String.raw`\mathbf{X}_A`, meaningKey: "blocks.stats.group_tests.sym.XA" },
         { symbol: String.raw`\mathbf{X}_B`, meaningKey: "blocks.stats.group_tests.sym.XB" },
         { symbol: String.raw`\mathbf{X}_{AB}`, meaningKey: "blocks.stats.group_tests.sym.XAB" },
-        { symbol: String.raw`\mathrm{df}_{\mathrm{resid}}`, meaningKey: "blocks.stats.group_tests.sym.df_resid" },
+        {
+          symbol: String.raw`\mathrm{df}_{\mathrm{resid}}`,
+          meaningKey: "blocks.stats.group_tests.sym.df_resid",
+        },
         { symbol: String.raw`N`, meaningKey: "blocks.stats.group_tests.sym.N" },
         { symbol: String.raw`a`, meaningKey: "blocks.stats.group_tests.sym.a" },
         { symbol: String.raw`b`, meaningKey: "blocks.stats.group_tests.sym.b" },

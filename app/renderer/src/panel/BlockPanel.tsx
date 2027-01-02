@@ -1193,6 +1193,13 @@ function Body({
             {params.length === 0 && !validates && (
               <p className="text-muted-foreground text-xs">{t("inspector.no_params")}</p>
             )}
+            {isDataset && <DatasetSource node={node} dataset={dataset} />}
+            <PickerInputContext value={input}>
+              {validates && (
+                <TestSettings node={node} columns={metadataColumns} changed={changed} />
+              )}
+              {main.map(field)}
+            </PickerInputContext>
             {!compared && hasAnyTry(tried) && (
               <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <p className="text-muted-foreground min-w-0 flex-1 basis-40 text-xs">
@@ -1215,13 +1222,6 @@ function Body({
                 )}
               </div>
             )}
-            {isDataset && <DatasetSource node={node} dataset={dataset} />}
-            <PickerInputContext value={input}>
-              {validates && (
-                <TestSettings node={node} columns={metadataColumns} changed={changed} />
-              )}
-              {main.map(field)}
-            </PickerInputContext>
             {isDataset ? (
               note
             ) : (

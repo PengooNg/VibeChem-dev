@@ -33,7 +33,14 @@ import {
   type Reading,
   reading,
 } from "./readout";
-import { axisLabel, columnFormatter, defaultInvertX, formatValue, unitSymbol, withUnit } from "./units";
+import {
+  axisLabel,
+  columnFormatter,
+  defaultInvertX,
+  formatValue,
+  unitSymbol,
+  withUnit,
+} from "./units";
 
 export type Projection = NonNullable<Schemas["StateSummary"]["projection"]>;
 export type GeneralChartKind = Exclude<

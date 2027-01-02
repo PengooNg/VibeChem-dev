@@ -19,7 +19,10 @@ const statsTTestLearn: LearnContent = {
         { symbol: String.raw`\mu_0`, meaningKey: "blocks.stats.group_tests.sym.mu0" },
         { symbol: String.raw`s`, meaningKey: "blocks.stats.group_tests.sym.s" },
         { symbol: String.raw`n`, meaningKey: "blocks.stats.group_tests.sym.n" },
-        { symbol: String.raw`t_{\mathrm{paired}}`, meaningKey: "blocks.stats.group_tests.sym.t_paired" },
+        {
+          symbol: String.raw`t_{\mathrm{paired}}`,
+          meaningKey: "blocks.stats.group_tests.sym.t_paired",
+        },
         { symbol: String.raw`\bar{d}`, meaningKey: "blocks.stats.group_tests.sym.dbar" },
         { symbol: String.raw`s_d`, meaningKey: "blocks.stats.group_tests.sym.s_d" },
         { symbol: String.raw`\mathrm{df}`, meaningKey: "blocks.stats.group_tests.sym.df" },
@@ -36,7 +39,10 @@ const statsTTestLearn: LearnContent = {
         { symbol: String.raw`s_2`, meaningKey: "blocks.stats.group_tests.sym.s2" },
         { symbol: String.raw`n_1`, meaningKey: "blocks.stats.group_tests.sym.n1" },
         { symbol: String.raw`n_2`, meaningKey: "blocks.stats.group_tests.sym.n2" },
-        { symbol: String.raw`\mathrm{df}_{\mathrm{Welch}}`, meaningKey: "blocks.stats.group_tests.sym.df_Welch" },
+        {
+          symbol: String.raw`\mathrm{df}_{\mathrm{Welch}}`,
+          meaningKey: "blocks.stats.group_tests.sym.df_Welch",
+        },
       ],
     },
   ],

@@ -570,7 +570,7 @@ describe("wires", () => {
 
   it("are announced with what they carry", async () => {
     expect((await show()).getAttribute("aria-label")).toBe(
-      "Connection from SNV to SNV: Spectra → Spectra",
+      "Connection from Standard normal variate (SNV) to Standard normal variate (SNV): Spectra → Spectra",
     );
   });
 
@@ -610,13 +610,15 @@ describe("wires", () => {
 describe("palette", () => {
   const pick = async () => {
     fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
-    fireEvent.click(await screen.findByRole("option", { name: /PLS regression/ }));
+    fireEvent.click(await screen.findByRole("option", { name: /Partial least squares \(PLS\)/ }));
   };
 
   it("does not offer blocks that a newer one replaces", async () => {
     render(<SkeletonCanvas />);
     fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
-    expect(await screen.findByRole("option", { name: /PLS regression/ })).toBeDefined();
+    expect(
+      await screen.findByRole("option", { name: /Partial least squares \(PLS\)/ }),
+    ).toBeDefined();
     expect(screen.queryByRole("option", { name: /pareto/i })).toBeNull();
   });
 
