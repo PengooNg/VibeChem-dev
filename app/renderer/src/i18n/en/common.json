@@ -216,7 +216,7 @@
         }
       },
       "select": {
-        "title": "Select samples and ranges",
+        "title": "Subset samples & variables",
         "tip": "Keeps or removes samples and variable ranges. Use it to leave out confirmed outliers or regions without information.",
         "search": "select, exclude, rows, columns, sample IDs, filter, variable range, wavelength range",
         "params": {
@@ -297,8 +297,8 @@
         }
       },
       "impute": {
-        "title": "Missing values",
-        "tip": "Fills missing values in the features, or removes the samples or variables that have them. Fill values are learned from the training samples only.",
+        "title": "Imputation",
+        "tip": "Handles missing values in features without leaking test-set statistics.\n• Fill in: mean, median, most frequent, or fixed value fitted on training rows\n• Remove samples / variables: drops rows or columns containing gaps\n• Stop with an error: fails immediately if any missing value exists",
         "search": "missing, NaN, impute, fill, gap, drop rows, drop columns, detect",
         "params": {
           "action": "Action",
@@ -346,16 +346,17 @@
     },
     "preprocess": {
       "snv": {
-        "title": "SNV",
+        "title": "Standard normal variate (SNV)",
         "summary": "per spectrum",
-        "tip": "Standard normal variate: centres each spectrum and scales it to a standard deviation of 1. Use it to remove scatter and baseline offsets in NIR spectra.",
-        "search": "standard normal variate, scatter, normalise, normalize, baseline",
+        "tip": "Standard normal variate: centers each spectrum and scales it to a standard deviation of 1. Use it to remove scatter and baseline offsets in NIR spectra.",
+        "search": "standard normal variate, scatter, normalize, normalize, baseline",
         "params": {
           "ddof": "Standard deviation",
           "ddof.tip": "Which formula the standard deviation uses. With hundreds of points per spectrum the difference is tiny, so change it only to match other software.",
           "ddof.options.0": "Population (n)",
           "ddof.options.1": "Sample (n − 1)"
-        }
+        },
+        "short_title": "SNV"
       },
       "savgol": {
         "title": "Savitzky–Golay",
@@ -378,9 +379,10 @@
         }
       },
       "msc": {
-        "title": "MSC",
+        "title": "Multiplicative scatter correction (MSC)",
         "tip": "Multiplicative scatter correction: fits each spectrum to a reference, by default the training mean, and removes offset and scale. Use it for diffuse reflectance spectra of solids and powders.",
-        "search": "multiplicative scatter correction, scatter, EMSC, normalise"
+        "search": "multiplicative scatter correction, scatter, EMSC, normalize",
+        "short_title": "MSC"
       },
       "detrend": {
         "title": "Detrend",
@@ -393,7 +395,7 @@
       },
       "baseline": {
         "title": "Baseline correction",
-        "tip": "Estimates the smooth background under each spectrum and subtracts it. Use it for Raman fluorescence and for tilted or curved baselines.",
+        "tip": "Removes background drift or fluorescence baseline from each spectrum.\n• AsLS / airPLS: asymmetric smoothing for smooth curved backgrounds\n• SNIP: iterative peak clipping for sharp peaks (Raman, XRD)\n• Polynomial / Linear: global curve or straight-line subtraction\n• Rubberband: lower convex hull connecting local minima",
         "search": "baseline, background, polynomial, ALS, AsLS, airPLS, SNIP, rubber band, convex hull, linear, correction",
         "params": {
           "method": "Method",
@@ -417,7 +419,7 @@
         }
       },
       "cut": {
-        "title": "Range cut",
+        "title": "Trim range",
         "tip": "Keeps only the variable ranges you mark. Use it to drop noisy ends or regions without information.",
         "search": "range, crop, trim, variable, wavelength, region, select range",
         "params": {
@@ -426,20 +428,20 @@
         }
       },
       "mean_centre": {
-        "title": "Mean centring",
+        "title": "Mean centering",
         "tip": "Subtracts the training-sample mean of each variable from every sample. It is the usual step before PCA or PLS.",
-        "search": "mean centre, mean center, centering, centring, MC",
+        "search": "mean center, mean center, centering, centering, MC",
         "params": {
           "target": "Apply to",
-          "target.tip": "Usually the features (X). The reference values (Y) rarely need it, because the models centre them themselves.",
+          "target.tip": "Usually the features (X). The reference values (Y) rarely need it, because the models center them themselves.",
           "target.options.X": "Features (X)",
           "target.options.y": "Reference values (Y)"
         }
       },
       "autoscale": {
         "title": "Autoscaling",
-        "tip": "Centres each variable and divides it by its standard deviation, both learned from the training samples. Small signals then count as much as large ones, but so does noise.",
-        "search": "standardise, standardize, unit variance, z-score, UV scaling",
+        "tip": "Centers each variable and divides it by its standard deviation, both learned from the training samples. Small signals then count as much as large ones, but so does noise.",
+        "search": "standardize, standardize, unit variance, z-score, UV scaling",
         "params": {
           "target": "Apply to",
           "target.tip": "Usually the features (X). Choose the reference values (Y) when several Y columns have very different units or sizes.",
@@ -449,7 +451,7 @@
       },
       "pareto": {
         "title": "Pareto scaling",
-        "tip": "Centres each variable and divides it by the square root of its standard deviation. It lies between mean centring and autoscaling.",
+        "tip": "Centers each variable and divides it by the square root of its standard deviation. It lies between mean centering and autoscaling.",
         "search": "Pareto, scaling, square root, standard deviation",
         "params": {
           "target": "Apply to",
@@ -460,7 +462,7 @@
       },
       "smooth": {
         "title": "Smoothing",
-        "tip": "Reduces noise by averaging each point with its neighbours. It makes narrow peaks lower and wider, so use as little as you need.",
+        "tip": "Reduces high-frequency noise along the variable axis.\n• Gaussian: weighted bell-curve smoothing preserving peak centers\n• Moving average: uniform window average\n• Median: robust against isolated spikes",
         "search": "smoothing, smooth, Gaussian, moving average, mean filter, median filter, noise, denoise",
         "params": {
           "method": "Method",
@@ -476,7 +478,7 @@
       },
       "convert": {
         "title": "Signal conversion",
-        "tip": "Converts transmittance to absorbance or back, and reflectance to log(1/R) or Kubelka–Munk. Percent data must first be turned into fractions with “Shift and scale” (factor 0.01).",
+        "tip": "Converts spectra between optical intensity scales.\n• Transmittance ↔ Absorbance (A = −log₁₀ T)\n• Reflectance → log(1/R) or Kubelka–Munk",
         "search": "absorbance, transmittance, reflectance, log(1/R), Kubelka-Munk, KM, convert, units",
         "params": {
           "conversion": "Conversion",
@@ -500,7 +502,7 @@
       },
       "range_scale": {
         "title": "Range scaling",
-        "tip": "Centres each variable and divides it by its range (largest minus smallest value), both learned from the training samples. Small and large signals then count about equally.",
+        "tip": "Centers each variable and divides it by its range (largest minus smallest value), both learned from the training samples. Small and large signals then count about equally.",
         "search": "range scaling, range, scaling, max-min, span",
         "params": {
           "target": "Apply to",
@@ -510,9 +512,9 @@
         }
       },
       "normalise": {
-        "title": "Normalise",
-        "tip": "Divides each sample by one number, such as its length, range or area. Use it when differences in overall magnitude between samples do not matter.",
-        "search": "normalise, normalize, area, sum, maximum, minimum, metadata, scale",
+        "title": "Normalization",
+        "tip": "Scales each sample row to remove path-length or intensity differences.\n• Vector (L2): unit Euclidean norm\n• Min–Max: scales each sample to [0, 1]\n• Area: divides by total absolute area\n• Attribute: scales by a reference peak or metadata value",
+        "search": "normalize, normalize, area, sum, maximum, minimum, metadata, scale",
         "params": {
           "method": "Divide by",
           "method.tip": "Vector length and area remove overall magnitude, the range puts each sample between 0 and 1. A metadata column divides by a value you recorded, such as the exposure time.",
@@ -525,12 +527,12 @@
         }
       },
       "normalise_reference": {
-        "title": "Normalise by reference",
+        "title": "Reference normalization",
         "tip": "Divides every sample, variable by variable, by a reference you connect. With spectra, use it to remove the profile of the lamp, the background or a white reference.",
-        "search": "normalise by reference, normalize, pointwise, ratio, background, white reference"
+        "search": "normalize by reference, normalize, pointwise, ratio, background, white reference"
       },
       "emsc": {
-        "title": "EMSC",
+        "title": "Extended MSC (EMSC)",
         "short_title": "EMSC",
         "tip": "Extended multiplicative signal correction: removes scatter and a curved baseline in one step. It compares each spectrum with a reference, by default the training mean.",
         "search": "EMSC, extended multiplicative signal correction, scatter, baseline, polynomial",
@@ -572,13 +574,13 @@
         }
       },
       "scale": {
-        "title": "Scale",
-        "tip": "Centres or scales each variable. Mean centring is the usual choice when all variables share one unit; autoscaling suits variables with different units.",
-        "search": "scale, scaling, mean centre, mean center, mean centring, mean centering, MC, autoscale, autoscaling, standardise, standardize, unit variance, UV scaling, z-score, Pareto, range scaling, max-min, shift and scale, offset, factor, units",
+        "title": "Feature scaling",
+        "tip": "Centers and scales each variable using statistics fitted on training samples only.\n• Mean centering: subtracts the column mean (keeps original variance)\n• Autoscaling: centers and divides by SD (equal weight per variable)\n• Pareto: divides by √SD (balances strong and weak features)\n• Range / Shift & scale: normalizes to [0, 1] or custom range",
+        "search": "scale, scaling, mean center, mean center, mean centering, mean centering, MC, autoscale, autoscaling, standardize, standardize, unit variance, UV scaling, z-score, Pareto, range scaling, max-min, shift and scale, offset, factor, units",
         "params": {
           "method": "Method",
-          "method.tip": "Autoscaling gives all variables the same weight, Pareto a milder version of that, and mean centring leaves the weights as they are.",
-          "method.options.mean_centre": "Mean centring",
+          "method.tip": "Autoscaling gives all variables the same weight, Pareto a milder version of that, and mean centering leaves the weights as they are.",
+          "method.options.mean_centre": "Mean centering",
           "method.options.autoscale": "Autoscaling",
           "method.options.pareto": "Pareto scaling",
           "method.options.range_scale": "Range scaling",
@@ -596,7 +598,7 @@
     },
     "explore": {
       "pca": {
-        "title": "PCA",
+        "title": "Principal component analysis (PCA)",
         "tip": "Finds the few directions in which the samples differ most. Use it to see groups, trends and unusual samples.",
         "search": "PCA, principal component analysis, scores, loadings, T², Hotelling, Q residuals, outliers",
         "params": {
@@ -604,7 +606,8 @@
           "n_components.tip": "More components describe finer differences, but the last ones are mostly noise. Look at the explained variance and stop where it hardly rises.",
           "confidence": "Confidence level of the limits",
           "confidence.tip": "Sets where the T² and Q limits are drawn. At 0.95, about 5% of normal samples lie above each limit; a higher value marks fewer samples as unusual."
-        }
+        },
+        "short_title": "PCA"
       },
       "hierarchical": {
         "title": "Hierarchical clustering",
@@ -633,24 +636,24 @@
           "height": "Height of the cut",
           "height.tip": "The tree is cut at this distance. A lower cut gives more, smaller clusters.",
           "optimal_ordering": "Place similar samples side by side",
-          "optimal_ordering.tip": "Orders the tree so that neighbours look alike, which makes it easier to read. It is slower with many samples; the clusters stay the same."
+          "optimal_ordering.tip": "Orders the tree so that neighbors look alike, which makes it easier to read. It is slower with many samples; the clusters stay the same."
         }
       },
       "kmeans": {
         "title": "k-Means clustering",
-        "tip": "Sorts samples into a number of clusters that you choose; each sample goes to the nearest cluster centre. Use it for large data sets, or to assign new samples to clusters found before.",
+        "tip": "Sorts samples into a number of clusters that you choose; each sample goes to the nearest cluster center. Use it for large data sets, or to assign new samples to clusters found before.",
         "search": "k-means, kmeans, clustering, centroids, partition, unsupervised",
         "params": {
           "n_clusters": "Number of clusters",
-          "n_clusters.tip": "More clusters give smaller, more similar groups. Try a few values and compare the cluster centres.",
-          "init": "Start centres",
-          "init.tip": "“Spread out” starts with centres far from each other and usually gives the better result. “Random samples” starts from samples picked by chance.",
+          "n_clusters.tip": "More clusters give smaller, more similar groups. Try a few values and compare the cluster centers.",
+          "init": "Start centers",
+          "init.tip": "“Spread out” starts with centers far from each other and usually gives the better result. “Random samples” starts from samples picked by chance.",
           "init.options.k-means++": "Spread out (k-means++)",
           "init.options.random": "Random samples",
           "n_init": "Number of restarts",
           "n_init.tip": "The search runs this many times from different starts, and the best run is kept. More restarts make a poor result less likely but may take a long time.",
           "max_iter": "Maximum iterations",
-          "max_iter.tip": "The search stops after this many steps even if the centres still move. The default is enough for almost all data.",
+          "max_iter.tip": "The search stops after this many steps even if the centers still move. The default is enough for almost all data.",
           "seed": "Random seed",
           "seed.tip": "The same number gives the same clusters again. Change it to see whether the clusters depend on chance."
         }
@@ -697,7 +700,7 @@
       },
       "integrate": {
         "title": "Band integration",
-        "tip": "Measures the area, height or wavelength / wavenumber of the bands you mark, one value per band and spectrum. Use it for isolated bands and band ratios.",
+        "tip": "Measures peak area, peak height, peak position, or intensity at chosen axis regions.\n• Area: above baseline, absolute, or above zero\n• Peak height & position: relative to baseline or zero\n• Value at: signal intensity at a specific axis position",
         "search": "integrate, band integration, peak area, peak height, peak wavelength / wavenumber, trapezoid",
         "params": {
           "method": "Measure",
@@ -720,7 +723,7 @@
     },
     "model": {
       "pls": {
-        "title": "PLS regression",
+        "title": "Partial least squares (PLS)",
         "tip": "Predicts reference values from many variables through a few latent variables. It is the usual first choice for concentrations and other properties.",
         "search": "PLS, PLSR, partial least squares, regression, calibration",
         "params": {
@@ -731,16 +734,16 @@
           "n_components_mode.options.search_max": "Choose by validation, up to this number",
           "n_components_mode.options.fixed": "Use exactly this number",
           "scale": "Scale features and Y to unit variance",
-          "scale.tip": "Off, features and Y are only centred, the usual choice when all variables share one unit. On, every variable and every Y column counts equally, which also lifts the noise of weak variables.",
+          "scale.tip": "Off, features and Y are only centered, the usual choice when all variables share one unit. On, every variable and every Y column counts equally, which also lifts the noise of weak variables.",
           "algorithm": "Algorithm",
           "algorithm.tip": "Two ways to calculate the model. With one Y column the predictions are the same; with several they can differ slightly.",
           "algorithm.options.nipals": "NIPALS",
           "algorithm.options.simpls": "SIMPLS"
         },
-        "short_title": "PLSR"
+        "short_title": "PLS"
       },
       "plsda": {
-        "title": "PLS-DA",
+        "title": "PLS discriminant analysis (PLS-DA)",
         "tip": "Assigns samples to classes with a PLS model. Use it to tell known groups apart, such as materials or origins.",
         "search": "PLS-DA, discriminant analysis, classification, partial least squares",
         "params": {
@@ -754,7 +757,7 @@
         "short_title": "PLS-DA"
       },
       "pcr": {
-        "title": "Principal component regression",
+        "title": "Principal component regression (PCR)",
         "tip": "Finds the main directions of variation in the features, then predicts the reference values from them. A simple alternative to PLS; it often needs more components.",
         "search": "PCR, principal component regression, PCA regression, regression, calibration",
         "params": {
@@ -768,7 +771,7 @@
         "short_title": "PCR"
       },
       "mlr": {
-        "title": "Multiple linear regression",
+        "title": "Multiple linear regression (MLR)",
         "short_title": "MLR",
         "tip": "Predicts reference values from a few selected variables or band areas, one coefficient each. It needs more samples than variables, so select or cut the variables first.",
         "search": "MLR, multiple linear regression, ordinary least squares, OLS, regression",
@@ -777,7 +780,7 @@
       "ridge": {
         "title": "Ridge regression",
         "tip": "Predicts reference values from all variables and keeps all coefficients small, so correlated variables do no harm. Let validation choose the penalty strength.",
-        "search": "Ridge, ridge regression, L2, regularised regression, regression, calibration",
+        "search": "Ridge, ridge regression, L2, regularized regression, regression, calibration",
         "params": {
           "alpha": "Penalty strength",
           "alpha.tip": "Stronger: smaller, steadier coefficients, but the predictions move towards the mean. Weaker: a closer fit to the training samples, with more risk of fitting noise."
@@ -797,7 +800,7 @@
       "elastic_net": {
         "title": "Elastic Net regression",
         "tip": "A mix of Lasso and Ridge: drops weak variables but keeps correlated, similar ones together. Let validation choose the penalty strength and the Lasso share.",
-        "search": "Elastic Net, elastic net, L1, L2, regularised regression, sparse, regression, calibration",
+        "search": "Elastic Net, elastic net, L1, L2, regularized regression, sparse, regression, calibration",
         "params": {
           "alpha": "Penalty strength",
           "alpha.tip": "Stronger: fewer and smaller coefficients, but the predictions move towards the mean. Weaker: a closer fit, with more risk of fitting noise.",
@@ -808,7 +811,7 @@
         }
       },
       "lda": {
-        "title": "Linear discriminant analysis",
+        "title": "Linear discriminant analysis (LDA)",
         "short_title": "LDA",
         "tip": "Separates classes with straight boundaries. It needs fewer variables than samples; with many variables use PCA-LDA or PLS-DA.",
         "search": "LDA, linear discriminant analysis, classification, discriminant",
@@ -825,17 +828,17 @@
         }
       },
       "qda": {
-        "title": "Quadratic discriminant analysis",
+        "title": "Quadratic discriminant analysis (QDA)",
         "short_title": "QDA",
         "tip": "Separates classes with curved boundaries, for classes that spread differently. Every class needs more samples than there are variables.",
         "search": "QDA, quadratic discriminant analysis, classification, discriminant",
         "params": {
-          "reg_param": "Regularisation",
+          "reg_param": "Regularization",
           "reg_param.tip": "Higher values make the class regions rounder and steadier, which helps with few samples. Too high, and the differences between the classes get lost."
         }
       },
       "pca_lda": {
-        "title": "PCA-LDA",
+        "title": "PCA linear discriminant analysis (PCA-LDA)",
         "tip": "Compresses the features to a few principal components, then separates the classes with straight boundaries. Let validation choose the number of components.",
         "search": "PCA-LDA, principal component discriminant analysis, classification, dimensionality reduction",
         "params": {
@@ -854,17 +857,18 @@
           "shrinkage.tip": "“Automatic” makes the boundaries steadier when you use almost as many components as you have samples. “None” takes the spread of the classes as measured.",
           "shrinkage.options.none": "None",
           "shrinkage.options.auto": "Automatic"
-        }
+        },
+        "short_title": "PCA-LDA"
       },
       "knn": {
-        "title": "k-nearest neighbours",
+        "title": "k-nearest neighbors (k-NN)",
         "short_title": "k-NN",
         "tip": "Gives each sample the class that is most common among the training samples nearest to it. Simple, and it follows curved class borders; scale the features first.",
-        "search": "kNN, k-nearest neighbours, classification, distance",
+        "search": "kNN, k-nearest neighbors, classification, distance",
         "params": {
-          "n_neighbors": "Number of neighbours",
-          "n_neighbors.tip": "Few neighbours follow small details but also noise. Many neighbours give smoother boundaries, but small classes get outvoted.",
-          "weights": "Weight of the neighbours",
+          "n_neighbors": "Number of neighbors",
+          "n_neighbors.tip": "Few neighbors follow small details but also noise. Many neighbors give smoother boundaries, but small classes get outvoted.",
+          "weights": "Weight of the neighbors",
           "weights.tip": "“Closer counts more” helps when the nearest samples are very similar and the others are far away. “All equal” is steadier with noisy data.",
           "weights.options.uniform": "All equal",
           "weights.options.distance": "Closer counts more",
@@ -876,9 +880,9 @@
         }
       },
       "simca": {
-        "title": "SIMCA",
+        "title": "Soft independent modeling of class analogy (SIMCA)",
         "tip": "Builds one model per class and tests whether a sample fits it. A sample can fit no class or several, so use it to check authenticity.",
-        "search": "SIMCA, DD-SIMCA, soft independent modelling of class analogy, class modelling, authentication, classification",
+        "search": "SIMCA, DD-SIMCA, soft independent modeling of class analogy, class modeling, authentication, classification",
         "params": {
           "n_components": "Principal components per class",
           "n_components.tip": "Too few: the class limit is wide and foreign samples are accepted. Too many: the model fits noise and rejects new samples of its own class.",
@@ -888,7 +892,8 @@
           "acceptance.options.classic": "Classic T² and Q limits",
           "alpha": "False rejection rate",
           "alpha.tip": "The share of a class's own samples that may be rejected by chance: 0.05 means about 5 in 100. A lower value rejects fewer of them, but accepts more foreign samples."
-        }
+        },
+        "short_title": "SIMCA"
       }
     },
     "validate": {
@@ -900,7 +905,7 @@
           "k": "Number of folds",
           "k.tip": "More folds leave more samples for training in every round, but may take a long time. With few samples use more folds.",
           "shuffle": "Shuffle before splitting",
-          "shuffle.tip": "On, the samples are mixed first, so sorted tables do no harm. Off, neighbouring samples stay in the same fold.",
+          "shuffle.tip": "On, the samples are mixed first, so sorted tables do no harm. Off, neighboring samples stay in the same fold.",
           "seed": "Random seed",
           "seed.tip": "The same number gives the same folds again. Change it to see how much the result depends on the folds."
         }
@@ -935,10 +940,11 @@
           "micro_metrics": "Also show micro-averaged metrics",
           "micro_metrics.tip": "Adds results counted over all samples instead of per class, so large classes count more. Only for classification.",
           "severe_imbalance_ratio": "Warn when class sizes differ by more than (×)",
-          "severe_imbalance_ratio.tip": "You get a warning when the largest class has more than this many times the samples of the smallest. The accuracy can then look good even if the small class is never recognised.",
+          "severe_imbalance_ratio.tip": "You get a warning when the largest class has more than this many times the samples of the smallest. The accuracy can then look good even if the small class is never recognized.",
           "y_variance_ratio": "Warn when Y variances differ by more than (×)",
           "y_variance_ratio.tip": "Matters for PLS with several Y columns: a column with a much larger spread dominates the model. You get a warning when the spreads differ by more than this."
-        }
+        },
+        "short_title": "CV"
       },
       "venetian_blinds": {
         "title": "Venetian blinds CV",
@@ -951,7 +957,7 @@
       },
       "contiguous_blocks": {
         "title": "Contiguous blocks CV",
-        "tip": "Cuts the samples into unbroken blocks, in the order of the table. Use it when neighbouring samples are related, as in a time series.",
+        "tip": "Cuts the samples into unbroken blocks, in the order of the table. Use it when neighboring samples are related, as in a time series.",
         "search": "CV, contiguous blocks, consecutive, cross-validation",
         "params": {
           "k": "Number of folds",
@@ -959,9 +965,10 @@
         }
       },
       "loo": {
-        "title": "Leave-one-out CV",
+        "title": "Leave-one-out cross-validation",
         "tip": "Leaves out one sample, or one sample group, at a time. Use it for very small data sets; the error is optimistic when samples are alike.",
-        "search": "CV, LOO, leave-one-out, jackknife, cross-validation"
+        "search": "CV, LOO, leave-one-out, jackknife, cross-validation",
+        "short_title": "LOO CV"
       },
       "repeated_kfold": {
         "title": "Repeated k-fold CV",
@@ -999,7 +1006,7 @@
       "grid_search": {
         "title": "Preprocessing grid search",
         "tip": "Tries every combination of the preprocessing steps you list and ranks them. The best score looks better than it is, so report the error from nested cross-validation.",
-        "search": "grid search, tuning, optimise, optimize, preprocessing, compare",
+        "search": "grid search, tuning, optimize, optimize, preprocessing, compare",
         "params": {
           "aggregation": "Error over all folds",
           "aggregation.tip": "“From all samples together” takes the error over all predicted samples at once. “Average of the folds” calculates one error per fold first; it differs mainly when the folds have different sizes.",
@@ -1026,7 +1033,7 @@
           "micro_metrics": "Also show micro-averaged metrics",
           "micro_metrics.tip": "Adds results counted over all samples instead of per class, so large classes count more. Only for classification.",
           "severe_imbalance_ratio": "Warn when class sizes differ by more than (×)",
-          "severe_imbalance_ratio.tip": "You get a warning when the largest class has more than this many times the samples of the smallest. The accuracy can then look good even if the small class is never recognised.",
+          "severe_imbalance_ratio.tip": "You get a warning when the largest class has more than this many times the samples of the smallest. The accuracy can then look good even if the small class is never recognized.",
           "y_variance_ratio": "Warn when Y variances differ by more than (×)",
           "y_variance_ratio.tip": "Matters for PLS with several Y columns: a column with a much larger spread dominates the model. You get a warning when the spreads differ by more than this.",
           "search_space": "Preprocessing to try",
@@ -1066,7 +1073,7 @@
           "micro_metrics": "Also show micro-averaged metrics",
           "micro_metrics.tip": "Adds results counted over all samples instead of per class, so large classes count more. Only for classification.",
           "severe_imbalance_ratio": "Warn when class sizes differ by more than (×)",
-          "severe_imbalance_ratio.tip": "You get a warning when the largest class has more than this many times the samples of the smallest. The accuracy can then look good even if the small class is never recognised.",
+          "severe_imbalance_ratio.tip": "You get a warning when the largest class has more than this many times the samples of the smallest. The accuracy can then look good even if the small class is never recognized.",
           "y_variance_ratio": "Warn when Y variances differ by more than (×)",
           "y_variance_ratio.tip": "Matters for PLS with several Y columns: a column with a much larger spread dominates the model. You get a warning when the spreads differ by more than this.",
           "search_space": "Preprocessing to try",
@@ -1113,7 +1120,7 @@
           "micro_metrics": "Also show micro-averaged metrics",
           "micro_metrics.tip": "Adds results counted over all samples instead of per class, so large classes count more. Only for classification.",
           "severe_imbalance_ratio": "Warn when class sizes differ by more than (×)",
-          "severe_imbalance_ratio.tip": "You get a warning when the largest class has more than this many times the samples of the smallest. The accuracy can then look good even if the small class is never recognised."
+          "severe_imbalance_ratio.tip": "You get a warning when the largest class has more than this many times the samples of the smallest. The accuracy can then look good even if the small class is never recognized."
         }
       },
       "permutation": {
@@ -1195,7 +1202,7 @@
           "micro_metrics": "Also show micro-averaged metrics",
           "micro_metrics.tip": "Adds results counted over all samples instead of per class, so large classes count more. Only for classification.",
           "severe_imbalance_ratio": "Warn when class sizes differ by more than (×)",
-          "severe_imbalance_ratio.tip": "You get a warning when the largest class has more than this many times the samples of the smallest. The accuracy can then look good even if the small class is never recognised.",
+          "severe_imbalance_ratio.tip": "You get a warning when the largest class has more than this many times the samples of the smallest. The accuracy can then look good even if the small class is never recognized.",
           "y_variance_ratio": "Warn when Y variances differ by more than (×)",
           "y_variance_ratio.tip": "Matters for PLS with several Y columns: a column with a much larger spread dominates the model. You get a warning when the spreads differ by more than this.",
           "tests": "Tests",
@@ -1352,7 +1359,7 @@
     },
     "select": {
       "vip": {
-        "title": "Variable selection by VIP",
+        "title": "Variable importance in projection (VIP)",
         "short_title": "VIP",
         "tip": "Keeps the variables that matter most to a PLS model, measured by their VIP score. Use it as a quick first selection.",
         "search": "VIP, variable importance in projection, variable selection, wavelength selection, PLS",
@@ -1374,7 +1381,7 @@
         }
       },
       "selectivity_ratio": {
-        "title": "Selection by selectivity ratio",
+        "title": "Selectivity ratio",
         "tip": "Keeps the variables that follow the predicted property closely and carry little else. Good for finding variables that belong to one substance or cause.",
         "search": "selectivity ratio, target projection, SR, F-test, variable selection, wavelength selection",
         "params": {
@@ -1394,7 +1401,8 @@
           "alpha.tip": "Smaller values are stricter and keep fewer variables.",
           "threshold": "Smallest selectivity ratio",
           "threshold.tip": "Only variables with a ratio above this value are kept. Higher values keep fewer variables."
-        }
+        },
+        "short_title": "Selectivity ratio"
       },
       "jackknife": {
         "title": "Jackknife selection",
@@ -1416,7 +1424,7 @@
         }
       },
       "ipls": {
-        "title": "Interval selection for PLS",
+        "title": "Interval PLS (iPLS)",
         "short_title": "iPLS",
         "tip": "Divides the variables into intervals and keeps those that give the best PLS model. Use it when you want whole regions instead of single variables.",
         "search": "iPLS, interval PLS, interval selection, forward, backward, wavelength selection, PLS",
@@ -1438,7 +1446,7 @@
         }
       },
       "spa": {
-        "title": "Successive projections (SPA)",
+        "title": "Successive projections algorithm (SPA)",
         "short_title": "SPA",
         "tip": "Picks a few variables that repeat each other as little as possible and predict Y best. Use it for a simple MLR model or a filter instrument.",
         "search": "SPA, successive projections, collinearity, variable selection, wavelength selection, MLR",
@@ -1450,7 +1458,7 @@
         }
       },
       "cars": {
-        "title": "Competitive selection (CARS)",
+        "title": "Competitive adaptive reweighted sampling (CARS)",
         "short_title": "CARS",
         "tip": "Shrinks the set of variables step by step, keeping those with large PLS coefficients, and ends with the set that has the lowest cross-validation error.",
         "search": "CARS, competitive adaptive reweighted sampling, Monte Carlo, sampling, wavelength selection, PLS",
@@ -1494,12 +1502,12 @@
         }
       },
       "normality": {
-        "title": "Normality and variance tests",
+        "title": "Normality & variance tests",
         "tip": "Checks whether values follow a normal distribution, or whether groups have the same variance. Use it before a t-test or ANOVA.",
         "search": "normality, Shapiro-Wilk, Levene, variance, homogeneity, test",
         "params": {
           "test.tip": "The first test checks each group by itself. The second compares groups, so it needs at least two.",
-          "center.tip": "The spread of a group is measured from this centre. The median is the safest choice when the values are skewed.",
+          "center.tip": "The spread of a group is measured from this center. The median is the safest choice when the values are skewed.",
           "alpha.tip": "A result counts as significant when its p-value is below this level. A lower level gives fewer false alarms but misses more real differences.",
           "target": "Values",
           "target.options.y": "Reference values (Y)",
@@ -1517,7 +1525,7 @@
           "test": "Test",
           "test.options.shapiro": "Normal distribution (Shapiro–Wilk)",
           "test.options.levene": "Equal variances (Levene)",
-          "center": "Centre of each group",
+          "center": "Center of each group",
           "center.options.median": "Median",
           "center.options.mean": "Mean",
           "center.options.trimmed": "Mean without the extremes"
@@ -1572,8 +1580,8 @@
         }
       },
       "rank_tests": {
-        "title": "Rank tests",
-        "tip": "Tests whether groups differ by using the order of the values. Use it when the values are not normally distributed or contain outliers.",
+        "title": "Non-parametric tests",
+        "tip": "Distribution-free group comparisons when normality cannot be assumed.\n• Mann–Whitney U: two independent groups\n• Wilcoxon signed-rank: paired measurements\n• Kruskal–Wallis: three or more groups",
         "search": "rank, non-parametric, Mann-Whitney, Wilcoxon, Kruskal-Wallis, median",
         "params": {
           "alternative.tip": "“Smaller values” tests whether the group that comes first in the data has the smaller values. Choose a direction only if you had it in mind before you saw the data.",
@@ -1629,13 +1637,85 @@
           "confidence": "Confidence level",
           "alpha": "Significance level"
         }
+      },
+      "ttest": {
+        "title": "t-test",
+        "tip": "Compares group means using parametric t-tests with confidence intervals.\n• One-sample: compares sample mean to a reference value (μ₀)\n• Two-sample: compares two independent groups (Welch or Student)\n• Paired: compares repeated measurements on the same samples",
+        "search": "t-test, Welch, Student, paired, one-sample, two-sample, confidence interval, mean comparison",
+        "params": {
+          "target": "Values",
+          "target.options.y": "Reference values (Y)",
+          "target.options.metadata": "Metadata column",
+          "target.options.wavelength": "One variable",
+          "column": "Column",
+          "wavelength": "Variable (position on the axis)",
+          "group_by": "Group by",
+          "group_by.options.classes": "Classes",
+          "group_by.options.group_ids": "Sample groups",
+          "group_by.options.metadata": "Metadata column",
+          "group_column": "Metadata column",
+          "equal_var": "Assume equal variances",
+          "equal_var.tip": "Off (Welch) is the safe choice, because the groups may spread differently. On uses the classic Student test.",
+          "alternative": "Alternative hypothesis",
+          "alternative.tip": "“Smaller values” asks whether the group that comes first in the data, or the one sample, has the lower mean. Choose a direction only if you had it in mind before you saw the data.",
+          "alternative.options.two-sided": "Two-sided",
+          "alternative.options.less": "Less",
+          "alternative.options.greater": "Greater",
+          "alpha": "Significance level",
+          "alpha.tip": "A result counts as significant when its p-value is below this level. A lower level gives fewer false alarms but misses more real differences.",
+          "test": "Test",
+          "test.options.ttest_1samp": "One-sample t-test",
+          "test.options.ttest_ind": "Two-sample t-test",
+          "test.options.ttest_paired": "Paired t-test",
+          "test.tip": "Choose one-sample (against a fixed value), two-sample (two independent groups), or paired (repeated measurements of the same samples).",
+          "mu": "Value to compare with",
+          "mu.tip": "The mean of the samples is tested against this value, for example the content printed on a label.",
+          "confidence": "Confidence level",
+          "confidence.tip": "Coverage of the confidence interval reported for the mean or mean difference (e.g., 0.95 for 95%)."
+        }
+      },
+      "anova": {
+        "title": "ANOVA",
+        "tip": "Tests whether means differ across two or more groups with optional Tukey HSD post-hoc comparisons.\n• One-way ANOVA: one grouping factor\n• Two-way ANOVA: two factors and their interaction (Type I / II / III sums of squares)",
+        "search": "ANOVA, analysis of variance, Tukey HSD, one-way, two-way, interaction, F-test",
+        "params": {
+          "target": "Values",
+          "target.options.y": "Reference values (Y)",
+          "target.options.metadata": "Metadata column",
+          "target.options.wavelength": "One variable",
+          "column": "Column",
+          "wavelength": "Variable (position on the axis)",
+          "group_by": "Group by",
+          "group_by.options.classes": "Classes",
+          "group_by.options.group_ids": "Sample groups",
+          "group_by.options.metadata": "Metadata column",
+          "group_column": "Metadata column",
+          "factor_b_by": "Second factor",
+          "factor_b_by.options.classes": "Classes",
+          "factor_b_by.options.group_ids": "Sample groups",
+          "factor_b_by.options.metadata": "Metadata column",
+          "factor_b_column": "Column of the second factor",
+          "ss_type": "Sums of squares",
+          "ss_type.tip": "This matters only when the groups have different numbers of samples. Type II suits factors that act independently; type III suits factors that influence each other.",
+          "ss_type.options.1": "Type I (sequential)",
+          "ss_type.options.2": "Type II",
+          "ss_type.options.3": "Type III",
+          "tukey_hsd": "Compare all pairs (Tukey)",
+          "tukey_hsd.tip": "Shows which groups differ from each other, corrected for the number of comparisons.",
+          "alpha": "Significance level",
+          "alpha.tip": "A result counts as significant when its p-value is below this level. A lower level gives fewer false alarms but misses more real differences.",
+          "test": "Test",
+          "test.options.anova_oneway": "One-way ANOVA",
+          "test.options.anova_twoway": "Two-way ANOVA",
+          "test.tip": "One-way compares groups defined by one factor; two-way tests two factors and their interaction."
+        }
       }
     },
     "plot": {
       "spectra": {
         "title": "Spectra plot",
         "tip": "Draws every spectrum, or the mean of each group with its spread. Use it to look at your data before and after a preprocessing step.",
-        "search": "spectra, spectrum, plot, line, mean, sd, colour by, wavelength range, invert axis",
+        "search": "spectra, spectrum, plot, line, mean, sd, color by, wavelength range, invert axis",
         "params": {
           "title": "Title",
           "font": "Font",
@@ -1643,11 +1723,11 @@
           "font.options.serif": "Serif",
           "font.options.monospace": "Monospace",
           "font_size": "Font size",
-          "palette": "Colours",
-          "palette.options.okabe_ito": "Safe for colour blindness (Okabe–Ito)",
+          "palette": "Colors",
+          "palette.options.okabe_ito": "Safe for color blindness (Okabe–Ito)",
           "palette.options.tableau10": "Bright (Tableau 10)",
           "palette.options.viridis": "Violet to yellow (Viridis)",
-          "palette.options.greys": "Greys",
+          "palette.options.greys": "Grays",
           "legend_position": "Legend",
           "legend_position.options.right": "Right",
           "legend_position.options.bottom": "Bottom",
@@ -1660,7 +1740,7 @@
           "title_distance": "Title spacing",
           "subplot_titles": "Panel titles, separated by commas",
           "selected_rows": "Highlighted samples",
-          "color_by": "Colour by",
+          "color_by": "Color by",
           "show": "Show",
           "show.options.spectra": "Spectra",
           "show.options.mean": "Mean of each group",
@@ -1677,8 +1757,8 @@
       },
       "scatter": {
         "title": "Scatter plot",
-        "tip": "Draws one point per sample from two columns, for example PCA scores or predicted against measured values. Colour, size and labels can show a third property.",
-        "search": "scatter, points, xy, pca scores, predicted vs measured, colour, size, labels",
+        "tip": "Draws one point per sample from two columns, for example PCA scores or predicted against measured values. Color, size and labels can show a third property.",
+        "search": "scatter, points, xy, pca scores, predicted vs measured, color, size, labels",
         "params": {
           "title": "Title",
           "font": "Font",
@@ -1686,11 +1766,11 @@
           "font.options.serif": "Serif",
           "font.options.monospace": "Monospace",
           "font_size": "Font size",
-          "palette": "Colours",
-          "palette.options.okabe_ito": "Safe for colour blindness (Okabe–Ito)",
+          "palette": "Colors",
+          "palette.options.okabe_ito": "Safe for color blindness (Okabe–Ito)",
           "palette.options.tableau10": "Bright (Tableau 10)",
           "palette.options.viridis": "Violet to yellow (Viridis)",
-          "palette.options.greys": "Greys",
+          "palette.options.greys": "Grays",
           "legend_position": "Legend",
           "legend_position.options.right": "Right",
           "legend_position.options.bottom": "Bottom",
@@ -1709,7 +1789,7 @@
           "preset.options.predicted_vs_measured": "Predicted vs measured",
           "x": "Horizontal axis",
           "y": "Vertical axis",
-          "color_by": "Colour by",
+          "color_by": "Color by",
           "size_by": "Point size by",
           "label_by": "Label the points with",
           "subplot_by": "Facet by"
@@ -1726,11 +1806,11 @@
           "font.options.serif": "Serif",
           "font.options.monospace": "Monospace",
           "font_size": "Font size",
-          "palette": "Colours",
-          "palette.options.okabe_ito": "Safe for colour blindness (Okabe–Ito)",
+          "palette": "Colors",
+          "palette.options.okabe_ito": "Safe for color blindness (Okabe–Ito)",
           "palette.options.tableau10": "Bright (Tableau 10)",
           "palette.options.viridis": "Violet to yellow (Viridis)",
-          "palette.options.greys": "Greys",
+          "palette.options.greys": "Grays",
           "legend_position": "Legend",
           "legend_position.options.right": "Right",
           "legend_position.options.bottom": "Bottom",
@@ -1763,11 +1843,11 @@
           "font.options.serif": "Serif",
           "font.options.monospace": "Monospace",
           "font_size": "Font size",
-          "palette": "Colours",
-          "palette.options.okabe_ito": "Safe for colour blindness (Okabe–Ito)",
+          "palette": "Colors",
+          "palette.options.okabe_ito": "Safe for color blindness (Okabe–Ito)",
           "palette.options.tableau10": "Bright (Tableau 10)",
           "palette.options.viridis": "Violet to yellow (Viridis)",
-          "palette.options.greys": "Greys",
+          "palette.options.greys": "Grays",
           "legend_position": "Legend",
           "legend_position.options.right": "Right",
           "legend_position.options.bottom": "Bottom",
@@ -1803,11 +1883,11 @@
           "font.options.serif": "Serif",
           "font.options.monospace": "Monospace",
           "font_size": "Font size",
-          "palette": "Colours",
-          "palette.options.okabe_ito": "Safe for colour blindness (Okabe–Ito)",
+          "palette": "Colors",
+          "palette.options.okabe_ito": "Safe for color blindness (Okabe–Ito)",
           "palette.options.tableau10": "Bright (Tableau 10)",
           "palette.options.viridis": "Violet to yellow (Viridis)",
-          "palette.options.greys": "Greys",
+          "palette.options.greys": "Grays",
           "legend_position": "Legend",
           "legend_position.options.right": "Right",
           "legend_position.options.bottom": "Bottom",
@@ -1849,11 +1929,11 @@
           "font.options.serif": "Serif",
           "font.options.monospace": "Monospace",
           "font_size": "Font size",
-          "palette": "Colours",
-          "palette.options.okabe_ito": "Safe for colour blindness (Okabe–Ito)",
+          "palette": "Colors",
+          "palette.options.okabe_ito": "Safe for color blindness (Okabe–Ito)",
           "palette.options.tableau10": "Bright (Tableau 10)",
           "palette.options.viridis": "Violet to yellow (Viridis)",
-          "palette.options.greys": "Greys",
+          "palette.options.greys": "Grays",
           "legend_position": "Legend",
           "legend_position.options.right": "Right",
           "legend_position.options.bottom": "Bottom",
@@ -1894,11 +1974,11 @@
           "font.options.serif": "Serif",
           "font.options.monospace": "Monospace",
           "font_size": "Font size",
-          "palette": "Colours",
-          "palette.options.okabe_ito": "Safe for colour blindness (Okabe–Ito)",
+          "palette": "Colors",
+          "palette.options.okabe_ito": "Safe for color blindness (Okabe–Ito)",
           "palette.options.tableau10": "Bright (Tableau 10)",
           "palette.options.viridis": "Violet to yellow (Viridis)",
-          "palette.options.greys": "Greys",
+          "palette.options.greys": "Grays",
           "legend_position": "Legend",
           "legend_position.options.right": "Right",
           "legend_position.options.bottom": "Bottom",
@@ -1929,7 +2009,7 @@
       },
       "heatmap": {
         "title": "Heat map",
-        "tip": "Shows a table of numbers as colours, or how strongly its columns correlate. Sorting by similarity brings groups of like samples or variables together.",
+        "tip": "Shows a table of numbers as colors, or how strongly its columns correlate. Sorting by similarity brings groups of like samples or variables together.",
         "search": "heat map, heatmap, matrix, correlation, clustering, dendrogram, linkage",
         "params": {
           "title": "Title",
@@ -1938,11 +2018,11 @@
           "font.options.serif": "Serif",
           "font.options.monospace": "Monospace",
           "font_size": "Font size",
-          "palette": "Colours",
-          "palette.options.okabe_ito": "Safe for colour blindness (Okabe–Ito)",
+          "palette": "Colors",
+          "palette.options.okabe_ito": "Safe for color blindness (Okabe–Ito)",
           "palette.options.tableau10": "Bright (Tableau 10)",
           "palette.options.viridis": "Violet to yellow (Viridis)",
-          "palette.options.greys": "Greys",
+          "palette.options.greys": "Grays",
           "legend_position": "Legend",
           "legend_position.options.right": "Right",
           "legend_position.options.bottom": "Bottom",
@@ -1980,11 +2060,11 @@
           "font.options.serif": "Serif",
           "font.options.monospace": "Monospace",
           "font_size": "Font size",
-          "palette": "Colours",
-          "palette.options.okabe_ito": "Safe for colour blindness (Okabe–Ito)",
+          "palette": "Colors",
+          "palette.options.okabe_ito": "Safe for color blindness (Okabe–Ito)",
           "palette.options.tableau10": "Bright (Tableau 10)",
           "palette.options.viridis": "Violet to yellow (Viridis)",
-          "palette.options.greys": "Greys",
+          "palette.options.greys": "Grays",
           "legend_position": "Legend",
           "legend_position.options.right": "Right",
           "legend_position.options.bottom": "Bottom",
@@ -2019,11 +2099,11 @@
           "font.options.serif": "Serif",
           "font.options.monospace": "Monospace",
           "font_size": "Font size",
-          "palette": "Colours",
-          "palette.options.okabe_ito": "Safe for colour blindness (Okabe–Ito)",
+          "palette": "Colors",
+          "palette.options.okabe_ito": "Safe for color blindness (Okabe–Ito)",
           "palette.options.tableau10": "Bright (Tableau 10)",
           "palette.options.viridis": "Violet to yellow (Viridis)",
-          "palette.options.greys": "Greys",
+          "palette.options.greys": "Grays",
           "legend_position": "Legend",
           "legend_position.options.right": "Right",
           "legend_position.options.bottom": "Bottom",
@@ -2037,7 +2117,7 @@
           "subplot_titles": "Panel titles, separated by commas",
           "selected_rows": "Highlighted samples",
           "columns": "Columns",
-          "color_by": "Colour by",
+          "color_by": "Color by",
           "label_by": "Label the points with",
           "scaling": "Scaling",
           "scaling.options.autoscale": "$t(blocks.preprocess.autoscale.title)",
@@ -2058,11 +2138,11 @@
           "font.options.serif": "Serif",
           "font.options.monospace": "Monospace",
           "font_size": "Font size",
-          "palette": "Colours",
-          "palette.options.okabe_ito": "Safe for colour blindness (Okabe–Ito)",
+          "palette": "Colors",
+          "palette.options.okabe_ito": "Safe for color blindness (Okabe–Ito)",
           "palette.options.tableau10": "Bright (Tableau 10)",
           "palette.options.viridis": "Violet to yellow (Viridis)",
-          "palette.options.greys": "Greys",
+          "palette.options.greys": "Grays",
           "legend_position": "Legend",
           "legend_position.options.right": "Right",
           "legend_position.options.bottom": "Bottom",
@@ -2113,7 +2193,7 @@
       "selected_count": "{{count}} selected",
       "clear_selection": "Clear selection",
       "rows_truncated": "Showing the first {{shown}} of {{total}} samples.",
-      "colour_by": "Colour by",
+      "colour_by": "Color by",
       "colour_none": "None",
       "resolution": "Display resolution",
       "resolution_auto": "Auto",
@@ -2125,7 +2205,7 @@
         "rdbu": "RdBu",
         "okabe_ito": "Okabe–Ito",
         "tableau10": "Tableau 10",
-        "greys": "Greys"
+        "greys": "Grays"
       }
     },
     "validation": {
@@ -2222,12 +2302,12 @@
       "height": "Height",
       "font_size": "Text size",
       "line_width": "Line width",
-      "colours": "Colours",
+      "colours": "Colors",
       "palettes": {
-        "okabe_ito": "Okabe–Ito (colour-blind safe)",
-        "tableau10": "Bright colours",
+        "okabe_ito": "Okabe–Ito (color-blind safe)",
+        "tableau10": "Bright colors",
         "viridis": "Violet to yellow",
-        "greys": "Greys, for printing without colour",
+        "greys": "Grays, for printing without color",
         "plasma": "Blue to yellow (Plasma)",
         "cividis": "Blue to yellow, muted (Cividis)",
         "rdbu": "Blue, white, red (RdBu)"
@@ -2267,8 +2347,8 @@
       "journal": {
         "dpi": "DPI: {{values}}",
         "dpi_kind": {
-          "colour": "Colour",
-          "grey": "Grey",
+          "colour": "Color",
+          "grey": "Gray",
           "images": "Images",
           "lines": "Lines",
           "mixed": "Mixed",
@@ -2392,7 +2472,7 @@
       "data": "Data",
       "style": "Style",
       "arrows": "Loadings shown",
-      "colour_groups": "Colour by group",
+      "colour_groups": "Color by group",
       "outliers": "Show outliers",
       "density": "Show density curve",
       "error_bars": "Show ± SD"
@@ -2431,7 +2511,15 @@
       "of_folds": "{{count}} of {{folds}} folds",
       "cumulative": "Cumulative",
       "individual": "Explained variance"
-    }
+    },
+    "axis_raman_cm1": "Raman shift (Δcm⁻¹)",
+    "axis_ppm": "Chemical shift (ppm)",
+    "axis_min": "Time (min)",
+    "axis_s": "Time (s)",
+    "axis_mz": "m/z",
+    "axis_2theta": "2θ (°)",
+    "axis_degc": "Temperature (°C)",
+    "axis_ev": "Energy (eV)"
   },
   "errors": {
     "detail": {
@@ -2561,7 +2649,7 @@
       "group_too_small": "The group “{{kind}}” needs at least {{minimum}} nodes. Add a node, or remove the group.",
       "group_ties_invalid": "Two nodes in this group cannot be kept in the order you set. Change the order of the nodes in the group.",
       "group_unresolved": "This plot needs one chosen way through the group before it. Connect the group to “$t(blocks.validate.validation.title)” and run it, then choose the result with “$t(canvas.exec_group.use_this)”.",
-      "validation_required": "There are several ways to try here, but nothing compares them. Add a “$t(blocks.validate.validation.title)” node after the model.",
+      "validation_required": "Multiple settings are being tuned, but nothing compares them. Add a “$t(blocks.validate.validation.title)” node downstream.",
       "too_many_combinations": "This pipeline would try {{n_combinations, number}} combinations; the limit is {{limit, number}}. Remove some nodes from the groups, or reduce the values to try.",
       "file_invalid": "This pipeline file cannot be read; it may be damaged or come from a newer version. Update VibeChem, or use another copy of the file.",
       "not_found": "This pipeline is no longer in the project. Open the project again.",
@@ -2620,7 +2708,7 @@
         "y_scaling_transform": "Only a step that scales Y can be connected to this input. Connect a scaling node that is set to Y.",
         "y_scaled_by_transform": "The Y values do not come from the connected Y scaling step. Connect the features from that same scaling node."
       },
-      "divisor_invalid": "Some samples would be divided by zero, a negative or a missing value. Remove those samples, or choose another normalisation.",
+      "divisor_invalid": "Some samples would be divided by zero, a negative or a missing value. Remove those samples, or choose another normalization.",
       "mlr_underdetermined": "MLR cannot work with {{n_variables, number}} variables and {{n_train, number}} training samples: there are too many variables, or some repeat each other. Select fewer variables first, or use $t(blocks.model.pls.title).",
       "not_found": "This version of VibeChem does not have this node. Update VibeChem, or remove the node.",
       "stats_insufficient_samples": "There are too few samples or groups for this test, or all values are the same. Check the data and the chosen groups."
@@ -2711,18 +2799,18 @@
     "retry": "Try again",
     "empty": "The nodes could not be listed.",
     "no_match": "No node matches “{{query}}”.",
-    "favorites": "Favourites",
+    "favorites": "Favorites",
     "recent": "Recent",
-    "star_add": "Add {{name}} to favourites",
-    "star_remove": "Remove {{name}} from favourites",
+    "star_add": "Add {{name}} to favorites",
+    "star_remove": "Remove {{name}} from favorites",
     "added": "Added {{name}} to the pipeline",
     "class": {
       "data": "Data",
-      "explore": "Explore",
-      "preprocess": "Preprocess",
-      "split": "Split",
+      "explore": "Exploratory analysis",
+      "preprocess": "Preprocessing",
+      "split": "Data splitting",
       "validate": "Validate",
-      "select": "Select",
+      "select": "Feature selection",
       "model": "Model",
       "transfer": "Transfer",
       "stats": "Statistics",
@@ -2818,15 +2906,11 @@
       "auto_run_limit_help": "Longer calculations wait until you press Run.",
       "seed_help": "Random steps, such as shuffling samples, give the same result again as long as this number stays the same. Any number is fine.",
       "cache_help": "VibeChem keeps results on the disk, so that unchanged nodes need not run again. The oldest go first when the space is full.",
-      "cache_used": "This project uses {{size}}.",
-      "cache_clear": "Delete unused results",
       "density_comfortable": "Comfortable",
       "density_compact": "Compact",
       "font_small": "Small",
       "font_medium": "Medium",
       "font_large": "Large",
-      "motion_system": "As set in the system",
-      "motion_reduced": "Off",
       "decimal_point": "Point (1.5)",
       "decimal_comma": "Comma (1,5)",
       "sig_figs": "Significant figures",
@@ -2835,7 +2919,6 @@
       "appearance": "Appearance",
       "font_size": "Text size",
       "density": "Density",
-      "motion": "Animations",
       "decimal_sign": "Decimal sign",
       "computing": "Calculations",
       "categories": "Settings categories",
@@ -2880,7 +2963,10 @@
       "reset_done": "Settings reset to defaults.",
       "reset_undo": "Undo",
       "reset_button": "Reset",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "cached_results": "Cached results: {{size}}",
+      "cache_clear_unused": "Clear unused cache",
+      "cache_clear_unused_help": "Deletes saved outputs that no run has used since you opened this project, such as those of deleted or changed nodes. Datasets and saved pipelines are not touched."
     },
     "low_memory_mode": {
       "label": "Low memory mode",
@@ -3016,7 +3102,7 @@
   "inspector": {
     "note": "Note",
     "region_label": "Name",
-    "frame_color": "Colour",
+    "frame_color": "Color",
     "frame_color_none": "None",
     "frame_note": "Frame note",
     "remove_frame": "Remove frame",
@@ -3337,7 +3423,7 @@
       "sample_id": "The name of each sample.",
       "group_id": "The same entry in several rows means repeated measurements of one sample. They stay together in validation.",
       "factor": "A group each sample belongs to, such as variety, farm or year. The first such column is also the class that classification nodes predict.",
-      "info": "Kept with the samples for labels and colours. Models do not use it.",
+      "info": "Kept with the samples for labels and colors. Models do not use it.",
       "skip": "This column is not imported."
     },
     "table": {
@@ -3359,7 +3445,11 @@
       "missing_pct": "{{pct}}% missing",
       "auto": "Auto",
       "auto_tip": "VibeChem found this data type in the file. You can change it.",
-      "type_of": "Data type of {{name}}"
+      "type_of": "Data type of {{name}}",
+      "row_column": "Column",
+      "row_data_type": "Data type",
+      "row_role": "Role",
+      "row_summary": "Summary"
     },
     "read_in": "Read in {{seconds}} s",
     "type": {
@@ -3384,11 +3474,21 @@
       "datetime": "A date or a time."
     },
     "axis_unit": {
-      "label": "Axis unit",
+      "label": "Axis unit"
+    },
+    "axis_choice": {
       "index": "Index (general)",
-      "nm": "nm",
-      "cm_1": "cm⁻¹",
-      "um": "µm"
+      "wavenumber": "Wavenumber (cm⁻¹, descending)",
+      "ppm": "Chemical shift (ppm, descending)",
+      "raman": "Raman shift (Δcm⁻¹)",
+      "nm": "Wavelength (nm)",
+      "um": "Wavelength (µm)",
+      "min": "Retention time (min)",
+      "s": "Retention time (s)",
+      "mz": "Mass-to-charge (m/z)",
+      "two_theta": "Diffraction angle (2θ, °)",
+      "deg_c": "Temperature (°C)",
+      "ev": "Energy (eV)"
     }
   },
   "metrics": {
@@ -3501,7 +3601,7 @@
     "beyond_y_one": "{{count, number}} predicted value is outside the range the model was trained on.",
     "beyond_y_other": "{{count, number}} predicted values are outside the range the model was trained on.",
     "above_limit": "Above the limit of the model.",
-    "t2_tip": "How far the sample is from the centre of the training data.",
+    "t2_tip": "How far the sample is from the center of the training data.",
     "q_tip": "How much of the sample the model cannot describe.",
     "block_changed": "“{{block}}” calculates differently since this model was saved, so predictions can differ from earlier ones. Train the model and save it again.",
     "unit_unknown": "Make sure these data were measured in the same way as the training data, for example both in the same unit. VibeChem could not check it.",
@@ -3705,8 +3805,7 @@
       "repeat_manual_auto_off": "Auto-run is off. Press Run to repeat the folds.",
       "repeat_manual_limit": "This comparison is over the Auto-run limit. Press Run to repeat the folds.",
       "repeat_busy": "A run is already in progress. Run again when it finishes."
-    },
-    "open": "Open the panel"
+    }
   },
   "viewers": {
     "loading": "Loading the result…",
@@ -3743,7 +3842,7 @@
       "mean_sd": "Mean ± SD of {{n}} samples",
       "count": "Samples: {{n}}",
       "updating": "Updating…",
-      "separate_scales": "Before and After have a scale each. The axis shows After."
+      "separate_scales": "Before and After use separate Y scales (axis shows After)."
     },
     "table": {
       "label": "Table",
@@ -3954,7 +4053,6 @@
       "loading": "Calculating the preview…",
       "not_connected": "Connect data first. The preview then appears here.",
       "invalid": "Correct the marked setting to see a preview.",
-      "lines": "{{shown, number}} of {{total, number}} samples drawn",
       "train": "Training",
       "test": "Test",
       "samples": "{{n, number}} samples",
@@ -3964,7 +4062,11 @@
       "groups_kept": "Samples of one group always stay in the same part.",
       "empty": "There is nothing to show for these settings.",
       "samples_col": "Samples",
-      "split": "Split"
+      "split": "Split",
+      "tuning": "Preview unavailable — multiple settings are being tuned.",
+      "showing": "Showing {{shown, number}} of {{total, number}} samples for speed",
+      "shuffle": "Shuffle",
+      "shuffle_hint": "Draw a different subset of samples"
     },
     "range": {
       "low": "Range {{n}}: low end",
@@ -4149,25 +4251,27 @@
   },
   "report": {
     "title": "Report a problem",
-    "description": "Your browser or mail program opens with your text. Nothing is sent before you send it there. Leave out sample names and data.",
     "summary": "Summary",
     "steps": "Steps to reproduce",
     "diagnostics": "Diagnostics",
     "paste": "(paste the diagnostics here)",
     "no_diagnostics": "The diagnostics could not be read. You can report without them.",
-    "copy": "Copy diagnostics",
-    "copied": "Diagnostics copied.",
-    "copy_failed": "The diagnostics were not copied. Try again.",
-    "cut": "The report exceeded the URL length limit. Click “Copy diagnostics”, paste them into the form, and check that your description is complete.",
-    "open_email": "Report by email",
-    "open_github": "Report on GitHub",
     "open_failed": "The browser or mail program did not open. Copy the full text and send it yourself.",
     "close": "Close",
-    "preview_heading": "Exact text to be shared",
     "screenshot": "I will attach a screenshot",
     "screenshot_body": "I will attach a screenshot.",
     "screenshot_heading": "Screenshot",
-    "screenshot_hint": "VibeChem does not take or send it. Attach it in the browser or mail program, and check that it shows no sample data."
+    "screenshot_hint": "VibeChem does not take or send it. Attach it in the browser or mail program, and check that it shows no sample data.",
+    "intro": "Your browser or email app opens with this report. Nothing is sent until you send it. Leave out sample names and data.",
+    "captured": "Captured error",
+    "captured_note": "Already included in your report.",
+    "technical": "Technical diagnostics (preview)",
+    "copy_report": "Copy report",
+    "report_copied": "Report copied.",
+    "copy_report_failed": "The report was not copied. Try again.",
+    "cut_report": "The report exceeded the URL length limit. Choose “Copy report”, paste it into the form, and check that your description is complete.",
+    "email": "Email",
+    "github": "Open GitHub issue"
   },
   "report_export": {
     "title": "Export report",
@@ -4217,7 +4321,8 @@
     "copy_citations": "Copy citations",
     "copied_citations": "Copied",
     "export": "Export",
-    "exporting": "Exporting…"
+    "exporting": "Exporting…",
+    "report_issue": "Report issue"
   },
   "examples": {
     "illustrative": "Illustrative",
@@ -4243,7 +4348,6 @@
     }
   },
   "popout": {
-    "close_window": "Close window",
     "dock_back": "Dock back",
     "dock_back_hint": "Return to the main window"
   },

@@ -216,7 +216,7 @@
         }
       },
       "select": {
-        "title": "Chọn mẫu và khoảng biến",
+        "title": "Chọn tập con mẫu & biến",
         "tip": "Giữ hoặc loại mẫu và các khoảng biến. Dùng để bỏ mẫu ngoại lai đã xác nhận hoặc vùng không có thông tin.",
         "search": "chọn, loại, hàng, cột, mã mẫu, lọc, khoảng biến, khoảng bước sóng",
         "params": {
@@ -297,7 +297,7 @@
         }
       },
       "impute": {
-        "title": "Giá trị thiếu",
+        "title": "Điền khuyết dữ liệu",
         "tip": "Điền giá trị thiếu trong đặc trưng, hoặc loại mẫu hay biến có giá trị thiếu. Giá trị điền chỉ được học từ mẫu huấn luyện.",
         "search": "missing, NaN, impute, giá trị thiếu, điền, loại bỏ",
         "params": {
@@ -355,7 +355,8 @@
           "ddof.tip": "Công thức tính độ lệch chuẩn. Với hàng trăm điểm mỗi phổ, khác biệt rất nhỏ, nên chỉ đổi khi cần khớp với phần mềm khác.",
           "ddof.options.0": "Tổng thể (n)",
           "ddof.options.1": "Mẫu (n − 1)"
-        }
+        },
+        "short_title": "SNV"
       },
       "savgol": {
         "title": "Savitzky–Golay",
@@ -380,7 +381,8 @@
       "msc": {
         "title": "MSC",
         "tip": "Hiệu chỉnh tán xạ nhân: khớp mỗi phổ với một phổ tham chiếu (mặc định là phổ trung bình của mẫu huấn luyện) rồi loại độ lệch và hệ số nhân. Dùng cho phổ phản xạ khuếch tán của chất rắn và bột.",
-        "search": "hiệu chỉnh tán xạ nhân, tán xạ, chuẩn hóa"
+        "search": "hiệu chỉnh tán xạ nhân, tán xạ, chuẩn hóa",
+        "short_title": "MSC"
       },
       "detrend": {
         "title": "Khử xu hướng",
@@ -525,7 +527,7 @@
         }
       },
       "normalise_reference": {
-        "title": "Chuẩn hóa theo dữ liệu tham chiếu",
+        "title": "Chuẩn hóa theo tham chiếu",
         "tip": "Chia từng biến của mỗi mẫu cho dữ liệu tham chiếu bạn nối vào. Với phổ, dùng để loại dạng của đèn, nền hoặc mẫu trắng tham chiếu.",
         "search": "chuẩn hóa theo tham chiếu, normalize, từng điểm, tỷ số, nền, tham chiếu trắng"
       },
@@ -572,7 +574,7 @@
         }
       },
       "scale": {
-        "title": "Co giãn thang đo",
+        "title": "Co giãn đặc trưng",
         "tip": "Trừ trung bình hoặc co giãn từng biến. Trừ trung bình là lựa chọn thường dùng khi mọi biến cùng đơn vị; chuẩn hóa thang đo hợp với các biến khác đơn vị.",
         "search": "scale, mean centre, autoscale, Pareto, range, shift and scale, co giãn, trừ trung bình, căn giữa, chuẩn hóa thang đo, phương sai đơn vị, z-score, chuẩn hóa Pareto, chuẩn hóa theo khoảng, lớn nhất nhỏ nhất, dịch và nhân, độ dịch, độ lệch, hệ số, đơn vị",
         "params": {
@@ -604,7 +606,8 @@
           "n_components.tip": "Nhiều thành phần hơn mô tả được khác biệt nhỏ hơn, nhưng các thành phần cuối chủ yếu là nhiễu. Hãy xem phương sai giải thích được và dừng ở chỗ nó hầu như không tăng nữa.",
           "confidence": "Độ tin cậy của giới hạn",
           "confidence.tip": "Đặt vị trí giới hạn T² và Q. Với 0.95, khoảng 5 % mẫu bình thường vượt mỗi giới hạn; giá trị cao hơn sẽ đánh dấu ít mẫu bất thường hơn."
-        }
+        },
+        "short_title": "PCA"
       },
       "hierarchical": {
         "title": "Phân cụm phân cấp",
@@ -737,7 +740,7 @@
           "algorithm.options.nipals": "NIPALS",
           "algorithm.options.simpls": "SIMPLS"
         },
-        "short_title": "PLSR"
+        "short_title": "PLS"
       },
       "plsda": {
         "title": "PLS-DA",
@@ -854,7 +857,8 @@
           "shrinkage.tip": "“Tự động” giúp ranh giới ổn định hơn khi số thành phần gần bằng số mẫu. “Không” dùng độ phân tán của các lớp đúng như đo được.",
           "shrinkage.options.none": "Không",
           "shrinkage.options.auto": "Tự động"
-        }
+        },
+        "short_title": "PCA-LDA"
       },
       "knn": {
         "title": "k lân cận gần nhất (kNN)",
@@ -888,7 +892,8 @@
           "acceptance.options.classic": "Giới hạn T² và Q cổ điển",
           "alpha": "Tỷ lệ loại nhầm",
           "alpha.tip": "Tỷ lệ mẫu của chính lớp có thể bị loại do ngẫu nhiên: 0.05 nghĩa là khoảng 5 trên 100. Giá trị thấp hơn loại nhầm ít hơn nhưng chấp nhận nhiều mẫu lạ hơn."
-        }
+        },
+        "short_title": "SIMCA"
       }
     },
     "validate": {
@@ -938,7 +943,8 @@
           "severe_imbalance_ratio.tip": "Bạn nhận được cảnh báo khi lớp lớn nhất có số mẫu gấp hơn bấy nhiêu lần lớp nhỏ nhất. Khi đó độ chính xác có thể trông tốt dù lớp nhỏ không bao giờ được nhận ra.",
           "y_variance_ratio": "Cảnh báo khi phương sai các cột Y chênh quá (×)",
           "y_variance_ratio.tip": "Liên quan đến PLS có nhiều cột Y: cột phân tán lớn hơn hẳn sẽ chi phối mô hình. Bạn nhận được cảnh báo khi mức chênh vượt quá số này."
-        }
+        },
+        "short_title": "CV"
       },
       "venetian_blinds": {
         "title": "Kiểm định chéo rèm sáo",
@@ -961,7 +967,8 @@
       "loo": {
         "title": "Kiểm định chéo bỏ từng mẫu",
         "tip": "Lần lượt để riêng một mẫu, hoặc một nhóm mẫu. Dùng cho bộ dữ liệu rất nhỏ; sai số trông tốt hơn thực tế khi các mẫu giống nhau.",
-        "search": "CV, LOO, bỏ từng mẫu, jackknife, kiểm định chéo"
+        "search": "CV, LOO, bỏ từng mẫu, jackknife, kiểm định chéo",
+        "short_title": "LOO CV"
       },
       "repeated_kfold": {
         "title": "Kiểm định chéo k-fold lặp lại",
@@ -1037,7 +1044,7 @@
       },
       "nested_cv": {
         "title": "Kiểm định chéo lồng nhau",
-        "short_title": "CV lồng nhau",
+        "short_title": "Nested CV",
         "tip": "Chọn tiền xử lý và số biến ẩn trên một phần mẫu rồi kiểm tra lựa chọn đó trên phần khác. Dùng để báo cáo sai số trung thực sau khi tinh chỉnh.",
         "search": "CV, lồng nhau, kiểm định chéo kép, tinh chỉnh",
         "params": {
@@ -1394,7 +1401,8 @@
           "alpha.tip": "Giá trị nhỏ hơn thì chặt hơn và giữ ít biến hơn.",
           "threshold": "Tỷ số chọn lọc tối thiểu",
           "threshold.tip": "Chỉ giữ các biến có tỷ số cao hơn giá trị này. Giá trị cao hơn giữ ít biến hơn."
-        }
+        },
+        "short_title": "Selectivity ratio"
       },
       "jackknife": {
         "title": "Chọn biến bằng jackknife",
@@ -1494,7 +1502,7 @@
         }
       },
       "normality": {
-        "title": "Kiểm định tính chuẩn và phương sai",
+        "title": "Kiểm định chuẩn & phương sai",
         "tip": "Kiểm tra các giá trị có theo phân phối chuẩn không, hoặc các nhóm có cùng phương sai không. Dùng trước khi kiểm định t hoặc ANOVA.",
         "search": "tính chuẩn, phân phối chuẩn, Shapiro-Wilk, Levene, phương sai, đồng nhất, kiểm định",
         "params": {
@@ -1572,7 +1580,7 @@
         }
       },
       "rank_tests": {
-        "title": "Kiểm định thứ hạng",
+        "title": "Kiểm định phi tham số",
         "tip": "Kiểm định các nhóm có khác nhau không dựa trên thứ hạng của giá trị. Dùng khi giá trị không theo phân phối chuẩn hoặc có giá trị ngoại lai.",
         "search": "thứ hạng, phi tham số, Mann-Whitney, Wilcoxon, Kruskal-Wallis, trung vị",
         "params": {
@@ -1628,6 +1636,78 @@
           "alternative.options.greater": "Lớn hơn",
           "confidence": "Độ tin cậy",
           "alpha": "Mức ý nghĩa"
+        }
+      },
+      "ttest": {
+        "title": "Kiểm định t",
+        "tip": "So sánh giá trị trung bình nhóm bằng kiểm định t tham số kèm khoảng tin cậy (một mẫu, hai mẫu độc lập, ghép cặp).",
+        "search": "kiểm định t, t-test, Welch, Student, ghép cặp, khoảng tin cậy",
+        "params": {
+          "target": "Giá trị",
+          "target.options.y": "Giá trị tham chiếu (Y)",
+          "target.options.metadata": "Cột thông tin mẫu",
+          "target.options.wavelength": "Một biến",
+          "column": "Cột",
+          "wavelength": "Biến (vị trí trên trục)",
+          "group_by": "Nhóm theo",
+          "group_by.options.classes": "Lớp",
+          "group_by.options.group_ids": "Nhóm mẫu",
+          "group_by.options.metadata": "Cột thông tin mẫu",
+          "group_column": "Cột thông tin mẫu",
+          "equal_var": "Giả định phương sai bằng nhau",
+          "equal_var.tip": "Tắt (Welch) là lựa chọn an toàn vì các nhóm có thể phân tán khác nhau. Bật sẽ dùng kiểm định Student cổ điển.",
+          "alternative": "Giả thuyết đối",
+          "alternative.tip": "“Giá trị nhỏ hơn” xét nhóm xuất hiện trước trong dữ liệu, hoặc một mẫu duy nhất, có trung bình thấp hơn không. Chỉ chọn hướng nếu bạn đã định trước khi xem dữ liệu.",
+          "alternative.options.two-sided": "Hai phía",
+          "alternative.options.less": "Nhỏ hơn",
+          "alternative.options.greater": "Lớn hơn",
+          "alpha": "Mức ý nghĩa",
+          "alpha.tip": "Kết quả được coi là có ý nghĩa khi giá trị p nhỏ hơn mức này. Mức càng thấp càng ít báo nhầm nhưng dễ bỏ sót khác biệt thật.",
+          "test": "Phép kiểm định",
+          "test.options.ttest_1samp": "Kiểm định t một mẫu",
+          "test.options.ttest_ind": "Kiểm định t hai mẫu",
+          "test.options.ttest_paired": "Kiểm định t ghép cặp",
+          "test.tip": "Chọn một mẫu (so với giá trị cố định), hai mẫu độc lập (so sánh hai nhóm), hoặc ghép cặp (hai lần đo trên cùng mẫu).",
+          "mu": "Giá trị để so sánh",
+          "mu.tip": "Trung bình của các mẫu được so với giá trị này, ví dụ hàm lượng ghi trên nhãn.",
+          "confidence": "Độ tin cậy",
+          "confidence.tip": "Mức bao phủ của khoảng tin cậy cho giá trị trung bình hoặc hiệu trung bình (ví dụ 0,95 tương ứng 95%)."
+        }
+      },
+      "anova": {
+        "title": "Phân tích phương sai (ANOVA)",
+        "tip": "Kiểm định sự khác biệt trung bình giữa hai hay nhiều nhóm, kèm so sánh hậu kiểm Tukey HSD (một nhân tố hoặc hai nhân tố).",
+        "search": "ANOVA, phân tích phương sai, Tukey HSD, một nhân tố, hai nhân tố, tương tác",
+        "params": {
+          "target": "Giá trị",
+          "target.options.y": "Giá trị tham chiếu (Y)",
+          "target.options.metadata": "Cột thông tin mẫu",
+          "target.options.wavelength": "Một biến",
+          "column": "Cột",
+          "wavelength": "Biến (vị trí trên trục)",
+          "group_by": "Nhóm theo",
+          "group_by.options.classes": "Lớp",
+          "group_by.options.group_ids": "Nhóm mẫu",
+          "group_by.options.metadata": "Cột thông tin mẫu",
+          "group_column": "Cột thông tin mẫu",
+          "factor_b_by": "Yếu tố thứ hai",
+          "factor_b_by.options.classes": "Lớp",
+          "factor_b_by.options.group_ids": "Nhóm mẫu",
+          "factor_b_by.options.metadata": "Cột thông tin mẫu",
+          "factor_b_column": "Cột của yếu tố thứ hai",
+          "ss_type": "Tổng bình phương",
+          "ss_type.tip": "Chỉ có ảnh hưởng khi các nhóm có số mẫu khác nhau. Loại II hợp với các yếu tố tác động độc lập; loại III hợp với các yếu tố ảnh hưởng lẫn nhau.",
+          "ss_type.options.1": "Loại I (tuần tự)",
+          "ss_type.options.2": "Loại II",
+          "ss_type.options.3": "Loại III",
+          "tukey_hsd": "So sánh mọi cặp (Tukey)",
+          "tukey_hsd.tip": "Cho biết những nhóm nào khác nhau, đã hiệu chỉnh theo số phép so sánh.",
+          "alpha": "Mức ý nghĩa",
+          "alpha.tip": "Kết quả được coi là có ý nghĩa khi giá trị p nhỏ hơn mức này. Mức càng thấp càng ít báo nhầm nhưng dễ bỏ sót khác biệt thật.",
+          "test": "Phép kiểm định",
+          "test.options.anova_oneway": "ANOVA một yếu tố",
+          "test.options.anova_twoway": "ANOVA hai yếu tố",
+          "test.tip": "Một nhân tố so sánh các nhóm theo một yếu tố; hai nhân tố kiểm định hai yếu tố và tương tác giữa chúng."
         }
       }
     },
@@ -2431,7 +2511,15 @@
       "of_folds": "{{count}} trên {{folds}} fold",
       "cumulative": "Tích lũy",
       "individual": "Phương sai giải thích"
-    }
+    },
+    "axis_raman_cm1": "Độ dịch Raman (Δcm⁻¹)",
+    "axis_ppm": "Độ dịch hóa học (ppm)",
+    "axis_min": "Thời gian (min)",
+    "axis_s": "Thời gian (s)",
+    "axis_mz": "m/z",
+    "axis_2theta": "2θ (°)",
+    "axis_degc": "Nhiệt độ (°C)",
+    "axis_ev": "Năng lượng (eV)"
   },
   "errors": {
     "detail": {
@@ -2561,7 +2649,7 @@
       "group_too_small": "Nhóm “{{kind}}” cần ít nhất {{minimum}} nút. Hãy thêm nút, hoặc bỏ nhóm.",
       "group_ties_invalid": "Hai nút trong nhóm này không thể giữ theo thứ tự đã đặt. Hãy đổi thứ tự các nút trong nhóm.",
       "group_unresolved": "Biểu đồ này cần biết nhóm phía trước dùng nút nào. Hãy nối nhóm với “$t(blocks.validate.validation.title)”, chạy rồi chọn kết quả bằng “$t(canvas.exec_group.use_this)”.",
-      "validation_required": "Ở đây có nhiều cách để thử nhưng chưa có gì để so sánh. Hãy thêm nút “$t(blocks.validate.validation.title)” sau mô hình.",
+      "validation_required": "Đang tinh chỉnh nhiều thiết lập nhưng chưa có nút so sánh. Hãy thêm nút “$t(blocks.validate.validation.title)” ở phía sau.",
       "too_many_combinations": "Pipeline này sẽ thử {{n_combinations, number}} tổ hợp, vượt giới hạn {{limit, number}}. Hãy bớt nút trong các nhóm, hoặc giảm số giá trị cần thử.",
       "file_invalid": "Không đọc được tệp pipeline này; tệp có thể bị hỏng hoặc thuộc phiên bản mới hơn. Hãy cập nhật VibeChem, hoặc dùng một bản sao khác của tệp.",
       "not_found": "Pipeline này không còn trong dự án. Hãy mở lại dự án.",
@@ -2718,11 +2806,11 @@
     "added": "Đã thêm {{name}} vào pipeline",
     "class": {
       "data": "Dữ liệu",
-      "explore": "Khám phá",
+      "explore": "Phân tích khám phá",
       "preprocess": "Tiền xử lý",
       "split": "Chia dữ liệu",
       "validate": "Kiểm định",
-      "select": "Chọn biến",
+      "select": "Chọn đặc trưng",
       "model": "Mô hình",
       "transfer": "Chuyển mô hình",
       "stats": "Thống kê",
@@ -2818,15 +2906,11 @@
       "auto_run_limit_help": "Các phép tính lâu hơn sẽ chờ đến khi bạn bấm Chạy.",
       "seed_help": "Các bước ngẫu nhiên, như xáo trộn mẫu, cho lại cùng kết quả khi số này không đổi. Số nào cũng được.",
       "cache_help": "VibeChem giữ kết quả trên đĩa để các nút không đổi khỏi phải chạy lại. Khi đầy, kết quả cũ nhất bị xóa trước.",
-      "cache_used": "Dự án này đang dùng {{size}}.",
-      "cache_clear": "Xóa kết quả không dùng",
       "density_comfortable": "Thoải mái",
       "density_compact": "Gọn",
       "font_small": "Nhỏ",
       "font_medium": "Vừa",
       "font_large": "Lớn",
-      "motion_system": "Theo hệ thống",
-      "motion_reduced": "Tắt",
       "decimal_point": "Dấu chấm (1.5)",
       "decimal_comma": "Dấu phẩy (1,5)",
       "sig_figs": "Chữ số có nghĩa",
@@ -2835,7 +2919,6 @@
       "appearance": "Hiển thị",
       "font_size": "Cỡ chữ",
       "density": "Mật độ",
-      "motion": "Chuyển động",
       "decimal_sign": "Dấu thập phân",
       "computing": "Tính toán",
       "categories": "Danh mục cài đặt",
@@ -2880,7 +2963,10 @@
       "reset_done": "Đã đặt lại cài đặt về mặc định.",
       "reset_undo": "Hoàn tác",
       "reset_button": "Đặt lại",
-      "cancel": "Hủy"
+      "cancel": "Hủy",
+      "cached_results": "Kết quả lưu đệm: {{size}}",
+      "cache_clear_unused": "Xóa bộ nhớ đệm không dùng",
+      "cache_clear_unused_help": "Xóa các kết quả lưu đệm chưa được dùng kể từ khi mở dự án, chẳng hạn từ các nút đã xóa hoặc đã sửa. Bộ dữ liệu và pipeline đã lưu không bị ảnh hưởng."
     },
     "low_memory_mode": {
       "label": "Chế độ tiết kiệm bộ nhớ",
@@ -3359,7 +3445,11 @@
       "missing_pct": "{{pct}}% thiếu",
       "auto": "Tự động",
       "auto_tip": "VibeChem nhận ra kiểu dữ liệu này từ tệp. Bạn có thể đổi.",
-      "type_of": "Kiểu dữ liệu của {{name}}"
+      "type_of": "Kiểu dữ liệu của {{name}}",
+      "row_column": "Cột",
+      "row_data_type": "Kiểu dữ liệu",
+      "row_role": "Vai trò",
+      "row_summary": "Tóm tắt"
     },
     "read_in": "Đã đọc trong {{seconds}} giây",
     "type": {
@@ -3384,11 +3474,21 @@
       "datetime": "Ngày hoặc giờ."
     },
     "axis_unit": {
-      "label": "Đơn vị trục",
-      "index": "Chỉ số (chung)",
-      "nm": "nm",
-      "cm_1": "cm⁻¹",
-      "um": "µm"
+      "label": "Đơn vị trục"
+    },
+    "axis_choice": {
+      "index": "Chỉ số (tổng quát)",
+      "wavenumber": "Số sóng (cm⁻¹, giảm dần)",
+      "ppm": "Độ dịch hóa học (ppm, giảm dần)",
+      "raman": "Độ dịch Raman (Δcm⁻¹)",
+      "nm": "Bước sóng (nm)",
+      "um": "Bước sóng (µm)",
+      "min": "Thời gian lưu (min)",
+      "s": "Thời gian lưu (s)",
+      "mz": "Tỉ số khối lượng/điện tích (m/z)",
+      "two_theta": "Góc nhiễu xạ (2θ, °)",
+      "deg_c": "Nhiệt độ (°C)",
+      "ev": "Năng lượng (eV)"
     }
   },
   "metrics": {
@@ -3705,8 +3805,7 @@
       "repeat_manual_auto_off": "Tự động chạy đang tắt. Hãy bấm Chạy để lặp lại các fold.",
       "repeat_manual_limit": "So sánh này vượt quá giới hạn Tự động chạy. Hãy bấm Chạy để lặp lại các fold.",
       "repeat_busy": "Đang có một lần chạy khác. Hãy chạy lại khi lần đó kết thúc."
-    },
-    "open": "Mở bảng"
+    }
   },
   "viewers": {
     "loading": "Đang tải kết quả…",
@@ -3743,7 +3842,7 @@
       "mean_sd": "Trung bình ± SD của {{n}} mẫu",
       "count": "Số mẫu: {{n}}",
       "updating": "Đang cập nhật…",
-      "separate_scales": "Trước và Sau có thang đo riêng. Trục hiển thị thang của Sau."
+      "separate_scales": "Trước và Sau dùng hai thang đo trục tung riêng (trục hiển thị thang của Sau)."
     },
     "table": {
       "label": "Bảng",
@@ -3954,7 +4053,6 @@
       "loading": "Đang tính bản xem trước…",
       "not_connected": "Hãy nối dữ liệu trước. Bản xem trước sẽ hiện ở đây.",
       "invalid": "Sửa thiết lập được đánh dấu để xem trước.",
-      "lines": "Đã vẽ {{shown, number}} trên {{total, number}} mẫu",
       "train": "Huấn luyện",
       "test": "Kiểm tra",
       "samples": "{{n, number}} mẫu",
@@ -3964,7 +4062,11 @@
       "groups_kept": "Các mẫu cùng nhóm luôn nằm trong cùng một phần.",
       "empty": "Không có gì để hiển thị với các thiết lập này.",
       "samples_col": "Mẫu",
-      "split": "Phần chia"
+      "split": "Phần chia",
+      "tuning": "Không có bản xem trước — đang tinh chỉnh nhiều thiết lập.",
+      "showing": "Hiển thị {{shown, number}} / {{total, number}} mẫu để đảm bảo tốc độ",
+      "shuffle": "Trộn mẫu",
+      "shuffle_hint": "Vẽ một tập mẫu khác"
     },
     "range": {
       "low": "Vùng {{n}}: đầu thấp",
@@ -4149,25 +4251,27 @@
   },
   "report": {
     "title": "Báo cáo sự cố",
-    "description": "Trình duyệt hoặc phần mềm thư sẽ mở với nội dung này. Không có gì được gửi cho đến khi bạn gửi ở đó. Đừng ghi tên mẫu hay dữ liệu.",
     "summary": "Tóm tắt",
     "steps": "Các bước tái hiện",
     "diagnostics": "Thông tin chẩn đoán",
     "paste": "(dán thông tin chẩn đoán vào đây)",
     "no_diagnostics": "Không đọc được thông tin chẩn đoán. Bạn vẫn có thể báo cáo mà không cần chúng.",
-    "copy": "Sao chép thông tin chẩn đoán",
-    "copied": "Đã sao chép thông tin chẩn đoán.",
-    "copy_failed": "Chưa sao chép được thông tin chẩn đoán. Hãy thử lại.",
-    "cut": "Báo cáo vượt quá giới hạn độ dài URL. Hãy bấm “Sao chép thông tin chẩn đoán”, dán vào biểu mẫu và kiểm tra phần mô tả của bạn đã đầy đủ chưa.",
-    "open_email": "Báo cáo qua email",
-    "open_github": "Báo cáo trên GitHub",
     "open_failed": "Không mở được trình duyệt hoặc phần mềm thư. Hãy sao chép toàn bộ nội dung và tự gửi.",
     "close": "Đóng",
-    "preview_heading": "Văn bản chính xác sẽ được chia sẻ",
     "screenshot": "Tôi sẽ đính kèm ảnh chụp màn hình",
     "screenshot_body": "Tôi sẽ đính kèm ảnh chụp màn hình.",
     "screenshot_heading": "Ảnh chụp màn hình",
-    "screenshot_hint": "VibeChem không chụp hay gửi ảnh này. Hãy đính kèm trong trình duyệt hoặc chương trình thư, và kiểm tra rằng ảnh không chứa dữ liệu mẫu."
+    "screenshot_hint": "VibeChem không chụp hay gửi ảnh này. Hãy đính kèm trong trình duyệt hoặc chương trình thư, và kiểm tra rằng ảnh không chứa dữ liệu mẫu.",
+    "intro": "Trình duyệt hoặc ứng dụng email sẽ mở kèm báo cáo này. Chưa có gì được gửi cho đến khi bạn xác nhận gửi. Đừng đưa tên mẫu hay dữ liệu vào.",
+    "captured": "Lỗi vừa ghi nhận",
+    "captured_note": "Đã tự động đính kèm vào báo cáo của bạn.",
+    "technical": "Thông tin chẩn đoán kỹ thuật (xem trước)",
+    "copy_report": "Sao chép báo cáo",
+    "report_copied": "Đã sao chép báo cáo.",
+    "copy_report_failed": "Không sao chép được báo cáo. Hãy thử lại.",
+    "cut_report": "Báo cáo vượt giới hạn độ dài liên kết. Hãy chọn “Sao chép báo cáo”, dán vào biểu mẫu và kiểm tra lại nội dung.",
+    "email": "Email",
+    "github": "Mở báo lỗi trên GitHub"
   },
   "report_export": {
     "title": "Xuất báo cáo",
@@ -4217,7 +4321,8 @@
     "copy_citations": "Sao chép trích dẫn",
     "copied_citations": "Đã sao chép",
     "export": "Xuất",
-    "exporting": "Đang xuất…"
+    "exporting": "Đang xuất…",
+    "report_issue": "Báo lỗi"
   },
   "examples": {
     "illustrative": "Minh họa",
@@ -4243,7 +4348,6 @@
     }
   },
   "popout": {
-    "close_window": "Đóng cửa sổ",
     "dock_back": "Đưa trở lại",
     "dock_back_hint": "Đưa về cửa sổ chính"
   },

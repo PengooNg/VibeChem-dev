@@ -35,7 +35,7 @@ const AXES: ReadonlyMap<string, Axis> = new Map<string, Axis>([
   ["min", { symbol: "min", labelKey: "plots.axis_min", label: "Time (min)" }],
   ["s", { symbol: "s", labelKey: "plots.axis_s", label: "Time (s)" }],
   ["mz", { symbol: "m/z", labelKey: "plots.axis_mz", label: "m/z" }],
-  ["2theta", { symbol: "2θ (°)", labelKey: "plots.axis_2theta", label: "2θ (°)" }],
+  ["2theta", { symbol: "°", labelKey: "plots.axis_2theta", label: "2θ (°)" }],
   ["degC", { symbol: "°C", labelKey: "plots.axis_degc", label: "Temperature (°C)" }],
   ["eV", { symbol: "eV", labelKey: "plots.axis_ev", label: "Energy (eV)" }],
 ]);

@@ -263,7 +263,7 @@ describe("spectra", () => {
     expect(path("before")?.getAttribute("stroke-dasharray")).toBe("4 3");
     expect(path("before")?.getAttribute("stroke")).toBe("var(--muted-foreground)");
     expect(path("after")?.getAttribute("stroke")).toBe("var(--primary)");
-    expect(screen.queryByText(/a scale each/)).toBeNull();
+    expect(screen.queryByText(/separate Y scales/)).toBeNull();
 
     hover(100, 48);
     expect(document.querySelector("[data-crosshair]")).not.toBeNull();
@@ -278,7 +278,7 @@ describe("spectra", () => {
     const data = { ...single, after: [[0, 0.001, 0.002]], before: [[0, 1, 2]] };
     show(<ResultViewer payload={{ kind: "spectra", data }} />);
     expect(path("before")?.getAttribute("d")).toBe(path("after")?.getAttribute("d"));
-    expect(screen.getByText(/a scale each/)).toBeTruthy();
+    expect(screen.getByText(/separate Y scales/)).toBeTruthy();
   });
 
   it("keeps the old lines, pale, while a slow recalculation runs", () => {

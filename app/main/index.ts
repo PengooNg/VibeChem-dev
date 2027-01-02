@@ -283,6 +283,7 @@ const POPOUT_SIZE: Record<PopoutKind, { width: number; height: number }> = {
   data: { width: 560, height: 720 },
   results: { width: 720, height: 720 },
   panel: { width: 1040, height: 640 },
+  preview: { width: 720, height: 560 },
 };
 const popoutWindows = new Map<PopoutKind, BrowserWindow>();
 const popouts = createPopoutManager({

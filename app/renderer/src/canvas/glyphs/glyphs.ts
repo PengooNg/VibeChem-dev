@@ -817,6 +817,22 @@ export const GLYPHS: Readonly<Record<string, GlyphDef>> = {
     cls: "stats",
     d: ["M4 9h5v8H4zM6.5 5v4M6.5 17v3M4 13h5", "M15 5h5v7h-5zM17.5 3v2M17.5 12v4M15 8.5h5"],
   },
+  "stats.ttest": {
+    cls: "stats",
+    d: [
+      "M4 10h5v7H4zM6.5 6v4M6.5 17v3M4 13.5h5",
+      "M15 6h5v7h-5zM17.5 3v3M17.5 13v4M15 9.5h5",
+      "M9 11.5h6",
+    ],
+  },
+  "stats.anova": {
+    cls: "stats",
+    d: [
+      "M3 10h4v7H3zM5 7v3M5 17v2",
+      "M10 6h4v8h-4zM12 4v2M12 14v3",
+      "M17 8h4v7h-4zM19 5v3M19 15v3",
+    ],
+  },
   "stats.rank_tests": {
     cls: "stats",
     d: ["M3 20h4v-4h5v-4h4V8h5"],

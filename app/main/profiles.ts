@@ -112,7 +112,20 @@ const COLUMN_SETUP = {
   ranges: listOf(shape({ name: either(text, oneOf(null)), from: text, to: text })),
 };
 
-const AXIS_UNIT = oneOf("index", "nm", "cm-1", "um");
+const AXIS_UNIT = oneOf(
+  "index",
+  "nm",
+  "cm-1",
+  "um",
+  "ppm",
+  "raman_cm-1",
+  "min",
+  "s",
+  "mz",
+  "2theta",
+  "degC",
+  "eV",
+);
 
 const FIELDS: Record<keyof ProfileSettings, Check> = {
   importSetups: shape({

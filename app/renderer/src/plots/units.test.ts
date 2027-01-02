@@ -27,7 +27,7 @@ const UNITS = [
   ["min", "min", "Time (min)"],
   ["s", "s", "Time (s)"],
   ["mz", "m/z", "m/z"],
-  ["2theta", "2θ (°)", "2θ (°)"],
+  ["2theta", "°", "2θ (°)"],
   ["degC", "°C", "Temperature (°C)"],
   ["eV", "eV", "Energy (eV)"],
 ] as const;

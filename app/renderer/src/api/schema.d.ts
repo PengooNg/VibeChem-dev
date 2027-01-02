@@ -2421,7 +2421,7 @@ export interface components {
              * @default index
              * @enum {string}
              */
-            axis_unit?: "nm" | "cm-1" | "um" | "index";
+            axis_unit?: "index" | "cm-1" | "ppm" | "raman_cm-1" | "nm" | "um" | "min" | "s" | "mz" | "2theta" | "degC" | "eV";
             /** Class Label */
             class_label: string | null;
             /** Factors */

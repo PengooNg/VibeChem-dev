@@ -1769,6 +1769,17 @@
         "limit_distribution_shape": "Kết quả có ý nghĩa có thể do độ phân tán khác nhau, không phải lúc nào cũng do trung vị khác nhau. Hãy xem thêm biểu đồ hộp.",
         "limit_small_groups_ties": "Mỗi nhóm cần ít nhất 2 mẫu, và Wilcoxon cần số mẫu bằng nhau ở hai nhóm. Nhiều giá trị trùng nhau làm phép kiểm định yếu đi.",
         "limit_multiple_testing": "Nếu kiểm định nhiều tính chất hoặc biến, một số sẽ khác nhau do ngẫu nhiên. Hãy quyết định trước khi bắt đầu những so sánh nào là quan trọng."
+      },
+      "ttest": {
+        "summary": "So sánh trung bình một nhóm với giá trị tham chiếu hoặc so sánh hai nhóm bằng kiểm định t Welch, Student hoặc ghép cặp kèm khoảng tin cậy.",
+        "overview": "Dùng kiểm định t khi kiểm tra trung bình một nhóm so với giá trị mục tiêu hoặc sự khác biệt trung bình giữa hai nhóm. Kiểm định t Welch là lựa chọn mặc định an toàn vì không giả định phương sai bằng nhau. Kết quả gồm thống kê t, giá trị p, bậc tự do và khoảng tin cậy.",
+        "popover_use": "So sánh trung bình với giá trị tham chiếu hoặc kiểm định hiệu trung bình hai nhóm (độc lập hoặc ghép cặp).",
+        "param_confidence_effect": "Thiết lập mức tin cậy cho khoảng tin cậy (ci_low, ci_high), ví dụ 0,95 cho khoảng 95%."
+      },
+      "anova": {
+        "summary": "Kiểm định sự khác biệt trung bình giữa các nhóm theo một hoặc hai nhân tố bằng ANOVA, kèm tùy chọn so sánh cặp Tukey HSD.",
+        "overview": "Dùng ANOVA khi so sánh ba nhóm trở lên theo một nhân tố, hoặc kiểm định đồng thời hai nhân tố cùng tương tác. Khi kiểm định F tổng thể có ý nghĩa, Tukey HSD xác định các cặp nhóm khác biệt đồng thời kiểm soát sai số họ.",
+        "popover_use": "So sánh trung bình từ ba nhóm trở lên (một nhân tố) hoặc hai nhân tố có tương tác (hai nhân tố)."
       }
     },
     "plot": {

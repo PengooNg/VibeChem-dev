@@ -19,6 +19,7 @@ import { withFigureDetails } from "@/plots/figureStyle";
 import { HeatmapCanvas } from "@/plots/HeatmapCanvas";
 import { Stage8PlotRenderer } from "@/plots/Stage8PlotRenderer";
 import { type BiplotData, biplotSpec } from "@/plots/stage8Specs";
+import { defaultInvertX } from "@/plots/units";
 import { Button } from "@/ui/Button";
 
 import { composerPanel, figureCharts, type FigureData, type Limits } from "./figure";
@@ -96,7 +97,7 @@ function rowsPanel(figure: FigureData, title: string, t: TFunction): FigurePanel
           labels: (item.y ?? []) as (string | number | null)[],
         },
       ],
-      encodings: { x_reversed: label?.unit === "cm-1" },
+      encodings: { x_reversed: defaultInvertX(label?.unit ?? "") },
       ...(label === undefined ? {} : { axis_labels: { x: label } }),
     },
     t,

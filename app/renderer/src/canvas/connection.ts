@@ -319,8 +319,10 @@ const FEATURES_CLASS_BLOCKS = new Set([
 const GROUPED_SAMPLE_BLOCKS = new Set([
   "validate.group_kfold",
   "split.by_group",
+  "stats.anova",
   "stats.group_tests",
   "stats.rank_tests",
+  "stats.ttest",
 ]);
 
 /** General sample / CV fold blocks. */

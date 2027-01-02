@@ -332,9 +332,9 @@ describe("Family visuals", () => {
 });
 
 describe("getAnimationForBlock", () => {
-  it("returns a dedicated non-null animation for 100% of Learn blocks (all 86)", () => {
+  it("returns a dedicated non-null animation for 100% of Learn blocks (all 88)", () => {
     const ids = listLearnBlockIds();
-    expect(ids).toHaveLength(86);
+    expect(ids).toHaveLength(88);
     for (const id of ids) {
       const entry = getAnimationForBlock(id);
       expect(entry, `missing animation for ${id}`).not.toBeNull();

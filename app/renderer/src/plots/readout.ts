@@ -16,7 +16,7 @@ export interface ReadoutData {
 }
 
 /** An axis title with one of the app's own units; what follows the unit ("reversed") is not for a value. */
-const WITH_UNIT = /^(.+?)\s*[(（](cm⁻¹|nm|µm|%)[)）]/;
+const WITH_UNIT = /^(.+?)\s*[(（](Δcm⁻¹|cm⁻¹|nm|µm|ppm|min|s|m\/z|°C|°|eV|%)[)）]/;
 
 /** The share of the variance after the name of a component is not for a value either. */
 const SHARE = /\s*[(（][\d.,]+\s*%[)）]$/;

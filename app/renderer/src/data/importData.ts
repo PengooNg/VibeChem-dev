@@ -1206,7 +1206,7 @@ function commitBody(s: Settings): CommitBody {
       spectral_columns: { from: first?.from ?? "", to: first?.to ?? "" },
       ...(s.plainRange === true ? {} : { ranges: [...s.ranges] }),
       // The cast goes once `api/schema.d.ts` is generated again from an engine with all units.
-      axis_unit: s.axisUnit as Schemas["Roles"]["axis_unit"],
+      axis_unit: s.axisUnit,
       signal_unit: "arbitrary",
     },
     ...(Object.keys(columnTypes).length > 0 ? { column_types: columnTypes } : {}),

@@ -162,7 +162,7 @@
         "param_strategy_effect": "The typical value used for each variable. The median suffers less from outliers than the mean.",
         "param_fill_value_effect": "This number is written into every missing place.",
         "limit_all_nan": "If a variable has no value in any training sample, only a fixed value can fill it. The other choices stop with an error.",
-        "limit_spectral": "The fill value ignores the neighbouring variables of the same sample, so in ordered data such as spectra it can stand out as a step. If the gap lies in an important region, remove the sample or the variable instead.",
+        "limit_spectral": "The fill value ignores the neighboring variables of the same sample, so in ordered data such as spectra it can stand out as a step. If the gap lies in an important region, remove the sample or the variable instead.",
         "limit_placement": "Connect it directly to the Dataset node. If that output also goes to a node other than “Missing values” or “Interpolate”, samples with missing values are left out before they get here."
       },
       "interpolate": {
@@ -232,7 +232,7 @@
     "explore": {
       "correlation": {
         "summary": "Shows how strongly each variable rises and falls with Y, or how alike samples or variables are.",
-        "overview": "A correlation lies between −1 and 1: near 1 both rise together, near −1 one rises while the other falls, near 0 there is no simple relation. Compared with Y you get a curve along the variables; samples or variables compared with each other give a coloured square map.",
+        "overview": "A correlation lies between −1 and 1: near 1 both rise together, near −1 one rises while the other falls, near 0 there is no simple relation. Compared with Y you get a curve along the variables; samples or variables compared with each other give a colored square map.",
         "popover_use": "Finding the regions that follow a reference value, before you build a model.",
         "sym": {
           "r": "Pearson correlation of u and v; for Spearman, their ranks are used instead",
@@ -251,7 +251,7 @@
         "overview": "At the start every sample is its own cluster. The two closest clusters are joined, again and again, until one is left. The tree shows the order: samples that join low in the tree are very similar, branches that join high are very different.",
         "popover_use": "Seeing which samples, batches or origins belong together when you do not know the number of groups.",
         "sym": {
-          "d_ward": "Ward linkage merge distance between clusters A and B (minimises increase in within-cluster variance)",
+          "d_ward": "Ward linkage merge distance between clusters A and B (minimizes increase in within-cluster variance)",
           "sizes": "number of samples in clusters A and B",
           "means": "mean rows (centroids) of clusters A and B"
         },
@@ -260,7 +260,7 @@
         "param_cut_mode_effect": "Cut by number when you know how many groups you expect. Cut by height when the tree shows a clear gap.",
         "param_n_clusters_effect": "More clusters give smaller, more similar groups.",
         "param_height_effect": "The tree is cut at this distance. A lower cut gives more, smaller clusters.",
-        "param_optimal_ordering_effect": "Orders the tree so that neighbours look alike, which makes it easier to read. It is slower with many samples; the clusters stay the same.",
+        "param_optimal_ordering_effect": "Orders the tree so that neighbors look alike, which makes it easier to read. It is slower with many samples; the clusters stay the same.",
         "limit_ward_metric": "Ward works only with the Euclidean distance.",
         "limit_scaling": "Baseline shifts and scatter can decide the clusters. Correct them first.",
         "limit_not_fitted": "It cannot assign new samples to the clusters. To include them, run it again with all samples, or use k-Means clustering."
@@ -284,7 +284,7 @@
       },
       "kmeans": {
         "summary": "Sorts samples into a number of clusters that you choose.",
-        "overview": "k-means looks for cluster centres so that every sample lies as close as possible to its own centre. A centre is the mean of the samples in its cluster, so you can look at it like any other sample. New samples go to the nearest centre; the centres do not move.",
+        "overview": "k-means looks for cluster centers so that every sample lies as close as possible to its own center. A center is the mean of the samples in its cluster, so you can look at it like any other sample. New samples go to the nearest center; the centers do not move.",
         "popover_use": "Sorting many samples into types without known classes, or assigning new samples to types found before.",
         "sym": {
           "C_c": "set of training samples assigned to cluster c",
@@ -292,18 +292,18 @@
           "x_i": "feature vector of sample i",
           "mu_c": "centroid (mean feature vector) of cluster c"
         },
-        "param_n_clusters_effect": "More clusters give smaller, more similar groups. Try a few values and compare the cluster centres.",
-        "param_init_effect": "“Spread out” starts with centres far from each other and usually gives the better result. “Random samples” starts from samples picked by chance.",
+        "param_n_clusters_effect": "More clusters give smaller, more similar groups. Try a few values and compare the cluster centers.",
+        "param_init_effect": "“Spread out” starts with centers far from each other and usually gives the better result. “Random samples” starts from samples picked by chance.",
         "param_n_init_effect": "The search runs this many times from different starts, and the best run is kept. More restarts make a poor result less likely but may take a long time.",
-        "param_max_iter_effect": "The search stops after this many steps even if the centres still move. The default is enough for almost all data.",
+        "param_max_iter_effect": "The search stops after this many steps even if the centers still move. The default is enough for almost all data.",
         "param_seed_effect": "The same number gives the same clusters again. Change it to see whether the clusters depend on chance.",
         "limit_k_choice": "You must choose the number of clusters. PCA or Hierarchical clustering can show how many make sense.",
         "limit_spherical": "It works best for round clusters of similar size. Long or nested clusters are cut in unnatural places.",
-        "limit_outliers": "One extreme sample can pull a centre towards itself. Remove wrong data first."
+        "limit_outliers": "One extreme sample can pull a center towards itself. Remove wrong data first."
       },
       "pca": {
         "summary": "Finds the few directions in which the samples differ most.",
-        "overview": "Principal component analysis (PCA) describes every sample by a few numbers, its scores. Similar samples lie close together in the score plot, and the loadings show which variables cause the differences. Two statistics find unusual samples: T² is large for a sample far from the centre of the model, Q for a sample with signals that the model does not describe.",
+        "overview": "Principal component analysis (PCA) describes every sample by a few numbers, its scores. Similar samples lie close together in the score plot, and the loadings show which variables cause the differences. Two statistics find unusual samples: T² is large for a sample far from the center of the model, Q for a sample with signals that the model does not describe.",
         "popover_use": "A first look at any data set: groups, trends and unusual samples, before you build a model.",
         "sym": {
           "X0": "features minus the training mean",
@@ -311,7 +311,7 @@
           "T": "score matrix (n × A) giving sample coordinates on the A principal components",
           "P": "loading matrix (p × A) containing the A orthonormal directions",
           "E": "part of the features that the A components leave over",
-          "T2": "Hotelling's T²: distance from the centre inside the model",
+          "T2": "Hotelling's T²: distance from the center inside the model",
           "lambda_a": "variance (eigenvalue) explained by principal component a",
           "Q": "Q (also SPE): squared size of what the model leaves over",
           "h": "leverage: how strongly the sample pulls the model",
@@ -320,7 +320,7 @@
         "param_n_components_effect": "More components describe finer differences, but the last ones are mostly noise. Look at the explained variance and stop where it hardly rises.",
         "param_confidence_effect": "Sets where the T² and Q limits are drawn. At 0.95, about 5% of normal samples lie above each limit; a higher value marks fewer samples as unusual.",
         "limit_variance": "PCA does not know your reference values. The first components can show scatter or moisture instead of the property you care about.",
-        "limit_scaling": "PCA centres the features but does not scale them, so variables with large variation dominate. Put Autoscaling or Pareto scaling before it if small ones matter.",
+        "limit_scaling": "PCA centers the features but does not scale them, so variables with large variation dominate. Put Autoscaling or Pareto scaling before it if small ones matter.",
         "limit_outliers": "A few extreme samples can turn the first components towards themselves. Check samples with a high T² or Q, then run PCA again without the wrong ones.",
         "limit_rank": "You need at least 3 samples. There can be at most two components fewer than samples, for example 8 for 10 samples; a larger number is reduced, with a warning."
       },
@@ -346,7 +346,7 @@
     },
     "preprocess": {
       "autoscale": {
-        "summary": "Centres each variable and divides it by its standard deviation, so all variables count equally.",
+        "summary": "Centers each variable and divides it by its standard deviation, so all variables count equally.",
         "overview": "Variables with large variation no longer dominate the model, because every variable gets the same spread. The mean and the standard deviation come from the training samples and are used unchanged for new samples.",
         "popover_use": "Variables with different units, or data whose small variations matter as much as the large ones.",
         "sym": {
@@ -358,13 +358,13 @@
         },
         "param_target_effect": "Usually the features (X). Choose the reference values (Y) when several Y columns have very different units or sizes.",
         "limit_noise": "Flat, noisy variables get as much weight as informative ones. Remove them first.",
-        "limit_constant": "A variable that is the same in all training samples is only centred, and you see a warning.",
+        "limit_constant": "A variable that is the same in all training samples is only centered, and you see a warning.",
         "limit_fitted": "Its numbers come from the training samples. In cross-validation they are learned again in every fold, so test samples never influence them."
       },
       "baseline": {
         "summary": "Estimates the smooth background under each spectrum and subtracts it.",
         "overview": "Fluorescence, scatter and drift add a slowly changing background to a spectrum. This node estimates it and subtracts it, so the peaks stand on zero. Six methods are available, from a straight line to flexible curves that stay under the peaks. Each spectrum is treated on its own.",
-        "popover_use": "Raman spectra with fluorescence, and FTIR or NIR spectra with a tilted baseline, before scaling or modelling.",
+        "popover_use": "Raman spectra with fluorescence, and FTIR or NIR spectra with a tilted baseline, before scaling or modeling.",
         "sym": {
           "b_hat": "estimated baseline: close to the points under the peaks and smooth at the same time (AsLS, airPLS)",
           "y_j": "value of the spectrum at variable j",
@@ -411,7 +411,7 @@
         "param_ranges_effect": "The variables that stay. Drag on the plot to mark them; both ends belong to the range.",
         "limit_empty": "At least one variable must lie inside a range, otherwise the node stops with an error.",
         "limit_gap_derivative": "If you cut a piece out of the middle, take derivatives before the cut. Otherwise the jump there gives false peaks.",
-        "limit_order": "Cut before SNV or normalisation, so the noisy parts do not influence the scaling."
+        "limit_order": "Cut before SNV or normalization, so the noisy parts do not influence the scaling."
       },
       "despike": {
         "summary": "Finds the narrow spikes that cosmic rays leave in spectra and replaces them.",
@@ -431,7 +431,7 @@
         "param_prominence_effect": "How far a peak must stand out from its surroundings to count as a spike. At 0, VibeChem sets this automatically to 7 times each spectrum's noise.",
         "limit_sharp_bands": "Real bands as narrow as a spike can be cut too, for example silicon at 520 cm⁻¹ or LIBS lines. Compare the spectra before and after.",
         "limit_edges": "A spike on the very first or last point is not found.",
-        "limit_before_smooth": "Use it before smoothing. Smoothing spreads a spike into a false peak that can no longer be recognised."
+        "limit_before_smooth": "Use it before smoothing. Smoothing spreads a spike into a false peak that can no longer be recognized."
       },
       "detrend": {
         "summary": "Fits a smooth polynomial to each spectrum and subtracts it.",
@@ -470,18 +470,18 @@
       },
       "mean_centre": {
         "summary": "Subtracts the mean of the training samples from every variable.",
-        "overview": "After centring, the values show how each sample differs from the average one. The size of the differences stays the same, so variables with large variation keep more weight than others. New samples are shifted by the same training mean.",
+        "overview": "After centering, the values show how each sample differs from the average one. The size of the differences stays the same, so variables with large variation keep more weight than others. New samples are shifted by the same training mean.",
         "popover_use": "The standard choice before a linear model when all variables have the same unit.",
         "sym": {
-          "x_tilde": "mean-centred value of sample i at variable j",
+          "x_tilde": "mean-centered value of sample i at variable j",
           "x_ij": "input value of sample i at variable j",
           "x_bar": "mean of variable j over the training samples",
           "n": "number of training samples"
         },
-        "param_target_effect": "Usually the features (X). The reference values (Y) rarely need it, because the models centre them themselves.",
+        "param_target_effect": "Usually the features (X). The reference values (Y) rarely need it, because the models center them themselves.",
         "limit_scale": "Variables with different units or very different sizes stay unequal. Use “Autoscaling” or “Pareto scaling” for them.",
         "limit_fitted": "Its numbers come from the training samples. In cross-validation they are learned again in every fold, so test samples never influence them.",
-        "limit_duplicate": "PCA and PLS centre the data themselves. An extra node in front of them does no harm but is not needed."
+        "limit_duplicate": "PCA and PLS center the data themselves. An extra node in front of them does no harm but is not needed."
       },
       "msc": {
         "summary": "Fits each spectrum to a reference spectrum and removes its offset and scale.",
@@ -503,7 +503,7 @@
         "overview": "Sample amount, source strength or exposure time change the magnitude of a whole sample. Dividing each sample by one number that follows this magnitude makes the samples comparable. No other sample is used.",
         "popover_use": "Data whose overall size varies for reasons you do not care about, such as Raman or FTIR spectra with varying thickness or laser power.",
         "sym": {
-          "z_ij": "normalised value of sample i at variable j",
+          "z_ij": "normalized value of sample i at variable j",
           "norm2": "vector length of sample i: the root of the sum of its squared values",
           "A_i": "area under sample i along the axis; a range that was cut out adds nothing"
         },
@@ -527,7 +527,7 @@
         "limit_noise": "Where the reference is very weak, the noise becomes large. Cut those regions off afterwards."
       },
       "pareto": {
-        "summary": "Centres each variable and divides it by the square root of its standard deviation.",
+        "summary": "Centers each variable and divides it by the square root of its standard deviation.",
         "overview": "Variables with large variation lose some of their dominance, but noise is not lifted as much as with autoscaling. The mean and the standard deviation come from the training samples and are used unchanged for new samples.",
         "popover_use": "Data where small variations matter next to very large ones, such as IR, Raman or metabolomics data.",
         "sym": {
@@ -557,8 +557,8 @@
         "limit_outliers": "Spikes and outliers can take over a component. Remove spikes first."
       },
       "range_scale": {
-        "summary": "Centres each variable and divides it by its range in the training samples.",
-        "overview": "In the training samples every variable then has mean 0 and covers a range of exactly 1. It works on variables, one by one; to scale each sample to its own range, use “Normalise”.",
+        "summary": "Centers each variable and divides it by its range in the training samples.",
+        "overview": "In the training samples every variable then has mean 0 and covers a range of exactly 1. It works on variables, one by one; to scale each sample to its own range, use “Normalize”.",
         "popover_use": "Variables whose smallest and largest values are known to be reliable, as in a designed calibration set.",
         "sym": {
           "x_tilde": "range-scaled value of sample i at variable j",
@@ -569,11 +569,11 @@
         "param_target_effect": "Usually the features (X). Choose the reference values (Y) when several Y columns have very different units or sizes.",
         "limit_outliers": "Only two values decide the range, so a single outlier can shrink all others. Remove outliers first.",
         "limit_new_data": "Training samples stay between −1 and 1. New samples outside the training range can go beyond that.",
-        "limit_constant": "A variable that is the same in all training samples is only centred, and you see a warning."
+        "limit_constant": "A variable that is the same in all training samples is only centered, and you see a warning."
       },
       "savgol": {
         "summary": "Smooths spectra or takes their derivative by fitting a small curve in a moving window.",
-        "overview": "A window moves along the spectrum. At each step a polynomial is fitted to the points in the window, and its value or its slope at the centre becomes the new point. Each spectrum is treated on its own.",
+        "overview": "A window moves along the spectrum. At each step a polynomial is fitted to the points in the window, and its value or its slope at the center becomes the new point. Each spectrum is treated on its own.",
         "popover_use": "Reducing noise, or removing baselines and separating overlapping bands with the first or second derivative.",
         "sym": {
           "x_hat": "smoothed value or derivative of sample i at variable j",
@@ -611,8 +611,8 @@
         "limit_not_adaptive": "Every sample gets the same correction. To correct each sample on its own, use “SNV”, “MSC” or “Baseline correction”."
       },
       "smooth": {
-        "summary": "Reduces noise by averaging each point with its neighbours.",
-        "overview": "Replaces each value of a sample by one from its neighbourhood on the axis: a mean in which close points count more (Gaussian), a plain mean (moving average), or the median. Use it for ordered variables such as spectra or time series. Each sample is treated on its own.",
+        "summary": "Reduces noise by averaging each point with its neighbors.",
+        "overview": "Replaces each value of a sample by one from its neighborhood on the axis: a mean in which close points count more (Gaussian), a plain mean (moving average), or the median. Use it for ordered variables such as spectra or time series. Each sample is treated on its own.",
         "popover_use": "Noisy ordered data with broad features. For narrow peaks, “Savitzky–Golay” keeps the shape better.",
         "sym": {
           "z_ij": "smoothed value of sample i at variable j",
@@ -628,11 +628,11 @@
         "limit_median_flat": "A wide median window cuts the tips of narrow peaks flat."
       },
       "snv": {
-        "summary": "Centres each spectrum and scales it to a standard deviation of 1.",
+        "summary": "Centers each spectrum and scales it to a standard deviation of 1.",
         "overview": "Particle size and path length shift and stretch whole spectra. SNV removes this: from each spectrum it subtracts its own mean and divides by its own standard deviation. It uses no other sample, so it is safe anywhere in a pipeline.",
         "popover_use": "Diffuse reflectance NIR spectra of powders, grains or solids.",
         "sym": {
-          "z_ij": "SNV-normalised value of sample i at variable j",
+          "z_ij": "SNV-normalized value of sample i at variable j",
           "x_ij": "absorbance or intensity of sample i at variable j",
           "x_bar": "mean of spectrum i over all variables",
           "s_i": "standard deviation of spectrum i over all variables",
@@ -646,9 +646,9 @@
         "limit_intensity": "Differences in overall intensity disappear. Avoid it when the height of the spectrum itself carries the information."
       },
       "scale": {
-        "summary": "Centres or scales each variable with one of five methods, for the features or for Y.",
-        "overview": "Puts mean centring, autoscaling, Pareto scaling, range scaling, and shift and scale in one node, so you can compare them by changing one setting. The first four learn their numbers from the training samples; shift and scale uses the two numbers you give. The results are the same as with the separate nodes.",
-        "popover_use": "Mean centring before PCA or PLS, or autoscaling variables or several Y columns that have different units.",
+        "summary": "Centers or scales each variable with one of five methods, for the features or for Y.",
+        "overview": "Puts mean centering, autoscaling, Pareto scaling, range scaling, and shift and scale in one node, so you can compare them by changing one setting. The first four learn their numbers from the training samples; shift and scale uses the two numbers you give. The results are the same as with the separate nodes.",
+        "popover_use": "Mean centering before PCA or PLS, or autoscaling variables or several Y columns that have different units.",
         "sym": {
           "z_ij": "scaled value of sample i for variable j",
           "v_ij": "value of sample i for variable j (one feature or one Y column)",
@@ -659,15 +659,15 @@
           "scale": "fixed factor",
           "offset": "fixed number added after the factor"
         },
-        "param_method_effect": "Mean centring keeps variables with large variation dominant. Autoscaling and range scaling give all variables about the same weight, Pareto scaling lies between the two. Shift and scale uses your own factor and offset.",
+        "param_method_effect": "Mean centering keeps variables with large variation dominant. Autoscaling and range scaling give all variables about the same weight, Pareto scaling lies between the two. Shift and scale uses your own factor and offset.",
         "param_target_effect": "Usually the features (X). Choose the reference values (Y) when several Y columns have very different units or sizes.",
         "param_offset_effect": "Used only for shift and scale: added after the multiplication.",
         "param_scale_effect": "Used only for shift and scale: every value is multiplied by it, for example 0.01 to turn percent into a fraction. For reference values (Y) it cannot be 0.",
         "limit_noise": "Autoscaling and range scaling give flat, noisy variables as much weight as informative ones. Remove them first.",
         "limit_outliers": "With range scaling, one outlier can shrink all other samples, because only two values decide the range.",
-        "limit_constant": "A variable that is the same in all training samples is only centred, and you see a warning.",
+        "limit_constant": "A variable that is the same in all training samples is only centered, and you see a warning.",
         "limit_fitted": "Its numbers come from the training samples. In cross-validation they are learned again in every fold, so test samples never influence them.",
-        "limit_rows": "It works on variables. To correct differences between whole samples, use “SNV”, “MSC” or “Normalise”."
+        "limit_rows": "It works on variables. To correct differences between whole samples, use “SNV”, “MSC” or “Normalize”."
       }
     },
     "model": {
@@ -704,7 +704,7 @@
       },
       "knn": {
         "summary": "Gives each sample the class that is most common among the training samples nearest to it.",
-        "overview": "k-nearest neighbours (kNN) builds no equation. It keeps all training samples, finds the ones most similar to the new sample and lets them vote on the class. The boundaries can take any shape, but there is nothing that shows which variables matter.",
+        "overview": "k-nearest neighbors (kNN) builds no equation. It keeps all training samples, finds the ones most similar to the new sample and lets them vote on the class. The boundaries can take any shape, but there is nothing that shows which variables matter.",
         "popover_use": "Classifying samples when straight boundaries do not separate the classes.",
         "sym": {
           "d": "distance between the new sample and training sample i for the three distances",
@@ -716,13 +716,13 @@
           "norm": "Euclidean norm",
           "phat_g": "predicted score (share of the votes) of class g",
           "N_k": "set of k nearest training samples for the new sample",
-          "w_i": "vote weight of neighbour i: 1/k when all count equally, else larger for closer ones",
+          "w_i": "vote weight of neighbor i: 1/k when all count equally, else larger for closer ones",
           "indicator": "indicator that equals 1 when training sample i belongs to class g and 0 otherwise",
           "y_i": "class label of training sample i",
           "g": "class label index",
           "c_hat": "predicted class (largest score)"
         },
-        "param_n_neighbors_effect": "Few neighbours follow small details but also noise. Many neighbours give smoother boundaries, but small classes get outvoted.",
+        "param_n_neighbors_effect": "Few neighbors follow small details but also noise. Many neighbors give smoother boundaries, but small classes get outvoted.",
         "param_weights_effect": "“Closer counts more” helps when the nearest samples are very similar and the others are far away. “All equal” is steadier with noisy data.",
         "param_metric_effect": "Euclidean is the usual choice. Manhattan reacts less to a single extreme value, and cosine compares only the shape of the profiles, not how large they are.",
         "limit_fitted": "Connect a Validation node. The result on the samples used for training always looks better than on new samples.",
@@ -781,14 +781,14 @@
         "limit_fitted": "Connect a Validation node. The result on the samples used for training always looks better than on new samples.",
         "limit_collinearity": "With many correlated variables the boundaries become unsteady. Use PCA-LDA, select variables first, or set “Shrinkage” to “Automatic”.",
         "limit_linearity": "If one class spreads much more than another, a straight boundary fits badly. Try Quadratic discriminant analysis.",
-        "limit_imbalance": "Larger classes are favoured, because they were more frequent in training. When class sizes differ, look at the results of every class, not only at the accuracy."
+        "limit_imbalance": "Larger classes are favored, because they were more frequent in training. When class sizes differ, look at the results of every class, not only at the accuracy."
       },
       "mlr": {
         "summary": "Predicts reference values from a few variables with one coefficient each.",
         "overview": "Multiple linear regression (MLR) extends the simple calibration line to several variables: each one is multiplied by a coefficient, and the sum plus a constant gives the prediction. There is nothing to tune. It is meant for a few selected variables or band areas, not for many correlated variables.",
         "popover_use": "Calibrations from a few chosen variables or band areas, such as Beer–Lambert calibrations.",
         "sym": {
-          "B": "regression coefficient matrix (p × k) applied to centred features",
+          "B": "regression coefficient matrix (p × k) applied to centered features",
           "X0": "features minus the training mean",
           "Y0": "reference values minus their training mean",
           "yhat": "predicted reference values",
@@ -833,7 +833,7 @@
         "limit_fitted": "Connect a Validation node. The result on the samples used for training always looks better than on new samples.",
         "limit_unsupervised": "PCA does not know the classes. The difference between them can sit in a later component, so do not stop too early.",
         "limit_collinearity": "Many components with few samples per class give unsteady boundaries. Use fewer components, or set “Shrinkage” to “Automatic”.",
-        "limit_imbalance": "Larger classes are favoured, because they were more frequent in training. When class sizes differ, look at the results of every class, not only at the accuracy."
+        "limit_imbalance": "Larger classes are favored, because they were more frequent in training. When class sizes differ, look at the results of every class, not only at the accuracy."
       },
       "pcr": {
         "summary": "Predicts reference values from the principal components of the features.",
@@ -852,7 +852,7 @@
           "q_a": "Y-loading vector of component a (length k)",
           "a": "component index from 1 to A",
           "Q": "Y-loadings matrix (k × A) with columns q_a",
-          "B": "regression coefficient matrix (p × k) applied to centred features",
+          "B": "regression coefficient matrix (p × k) applied to centered features",
           "Yhat": "predicted reference values",
           "ybar": "mean reference value of the training samples",
           "X": "features to predict",
@@ -862,7 +862,7 @@
         "param_n_components_mode_effect": "“Choose by validation” lets the Validation node pick the best number up to your limit. “Use exactly this number” keeps your number, and stops if the data have too few samples for it.",
         "limit_unsupervised": "The largest variation in the features may have nothing to do with Y. PCR then needs more components than PLS.",
         "limit_fitted": "Connect a Validation node. The result on the samples used for training always looks better than on new samples.",
-        "limit_scaling": "Features are centred but not scaled, so variables with large variation dominate the first components. Scale them before if small ones matter.",
+        "limit_scaling": "Features are centered but not scaled, so variables with large variation dominate the first components. Scale them before if small ones matter.",
         "limit_rank": "The number of components must be smaller than the number of training samples."
       },
       "pls": {
@@ -870,15 +870,15 @@
         "overview": "Partial least squares (PLS) condenses all variables into a few latent variables. Each one is a pattern across the variables, chosen because it changes together with Y; the model then predicts Y from them. That is why PLS copes with correlated variables and with far more variables than samples. The VIP values show which variables matter most.",
         "popover_use": "Predicting a concentration or another property from many correlated variables, such as sensor tables or NIR, IR and Raman spectra. Try it first.",
         "sym": {
-          "X": "feature matrix (n × p), mean-centred features X₀, and training-set column means",
+          "X": "feature matrix (n × p), mean-centered features X₀, and training-set column means",
           "Y": "reference values (n × k), their training means, and the predicted values",
           "T": "score matrix (n × A) containing the sample coordinates on the A latent variables",
-          "R": "rotation matrix (p × A) mapping centred features directly to scores",
+          "R": "rotation matrix (p × A) mapping centered features directly to scores",
           "Q": "Y-loadings matrix (k × A) linking the scores to Y",
-          "B": "regression coefficient matrix (p × k) applied to centred features",
+          "B": "regression coefficient matrix (p × k) applied to centered features",
           "a": "latent-variable index from 1 to A (1 ≤ A ≤ min(n_train − 1, p))",
           "Xa_Ya": "what is left of features and Y before component a (NIPALS)",
-          "W": "unit-norm weight vector w_a maximising covariance with Y_a, collected in W (p × A)",
+          "W": "unit-norm weight vector w_a maximizing covariance with Y_a, collected in W (p × A)",
           "t_a": "score vector of component a (length n)",
           "P": "X-loading vector p_a and loading matrix P (p × A)",
           "q_a": "Y-loading vector of component a (length k)",
@@ -889,7 +889,7 @@
         },
         "param_n_components_effect": "Too few miss part of the chemistry; too many also fit the noise and predict new samples worse. Pick the point where the validation error stops falling.",
         "param_n_components_mode_effect": "“Choose by validation” lets the Validation node pick the best number up to your limit. “Use exactly this number” keeps your number, and stops if the data have too few samples for it.",
-        "param_scale_effect": "Off, features and Y are only centred, the usual choice when all variables share one unit. On, every variable and every Y column counts equally, which also lifts the noise of weak variables.",
+        "param_scale_effect": "Off, features and Y are only centered, the usual choice when all variables share one unit. On, every variable and every Y column counts equally, which also lifts the noise of weak variables.",
         "param_algorithm_effect": "Two ways to calculate the model. With one Y column the predictions are the same; with several they can differ slightly.",
         "limit_fitted": "Connect a Validation node. The result on the samples used for training always looks better than on new samples.",
         "limit_overfit": "A very small training error with many latent variables usually means that the model also fits the noise. Compare it with the validation error.",
@@ -917,8 +917,8 @@
         "param_n_components_mode_effect": "“Choose by validation” lets the Validation node pick the best number up to your limit. “Use exactly this number” keeps your number, and stops if the data have too few samples for it.",
         "limit_fitted": "Connect a Validation node. The result on the samples used for training always looks better than on new samples.",
         "limit_dummy_coding": "The predicted values are not probabilities. When one class is much larger, look at the results of every class, not only at the accuracy.",
-        "limit_missing_class": "A class with very few samples can be missing from the training part of a fold; that fold then cannot recognise it, and you get a warning.",
-        "limit_linear": "It separates classes with straight boundaries. If a class lies inside or around another one, try k-nearest neighbours."
+        "limit_missing_class": "A class with very few samples can be missing from the training part of a fold; that fold then cannot recognize it, and you get a warning.",
+        "limit_linear": "It separates classes with straight boundaries. If a class lies inside or around another one, try k-nearest neighbors."
       },
       "qda": {
         "summary": "Separates classes that spread differently with curved boundaries.",
@@ -928,30 +928,30 @@
           "delta_g": "quadratic discriminant log-posterior score of class g for sample x",
           "x": "new sample to classify",
           "mu_g": "mean vector of class g",
-          "R_g": "rotation matrix (eigenvectors) of the regularised covariance of class g",
-          "S_g": "diagonal matrix of regularised covariance eigenvalues and its j-th eigenvalue S_{g,j}",
+          "R_g": "rotation matrix (eigenvectors) of the regularized covariance of class g",
+          "S_g": "diagonal matrix of regularized covariance eigenvalues and its j-th eigenvalue S_{g,j}",
           "p": "number of variables",
           "j": "index of the eigenvalue, from 1 to p",
           "pi_g": "prior probability of class g",
           "g": "class label index",
           "c_hat": "predicted class (largest score)",
-          "Sigma_g_lambda": "regularised covariance matrix of class g",
-          "lambda": "“Regularisation”",
+          "Sigma_g_lambda": "regularized covariance matrix of class g",
+          "lambda": "“Regularization”",
           "Sigma_g": "empirical covariance matrix of class g",
           "I": "p × p identity matrix"
         },
         "param_reg_param_effect": "Higher values make the class regions rounder and steadier, which helps with few samples. Too high, and the differences between the classes get lost.",
         "limit_sample_size": "Every class needs more training samples than there are variables; otherwise the node stops. Select a few variables first.",
-        "limit_overfit": "Curved boundaries follow noise and outliers easily. If the validation result is poor, raise “Regularisation” or use Linear discriminant analysis.",
+        "limit_overfit": "Curved boundaries follow noise and outliers easily. If the validation result is poor, raise “Regularization” or use Linear discriminant analysis.",
         "limit_fitted": "Connect a Validation node. The result on the samples used for training always looks better than on new samples.",
-        "limit_imbalance": "Larger classes are favoured, because they were more frequent in training. When class sizes differ, look at the results of every class, not only at the accuracy."
+        "limit_imbalance": "Larger classes are favored, because they were more frequent in training. When class sizes differ, look at the results of every class, not only at the accuracy."
       },
       "ridge": {
         "summary": "Predicts reference values from all variables with small, steady coefficients.",
         "overview": "An ordinary linear regression breaks down when variables are strongly correlated, because they carry almost the same signal and the coefficients grow wildly. Ridge regression adds a penalty for large coefficients. Every variable stays in the model, and similar variables share the work.",
         "popover_use": "A calibration on all variables without choosing a number of latent variables.",
         "sym": {
-          "B": "regression coefficient matrix (p × k) applied to centred features",
+          "B": "regression coefficient matrix (p × k) applied to centered features",
           "Y0": "reference values minus their training mean",
           "X0": "features minus the training mean",
           "normF": "Frobenius norm (square root of the sum of squared entries)",
@@ -979,7 +979,7 @@
           "t_ia": "score of sample i on component a",
           "lambda_a": "variance (eigenvalue) of component a in the class PCA",
           "q_i_g": "orthogonal distance Q (squared residual) of sample i to class g",
-          "x0_i": "centred sample i of the class training set",
+          "x0_i": "centered sample i of the class training set",
           "t_i": "score vector of sample i",
           "P": "loading matrix of the class PCA model",
           "g": "class label index",
@@ -1138,7 +1138,7 @@
         "param_threshold_effect": "Higher values keep fewer variables. 1 is the usual choice: it is the average importance of all variables.",
         "limit_leakage": "Never select on all samples first and validate afterwards: the results would look too good. Place this node between the data and the model, so the selection is repeated in every fold with the training samples only.",
         "limit_threshold": "The threshold is a rule of thumb, not a significance test. Try a lower and a higher value and compare the validation results.",
-        "limit_collinearity_pls2": "Neighbouring variables often all score high, because they carry the same information. With several Y columns the scores also depend on the scaling of Y.",
+        "limit_collinearity_pls2": "Neighboring variables often all score high, because they carry the same information. With several Y columns the scores also depend on the scaling of Y.",
         "limit_empty": "If no variable is above the threshold, the node stops with an error. Lower the threshold and check that the features can predict Y at all."
       }
     },
@@ -1289,8 +1289,8 @@
       },
       "contiguous_blocks": {
         "summary": "Cuts the samples into unbroken blocks, in the order of the table.",
-        "overview": "The first block holds the first samples of the table, the next block the following ones, and so on. Each block is left out once. The model must therefore predict a stretch it has no neighbours of, which is close to real use when measurements go on over time.",
-        "popover_use": "Samples in time or run order, where neighbours are related.",
+        "overview": "The first block holds the first samples of the table, the next block the following ones, and so on. Each block is left out once. The model must therefore predict a stretch it has no neighbors of, which is close to real use when measurements go on over time.",
+        "popover_use": "Samples in time or run order, where neighbors are related.",
         "sym": {
           "n_f": "number of samples in fold f",
           "n_k": "number of samples and requested folds",
@@ -1322,12 +1322,12 @@
         "param_randomisation_alpha_effect": "The rule takes the smallest model that is not clearly worse than the best one. A lower value accepts a larger difference and gives fewer latent variables.",
         "param_n_randomisations_effect": "How often the test swaps the errors of two models at random. More make the choice steadier but may take a long time.",
         "param_micro_metrics_effect": "Adds results counted over all samples instead of per class, so large classes count more. Only for classification.",
-        "param_severe_imbalance_ratio_effect": "You get a warning when the largest class has more than this many times the samples of the smallest. The accuracy can then look good even if the small class is never recognised.",
+        "param_severe_imbalance_ratio_effect": "You get a warning when the largest class has more than this many times the samples of the smallest. The accuracy can then look good even if the small class is never recognized.",
         "param_y_variance_ratio_effect": "Matters for PLS with several Y columns: a column with a much larger spread dominates the model. You get a warning when the spreads differ by more than this.",
         "limit_selection_bias": "The number of latent variables is chosen on the same folds that give the error, so the error is a little too good. Report nested cross-validation or a test set.",
         "limit_folds": "The folds must leave out every sample exactly once per round. Only Monte-Carlo splits are an exception.",
         "limit_groups": "If replicates of one sample are in training and validation at the same time, you get a warning and the error is optimistic. Use Group k-fold.",
-        "limit_plsda_pls2": "For classification every sample needs a class. A class that is missing from the training part of a fold cannot be recognised there, and you get a warning."
+        "limit_plsda_pls2": "For classification every sample needs a class. A class that is missing from the training part of a fold cannot be recognized there, and you get a warning."
       },
       "grid_search": {
         "summary": "Tries every combination of the preprocessing steps you list and ranks them.",
@@ -1348,7 +1348,7 @@
         "param_randomisation_alpha_effect": "The rule takes the smallest model that is not clearly worse than the best one. A lower value accepts a larger difference and gives fewer latent variables.",
         "param_n_randomisations_effect": "How often the test swaps the errors of two models at random. More make the choice steadier but may take a long time.",
         "param_micro_metrics_effect": "Adds results counted over all samples instead of per class, so large classes count more. Only for classification.",
-        "param_severe_imbalance_ratio_effect": "You get a warning when the largest class has more than this many times the samples of the smallest. The accuracy can then look good even if the small class is never recognised.",
+        "param_severe_imbalance_ratio_effect": "You get a warning when the largest class has more than this many times the samples of the smallest. The accuracy can then look good even if the small class is never recognized.",
         "param_y_variance_ratio_effect": "Matters for PLS with several Y columns: a column with a much larger spread dominates the model. You get a warning when the spreads differ by more than this.",
         "param_search_space_effect": "The steps and the choices for each step. Every combination is tested on the same folds, so each extra choice multiplies the time.",
         "param_n_jobs_effect": "More cores finish sooner but leave less for other programs. A negative number means all cores except that many.",
@@ -1359,7 +1359,7 @@
       },
       "group_kfold": {
         "summary": "Keeps all rows of a group in the same fold.",
-        "overview": "Two replicates of the same sample are almost equal. If one is used for training and the other for testing, the model only has to recognise it. This test moves whole groups, so every prediction is made for a group that the model has never seen.",
+        "overview": "Two replicates of the same sample are almost equal. If one is used for training and the other for testing, the model only has to recognize it. This test moves whole groups, so every prediction is made for a group that the model has never seen.",
         "popover_use": "Data with replicates, batches, sites or patients.",
         "sym": {
           "G": "set of unique group labels",
@@ -1408,7 +1408,7 @@
           "n_k": "number of samples or groups and number of folds"
         },
         "param_k_effect": "More folds leave more samples for training in every round, but may take a long time. With few samples use more folds.",
-        "param_shuffle_effect": "On, the samples are mixed first, so sorted tables do no harm. Off, neighbouring samples stay in the same fold.",
+        "param_shuffle_effect": "On, the samples are mixed first, so sorted tables do no harm. Off, neighboring samples stay in the same fold.",
         "param_seed_effect": "The same number gives the same folds again. Change it to see how much the result depends on the folds.",
         "limit_replicates": "As a test inside the Validation node it keeps replicates together. The separate k-fold node of older projects does not; use Group k-fold there.",
         "limit_small_n": "With few samples the error changes a lot from one division to another. Use Repeated k-fold to see by how much.",
@@ -1468,7 +1468,7 @@
         "param_randomisation_alpha_effect": "The rule takes the smallest model that is not clearly worse than the best one. A lower value accepts a larger difference and gives fewer latent variables.",
         "param_n_randomisations_effect": "How often the test swaps the errors of two models at random. More make the choice steadier but may take a long time.",
         "param_micro_metrics_effect": "Adds results counted over all samples instead of per class, so large classes count more. Only for classification.",
-        "param_severe_imbalance_ratio_effect": "You get a warning when the largest class has more than this many times the samples of the smallest. The accuracy can then look good even if the small class is never recognised.",
+        "param_severe_imbalance_ratio_effect": "You get a warning when the largest class has more than this many times the samples of the smallest. The accuracy can then look good even if the small class is never recognized.",
         "param_y_variance_ratio_effect": "Matters for PLS with several Y columns: a column with a much larger spread dominates the model. You get a warning when the spreads differ by more than this.",
         "param_search_space_effect": "The steps and the choices for each step. Every combination is tested on the same folds, so each extra choice multiplies the time.",
         "param_n_jobs_effect": "More cores finish sooner but leave less for other programs. A negative number means all cores except that many.",
@@ -1476,7 +1476,7 @@
         "limit_cost": "The time is outer folds times inner folds times combinations. Start with few choices.",
         "limit_inner_folds": "Every outer fold must leave enough samples for the inner folds. With very few samples use fewer folds.",
         "limit_no_nlv": "Each outer fold can choose a different number of latent variables, so there is no single number in the result. The table lists the choice of every fold.",
-        "limit_predictions_mix": "If the folds choose very different settings, the data do not clearly favour one of them. Prefer the simplest."
+        "limit_predictions_mix": "If the folds choose very different settings, the data do not clearly favor one of them. Prefer the simplest."
       },
       "permutation": {
         "summary": "Shuffles the reference values many times to see whether the model beats chance.",
@@ -1499,7 +1499,7 @@
       },
       "repeated_kfold": {
         "summary": "Runs k-fold cross-validation several times with new random folds.",
-        "overview": "One division into folds can be favourable or unfavourable by chance. This test divides the samples again and again, each time in a new random way, and gives the mean error and how much it varies. A small variation means that you can trust the number.",
+        "overview": "One division into folds can be favorable or unfavorable by chance. This test divides the samples again and again, each time in a new random way, and gives the mean error and how much it varies. A small variation means that you can trust the number.",
         "popover_use": "Small data sets, and comparing models whose errors are close.",
         "sym": {
           "D": "all samples or sample groups in the dataset",
@@ -1527,7 +1527,7 @@
           "SD_y": "sample standard deviation of the test reference values"
         },
         "param_micro_metrics_effect": "Adds results counted over all samples instead of per class, so large classes count more. Only for classification.",
-        "param_severe_imbalance_ratio_effect": "You get a warning when the largest class has more than this many times the samples of the smallest. The accuracy can then look good even if the small class is never recognised.",
+        "param_severe_imbalance_ratio_effect": "You get a warning when the largest class has more than this many times the samples of the smallest. The accuracy can then look good even if the small class is never recognized.",
         "limit_leakage": "No sample may be in both the training and the test set; otherwise the node stops. Use the two outputs of one split node.",
         "limit_no_refit": "If you change the preprocessing or the model after seeing the test result, the test is used up and you need new samples.",
         "limit_representativeness": "The test samples should cover the range you will meet later: values, origins, seasons, instruments. Outside that range the error can be much larger.",
@@ -1574,7 +1574,7 @@
         "param_randomisation_alpha_effect": "The rule takes the smallest model that is not clearly worse than the best one. A lower value accepts a larger difference and gives fewer latent variables.",
         "param_n_randomisations_effect": "How often the test swaps the errors of two models at random. More make the choice steadier but may take a long time.",
         "param_micro_metrics_effect": "Adds results counted over all samples instead of per class, so large classes count more. Only for classification.",
-        "param_severe_imbalance_ratio_effect": "You get a warning when the largest class has more than this many times the samples of the smallest. The accuracy can then look good even if the small class is never recognised.",
+        "param_severe_imbalance_ratio_effect": "You get a warning when the largest class has more than this many times the samples of the smallest. The accuracy can then look good even if the small class is never recognized.",
         "param_y_variance_ratio_effect": "Matters for PLS with several Y columns: a column with a much larger spread dominates the model. You get a warning when the spreads differ by more than this."
       }
     },
@@ -1715,9 +1715,9 @@
           "n_g": "sample size of group g",
           "zbar_g": "mean of the absolute deviations in group g",
           "zbar": "overall mean of all absolute deviations",
-          "z_ig": "absolute deviation of observation i in group g from the group centre",
+          "z_ig": "absolute deviation of observation i in group g from the group center",
           "x_ig": "observation i in group g",
-          "c_g": "centre of group g: median, mean, or mean without the extremes"
+          "c_g": "center of group g: median, mean, or mean without the extremes"
         },
         "param_test_effect": "Choose which condition to check: a normal distribution in each group, or equal variances of at least two groups.",
         "param_target_effect": "Where the values come from: a Y column, a metadata column, or one variable.",
@@ -1725,7 +1725,7 @@
         "param_wavelength_effect": "The variable closest to this axis position is used.",
         "param_group_by_effect": "Decides which samples form a group. “Sample groups” puts the repeated measurements of one sample together.",
         "param_group_column_effect": "The column that names the groups. With several columns, every combination of their values is one group.",
-        "param_center_effect": "The spread is measured from this centre. The median works best for skewed values; the mean gives the classic Levene test.",
+        "param_center_effect": "The spread is measured from this center. The median works best for skewed values; the mean gives the classic Levene test.",
         "param_alpha_effect": "With a p-value below this level, the condition counts as not met.",
         "limit_normality_power": "With few samples the test rarely finds a deviation, and with very many it reports deviations that do not matter. Look at a histogram too.",
         "limit_independence": "Replicates of one sample make the p-value too small. Average them first.",
@@ -1769,19 +1769,30 @@
         "limit_distribution_shape": "A significant result can come from a different spread, and does not always mean a different median. Look at a box plot too.",
         "limit_small_groups_ties": "Each group needs at least 2 samples, and Wilcoxon needs the same number in both groups. Many equal values make the test weaker.",
         "limit_multiple_testing": "If you test many properties or variables, some will differ by chance. Decide before you start which comparisons matter."
+      },
+      "ttest": {
+        "summary": "Compares one group mean against a reference value or compares two groups with Welch, Student, or paired t-tests and confidence intervals.",
+        "overview": "Use a t-test when testing whether one mean differs from a target value or whether two groups have different means. Welch's t-test is the safe default because it does not assume equal group variances. The output includes the test statistic, p-value, degrees of freedom, and confidence interval.",
+        "popover_use": "Compare one mean to a reference value or test the difference between two groups (independent or paired).",
+        "param_confidence_effect": "Sets the coverage level of the reported confidence interval (ci_low, ci_high), such as 0.95 for a 95% interval."
+      },
+      "anova": {
+        "summary": "Tests whether group means differ across one or two factors using one-way or two-way ANOVA, with optional Tukey HSD pairwise comparisons.",
+        "overview": "Use ANOVA when comparing three or more groups defined by one factor, or when testing two factors and their interaction simultaneously. When an overall F-test is significant, Tukey HSD identifies which pairs of groups differ while controlling the family-wise error rate.",
+        "popover_use": "Compare means across three or more groups (one-way) or two factors with interaction (two-way)."
       }
     },
     "plot": {
       "spectra": {
         "summary": "Draws every spectrum, or the mean of each group.",
-        "overview": "Each line is one spectrum. If you colour by a column with text or a few whole numbers, every value gets its own colour; other numbers become a colour scale. You can also draw the mean of each group with its spread (SD).",
+        "overview": "Each line is one spectrum. If you color by a column with text or a few whole numbers, every value gets its own color; other numbers become a color scale. You can also draw the mean of each group with its spread (SD).",
         "popover_use": "Finding outliers, baseline shifts and noise, and seeing what a preprocessing step changed.",
         "limit_gaps": "Where a part of the spectra was cut out, the line has a gap.",
         "limit_dense": "With hundreds of spectra, single ones disappear in the crowd. Draw the mean of each group, or select some samples first."
       },
       "scatter": {
         "summary": "Draws one point per sample from two columns.",
-        "overview": "Each point is one sample. Colour, size and label of the points can show other columns. If you draw predicted against measured values, a line shows where a perfect prediction would lie.",
+        "overview": "Each point is one sample. Color, size and label of the points can show other columns. If you draw predicted against measured values, a line shows where a perfect prediction would lie.",
         "popover_use": "Looking at PCA scores, comparing predicted with measured values, or checking how two properties relate.",
         "limit_missing": "Samples without a value on one of the axes are not drawn. A note says how many.",
         "limit_overplot": "With many samples, points cover each other, so you cannot see how many lie in one place."
@@ -1803,7 +1814,7 @@
       "distribution": {
         "summary": "Counts how many samples fall into each range of values.",
         "overview": "Each bar stands for one range of values, and its height shows how many samples lie in it. All groups use the same ranges, so you can compare them directly.",
-        "popover_use": "Checking whether the reference values cover their range evenly, or whether the errors of a model are centred on 0.",
+        "popover_use": "Checking whether the reference values cover their range evenly, or whether the errors of a model are centered on 0.",
         "limit_bins": "Too few bars hide the shape, and too many show noise. Try several numbers.",
         "limit_curve": "The curve over the bars only guides the eye. To test for a normal distribution, use a Shapiro–Wilk test."
       },
@@ -1822,15 +1833,15 @@
         "limit_error_curve": "An error band for RMSECV needs the errors of the single folds. It cannot be drawn when the results do not hold them."
       },
       "heatmap": {
-        "summary": "Shows a table of numbers as colours, or the correlation between its columns.",
-        "overview": "Every cell is one value, and its colour shows how large it is. For the correlation, the colours run from −1 to +1. Sorted by similarity, rows or columns that are alike stand next to each other, and a tree shows how close they are.",
+        "summary": "Shows a table of numbers as colors, or the correlation between its columns.",
+        "overview": "Every cell is one value, and its color shows how large it is. For the correlation, the colors run from −1 to +1. Sorted by similarity, rows or columns that are alike stand next to each other, and a tree shows how close they are.",
         "popover_use": "Finding groups of like samples, drift between batches, or variables that carry the same information.",
         "limit_missing": "Missing values stay empty cells. Sorting by similarity and the correlation need complete data, so fill the gaps first.",
         "limit_clustering": "Columns with large numbers dominate the sorting. Scale the columns first if they have different units."
       },
       "spectral_map": {
         "summary": "Turns a hyperspectral image into a map of one band.",
-        "overview": "Each pixel gets a colour for the band you choose: the signal in its middle, its area or its peak height. Several bands give one map each. If you select an area in the map, you see its mean spectrum with the spread (SD).",
+        "overview": "Each pixel gets a color for the band you choose: the signal in its middle, its area or its peak height. Several bands give one map each. If you select an area in the map, you see its mean spectrum with the spread (SD).",
         "popover_use": "Seeing how a substance is spread over a sample, for example moisture in a grain.",
         "limit_grid": "Every place in the image can hold only one spectrum. Places without a spectrum stay empty.",
         "limit_size": "Images with more than 4 million pixels cannot be drawn. Cut the image first."
@@ -1888,7 +1899,7 @@
       },
       "contiguous": {
         "step1": "15 samples in the order you measured them.",
-        "step2": "Neighbouring samples stay together in 5 folds.",
+        "step2": "Neighboring samples stay together in 5 folds.",
         "step3": "Fold 1 is left out: can the model predict a stretch of time it has not seen?",
         "step4": "Every fold is left out once. This is harder than random folds.",
         "step5": "If the instrument drifts, this error shows it better than random folds do."
@@ -1939,7 +1950,7 @@
         "step4": "The scatter is gone and the five spectra lie on top of each other.",
         "step5": "What still differs comes from the chemistry, and a model can use it.",
         "badge_raw": "Before",
-        "badge_center": "Centred",
+        "badge_center": "Centered",
         "badge_scale": "Scaled"
       },
       "savgol": {
